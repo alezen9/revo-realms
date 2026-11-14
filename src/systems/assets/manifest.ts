@@ -13,6 +13,8 @@ import pineModelUrl from "/models/pine.glb?url";
 import pinesPlacementsUrl from "/models/pines-placements.bin?url";
 import leviathanAxeModelUrl from "/models/leviathan-axe.glb?url";
 import dragonSlayerModelUrl from "/models/dragon-slayer.glb?url";
+import yoruModelUrl from "/models/yoru.glb?url";
+import zangetsuModelUrl from "/models/zangetsu.glb?url";
 import gokuStatueModelUrl from "/models/goku-statue.glb?url";
 import campfireModelUrl from "/models/campfire.glb?url";
 import footballModelUrl from "/models/football.glb?url";
@@ -45,6 +47,12 @@ import leviathanAxeArmUrl from "/textures/new-world/leviathan-axe/leviathan-axe-
 import dragonSlayerDiffuseUrl from "/textures/new-world/dragon-slayer/dragon-slayer-diffuse.ktx2?url";
 import dragonSlayerNormalUrl from "/textures/new-world/dragon-slayer/dragon-slayer-normal.ktx2?url";
 import dragonSlayerArmUrl from "/textures/new-world/dragon-slayer/dragon-slayer-arm.ktx2?url";
+import yoruDiffuseUrl from "/textures/new-world/yoru/yoru-diffuse.ktx2?url";
+import yoruNormalUrl from "/textures/new-world/yoru/yoru-normal.ktx2?url";
+import yoruArmUrl from "/textures/new-world/yoru/yoru-arm.ktx2?url";
+import zangetsuDiffuseUrl from "/textures/new-world/zangetsu/zangetsu-diffuse.ktx2?url";
+import zangetsuNormalUrl from "/textures/new-world/zangetsu/zangetsu-normal.ktx2?url";
+import zangetsuArmUrl from "/textures/new-world/zangetsu/zangetsu-arm.ktx2?url";
 import gokuStatueConcreteDiffuseUrl from "/textures/new-world/goku-statue/goku-statue-concrete-diffuse.ktx2?url";
 import gokuStatueConcreteNormalUrl from "/textures/new-world/goku-statue/goku-statue-concrete-normal.ktx2?url";
 import expedition33FlagDiffuseUrl from "/textures/new-world/expedition-33-flag/expedition-33-flag-diffuse.ktx2?url";
@@ -124,6 +132,8 @@ export const manifest = [
   { name: "pineModel", url: pineModelUrl, type: "gltf" },
   { name: "leviathanAxeModel", url: leviathanAxeModelUrl, type: "gltf" },
   { name: "dragonSlayerModel", url: dragonSlayerModelUrl, type: "gltf" },
+  { name: "yoruModel", url: yoruModelUrl, type: "gltf" },
+  { name: "zangetsuModel", url: zangetsuModelUrl, type: "gltf" },
   { name: "gokuStatueModel", url: gokuStatueModelUrl, type: "gltf" },
   { name: "campfireModel", url: campfireModelUrl, type: "gltf" },
   { name: "footballModel", url: footballModelUrl, type: "gltf" },
@@ -254,6 +264,46 @@ export const manifest = [
   {
     name: "dragonSlayerSwordARM",
     url: dragonSlayerArmUrl,
+    type: "ktx2",
+    flipY: false,
+  },
+
+  {
+    name: "yoruDiffuse",
+    url: yoruDiffuseUrl,
+    type: "ktx2",
+    flipY: false,
+    colorSpace: SRGBColorSpace,
+  },
+  {
+    name: "yoruNormal",
+    url: yoruNormalUrl,
+    type: "ktx2",
+    flipY: false,
+  },
+  {
+    name: "yoruARM",
+    url: yoruArmUrl,
+    type: "ktx2",
+    flipY: false,
+  },
+
+  {
+    name: "zangetsuDiffuse",
+    url: zangetsuDiffuseUrl,
+    type: "ktx2",
+    flipY: false,
+    colorSpace: SRGBColorSpace,
+  },
+  {
+    name: "zangetsuNormal",
+    url: zangetsuNormalUrl,
+    type: "ktx2",
+    flipY: false,
+  },
+  {
+    name: "zangetsuARM",
+    url: zangetsuArmUrl,
     type: "ktx2",
     flipY: false,
   },

@@ -7,6 +7,8 @@ import { WindParticles } from "./windParticles/WindParticles";
 import { WindStreaks } from "./windStreaks/WindStreaks";
 import { LeviathanAxe } from "./landmarks/leviathanAxe/LeviathanAxe";
 import { DragonSlayerSword } from "./landmarks/dragonSlayerSword/DragonSlayerSword";
+import { Yoru } from "./landmarks/yoru/Yoru";
+import { Zangetsu } from "./landmarks/zangetsu/Zangetsu";
 import { GokuStatue } from "./landmarks/gokuStatue/GokuStatue";
 import { Expedition33Flag } from "./landmarks/expedition33/Expedition33Flag";
 import { Water } from "./water/Water";
@@ -28,6 +30,8 @@ export class RevoRealm {
     new WindStreaks();
     new LeviathanAxe();
     new DragonSlayerSword();
+    new Yoru();
+    new Zangetsu();
     new GokuStatue();
     new Expedition33Flag();
     new Water();

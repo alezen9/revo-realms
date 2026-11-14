@@ -1,0 +1,13 @@
+import { uniform } from "three/tsl";
+
+export const config = {
+  BLADE: { width: 1.4, thickness: 0.4, height: 6.5 },
+};
+
+export const uniforms = {
+  uDiffuseScale: uniform(3),
+  uNormalScale: uniform(2),
+  uAoScale: uniform(1),
+  uMetalnessScale: uniform(1),
+  uRoughnessScale: uniform(1),
+};
