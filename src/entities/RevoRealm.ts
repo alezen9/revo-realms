@@ -13,6 +13,7 @@ import { GokuStatue } from "./landmarks/gokuStatue/GokuStatue";
 import { Expedition33Flag } from "./landmarks/expedition33/Expedition33Flag";
 import { Water } from "./water/Water";
 import { Koi } from "./koi/Koi";
+import { DragonBalls } from "./dragonBalls/DragonBalls";
 import { LakeRocks } from "./lakeRocks/LakeRocks";
 import { WaterLilies } from "./waterLilies/WaterLilies";
 import { LakePlants } from "./lakePlants/LakePlants";
@@ -32,6 +33,7 @@ export class RevoRealm {
     new DragonSlayerSword();
     new Yoru();
     new Zangetsu();
+    new DragonBalls();
     new GokuStatue();
     new Expedition33Flag();
     new Water();

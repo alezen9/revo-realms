@@ -47,6 +47,7 @@ import leviathanAxeArmUrl from "/textures/new-world/leviathan-axe/leviathan-axe-
 import dragonSlayerDiffuseUrl from "/textures/new-world/dragon-slayer/dragon-slayer-diffuse.ktx2?url";
 import dragonSlayerNormalUrl from "/textures/new-world/dragon-slayer/dragon-slayer-normal.ktx2?url";
 import dragonSlayerArmUrl from "/textures/new-world/dragon-slayer/dragon-slayer-arm.ktx2?url";
+import dragonBallsModelUrl from "/models/dragon-balls.glb?url";
 import yoruDiffuseUrl from "/textures/new-world/yoru/yoru-diffuse.ktx2?url";
 import yoruNormalUrl from "/textures/new-world/yoru/yoru-normal.ktx2?url";
 import yoruArmUrl from "/textures/new-world/yoru/yoru-arm.ktx2?url";
@@ -132,6 +133,7 @@ export const manifest = [
   { name: "pineModel", url: pineModelUrl, type: "gltf" },
   { name: "leviathanAxeModel", url: leviathanAxeModelUrl, type: "gltf" },
   { name: "dragonSlayerModel", url: dragonSlayerModelUrl, type: "gltf" },
+  { name: "dragonBallsModel", url: dragonBallsModelUrl, type: "gltf" },
   { name: "yoruModel", url: yoruModelUrl, type: "gltf" },
   { name: "zangetsuModel", url: zangetsuModelUrl, type: "gltf" },
   { name: "gokuStatueModel", url: gokuStatueModelUrl, type: "gltf" },
