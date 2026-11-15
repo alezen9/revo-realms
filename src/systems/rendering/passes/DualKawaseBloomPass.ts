@@ -81,7 +81,7 @@ const sampleHighlight = Fn<HighlightArgs, Vec4Node>(
     const brightness = smoothstep(
       threshold,
       threshold.add(smoothWidth),
-      luminance(color.rgb),
+      color.r.max(color.g).max(color.b),
     );
     return color.mul(brightness);
   },
