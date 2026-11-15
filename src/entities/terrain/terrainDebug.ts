@@ -1,12 +1,19 @@
 import { debugPanel } from "../../systems";
 import { srgbColorTarget } from "../../systems/debug/tweakpaneColor";
 import { uniforms } from "./terrainConfig";
+import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
 
-export const debugTerrain = () => {
-  const folder = debugPanel.panel.addFolder({
-    title: "⛰️ Terrain",
+export const debugTerrain = (materials: WireframeToggle[]) => {
+  const folder = debugPanel.world.addFolder({
+    title: "Terrain",
     expanded: false,
   });
+  const wireframe = { isEnabled: false };
+  folder
+    .addBinding(wireframe, "isEnabled", { label: "Wireframe" })
+    .on("change", () => {
+      for (const material of materials) material.toggleWireframe();
+    });
   const color = folder.addFolder({
     title: "Color",
   });
@@ -30,7 +37,7 @@ export const debugTerrain = () => {
     },
   );
   const normal = folder.addFolder({
-    title: "Normal scale",
+    title: "Normal",
   });
   normal.addBinding(uniforms.uSandNormalScale, "value", {
     label: "Sand",

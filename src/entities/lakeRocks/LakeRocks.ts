@@ -64,6 +64,6 @@ export class LakeRocks {
     }
 
     createLakeRocksCollider(surfacingRock);
-    debugLakeRocks(this.meshes, this.shadowSettings);
+    debugLakeRocks(this.meshes, this.shadowSettings, [material]);
   }
 }

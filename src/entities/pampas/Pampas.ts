@@ -47,7 +47,8 @@ export class Pampas {
       atomicInstanceCount,
       this.birds.compute,
     );
-    this.mesh = new Mesh(geometry, new PampasMaterial(pampasCompute));
+    const material = new PampasMaterial(pampasCompute);
+    this.mesh = new Mesh(geometry, material);
     stage.mainScene.add(this.mesh);
 
     this.computeTask = graphics.createComputeTask({
@@ -61,7 +62,7 @@ export class Pampas {
     this.computeTask.init();
 
     eventBus.on("engine-render-update", this.onEngineUpdate);
-    debugPampas();
+    debugPampas([material, this.birds.material]);
   }
 
   private onEngineUpdate = ({ delta, player }: State) => {

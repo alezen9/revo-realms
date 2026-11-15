@@ -45,8 +45,8 @@ export class PhysicsWorld {
   }
 
   private setupDebug(debugPanel: DebugPanel) {
-    const folder = debugPanel.panel.addFolder({
-      title: "⚙️ Physics",
+    const folder = debugPanel.engine.addFolder({
+      title: "Physics",
       expanded: false,
     });
 

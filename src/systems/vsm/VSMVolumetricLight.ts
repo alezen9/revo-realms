@@ -147,13 +147,13 @@ export class VSMVolumetricLight {
       step: 0.001,
     });
     folder.addBinding(this.anisotropy, "value", {
-      label: "Forward scattering",
+      label: "Anisotropy",
       min: 0,
       max: 0.95,
       step: 0.01,
     });
     folder.addBinding(this.maxDistance, "value", {
-      label: "Distance",
+      label: "Max distance",
       min: 10,
       max: 200,
       step: 1,

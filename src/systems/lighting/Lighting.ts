@@ -134,8 +134,20 @@ export class Lighting {
   };
 
   private debugLight(debugPanel: DebugPanel) {
-    const lightFolder = debugPanel.panel.addFolder({
-      title: "💡 Light",
+    const sun = debugPanel.lighting.addFolder({
+      title: "Sun",
+      expanded: false,
+    });
+    const hemisphere = debugPanel.lighting.addFolder({
+      title: "Hemisphere",
+      expanded: false,
+    });
+    const fog = debugPanel.lighting.addFolder({
+      title: "Fog",
+      expanded: false,
+    });
+    const background = debugPanel.lighting.addFolder({
+      title: "Background",
       expanded: false,
     });
     const sunOffset = config.LIGHT_POSITION_OFFSET;
@@ -143,8 +155,8 @@ export class Lighting {
     const sunDirection = {
       value: new Vector2(sunOffset.x, sunOffset.z).normalize(),
     };
-    const sunDirectionBinding = lightFolder.addBinding(sunDirection, "value", {
-      label: "Sun direction",
+    const sunDirectionBinding = sun.addBinding(sunDirection, "value", {
+      label: "Direction",
       picker: "inline",
       expanded: true,
       x: { min: -1, max: 1 },
@@ -157,14 +169,14 @@ export class Lighting {
       sunOffset.z = Math.sin(angle) * sunHorizontalRadius;
       this.syncSunDirection();
     });
-    lightFolder
+    sun
       .addBinding(config.LIGHT_POSITION_OFFSET, "y", {
-        label: "Sun height",
+        label: "Height",
       })
       .on("change", () => this.syncSunDirection());
-    lightFolder
+    sun
       .addBinding(srgbColorTarget(this.uSunColor.value), "value", {
-        label: "Directional Color",
+        label: "Color",
         view: "color",
         color: { type: "float" },
       })
@@ -172,61 +184,61 @@ export class Lighting {
         this.directionalLight.color.copy(this.uSunColor.value);
         this.syncSunRadiance();
       });
-    lightFolder
+    sun
       .addBinding(this.uSunIntensity, "value", {
         min: 0,
         max: 5,
-        label: "Directional intensity",
+        label: "Intensity",
       })
       .on("change", ({ value }) => {
         this.directionalLight.intensity = value;
         this.syncSunRadiance();
       });
-    lightFolder.addBinding(srgbColorTarget(this.fog.color), "value", {
-      label: "Fog Color",
+    fog.addBinding(srgbColorTarget(this.fog.color), "value", {
+      label: "Color",
       view: "color",
       color: { type: "float" },
     });
-    lightFolder.addBinding(this.fog, "density", {
-      label: "Fog Density",
+    fog.addBinding(this.fog, "density", {
+      label: "Density",
       min: 0,
       max: 0.025,
       step: 0.0001,
     });
-    lightFolder
+    fog
       .addBinding(config, "fogEnabled", {
-        label: "Fog enabled",
+        label: "Enabled",
       })
       .on("change", this.syncFog);
-    lightFolder
+    background
       .addBinding(config, "backgroundEnabled", {
-        label: "Background enabled",
+        label: "Enabled",
       })
       .on("change", this.syncBackground);
 
-    lightFolder
+    hemisphere
       .addBinding(srgbColorTarget(this.uHemiSkyColor.value), "value", {
-        label: "Hemisphere sky color",
+        label: "Sky color",
         view: "color",
         color: { type: "float" },
       })
       .on("change", () => {
         this.hemisphereLight.color.copy(this.uHemiSkyColor.value);
       });
-    lightFolder
+    hemisphere
       .addBinding(srgbColorTarget(this.uHemiGroundColor.value), "value", {
-        label: "Hemisphere ground color",
+        label: "Ground color",
         view: "color",
         color: { type: "float" },
       })
       .on("change", () => {
         this.hemisphereLight.groundColor.copy(this.uHemiGroundColor.value);
       });
-    lightFolder
+    hemisphere
       .addBinding(this.uHemiIntensity, "value", {
         min: 0,
         max: 1,
-        label: "Hemisphere intensity",
+        label: "Intensity",
       })
       .on("change", ({ value }) => {
         this.hemisphereLight.intensity = value;

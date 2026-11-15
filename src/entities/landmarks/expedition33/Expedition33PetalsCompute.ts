@@ -2,21 +2,24 @@ import {
   Fn,
   If,
   TWO_PI,
+  atomicAdd,
   cos,
   exp,
+  float,
   hash,
   instanceIndex,
   instancedArray,
   mix,
+  step,
+  uint,
   vec3,
   vec4,
 } from "three/tsl";
-import type { Node } from "three/webgpu";
+import type { Node, StorageArrayElementNode } from "three/webgpu";
 import { wind } from "../../../systems";
 import { config, uniforms } from "./expedition33FlagConfig";
 import { petalConfig, petalUniforms } from "./expedition33PetalsConfig";
 import {
-  getParticleIndex,
   type Expedition33FlagCompute,
   type ParticleBuffer,
 } from "./Expedition33FlagCompute";
@@ -30,20 +33,19 @@ const {
   MIN_SHED_WIDTH_RATIO,
   WORKGROUP_SIZE,
 } = petalConfig;
-const { SEGMENTS_X, SEGMENTS_Y, STEP_SECONDS } = config;
+const { SEGMENTS_X, POINTS_X } = config;
+const CLOTH_COUNT = config.COUNT;
 
 const createPetalBuffer = () => instancedArray(COUNT, "vec4");
+const createShedCounter = () => instancedArray(1, "uint").toAtomic();
 export type PetalBuffer = ReturnType<typeof createPetalBuffer>;
 
 export const SEED_STREAMS = {
-  shedColumn: 0,
-  shedRow: 1,
+  shedRoll: 0,
   fall: 2,
   lifetime: 3,
-  wait: 4,
   size: 5,
   white: 6,
-  shade: 7,
   swayFrequency: 8,
   swayPhase: 9,
   swayAngle: 10,
@@ -56,7 +58,6 @@ export const SEED_STREAMS = {
   spinY: 17,
   spinZ: 18,
 } as const;
-const GOLDEN_RATIO_FRACTION = 0.618034;
 
 type SeedStream = (typeof SEED_STREAMS)[keyof typeof SEED_STREAMS];
 
@@ -84,96 +85,91 @@ const getSwayPhase = Fn<
   return age.mul(frequency).add(offset);
 });
 
-const getShedParticle = Fn<
-  [index: Node<"uint">, lifeShift: Node<"float">],
-  Node<"uint">
->(([index, lifeShift]) => {
-  const columnSeed = getPetalSeed(index, SEED_STREAMS.shedColumn)
-    .add(lifeShift)
-    .fract();
-  const widthRatio = mix(MIN_SHED_WIDTH_RATIO, 1, columnSeed);
-  const column = widthRatio.mul(SEGMENTS_X).round();
-  const rowSeed = getPetalSeed(index, SEED_STREAMS.shedRow)
-    .add(lifeShift.mul(GOLDEN_RATIO_FRACTION))
-    .fract();
-  const row = rowSeed.mul(SEGMENTS_Y).round();
-  return getParticleIndex(column, row);
-});
-
 const initPetals = Fn<[petals: PetalBuffer, motions: PetalBuffer], void>(
   ([petals, motions]) => {
-    const waitSeed = getPetalSeed(instanceIndex, SEED_STREAMS.wait);
-    const wait = waitSeed.mul(MAX_LIFE_SECONDS);
-    petals.element(instanceIndex).assign(vec4(0, -100, 0, wait.negate()));
+    petals.element(instanceIndex).assign(vec4(0, -100, 0, MAX_LIFE_SECONDS));
     motions.element(instanceIndex).assign(vec4(0));
   },
 );
 
-const updatePetals = Fn<
+const shedPetals = Fn<
   [
     petals: PetalBuffer,
     motions: PetalBuffer,
+    shedCount: StorageArrayElementNode<"uint">,
     clothPositions: ParticleBuffer,
-    clothPreviousPositions: ParticleBuffer,
   ],
   void
->(([petals, motions, clothPositions, clothPreviousPositions]) => {
-  const petal = petals.element(instanceIndex);
-  const motion = motions.element(instanceIndex);
-  const delta = petalUniforms.uDelta;
-  const age = petal.w;
+>(([petals, motions, shedCount, clothPositions]) => {
+  const column = float(instanceIndex).mod(POINTS_X);
+  const isShedBand = step(MIN_SHED_WIDTH_RATIO, column.div(SEGMENTS_X));
+  const shedRate = wind.uIntensityDirectional
+    .mul(petalUniforms.uWindShedRate)
+    .add(petalUniforms.uCalmShedRate);
+  const shedChance = isShedBand.mul(shedRate).mul(petalUniforms.uDelta);
+  const shedIndex = instanceIndex.add(petalUniforms.uShedSeed);
+  const shedRoll = getPetalSeed(shedIndex, SEED_STREAMS.shedRoll);
 
-  const isExpired = age.greaterThan(getLifetime(instanceIndex));
-  const nextLifeShift = motion.w.add(GOLDEN_RATIO_FRACTION).fract();
-  const lifeShift = isExpired.select(nextLifeShift, motion.w);
-  const isOnFlag = age.lessThan(0).or(isExpired);
-
-  If(isOnFlag, () => {
-    const clothIndex = getShedParticle(instanceIndex, lifeShift);
-    const clothPosition = clothPositions.element(clothIndex).xyz;
-    const clothPrevious = clothPreviousPositions.element(clothIndex).xyz;
-    const clothVelocity = clothPosition.sub(clothPrevious).div(STEP_SECONDS);
-    const spawnPosition = petalUniforms.uFlagOrigin.add(clothPosition);
-    const inheritedVelocity = clothVelocity.mul(petalUniforms.uInheritedSpeed);
-    const countdown = isExpired.select(0, age.add(delta)).min(0);
-    petal.assign(vec4(spawnPosition, countdown));
-    motion.assign(vec4(inheritedVelocity, lifeShift));
-  }).Else(() => {
-    const windDirection = vec3(wind.uDirection.x, 0, wind.uDirection.y);
-    const windCatchSeed = getPetalSeed(instanceIndex, SEED_STREAMS.windCatch);
-    const windSpeed = uniforms.uWindStrength
-      .add(wind.uIntensityDirectional)
-      .mul(petalUniforms.uWindSpeed)
-      .mul(mix(0.7, 1.3, windCatchSeed));
-    const fallSeed = getPetalSeed(instanceIndex, SEED_STREAMS.fall);
-    const fallSpeed = petalUniforms.uFallSpeed.mul(mix(0.6, 1.4, fallSeed));
-
-    const swayAngle = getPetalSeed(instanceIndex, SEED_STREAMS.swayAngle).mul(
-      TWO_PI,
-    );
-    const swayDirection = vec3(swayAngle.cos(), 0, swayAngle.sin());
-    const swayPhase = getSwayPhase(instanceIndex, age);
-    const swayAmountSeed = getPetalSeed(instanceIndex, SEED_STREAMS.swayAmount);
-    const swayAmount = petalUniforms.uSway.mul(mix(0.3, 1.5, swayAmountSeed));
-    const sway = swayDirection.mul(cos(swayPhase).mul(swayAmount));
-
-    const targetVelocity = windDirection
-      .mul(windSpeed)
-      .add(sway)
-      .add(vec3(0, fallSpeed.negate(), 0));
-    const airBlend = exp(petalUniforms.uAirDrag.mul(delta).negate()).oneMinus();
-    const velocity = mix(motion.xyz, targetVelocity, airBlend);
-    const position = petal.xyz.add(velocity.mul(delta));
-    petal.assign(vec4(position, age.add(delta)));
-    motion.assign(vec4(velocity, motion.w));
+  If(shedRoll.lessThan(shedChance), () => {
+    const slot = atomicAdd(shedCount, 1).mod(uint(COUNT));
+    const clothPosition = clothPositions.element(instanceIndex).xyz;
+    const position = petalUniforms.uFlagOrigin.add(clothPosition);
+    petals.element(slot).assign(vec4(position, 0));
+    motions.element(slot).assign(vec4(0));
   });
 });
 
+const updatePetals = Fn<[petals: PetalBuffer, motions: PetalBuffer], void>(
+  ([petals, motions]) => {
+    const petal = petals.element(instanceIndex);
+    const motion = motions.element(instanceIndex);
+    const delta = petalUniforms.uDelta;
+    const age = petal.w;
+
+    const isFlying = age.lessThan(getLifetime(instanceIndex));
+
+    If(isFlying, () => {
+      const windDirection = vec3(wind.uDirection.x, 0, wind.uDirection.y);
+      const windCatchSeed = getPetalSeed(instanceIndex, SEED_STREAMS.windCatch);
+      const windSpeed = uniforms.uWindStrength
+        .add(wind.uIntensityDirectional)
+        .mul(petalUniforms.uWindSpeed)
+        .mul(mix(0.7, 1.3, windCatchSeed));
+      const fallSeed = getPetalSeed(instanceIndex, SEED_STREAMS.fall);
+      const fallSpeed = petalUniforms.uFallSpeed.mul(mix(0.6, 1.4, fallSeed));
+
+      const swayAngle = getPetalSeed(instanceIndex, SEED_STREAMS.swayAngle).mul(
+        TWO_PI,
+      );
+      const swayDirection = vec3(swayAngle.cos(), 0, swayAngle.sin());
+      const swayPhase = getSwayPhase(instanceIndex, age);
+      const swayAmountSeed = getPetalSeed(
+        instanceIndex,
+        SEED_STREAMS.swayAmount,
+      );
+      const swayAmount = petalUniforms.uSway.mul(mix(0.3, 1.5, swayAmountSeed));
+      const sway = swayDirection.mul(cos(swayPhase).mul(swayAmount));
+
+      const targetVelocity = windDirection
+        .mul(windSpeed)
+        .add(sway)
+        .add(vec3(0, fallSpeed.negate(), 0));
+      const airBlend = exp(
+        petalUniforms.uAirDrag.mul(delta).negate(),
+      ).oneMinus();
+      const velocity = mix(motion.xyz, targetVelocity, airBlend);
+      const position = petal.xyz.add(velocity.mul(delta));
+      petal.assign(vec4(position, age.add(delta)));
+      motion.assign(vec4(velocity, motion.w));
+    });
+  },
+);
+
 export class Expedition33PetalsCompute {
-  // xyz -> world position, w -> seconds alive, negative while waiting on the flag
+  // xyz -> world position, w -> seconds alive, a full life or more means not flying
   readonly petals = createPetalBuffer();
-  // xyz -> velocity, w -> shift of the shed spot, changes every life
   readonly motions = createPetalBuffer();
+  readonly shedCounter = createShedCounter();
   readonly computeInit;
   readonly computeUpdate;
 
@@ -185,11 +181,16 @@ export class Expedition33PetalsCompute {
       COUNT,
       workgroup,
     );
-    this.computeUpdate = updatePetals(
+    const computeShed = shedPetals(
       this.petals,
       this.motions,
+      this.shedCounter.element(0),
       flagCompute.positions,
-      flagCompute.previousPositions,
-    ).compute(COUNT, workgroup);
+    ).compute(CLOTH_COUNT, workgroup);
+    const computeFly = updatePetals(this.petals, this.motions).compute(
+      COUNT,
+      workgroup,
+    );
+    this.computeUpdate = [computeShed, computeFly];
   }
 }

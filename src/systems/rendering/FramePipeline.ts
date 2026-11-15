@@ -59,8 +59,8 @@ export class FramePipeline extends RenderPipeline {
     this.eventBus = eventBus;
     this.debugPanel = debugPanel;
 
-    this.debugFolder = this.debugPanel.panel.addFolder({
-      title: "⭐️ Postprocessing",
+    this.debugFolder = this.debugPanel.rendering.addFolder({
+      title: "Output",
       expanded: false,
     });
 
@@ -153,17 +153,17 @@ export class FramePipeline extends RenderPipeline {
       max: 10,
       step: 0.01,
     });
-    const bloomFolder = this.debugFolder.addFolder({
+    const bloomFolder = this.debugPanel.rendering.addFolder({
       title: "Bloom",
       expanded: false,
     });
     this.dualKawaseBloomPass.addBindings(bloomFolder);
-    const shadowsFolder = this.debugFolder.addFolder({
+    const shadowsFolder = this.debugPanel.rendering.addFolder({
       title: "Shadows",
       expanded: false,
     });
     this.vsmPass.addBindings(shadowsFolder);
-    const volumetricLightFolder = this.debugFolder.addFolder({
+    const volumetricLightFolder = this.debugPanel.rendering.addFolder({
       title: "Volumetric light",
       expanded: false,
     });

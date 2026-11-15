@@ -34,6 +34,12 @@ const getModelBounds = (mesh: Mesh) => {
 
 export class Expedition33Flag {
   private compute = new Expedition33FlagCompute();
+  private flagMaterial = new Expedition33FlagMaterial(this.compute);
+  private staffMaterial = new VSMReceiverStandardMaterial({
+    color: 0x8a8f98,
+    metalness: 0.9,
+    roughness: 0.35,
+  });
   private computeTask: ComputeTask;
   private petals: Expedition33Petals;
   private origin = new Vector3();
@@ -78,8 +84,12 @@ export class Expedition33Flag {
       update: this.compute.computeUpdate,
     });
     this.computeTask.init();
-    debugExpedition33Flag();
     this.petals = new Expedition33Petals(this.compute, this.origin);
+    debugExpedition33Flag([
+      this.staffMaterial,
+      this.flagMaterial,
+      this.petals.material,
+    ]);
 
     landmarks.register({
       name: "Expedition 33",
@@ -93,11 +103,7 @@ export class Expedition33Flag {
   }
 
   private styleStaff(staff: Mesh) {
-    staff.material = new VSMReceiverStandardMaterial({
-      color: 0x8a8f98,
-      metalness: 0.9,
-      roughness: 0.35,
-    });
+    staff.material = this.staffMaterial;
     graphics.vsmPass.registerCaster(staff);
   }
 
@@ -115,7 +121,7 @@ export class Expedition33Flag {
     );
     geometry.boundingBox = bounds;
     geometry.boundingSphere = bounds.getBoundingSphere(new Sphere());
-    const flag = new Mesh(geometry, new Expedition33FlagMaterial(this.compute));
+    const flag = new Mesh(geometry, this.flagMaterial);
     flag.position.copy(this.origin);
 
     const particlePosition = getParticleAtPlanePosition(

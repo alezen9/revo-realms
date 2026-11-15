@@ -1,4 +1,4 @@
-import { DoubleSide, MeshBasicNodeMaterial } from "three/webgpu";
+import { DoubleSide } from "three/webgpu";
 import {
   TWO_PI,
   instanceIndex,
@@ -20,13 +20,17 @@ import {
   getPetalSeed,
   type FlowersPetalsCompute,
 } from "./FlowersPetalsCompute";
+import { WireframeBasicMaterial } from "../../systems/rendering/WireframeMaterials";
+import { getPetalMask } from "../../shaders/petals";
 
 const { GROW_END, SHRINK_START, SPIN, GLINT_SHARPNESS } = petalConfig;
 
-export class FlowersPetalsMaterial extends MeshBasicNodeMaterial {
+export class FlowersPetalsMaterial extends WireframeBasicMaterial {
   constructor(compute: FlowersPetalsCompute) {
     super();
     this.side = DoubleSide;
+    this.alphaTest = 0.5;
+    this.opacityNode = getPetalMask(uv());
 
     const petal = compute.petals.element(instanceIndex);
     const age = petal.w;

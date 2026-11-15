@@ -72,17 +72,12 @@ export class DebugCameraControls {
   };
 
   private debug(debugPanel: DebugPanel) {
-    const { controls, orbitCamera } = this;
+    const { controls } = this;
     const { playerCamera } = this.stage;
-    const folder = debugPanel.panel.addFolder({
-      title: "🎥 Cameras",
-      index: 0,
+    const folder = debugPanel.engine.addFolder({
+      title: "Cameras",
       expanded: false,
     });
-    folder
-      .addBinding(controls, "enabled", { label: "Enable orbit controls" })
-      .on("change", ({ value }) => this.onOrbitToggle(value));
-
     const player = folder.addFolder({ title: "Player" });
     player
       .addBinding(playerCamera, "near", {
@@ -103,21 +98,8 @@ export class DebugCameraControls {
 
     const orbit = folder.addFolder({ title: "Orbit" });
     orbit
-      .addBinding(orbitCamera, "near", {
-        label: "Near plane",
-        min: 0.01,
-        max: 5,
-        step: 0.01,
-      })
-      .on("change", () => orbitCamera.updateProjectionMatrix());
-    orbit
-      .addBinding(orbitCamera, "far", {
-        label: "Far plane",
-        min: 100,
-        max: 5000,
-        step: 10,
-      })
-      .on("change", () => orbitCamera.updateProjectionMatrix());
+      .addBinding(controls, "enabled", { label: "Enabled" })
+      .on("change", ({ value }) => this.onOrbitToggle(value));
     orbit.addBinding(controls, "zoomSpeed", {
       label: "Zoom speed",
       min: 0.1,

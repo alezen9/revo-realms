@@ -11,6 +11,7 @@ const { SEGMENT_COUNT, STREAK_COUNT, MAX_UPDATE_DELTA } = config;
 
 export class WindStreaks {
   private streaksCompute = new WindStreaksCompute();
+  private material = new WindStreaksMaterial(this.streaksCompute);
   private computeTask: ComputeTask;
   private mesh: InstancedMesh;
   private elapsedSinceUpdate = 0;
@@ -27,13 +28,13 @@ export class WindStreaks {
     this.registerPrewarmTask();
     eventBus.on("game-wind-start", this.onWindStart);
     eventBus.on("engine-render-update", this.onEngineUpdate);
-    debugWindStreaks();
+    debugWindStreaks([this.material]);
   }
 
   private createMesh() {
     const mesh = new InstancedMesh(
       new PlaneGeometry(1, 1, 1, SEGMENT_COUNT),
-      new WindStreaksMaterial(this.streaksCompute),
+      this.material,
       STREAK_COUNT,
     );
     mesh.visible = false;

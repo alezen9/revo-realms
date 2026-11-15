@@ -44,8 +44,8 @@ export class Game {
   }
 
   private debugGame() {
-    const folder = debugPanel.panel.addFolder({
-      title: "⚡️ Performance",
+    const folder = debugPanel.engine.addFolder({
+      title: "Performance",
       expanded: false,
     });
     const config = {

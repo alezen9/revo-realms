@@ -1,11 +1,18 @@
-import { debugPanel } from "../../../systems";
+import { swordGraveyardFolder } from "../swordGraveyardDebug";
 import { uniforms } from "./zangetsuConfig";
+import type { WireframeToggle } from "../../../systems/rendering/WireframeMaterials";
 
-export const debugZangetsu = () => {
-  const folder = debugPanel.panel.addFolder({
-    title: "⚔️ Zangetsu",
+export const debugZangetsu = (materials: WireframeToggle[]) => {
+  const folder = swordGraveyardFolder.addFolder({
+    title: "Zangetsu",
     expanded: false,
   });
+  const wireframe = { isEnabled: false };
+  folder
+    .addBinding(wireframe, "isEnabled", { label: "Wireframe" })
+    .on("change", () => {
+      for (const material of materials) material.toggleWireframe();
+    });
   folder.addBinding(uniforms.uDiffuseScale, "value", {
     label: "Diffuse scale",
     min: 0,

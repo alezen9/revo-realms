@@ -11,6 +11,7 @@ const { PARTICLE_COUNT } = config;
 
 export class WindParticles {
   private particlesCompute = new WindParticlesCompute();
+  private material = new WindParticlesMaterial(this.particlesCompute);
   private computeTask: ComputeTask;
   private mesh: InstancedMesh;
 
@@ -25,13 +26,13 @@ export class WindParticles {
     this.computeTask.init();
     this.registerPrewarmTask();
     eventBus.on("engine-render-update", this.onEngineUpdate);
-    debugWindParticles();
+    debugWindParticles([this.material]);
   }
 
   private createMesh() {
     const mesh = new InstancedMesh(
       new CircleGeometry(0.5, 8),
-      new WindParticlesMaterial(this.particlesCompute),
+      this.material,
       PARTICLE_COUNT,
     );
     mesh.visible = false;

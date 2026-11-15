@@ -1,11 +1,18 @@
 import { debugPanel } from "../../systems";
 import { uniforms } from "./pineTreesConfig";
+import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
 
-export const debugPineTrees = () => {
-  const folder = debugPanel.panel.addFolder({
-    title: "🌲 Pine Trees",
+export const debugPineTrees = (materials: WireframeToggle[]) => {
+  const folder = debugPanel.world.addFolder({
+    title: "Pine trees",
     expanded: false,
   });
+  const wireframe = { isEnabled: false };
+  folder
+    .addBinding(wireframe, "isEnabled", { label: "Wireframe" })
+    .on("change", () => {
+      for (const material of materials) material.toggleWireframe();
+    });
   const canopy = folder.addFolder({
     title: "Canopy",
   });

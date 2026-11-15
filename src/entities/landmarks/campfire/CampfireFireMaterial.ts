@@ -16,15 +16,15 @@ import {
   CustomBlending,
   OneFactor,
   OneMinusSrcAlphaFactor,
-  SpriteNodeMaterial,
 } from "three/webgpu";
 import { assets } from "../../../systems";
 import { config } from "./campfireFireConfig";
 import type { CampfireFireCompute } from "./CampfireFireCompute";
+import { WireframeSpriteMaterial } from "../../../systems/rendering/WireframeMaterials";
 
 const { SCALE, HEIGHT, BLOOM } = config;
 
-export class CampfireFireMaterial extends SpriteNodeMaterial {
+export class CampfireFireMaterial extends WireframeSpriteMaterial {
   constructor(compute: CampfireFireCompute) {
     super();
     this.transparent = true;

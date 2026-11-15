@@ -39,16 +39,10 @@ export class PineTrees {
     if (!canopyBounds) throw new Error("Pine canopy has no bounding box");
     const crownHeight = canopyBounds.max.y;
 
-    const barkMesh = this.createInstancedMesh(
-      bark,
-      new PineTreesBarkMaterial(crownHeight),
-      0,
-    );
-    const canopyMesh = this.createInstancedMesh(
-      canopy,
-      new PineTreesCanopyMaterial(crownHeight),
-      1,
-    );
+    const barkMaterial = new PineTreesBarkMaterial(crownHeight);
+    const canopyMaterial = new PineTreesCanopyMaterial(crownHeight);
+    const barkMesh = this.createInstancedMesh(bark, barkMaterial, 0);
+    const canopyMesh = this.createInstancedMesh(canopy, canopyMaterial, 1);
     stage.mainScene.add(barkMesh, canopyMesh);
     graphics.vsmPass.registerCaster(barkMesh);
     graphics.vsmPass.registerCaster(canopyMesh, {
@@ -58,7 +52,7 @@ export class PineTrees {
     createPineTreesColliders(collider.matrix, matrices);
 
     eventBus.on("engine-render-update", this.onEngineUpdate);
-    debugPineTrees();
+    debugPineTrees([barkMaterial, canopyMaterial]);
   }
 
   private onEngineUpdate = () => {

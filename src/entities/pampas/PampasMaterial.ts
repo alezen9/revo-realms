@@ -12,16 +12,17 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { DoubleSide, MeshBasicNodeMaterial } from "three/webgpu";
+import { DoubleSide } from "three/webgpu";
 import { assets, lighting, wind } from "../../systems";
 import { gameTime } from "../../systems/time/gameTime";
 import { config, uniforms } from "./pampasConfig";
 import { type PampasCompute } from "./PampasCompute";
+import { WireframeBasicMaterial } from "../../systems/rendering/WireframeMaterials";
 
 const { MIN_HEIGHT, MAX_HEIGHT, MIN_THICKNESS, MAX_THICKNESS, PLANT_HEIGHT } =
   config;
 
-export class PampasMaterial extends MeshBasicNodeMaterial {
+export class PampasMaterial extends WireframeBasicMaterial {
   constructor(pampasCompute: PampasCompute) {
     super();
     this.side = DoubleSide;

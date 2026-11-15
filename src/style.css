@@ -32,6 +32,8 @@ body {
   width: 340px !important;
   z-index: 1;
   left: 0.5rem;
+  max-height: calc(100dvh - 1rem);
+  overflow-y: auto;
 }
 
 hr {

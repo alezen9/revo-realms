@@ -97,7 +97,7 @@ export class Koi {
     this.lake = { fishes, field };
 
     eventBus.on("engine-render-update", this.onEngineUpdate);
-    debugKoi();
+    debugKoi(fishes.map(({ material }) => material));
   }
 
   private onEngineUpdate = ({ player, delta }: State) => {

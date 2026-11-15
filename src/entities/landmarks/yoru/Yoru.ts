@@ -9,11 +9,12 @@ export class Yoru {
   constructor() {
     const sword = assets.getMesh("yoru", assets.resources.yoruModel);
     placeAtAnchor("yoru", [sword]);
-    sword.material = new YoruMaterial();
+    const material = new YoruMaterial();
+    sword.material = material;
     stage.mainScene.add(sword);
     graphics.vsmPass.registerCaster(sword);
     createSwordCollider(sword, config.BLADE);
     createSwordCollider(sword, config.GUARD);
-    debugYoru();
+    debugYoru([material]);
   }
 }

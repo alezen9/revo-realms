@@ -1,12 +1,12 @@
 import { float, hash, instanceIndex, mix, smoothstep, step } from "three/tsl";
-import { SpriteNodeMaterial } from "three/webgpu";
 import { wind } from "../../systems";
 import { config, uniforms } from "./windParticlesConfig";
 import type { WindParticlesCompute } from "./WindParticlesCompute";
+import { WireframeSpriteMaterial } from "../../systems/rendering/WireframeMaterials";
 
 const { VARIATION_SEED_OFFSET, PARTICLE_LIFETIME } = config;
 
-export class WindParticlesMaterial extends SpriteNodeMaterial {
+export class WindParticlesMaterial extends WireframeSpriteMaterial {
   constructor(particlesCompute: WindParticlesCompute) {
     super();
 

@@ -15,7 +15,7 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { MeshBasicNodeMaterial, type Node } from "three/webgpu";
+import { type Node } from "three/webgpu";
 import { assets, lighting, wind } from "../../systems";
 import { gameTime } from "../../systems/time/gameTime";
 import { uniforms } from "./flowersConfig";
@@ -26,6 +26,7 @@ import {
   getSpecies,
   getYOffset,
 } from "./FlowersCompute";
+import { WireframeBasicMaterial } from "../../systems/rendering/WireframeMaterials";
 
 const getFlowerLocalPosition = (
   flowersCompute: FlowersCompute,
@@ -87,7 +88,7 @@ const getFlowerLocalPosition = (
   return sourcePosition.mul(scale).add(flowerBase).add(swayOffset);
 };
 
-export class FlowersMaterial extends MeshBasicNodeMaterial {
+export class FlowersMaterial extends WireframeBasicMaterial {
   constructor(flowersCompute: FlowersCompute) {
     super();
     this.stencilWrite = false;

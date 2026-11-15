@@ -12,7 +12,8 @@ export class GokuStatue {
     const gokuStatue = assets.getMesh("goku-statue", gokuStatueModel);
     const collider = assets.getMesh("goku-statue-collider", gokuStatueModel);
     placeAtAnchor("goku-statue", [gokuStatue, collider]);
-    gokuStatue.material = new GokuStatueMaterial();
+    const material = new GokuStatueMaterial();
+    gokuStatue.material = material;
     stage.mainScene.add(gokuStatue);
     graphics.vsmPass.registerCaster(gokuStatue, this.shadowSettings);
     createGokuStatueCollider(collider);
@@ -23,6 +24,6 @@ export class GokuStatue {
       position: gokuStatue.position,
       arrivalRadius: 20,
     });
-    debugGokuStatue(gokuStatue, this.shadowSettings);
+    debugGokuStatue(gokuStatue, this.shadowSettings, [material]);
   }
 }

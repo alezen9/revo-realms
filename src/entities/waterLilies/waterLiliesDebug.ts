@@ -1,11 +1,18 @@
 import { debugPanel } from "../../systems";
 import { uniforms } from "./waterLiliesConfig";
+import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
 
-export const debugWaterLilies = () => {
-  const folder = debugPanel.panel.addFolder({
-    title: "🪷 Water lilies",
+export const debugWaterLilies = (materials: WireframeToggle[]) => {
+  const folder = debugPanel.world.addFolder({
+    title: "Water lilies",
     expanded: false,
   });
+  const wireframe = { isEnabled: false };
+  folder
+    .addBinding(wireframe, "isEnabled", { label: "Wireframe" })
+    .on("change", () => {
+      for (const material of materials) material.toggleWireframe();
+    });
   folder.addBinding(uniforms.uTint, "value", {
     label: "Tint",
     view: "color",

@@ -22,11 +22,9 @@ export class DragonBalls {
     const { dragonBallsModel } = assets.resources;
     const sphere = assets.getMesh("dragon-ball", dragonBallsModel);
     const star = assets.getMesh("dragon-ball-star", dragonBallsModel);
-    const balls = new InstancedMesh(
-      sphere.geometry,
-      new DragonBallsMaterial(),
-      BALL_COUNT,
-    );
+    const ballMaterial = new DragonBallsMaterial();
+    const starMaterial = new DragonBallStarsMaterial();
+    const balls = new InstancedMesh(sphere.geometry, ballMaterial, BALL_COUNT);
     balls.name = "dragon-balls";
     for (let ballIndex = 0; ballIndex < BALL_COUNT; ballIndex++) {
       const ball = new Object3D();
@@ -37,11 +35,7 @@ export class DragonBalls {
     }
 
     const starCapacity = (BALL_COUNT * (BALL_COUNT + 1)) / 2;
-    this.stars = new InstancedMesh(
-      star.geometry,
-      new DragonBallStarsMaterial(),
-      starCapacity,
-    );
+    this.stars = new InstancedMesh(star.geometry, starMaterial, starCapacity);
     this.stars.name = "dragon-ball-stars";
     this.layStars();
 
@@ -52,6 +46,7 @@ export class DragonBalls {
       this.shadowSettings,
       this.starSettings,
       this.layStars,
+      [ballMaterial, starMaterial],
     );
   }
 

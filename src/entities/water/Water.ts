@@ -14,8 +14,9 @@ export class Water {
     );
     this.lakeSurface = lakeSurface;
 
-    lakeSurface.material = new WaterMaterial(lakeSurface.matrixWorld);
-    debugWater();
+    const material = new WaterMaterial(lakeSurface.matrixWorld);
+    lakeSurface.material = material;
+    debugWater([material]);
 
     const { boundingSphere } = lakeSurface.geometry;
     if (!boundingSphere) throw new Error("Lake surface has no bounding sphere");

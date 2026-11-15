@@ -241,7 +241,7 @@ export class VSMPass {
       step: 0.5,
     });
     folder.addBinding(vsmSoftReceiverLevelBias, "value", {
-      label: "Soft receiver blur level",
+      label: "Soft receiver level bias",
       min: 0,
       max: 4,
       step: 1,

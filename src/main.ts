@@ -16,23 +16,11 @@ import {
   stage,
 } from "./systems";
 
-const hasWebGpuSupportAsync = async () => {
-  if (!navigator.gpu) return false;
-
-  try {
-    const adapter = await navigator.gpu.requestAdapter({
-      powerPreference: "high-performance",
-    });
-    return adapter !== null;
-  } catch {
-    return false;
-  }
-};
-
 const setupSystemsAsync = async () => {
   eventBus.emit("engine-loading-core-progress", 0);
   await debugPanel.initAsync();
   await graphics.init();
+  if (!graphics.hasWebGpuBackend) return false;
   if (TOOLING_FLAGS.debug)
     new DebugCameraControls(stage, graphics.canvas, eventBus, debugPanel);
   await performanceMonitor.initAsync();
@@ -43,23 +31,22 @@ const setupSystemsAsync = async () => {
   sound
     .initAsync()
     .catch((error) => console.error("[setup] Audio init failed.", error)); // bg loading
+  return true;
 };
 
 const bootstrap = async () => {
   mountUi();
 
-  const doesSupportWebGpu = await hasWebGpuSupportAsync();
-  if (!doesSupportWebGpu) {
-    console.error("[main] Startup failed.", "WebGPU is required");
-    eventBus.emit("engine-loading-failed", {
-      headline: "WebGPU is required",
-      hint: "This experience relies on WebGPU-specific rendering and simulation features. Please use a browser and device that support WebGPU.",
-    });
-    return;
-  }
-
   try {
-    await setupSystemsAsync();
+    const hasWebGpu = await setupSystemsAsync();
+    if (!hasWebGpu) {
+      console.error("[main] Startup failed.", "WebGPU is required");
+      eventBus.emit("engine-loading-failed", {
+        headline: "WebGPU is required",
+        hint: "This experience relies on WebGPU-specific rendering and simulation features. Please use a browser and device that support WebGPU.",
+      });
+      return;
+    }
     const game = new Game();
     eventBus.emit("engine-loading-core-progress", 90);
 

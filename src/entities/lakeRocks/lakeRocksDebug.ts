@@ -1,17 +1,25 @@
 import type { Mesh } from "three";
 import { debugPanel, graphics } from "../../systems";
 import { uniforms } from "./lakeRocksConfig";
+import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
 
 type ShadowSettings = { depthBias: number };
 
 export const debugLakeRocks = (
   meshes: Mesh[],
   shadowSettings: ShadowSettings,
+  materials: WireframeToggle[],
 ) => {
-  const folder = debugPanel.panel.addFolder({
-    title: "🪨 Lake rocks",
+  const folder = debugPanel.world.addFolder({
+    title: "Lake rocks",
     expanded: false,
   });
+  const wireframe = { isEnabled: false };
+  folder
+    .addBinding(wireframe, "isEnabled", { label: "Wireframe" })
+    .on("change", () => {
+      for (const material of materials) material.toggleWireframe();
+    });
   folder.addBinding(uniforms.uDiffuseScale, "value", {
     label: "Diffuse scale",
     min: 0,

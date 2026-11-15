@@ -9,14 +9,14 @@ import {
   uv,
   vec3,
 } from "three/tsl";
-import { MeshBasicNodeMaterial } from "three/webgpu";
 import { wind } from "../../systems";
 import { config, uniforms } from "./windStreaksConfig";
 import type { WindStreaksCompute } from "./WindStreaksCompute";
+import { WireframeBasicMaterial } from "../../systems/rendering/WireframeMaterials";
 
 const { SPINE_POINT_COUNT, SEGMENT_COUNT } = config;
 
-export class WindStreaksMaterial extends MeshBasicNodeMaterial {
+export class WindStreaksMaterial extends WireframeBasicMaterial {
   constructor(streaksCompute: WindStreaksCompute) {
     super();
 

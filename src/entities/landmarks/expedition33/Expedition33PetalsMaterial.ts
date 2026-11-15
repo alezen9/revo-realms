@@ -1,4 +1,4 @@
-import { DoubleSide, MeshBasicNodeMaterial } from "three/webgpu";
+import { DoubleSide } from "three/webgpu";
 import {
   TWO_PI,
   float,
@@ -11,6 +11,8 @@ import {
   uv,
   vec3,
 } from "three/tsl";
+import { WireframeBasicMaterial } from "../../../systems/rendering/WireframeMaterials";
+import { getPetalMask } from "../../../shaders/petals";
 import { petalConfig, petalUniforms } from "./expedition33PetalsConfig";
 import {
   SEED_STREAMS,
@@ -19,22 +21,23 @@ import {
   type Expedition33PetalsCompute,
 } from "./Expedition33PetalsCompute";
 
-const { GROW_END, SHRINK_START } = petalConfig;
+const { FADE_IN_END, FADE_OUT_START } = petalConfig;
 
-export class Expedition33PetalsMaterial extends MeshBasicNodeMaterial {
+export class Expedition33PetalsMaterial extends WireframeBasicMaterial {
   constructor(compute: Expedition33PetalsCompute) {
     super();
     this.side = DoubleSide;
+    this.transparent = true;
+    this.depthWrite = false;
 
     const petal = compute.petals.element(instanceIndex);
     const age = petal.w;
     const lifeRatio = age.div(getLifetime(instanceIndex));
-    const grow = smoothstep(0, GROW_END, lifeRatio);
-    const shrink = smoothstep(SHRINK_START, 1, lifeRatio).oneMinus();
+    const fadeIn = smoothstep(0, FADE_IN_END, lifeRatio);
+    const fadeOut = smoothstep(FADE_OUT_START, 1, lifeRatio).oneMinus();
 
     const sizeSeed = getPetalSeed(instanceIndex, SEED_STREAMS.size);
-    const sizeVariation = mix(0.6, 1.4, sizeSeed.mul(sizeSeed));
-    const size = petalUniforms.uSize.mul(sizeVariation).mul(grow).mul(shrink);
+    const size = petalUniforms.uSize.mul(mix(0.7, 1.3, sizeSeed));
 
     const tilt = vec3(
       getPetalSeed(instanceIndex, SEED_STREAMS.tiltX),
@@ -54,12 +57,14 @@ export class Expedition33PetalsMaterial extends MeshBasicNodeMaterial {
       petal.xyz,
     );
 
+    this.opacityNode = getPetalMask(uv()).mul(fadeIn).mul(fadeOut);
+
     const whiteSeed = getPetalSeed(instanceIndex, SEED_STREAMS.white);
     const isWhite = step(float(1).sub(petalUniforms.uWhiteShare), whiteSeed);
-    const shadeSeed = getPetalSeed(instanceIndex, SEED_STREAMS.shade);
-    const shade = mix(0.8, 1, shadeSeed);
-    const towardTipShade = mix(0.85, 1, uv().y);
-    const petalColor = mix(petalUniforms.uRed, petalUniforms.uWhite, isWhite);
-    this.colorNode = petalColor.mul(shade).mul(towardTipShade);
+    this.colorNode = mix(
+      petalUniforms.uBordeaux,
+      petalUniforms.uWhite,
+      isWhite,
+    );
   }
 }

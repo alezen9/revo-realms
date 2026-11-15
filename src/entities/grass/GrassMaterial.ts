@@ -14,7 +14,6 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { SpriteNodeMaterial } from "three/webgpu";
 import { config, uniforms } from "./config";
 import type { GrassCompute } from "./GrassCompute";
 import {
@@ -33,8 +32,9 @@ import {
   getScale,
   getYOffset,
 } from "./GrassBladeData";
+import { WireframeSpriteMaterial } from "../../systems/rendering/WireframeMaterials";
 
-export class GrassMaterial extends SpriteNodeMaterial {
+export class GrassMaterial extends WireframeSpriteMaterial {
   constructor(compute: GrassCompute) {
     super();
 

@@ -135,9 +135,9 @@ const computeStochasticVisibility = Fn<StochasticVisibilityArgs, Node<"float">>(
     );
     const keepProbability = densityKeepProbability.mul(screenKeepProbability);
     const randomThreshold = hash(bladeIndex.add(9176));
-    const enterThreshold = randomThreshold.add(uniforms.uStochasticHysteresis);
+    const enterThreshold = randomThreshold.add(config.STOCHASTIC_HYSTERESIS);
     const stayThreshold = max(
-      randomThreshold.sub(uniforms.uStochasticHysteresis),
+      randomThreshold.sub(config.STOCHASTIC_HYSTERESIS),
       EPSILON,
     );
     const enterVisibility = step(enterThreshold, keepProbability);
@@ -580,7 +580,7 @@ const writeVisibleBlades = (
         );
         const trailResponseRate = mix(
           uniforms.uTrailGrowthRate,
-          uniforms.uKDown,
+          uniforms.uCrushSpeed,
           trailContact,
         );
         const trailFactor = min(trailResponseRate.mul(gameDeltaTime), 1);

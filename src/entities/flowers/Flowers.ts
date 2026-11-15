@@ -71,7 +71,7 @@ export class Flowers {
     this.computeTask.init();
 
     eventBus.on("engine-render-update", this.onEngineUpdate);
-    debugFlowers();
+    debugFlowers([material, this.petals.material]);
   }
 
   private createGeometry() {

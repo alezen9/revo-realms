@@ -125,7 +125,7 @@ export class WaterLilies {
     this.activeArea.radius += ACTIVE_MARGIN;
 
     eventBus.on("engine-render-update", this.onEngineUpdate);
-    debugWaterLilies();
+    debugWaterLilies([material]);
   }
 
   private onEngineUpdate = ({ player, delta }: State) => {

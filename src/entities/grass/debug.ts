@@ -1,12 +1,23 @@
 import { debugPanel } from "../../systems";
 import { srgbColorTarget } from "../../systems/debug/tweakpaneColor";
 import type { GrassConfig, GrassUniforms } from "./config";
+import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
 
-export const debugGrass = (uniforms: GrassUniforms, config: GrassConfig) => {
-  const folder = debugPanel.panel.addFolder({
-    title: "🌱 Grass",
+export const debugGrass = (
+  uniforms: GrassUniforms,
+  config: GrassConfig,
+  materials: WireframeToggle[],
+) => {
+  const folder = debugPanel.world.addFolder({
+    title: "Grass",
     expanded: false,
   });
+  const wireframe = { isEnabled: false };
+  folder
+    .addBinding(wireframe, "isEnabled", { label: "Wireframe" })
+    .on("change", () => {
+      for (const material of materials) material.toggleWireframe();
+    });
 
   const color = folder.addFolder({ title: "Color" });
   color.addBinding(srgbColorTarget(uniforms.uTipColor.value), "value", {
@@ -35,13 +46,13 @@ export const debugGrass = (uniforms: GrassUniforms, config: GrassConfig) => {
     color: { type: "float" },
   });
   color.addBinding(uniforms.uColorMixFactor, "value", {
-    label: "Mix factor",
+    label: "Color mix factor",
     min: 0,
     max: 1,
     step: 0.01,
   });
   color.addBinding(uniforms.uColorVariationStrength, "value", {
-    label: "Olive variation",
+    label: "Color variation",
     min: 0,
     max: 1,
     step: 0.01,
@@ -75,7 +86,7 @@ export const debugGrass = (uniforms: GrassUniforms, config: GrassConfig) => {
     step: 0.01,
   });
   lighting.addBinding(uniforms.uLightExposure, "value", {
-    label: "Exposure",
+    label: "Light exposure",
     min: 0,
     max: 3,
     step: 0.01,
@@ -160,7 +171,7 @@ export const debugGrass = (uniforms: GrassUniforms, config: GrassConfig) => {
     step: 0.001,
   });
   wind.addBinding(uniforms.uWindLull, "value", {
-    label: "Calm floor",
+    label: "Wind lull",
     min: 0,
     max: 1,
     step: 0.01,
@@ -179,7 +190,7 @@ export const debugGrass = (uniforms: GrassUniforms, config: GrassConfig) => {
   });
   wind
     .addBinding(uniforms.uDetailedWindRadius, "value", {
-      label: "Detailed radius",
+      label: "Detailed wind radius",
       min: 0,
       max: config.TILE_HALF_SIZE * Math.SQRT2,
       step: 1,
@@ -193,13 +204,13 @@ export const debugGrass = (uniforms: GrassUniforms, config: GrassConfig) => {
         outerRadius * outerRadius;
     });
   wind.addBinding(uniforms.uWindCurveP1, "value", {
-    label: "Wind curve short",
+    label: "Wind curve P1",
     min: 0,
     max: 1,
     step: 0.01,
   });
   wind.addBinding(uniforms.uWindCurveP2, "value", {
-    label: "Wind curve tall",
+    label: "Wind curve P2",
     min: 0,
     max: 1,
     step: 0.01,
@@ -246,36 +257,30 @@ export const debugGrass = (uniforms: GrassUniforms, config: GrassConfig) => {
     max: 1,
     step: 0.01,
   });
-  density.addBinding(uniforms.uStochasticHysteresis, "value", {
-    label: "Stochastic hysteresis",
-    min: 0,
-    max: 0.5,
-    step: 0.01,
-  });
 
   const culling = folder.addFolder({
     title: "Culling",
   });
   culling.addBinding(uniforms.uCullPadNDCX, "value", {
-    label: "Horizontal pad",
+    label: "Cull pad X",
     min: 0,
     max: 2,
     step: 0.01,
   });
   culling.addBinding(uniforms.uCullPadNDCYNear, "value", {
-    label: "Near vertical pad",
+    label: "Cull pad Y near",
     min: 0,
     max: 2,
     step: 0.01,
   });
   culling.addBinding(uniforms.uCullPadNDCYFar, "value", {
-    label: "Far vertical pad",
+    label: "Cull pad Y far",
     min: 0,
     max: 2,
     step: 0.01,
   });
   culling.addBinding(uniforms.uClumpBoundMultiplier, "value", {
-    label: "Clump bound",
+    label: "Clump bound multiplier",
     min: 0.5,
     max: 2,
     step: 0.05,
@@ -291,14 +296,14 @@ export const debugGrass = (uniforms: GrassUniforms, config: GrassConfig) => {
     step: 0.005,
   });
   width.addBinding(uniforms.uWidthFarGain, "value", {
-    label: "Far width gain",
+    label: "Width far gain",
     min: 1,
     max: 10,
     step: 0.05,
   });
   width
     .addBinding(uniforms.uWidthNearRadius, "value", {
-      label: "Gain start radius",
+      label: "Width near radius",
       min: 0,
       max: config.TILE_HALF_SIZE,
       step: 0.5,
@@ -308,7 +313,7 @@ export const debugGrass = (uniforms: GrassUniforms, config: GrassConfig) => {
     });
   width
     .addBinding(uniforms.uWidthFarRadius, "value", {
-      label: "Gain full radius",
+      label: "Width far radius",
       min: 0,
       max: config.TILE_HALF_SIZE,
       step: 0.5,
@@ -327,7 +332,7 @@ export const debugGrass = (uniforms: GrassUniforms, config: GrassConfig) => {
     });
   lod
     .addBinding(uniforms.uLod0Radius, "value", {
-      label: "Near radius",
+      label: "LOD 0 radius",
       min: 0,
       max: config.TILE_HALF_SIZE,
       step: 0.5,
@@ -337,7 +342,7 @@ export const debugGrass = (uniforms: GrassUniforms, config: GrassConfig) => {
     });
   lod
     .addBinding(uniforms.uLod1Radius, "value", {
-      label: "Mid radius",
+      label: "LOD 1 radius",
       min: 0,
       max: config.TILE_HALF_SIZE,
       step: 0.5,
@@ -361,8 +366,8 @@ export const debugGrass = (uniforms: GrassUniforms, config: GrassConfig) => {
     max: 1,
     step: 0.01,
   });
-  trail.addBinding(uniforms.uKDown, "value", {
-    label: "Crushing speed",
+  trail.addBinding(uniforms.uCrushSpeed, "value", {
+    label: "Crush speed",
     min: 0,
     max: 100,
     step: 1,
@@ -388,7 +393,7 @@ export const debugGrass = (uniforms: GrassUniforms, config: GrassConfig) => {
     title: "General",
   });
   general.addBinding(uniforms.uBaseBending, "value", {
-    label: "Base bend",
+    label: "Base bending",
     min: -Math.PI * 2,
     max: Math.PI * 2,
     step: 0.01,
@@ -412,7 +417,7 @@ export const debugGrass = (uniforms: GrassUniforms, config: GrassConfig) => {
     step: 0.01,
   });
   general.addBinding(uniforms.uSpriteRotationRandomness, "value", {
-    label: "Sprite rotation",
+    label: "Sprite rotation randomness",
     min: 0,
     max: Math.PI * 0.5,
     step: 0.01,

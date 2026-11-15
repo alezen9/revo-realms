@@ -6,6 +6,15 @@ import type {
 } from "tweakpane";
 import { TOOLING_FLAGS } from "./toolingFlags";
 
+const TABS = [
+  { key: "engine", icon: "⚙️", title: "Engine" },
+  { key: "rendering", icon: "⭐️", title: "Rendering" },
+  { key: "lighting", icon: "💡", title: "Lighting" },
+  { key: "world", icon: "🌍", title: "World" },
+  { key: "landmarks", icon: "🏛️", title: "Landmarks" },
+  { key: "player", icon: "⚽️", title: "Player" },
+] as const;
+
 type BindingTarget = Parameters<FolderApi["addBinding"]>[0];
 type ChangeHandler<T> = (event: TpChangeEvent<T>) => void;
 
@@ -99,23 +108,31 @@ class PendingFolder implements DebugFolder {
 }
 
 export class DebugPanel {
-  readonly panel: DebugFolder = new DeadFolder();
-  private pending?: PendingFolder;
-
-  constructor() {
-    if (!TOOLING_FLAGS.debug) return;
-    this.pending = new PendingFolder();
-    this.panel = this.pending;
-  }
+  readonly engine = createTabFolder();
+  readonly rendering = createTabFolder();
+  readonly lighting = createTabFolder();
+  readonly world = createTabFolder();
+  readonly landmarks = createTabFolder();
+  readonly player = createTabFolder();
 
   async initAsync() {
-    const { pending } = this;
-    if (!pending) return;
+    if (!TOOLING_FLAGS.debug) return;
 
     const { Pane } = await import("tweakpane");
     const pane = new Pane({ title: "Revo Realms" });
     const { parentElement } = pane.element;
     if (parentElement) parentElement.classList.add("debug-panel");
-    pending.attach(pane);
+    const tab = pane.addTab({
+      pages: TABS.map(({ icon }) => ({ title: icon })),
+    });
+    for (const [index, { key, icon, title }] of TABS.entries()) {
+      const page = tab.pages[index];
+      page.addButton({ title: `${icon} ${title}` });
+      const folder = this[key];
+      if (folder instanceof PendingFolder) folder.attach(page);
+    }
   }
 }
+
+const createTabFolder = (): DebugFolder =>
+  TOOLING_FLAGS.debug ? new PendingFolder() : new DeadFolder();

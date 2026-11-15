@@ -1,11 +1,18 @@
-import { debugPanel } from "../../../systems";
+import { swordGraveyardFolder } from "../swordGraveyardDebug";
 import { uniforms } from "./dragonSlayerSwordConfig";
+import type { WireframeToggle } from "../../../systems/rendering/WireframeMaterials";
 
-export const debugDragonSlayerSword = () => {
-  const folder = debugPanel.panel.addFolder({
-    title: "🗡️ Berserk",
+export const debugDragonSlayerSword = (materials: WireframeToggle[]) => {
+  const folder = swordGraveyardFolder.addFolder({
+    title: "Dragon Slayer",
     expanded: false,
   });
+  const wireframe = { isEnabled: false };
+  folder
+    .addBinding(wireframe, "isEnabled", { label: "Wireframe" })
+    .on("change", () => {
+      for (const material of materials) material.toggleWireframe();
+    });
   folder.addBinding(uniforms.uDiffuseScale, "value", {
     label: "Diffuse scale",
     min: 0,

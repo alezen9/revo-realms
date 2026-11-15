@@ -33,16 +33,15 @@ export class LakePlants {
     ];
 
     const matrix = new Matrix4();
+    const materials: LakePlantsMaterial[] = [];
     for (const { name, model, placements, diffuse, tintVariety } of kinds) {
       const { geometry } = assets.getMesh(name, model);
       const { buffer, byteOffset, byteLength } = placements;
       const matrices = new Float32Array(buffer, byteOffset, byteLength / 4);
 
-      const mesh = new InstancedMesh(
-        geometry,
-        new LakePlantsMaterial(diffuse, tintVariety),
-        matrices.length / 16,
-      );
+      const material = new LakePlantsMaterial(diffuse, tintVariety);
+      materials.push(material);
+      const mesh = new InstancedMesh(geometry, material, matrices.length / 16);
       for (let index = 0; index < mesh.count; index++)
         mesh.setMatrixAt(index, matrix.fromArray(matrices, index * 16));
       mesh.name = name;
@@ -52,6 +51,6 @@ export class LakePlants {
       });
     }
 
-    debugLakePlants();
+    debugLakePlants(materials);
   }
 }

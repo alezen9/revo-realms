@@ -1,9 +1,9 @@
 import { float, mix, mrt, normalWorld, texture, uv, vec4 } from "three/tsl";
-import { MeshBasicNodeMaterial } from "three/webgpu";
 import { assets, lighting } from "../../systems";
 import { uniforms } from "./lakeRocksConfig";
+import { WireframeBasicMaterial } from "../../systems/rendering/WireframeMaterials";
 
-export class LakeRocksMaterial extends MeshBasicNodeMaterial {
+export class LakeRocksMaterial extends WireframeBasicMaterial {
   constructor() {
     super();
     const rockUv = uv().mul(uniforms.uUvScale);

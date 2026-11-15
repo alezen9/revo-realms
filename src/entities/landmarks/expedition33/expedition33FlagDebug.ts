@@ -1,63 +1,75 @@
 import { debugPanel } from "../../../systems";
 import { uniforms } from "./expedition33FlagConfig";
 import { petalUniforms } from "./expedition33PetalsConfig";
+import type { WireframeToggle } from "../../../systems/rendering/WireframeMaterials";
 
-export const debugExpedition33Flag = () => {
-  const folder = debugPanel.panel.addFolder({
-    title: "🚩 Expedition 33",
+export const debugExpedition33Flag = (materials: WireframeToggle[]) => {
+  const folder = debugPanel.landmarks.addFolder({
+    title: "Expedition 33",
     expanded: false,
   });
-  folder.addBinding(uniforms.uWindStrength, "value", {
+  const wireframe = { isEnabled: false };
+  folder
+    .addBinding(wireframe, "isEnabled", { label: "Wireframe" })
+    .on("change", () => {
+      for (const material of materials) material.toggleWireframe();
+    });
+  const cloth = folder.addFolder({
+    title: "Cloth simulation",
+    expanded: false,
+  });
+  const material = folder.addFolder({ title: "Flag", expanded: false });
+  cloth.addBinding(uniforms.uWindStrength, "value", {
     label: "Wind strength",
     min: 0,
     max: 2,
   });
-  folder.addBinding(uniforms.uWindSpeed, "value", {
+  cloth.addBinding(uniforms.uWindSpeed, "value", {
     label: "Wind speed",
     min: 0,
     max: 20,
   });
-  folder.addBinding(uniforms.uDrag, "value", {
+  cloth.addBinding(uniforms.uDrag, "value", {
     label: "Drag",
     min: 0,
     max: 10,
   });
-  folder.addBinding(uniforms.uLift, "value", {
+  cloth.addBinding(uniforms.uLift, "value", {
     label: "Lift",
     min: 0,
     max: 10,
   });
-  folder.addBinding(uniforms.uGustStrength, "value", {
+  cloth.addBinding(uniforms.uGustStrength, "value", {
     label: "Gust strength",
     min: 0,
     max: 1,
   });
-  folder.addBinding(uniforms.uGustSpeed, "value", {
+  cloth.addBinding(uniforms.uGustSpeed, "value", {
     label: "Gust speed",
     min: 0,
     max: 1,
   });
-  folder.addBinding(uniforms.uGravity, "value", {
+  cloth.addBinding(uniforms.uGravity, "value", {
     label: "Gravity",
     min: 0,
     max: 20,
   });
-  folder.addBinding(uniforms.uDamping, "value", {
+  cloth.addBinding(uniforms.uDamping, "value", {
     label: "Damping",
     min: 0,
     max: 8,
   });
-  folder.addBinding(uniforms.uCollisionPadding, "value", {
+  cloth.addBinding(uniforms.uCollisionPadding, "value", {
     label: "Collision padding",
     min: 0,
     max: 1,
   });
-  folder.addBinding(uniforms.uDiffuseScale, "value", {
+  material.addBinding(uniforms.uDiffuseScale, "value", {
     label: "Diffuse scale",
     min: 0,
     max: 6,
   });
-  folder.addBinding(uniforms.uEmissive, "value", {
+  material.addBinding(uniforms.uEmissive, "value", {
     label: "Emissive",
     min: 0,
     max: 40,
@@ -66,6 +78,16 @@ export const debugExpedition33Flag = () => {
   const petals = folder.addFolder({
     title: "Petals",
     expanded: false,
+  });
+  petals.addBinding(petalUniforms.uCalmShedRate, "value", {
+    label: "Calm shed rate",
+    min: 0,
+    max: 0.1,
+  });
+  petals.addBinding(petalUniforms.uWindShedRate, "value", {
+    label: "Wind shed rate",
+    min: 0,
+    max: 0.5,
   });
   petals.addBinding(petalUniforms.uFallSpeed, "value", {
     label: "Fall speed",
@@ -92,15 +114,10 @@ export const debugExpedition33Flag = () => {
     min: 0.1,
     max: 6,
   });
-  petals.addBinding(petalUniforms.uInheritedSpeed, "value", {
-    label: "Inherited speed",
-    min: 0,
-    max: 1,
-  });
   petals.addBinding(petalUniforms.uSize, "value", {
     label: "Size",
     min: 0.05,
-    max: 1.5,
+    max: 0.6,
     step: 0.01,
   });
   petals.addBinding(petalUniforms.uWhiteShare, "value", {
@@ -109,8 +126,8 @@ export const debugExpedition33Flag = () => {
     max: 1,
     step: 0.01,
   });
-  petals.addBinding(petalUniforms.uRed, "value", {
-    label: "Red",
+  petals.addBinding(petalUniforms.uBordeaux, "value", {
+    label: "Bordeaux",
     view: "color",
     color: { type: "float" },
   });

@@ -1,7 +1,6 @@
-import { InstancedMesh, Vector3 } from "three";
+import { InstancedMesh, PlaneGeometry, Vector3 } from "three";
 import { graphics, stage } from "../../systems";
 import type { ComputeTask } from "../../systems/rendering/ComputeTask";
-import { createExpedition33PetalsGeometry } from "../landmarks/expedition33/expedition33PetalsGeometry";
 import { petalConfig, petalUniforms } from "./flowersPetalsConfig";
 import { FlowersPetalsCompute } from "./FlowersPetalsCompute";
 import { FlowersPetalsMaterial } from "./FlowersPetalsMaterial";
@@ -11,6 +10,7 @@ const SHED_SEED_STEP = 0x9e3779b1;
 
 export class FlowersPetals {
   readonly compute = new FlowersPetalsCompute();
+  readonly material = new FlowersPetalsMaterial(this.compute);
   private computeTask: ComputeTask;
   private playerStep = new Vector3();
   private previousPlayerPosition = new Vector3();
@@ -25,8 +25,8 @@ export class FlowersPetals {
     this.computeTask.init();
 
     const mesh = new InstancedMesh(
-      createExpedition33PetalsGeometry(),
-      new FlowersPetalsMaterial(this.compute),
+      new PlaneGeometry(1, 1),
+      this.material,
       COUNT,
     );
     mesh.name = "flowers-petals";

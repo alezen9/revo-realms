@@ -27,6 +27,7 @@ export class Player {
   private collider: Collider;
 
   private camera = new PlayerCamera(stage.playerCamera);
+  private material = new PlayerMaterial();
   private buoyancy: PlayerBuoyancy;
   private movement: PlayerMovement;
   private deformation: PlayerDeformation;
@@ -67,12 +68,12 @@ export class Player {
     eventBus.on("engine-render-update", this.onEngineUpdate);
     eventBus.on("engine-render-update-throttle-64x", this.onFallCheck);
     lighting.setTarget(this.visualRoot);
-    debugPlayer(this.collider);
+    debugPlayer(this.collider, [this.material]);
   }
 
   private createCharacterMesh() {
     const mesh = assets.getMesh("football", assets.resources.footballModel);
-    mesh.material = new PlayerMaterial();
+    mesh.material = this.material;
     mesh.position.set(0, 0, 0);
     return mesh;
   }

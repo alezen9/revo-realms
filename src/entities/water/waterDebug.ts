@@ -1,11 +1,18 @@
 import { debugPanel } from "../../systems";
 import { uniforms } from "./waterConfig";
+import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
 
-export const debugWater = () => {
-  const folder = debugPanel.panel.addFolder({
-    title: "🌊 Water",
+export const debugWater = (materials: WireframeToggle[]) => {
+  const folder = debugPanel.world.addFolder({
+    title: "Water",
     expanded: false,
   });
+  const wireframe = { isEnabled: false };
+  folder
+    .addBinding(wireframe, "isEnabled", { label: "Wireframe" })
+    .on("change", () => {
+      for (const material of materials) material.toggleWireframe();
+    });
 
   const waves = folder.addFolder({
     title: "Waves",
@@ -31,10 +38,10 @@ export const debugWater = () => {
     label: "Shininess",
   });
   highlights.addBinding(uniforms.uHighlightsGlow, "value", {
-    label: "Glow",
+    label: "Highlights glow",
   });
   highlights.addBinding(uniforms.uHighlightFresnelInfluence, "value", {
-    label: "Fresnel influence",
+    label: "Highlight fresnel influence",
   });
   highlights.addBinding(uniforms.uSunColor, "value", {
     label: "Sun color",
@@ -45,7 +52,7 @@ export const debugWater = () => {
     label: "Highlights spread",
   });
   highlights.addBinding(uniforms.uHighlightsDepthOpacityScale, "value", {
-    label: "Shoreline opacity",
+    label: "Highlights depth opacity scale",
     step: 0.001,
   });
 
@@ -73,7 +80,7 @@ export const debugWater = () => {
     color: { type: "float" },
   });
   beerLambert.addBinding(uniforms.uAbsorptionRGB, "value", {
-    label: "Absorption coeff",
+    label: "Absorption RGB",
   });
   beerLambert.addBinding(uniforms.uAbsorptionScale, "value", {
     label: "Absorption scale",
@@ -87,10 +94,10 @@ export const debugWater = () => {
     label: "Min opacity",
   });
   general.addBinding(uniforms.uMinDist, "value", {
-    label: "Min opacity distance",
+    label: "Min distance",
   });
   general.addBinding(uniforms.uMaxDist, "value", {
-    label: "Max opacity distance",
+    label: "Max distance",
   });
   general.addBinding(uniforms.uDepthDistance, "value", {
     label: "Depth distance",

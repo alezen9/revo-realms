@@ -44,7 +44,7 @@ export class Grass {
 
     eventBus.on("engine-render-update", this.onEngineUpdate);
 
-    debugGrass(uniforms, config);
+    debugGrass(uniforms, config, [this.material]);
   }
 
   private validateRequiredFeatures() {

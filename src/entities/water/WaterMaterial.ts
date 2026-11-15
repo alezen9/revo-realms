@@ -1,5 +1,4 @@
 import { Matrix4, NoBlending } from "three";
-import { MeshBasicNodeMaterial } from "three/webgpu";
 import {
   cameraFar,
   cameraNear,
@@ -27,8 +26,9 @@ import { gameTime } from "../../systems/time/gameTime";
 import { blendRNM } from "../../shaders/normals";
 import { assets, graphics } from "../../systems";
 import { uniforms } from "./waterConfig";
+import { WireframeBasicMaterial } from "../../systems/rendering/WireframeMaterials";
 
-export class WaterMaterial extends MeshBasicNodeMaterial {
+export class WaterMaterial extends WireframeBasicMaterial {
   constructor(surfaceMatrixWorld: Matrix4) {
     super();
     const { uTworld, uBworld, uNworld } = uniforms;

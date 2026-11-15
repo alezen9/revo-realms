@@ -11,7 +11,8 @@ export class DragonSlayerSword {
       assets.resources.dragonSlayerModel,
     );
     placeAtAnchor("dragon-slayer", [sword]);
-    sword.material = new DragonSlayerSwordMaterial();
+    const material = new DragonSlayerSwordMaterial();
+    sword.material = material;
     stage.mainScene.add(sword);
     graphics.vsmPass.registerCaster(sword);
     createDragonSlayerSwordCollider(sword);
@@ -22,6 +23,6 @@ export class DragonSlayerSword {
       position: sword.position,
       arrivalRadius: 20,
     });
-    debugDragonSlayerSword();
+    debugDragonSlayerSword([material]);
   }
 }

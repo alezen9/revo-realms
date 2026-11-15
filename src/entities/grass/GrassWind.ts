@@ -1,19 +1,19 @@
 import {
   Fn,
   TWO_PI,
+  exp,
   float,
   hash,
   max,
-  min,
   mix,
+  mx_noise_float,
   sin,
   smoothstep,
-  texture,
   vec2,
   vec3,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { assets, wind } from "../../systems";
+import { wind } from "../../systems";
 import { gameDeltaTime, gameTime } from "../../systems/time/gameTime";
 import { uniforms } from "./config";
 
@@ -36,6 +36,54 @@ const computeWindResponse = Fn<[bladeScale: Node<"float">], Node<"float">>(
   },
 );
 
+const computeWindField = Fn<[worldPos: Node<"vec3">], Node<"vec3">>(
+  ([worldPos]) => {
+    const windDirection = wind.uDirection;
+    const windEventIntensity = wind.uIntensityDirectional;
+
+    const perpendicularDirection = vec2(
+      windDirection.y.negate(),
+      windDirection.x,
+    );
+
+    const travel = gameTime.mul(uniforms.uWindSpeed.mul(8));
+    const fieldPosition = worldPos.xz
+      .mul(uniforms.uWindUvScale.mul(0.04))
+      .sub(windDirection.mul(travel));
+    const broadNoise = mx_noise_float(fieldPosition).toVar();
+    const detailNoise = mx_noise_float(
+      fieldPosition
+        .mul(2.7)
+        .add(perpendicularDirection.mul(travel.mul(0.35)))
+        .add(vec2(17.3, 41.7)),
+    ).toVar();
+
+    const gustField = broadNoise.mul(0.9).add(detailNoise.mul(0.35)).add(0.5);
+
+    const gustThreshold = float(1).sub(uniforms.uWindGustCoverage);
+
+    const gust = smoothstep(gustThreshold, gustThreshold.add(0.35), gustField);
+
+    const gustStrength = gust.mul(mix(1, 1.8, windEventIntensity));
+    const windStrength = uniforms.uWindStrength.mul(
+      uniforms.uWindLull.add(
+        float(1).sub(uniforms.uWindLull).mul(gustStrength),
+      ),
+    );
+
+    const directionalVeer = broadNoise
+      .mul(0.6)
+      .add(detailNoise)
+      .mul(uniforms.uWindEddyStrength);
+
+    const targetDirection = windDirection
+      .add(perpendicularDirection.mul(directionalVeer))
+      .normalize();
+
+    return vec3(targetDirection.mul(windStrength), gust);
+  },
+);
+
 export const computeDetailedWind = Fn<
   [
     previousWindXZ: Node<"vec2">,
@@ -45,50 +93,15 @@ export const computeDetailedWind = Fn<
   ],
   Node<"vec3">
 >(([previousWindXZ, worldPos, positionNoise, resetWind]) => {
-  const windDirection = wind.uDirection;
-  const windEventIntensity = wind.uIntensityDirectional;
+  const windField = computeWindField(worldPos).toVar();
+  const targetWindXZ = windField.xy;
+  const gust = windField.z;
 
-  const perpendicularDirection = vec2(
-    windDirection.y.negate(),
-    windDirection.x,
+  const responseRate = mix(3, 7, positionNoise).mul(mix(0.65, 1, gust));
+
+  const responseFactor = float(1).sub(
+    exp(responseRate.mul(gameDeltaTime).negate()),
   );
-
-  const noiseScrollDirection = perpendicularDirection
-    .mul(0.3717)
-    .sub(windDirection);
-
-  const windNoiseUv = worldPos.xz
-    .mul(uniforms.uWindUvScale.mul(0.01))
-    .add(noiseScrollDirection.mul(uniforms.uWindSpeed.mul(gameTime)));
-
-  const windNoise = texture(assets.resources.noiseAtlas, windNoiseUv);
-
-  const fastGust = sin(windNoise.g.mul(18.85)).mul(0.5).add(0.5);
-
-  const gustField = mix(windNoise.r, fastGust, windEventIntensity);
-
-  const gustThreshold = float(1).sub(uniforms.uWindGustCoverage);
-
-  const gust = smoothstep(gustThreshold, gustThreshold.add(0.25), gustField);
-
-  const windStrength = uniforms.uWindStrength
-    .mul(mix(uniforms.uWindLull, 1, gust))
-    .mul(mix(1, 4, windEventIntensity));
-
-  const directionalVeer = windNoise.g
-    .sub(0.5)
-    .mul(2)
-    .mul(uniforms.uWindEddyStrength);
-
-  const targetDirection = windDirection.add(
-    perpendicularDirection.mul(directionalVeer),
-  );
-
-  const targetWindXZ = targetDirection.mul(windStrength);
-
-  const responseRate = mix(2, 5, positionNoise).mul(mix(0.3, 1, gust));
-
-  const responseFactor = min(responseRate.mul(gameDeltaTime), 1);
 
   const windDelta = targetWindXZ.sub(previousWindXZ);
 
@@ -119,8 +132,7 @@ export const computeBladeDeformation = Fn<
 
   const windActivity = max(windIntensity, gustInfluence.mul(0.45));
 
-  const swayEnvelope = mix(0.75, 1.35, windActivity);
-  const heightPhase = swayEnvelope.mul(0.55);
+  const swayEnvelope = mix(0.35, 1, gust);
 
   const perpendicularDirection = vec2(
     wind.uDirection.y.negate(),
@@ -128,21 +140,22 @@ export const computeBladeDeformation = Fn<
   );
   const downwindDistance = worldPos.xz.dot(wind.uDirection);
   const crossWindDistance = worldPos.xz.dot(perpendicularDirection);
-  const bladeLag = bladeSeed.mul(0.8);
+  const bladeLag = bladeSeed.mul(TWO_PI);
+  const swayTime = gameTime.mul(uniforms.uWindSpeed.mul(28));
 
   const swellPhase = downwindDistance
     .mul(0.3)
-    .sub(gameTime.mul(1.4))
+    .sub(swayTime.mul(mix(0.8, 1.2, bladeSeed)))
     .add(bladeLag);
   const ripplePhase = downwindDistance
     .mul(0.8)
     .add(crossWindDistance.mul(0.5))
-    .sub(gameTime.mul(2.3))
+    .sub(swayTime.mul(1.7))
     .add(bladeLag.mul(2));
   const crossSwayPhase = swellPhase.mul(0.6).add(crossWindDistance.mul(0.2));
 
-  const downwindSway = sin(swellPhase).add(sin(ripplePhase).mul(0.4));
-  const crossSway = sin(crossSwayPhase).mul(0.35);
+  const downwindSway = sin(swellPhase).mul(0.4).add(sin(ripplePhase).mul(0.2));
+  const crossSway = sin(crossSwayPhase).mul(0.6);
 
   const ambientOffset = wind.uDirection
     .mul(downwindSway)
@@ -150,7 +163,9 @@ export const computeBladeDeformation = Fn<
     .mul(uniforms.uAmbientSwayStrength)
     .mul(swayEnvelope);
 
-  const bendStrength = uniforms.uBaseBending.mul(scaleWindResponse);
+  const bendStrength = uniforms.uBaseBending
+    .mul(scaleWindResponse)
+    .mul(mix(0.7, 1.3, bladeSeed));
 
   const flutterPhase = bladeSeed
     .mul(97.13)
@@ -159,13 +174,13 @@ export const computeBladeDeformation = Fn<
     .add(worldPos.x.mul(0.13))
     .add(worldPos.z.mul(0.07));
 
-  const flutterTime = gameTime.mul(uniforms.uWindSpeed.mul(1.7));
+  const flutterTime = gameTime
+    .mul(uniforms.uWindSpeed.mul(65))
+    .mul(mix(0.8, 1.4, bladeSeed));
 
-  const flutter = sin(
-    flutterTime.add(flutterPhase.mul(1.3)).add(heightPhase.mul(2.2)),
-  )
-    .mul(0.025)
-    .mul(windActivity)
+  const flutter = sin(flutterTime.add(flutterPhase))
+    .mul(uniforms.uAmbientSwayStrength)
+    .mul(mix(0.2, 0.65, windActivity))
     .mul(bendStrength);
 
   const windBend = windXZ.mul(bendStrength);
@@ -176,24 +191,7 @@ export const computeBladeDeformation = Fn<
 });
 
 export const computeDistantWind = Fn<[worldPos: Node<"vec3">], Node<"vec3">>(
-  ([worldPos]) => {
-    const windDirection = wind.uDirection;
-    const windEventIntensity = wind.uIntensityDirectional;
-
-    const spatialPhase = worldPos.x.mul(0.035).add(worldPos.z.mul(0.025));
-
-    const temporalPhase = gameTime.mul(uniforms.uWindSpeed.mul(2.2));
-
-    const phase = spatialPhase.add(temporalPhase);
-    const wave = sin(phase);
-    const gust = wave.mul(0.5).add(0.5);
-
-    const windStrength = uniforms.uWindStrength
-      .mul(mix(uniforms.uWindLull, 1, gust))
-      .mul(mix(1, 4, windEventIntensity));
-
-    return vec3(windDirection.mul(windStrength), gust);
-  },
+  ([worldPos]) => computeWindField(worldPos),
 );
 
 export const computeDistantBladeDeformation = Fn<
@@ -213,14 +211,16 @@ export const computeDistantBladeDeformation = Fn<
   );
 
   const bladeSeed = hash(bladeIndex.add(613));
-  const strengthVariation = mix(0.88, 1.12, bladeSeed);
+  const strengthVariation = mix(0.7, 1.3, bladeSeed);
 
   const flutterPhase = bladeSeed.mul(97.13).fract().mul(TWO_PI);
 
-  const flutterTime = gameTime.mul(uniforms.uWindSpeed.mul(1.4));
+  const flutterTime = gameTime
+    .mul(uniforms.uWindSpeed.mul(65))
+    .mul(mix(0.8, 1.4, bladeSeed));
 
   const flutter = sin(flutterTime.add(flutterPhase)).mul(
-    uniforms.uAmbientSwayStrength.mul(0.2),
+    uniforms.uAmbientSwayStrength.mul(mix(0.2, 0.65, gust)),
   );
 
   const broadSway = gust

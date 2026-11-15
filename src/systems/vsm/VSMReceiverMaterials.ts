@@ -8,6 +8,7 @@ import {
   type Node,
 } from "three/webgpu";
 import { mrt, vec3, vec4 } from "three/tsl";
+import { toggleWireframe } from "../rendering/WireframeMaterials";
 
 type LightingBuilder = Parameters<LightingModel["start"]>[0];
 type DirectLight = Parameters<LightingModel["direct"]>[0] & {
@@ -60,6 +61,10 @@ export class VSMReceiverLambertMaterial extends MeshLambertNodeMaterial {
       : mrt({ directSun });
     return lightingModel;
   }
+
+  toggleWireframe() {
+    toggleWireframe(this);
+  }
 }
 
 class DirectSunPhysicalLightingModel extends PhysicalLightingModel {
@@ -91,5 +96,9 @@ export class VSMReceiverStandardMaterial extends MeshStandardNodeMaterial {
     const lightingModel = new DirectSunPhysicalLightingModel();
     this.mrtNode = mrt({ directSun: vec4(lightingModel.directSun, 1) });
     return lightingModel;
+  }
+
+  toggleWireframe() {
+    toggleWireframe(this);
   }
 }

@@ -11,7 +11,8 @@ export class LeviathanAxe {
       assets.resources.leviathanAxeModel,
     );
     placeAtAnchor("leviathan-axe", [axe]);
-    axe.material = new LeviathanAxeMaterial();
+    const material = new LeviathanAxeMaterial();
+    axe.material = material;
 
     stage.mainScene.add(axe);
     graphics.vsmPass.registerCaster(axe);
@@ -23,6 +24,6 @@ export class LeviathanAxe {
       position: axe.position,
       arrivalRadius: 20,
     });
-    debugLeviathanAxe();
+    debugLeviathanAxe([material]);
   }
 }

@@ -1,11 +1,18 @@
 import { debugPanel } from "../../systems";
 import { uniforms } from "./windParticlesConfig";
+import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
 
-export const debugWindParticles = () => {
-  const folder = debugPanel.panel.addFolder({
-    title: "🌬️ Wind particles",
+export const debugWindParticles = (materials: WireframeToggle[]) => {
+  const folder = debugPanel.world.addFolder({
+    title: "Wind particles",
     expanded: false,
   });
+  const wireframe = { isEnabled: false };
+  folder
+    .addBinding(wireframe, "isEnabled", { label: "Wireframe" })
+    .on("change", () => {
+      for (const material of materials) material.toggleWireframe();
+    });
 
   folder.addBinding(uniforms.uColor, "value", {
     label: "Color",

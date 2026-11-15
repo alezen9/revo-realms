@@ -10,6 +10,7 @@ const { COUNT, MAX_STEP_SECONDS } = birdConfig;
 
 export class PampasBirds {
   readonly compute = new PampasBirdsCompute();
+  readonly material = new PampasBirdsMaterial(this.compute);
   private computeTask: ComputeTask;
   private previousPlayerPosition = new Vector3();
   private hasPreviousPosition = false;
@@ -24,7 +25,7 @@ export class PampasBirds {
 
     const mesh = new InstancedMesh(
       createPampasBirdsGeometry(),
-      new PampasBirdsMaterial(this.compute),
+      this.material,
       COUNT,
     );
     mesh.name = "pampas-birds";

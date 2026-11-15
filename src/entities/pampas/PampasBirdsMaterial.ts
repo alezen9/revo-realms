@@ -1,4 +1,4 @@
-import { DoubleSide, MeshBasicNodeMaterial } from "three/webgpu";
+import { DoubleSide } from "three/webgpu";
 import {
   TWO_PI,
   instanceIndex,
@@ -16,10 +16,11 @@ import {
   getBirdSeed,
   type PampasBirdsCompute,
 } from "./PampasBirdsCompute";
+import { WireframeBasicMaterial } from "../../systems/rendering/WireframeMaterials";
 
 const { FLAP_RATE, FLAP_ANGLE, GROW_SECONDS, MAX_LIFE_SECONDS } = birdConfig;
 
-export class PampasBirdsMaterial extends MeshBasicNodeMaterial {
+export class PampasBirdsMaterial extends WireframeBasicMaterial {
   constructor(compute: PampasBirdsCompute) {
     super();
     this.side = DoubleSide;

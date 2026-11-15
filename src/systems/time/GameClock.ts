@@ -122,8 +122,8 @@ export class GameClock {
   }
 
   private setupDebug(debugPanel: DebugPanel) {
-    const folder = debugPanel.panel.addFolder({
-      title: "⏱️ Time",
+    const folder = debugPanel.engine.addFolder({
+      title: "Time",
       expanded: false,
     });
 
@@ -135,7 +135,7 @@ export class GameClock {
       .on("change", ({ value }) => this.setSlowMotionEnabled(value));
     folder
       .addBinding(this.state, "slowMotionScale", {
-        label: "Slow scale",
+        label: "Slow motion scale",
         min: 0,
         max: 1,
         step: 0.01,

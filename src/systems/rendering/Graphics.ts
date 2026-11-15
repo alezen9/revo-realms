@@ -1,4 +1,9 @@
-import { type ComputeNode, type Node, WebGPURenderer } from "three/webgpu";
+import {
+  type ComputeNode,
+  type Node,
+  WebGPUBackend,
+  WebGPURenderer,
+} from "three/webgpu";
 import { MeshoptClusterizer } from "meshoptimizer/clusterizer";
 import { FramePipeline } from "./FramePipeline";
 import type { VSMDependencies } from "../vsm/VSMPass";
@@ -66,6 +71,10 @@ export class Graphics {
 
   async init() {
     await Promise.all([this.renderer.init(), MeshoptClusterizer.ready]);
+  }
+
+  get hasWebGpuBackend() {
+    return this.renderer.backend instanceof WebGPUBackend;
   }
 
   initFramePipeline(vsmDependencies: VSMDependencies) {
