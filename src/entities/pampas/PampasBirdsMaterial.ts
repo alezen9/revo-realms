@@ -3,7 +3,7 @@ import {
   TWO_PI,
   instanceIndex,
   mix,
-  positionLocal,
+  positionGeometry,
   sign,
   smoothstep,
   step,
@@ -38,9 +38,9 @@ export class PampasBirdsMaterial extends MeshBasicNodeMaterial {
       TWO_PI,
     );
     const flapAngle = age.mul(FLAP_RATE).add(flapOffset).sin().mul(FLAP_ANGLE);
-    const side = sign(positionLocal.x);
-    const wingReach = positionLocal.x.abs().sub(BODY_HALF_WIDTH).max(0);
-    const bodyReach = positionLocal.x.abs().min(BODY_HALF_WIDTH);
+    const side = sign(positionGeometry.x);
+    const wingReach = positionGeometry.x.abs().sub(BODY_HALF_WIDTH).max(0);
+    const bodyReach = positionGeometry.x.abs().min(BODY_HALF_WIDTH);
     const flappedX = side.mul(bodyReach.add(wingReach.mul(flapAngle.cos())));
     const flappedY = wingReach.mul(flapAngle.sin());
 
@@ -49,7 +49,7 @@ export class PampasBirdsMaterial extends MeshBasicNodeMaterial {
     const flapped = right
       .mul(flappedX)
       .add(vec3(0, flappedY, 0))
-      .add(forward.mul(positionLocal.z));
+      .add(forward.mul(positionGeometry.z));
     this.positionNode = flapped.mul(size).add(bird.xyz);
 
     const tintSeed = getBirdSeed(instanceIndex, SEED_STREAMS.tint);
