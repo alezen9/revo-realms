@@ -17,7 +17,7 @@ export class DragonSlayerSword {
     createDragonSlayerSwordCollider(sword);
 
     landmarks.register({
-      name: "Dragon Slayer",
+      name: "Sword Graveyard",
       icon: "sword",
       position: sword.position,
       arrivalRadius: 20,

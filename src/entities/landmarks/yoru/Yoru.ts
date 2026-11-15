@@ -13,6 +13,7 @@ export class Yoru {
     stage.mainScene.add(sword);
     graphics.vsmPass.registerCaster(sword);
     createSwordCollider(sword, config.BLADE);
+    createSwordCollider(sword, config.GUARD);
     debugYoru();
   }
 }

@@ -2,6 +2,7 @@ import { uniform } from "three/tsl";
 
 export const config = {
   BLADE: { width: 0.9, thickness: 0.4, height: 7.5 },
+  GUARD: { width: 4.02, thickness: 0.2, height: 0.52, base: 5.27 },
 };
 
 export const uniforms = {
