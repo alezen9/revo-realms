@@ -3,18 +3,15 @@ import {
   float,
   hash,
   instanceIndex,
-  inverseSqrt,
   mix,
   mrt,
-  sin,
   smoothstep,
   uv,
   varying,
-  vec2,
   vec3,
   vec4,
 } from "three/tsl";
-import { config, uniforms } from "./config";
+import { config, uniforms } from "./grassConfig";
 import type { GrassCompute } from "./GrassCompute";
 import {
   getGrassAlbedo,
@@ -23,16 +20,18 @@ import {
   getGrassNormal,
   getGrassViewSide,
   shadeGrassSurface,
-} from "./GrassShading";
-import {
-  getBladeLocalOffset,
-  getBend,
-  getClumpRotation,
-  getPositionNoise,
-  getScale,
-  getYOffset,
-} from "./GrassBladeData";
+} from "./grassShading";
+import { unpackBladeLean, unpackBladeScale } from "./grassData";
+import { getBladeLocalOffset } from "./grassBlade";
 import { WireframeSpriteMaterial } from "../../systems/rendering/WireframeMaterials";
+
+const {
+  CLUMP_COUNT,
+  BLADE_COUNT,
+  BLADE_HEIGHT,
+  CLUMP_LOCAL_RADIUS,
+  BEND_CONTROL_POINT,
+} = config;
 
 export class GrassMaterial extends WireframeSpriteMaterial {
   constructor(compute: GrassCompute) {
@@ -43,45 +42,33 @@ export class GrassMaterial extends WireframeSpriteMaterial {
     this.forceSinglePass = true;
 
     const bladeIndex = compute.visibleIndices.element(instanceIndex);
-    const clumpIndex = bladeIndex.mod(config.CLUMP_COUNT);
-    const bladeSlot = bladeIndex.div(config.CLUMP_COUNT);
+    const clumpIndex = bladeIndex.mod(CLUMP_COUNT);
+    const bladeSlot = bladeIndex.div(CLUMP_COUNT);
 
-    const clumpState = compute.clumpState.element(clumpIndex);
-    const bladeState = compute.bladeState.element(bladeIndex);
+    const clumpRoot = compute.clumpRoots.element(clumpIndex);
+    const blade = compute.blades.element(bladeIndex);
 
-    const clumpRotation = getClumpRotation(clumpState).toVar();
+    const leanXZ = unpackBladeLean(blade).toVar();
+    const bladeScale = unpackBladeScale(blade).toVar();
+    const scaleY = bladeScale.x;
+    const windProjection = bladeScale.y;
+    const dryness = clumpRoot.w;
 
-    const bladeLocalOffset = getBladeLocalOffset(
-      bladeSlot,
-      clumpRotation,
-    ).toVar();
-
-    const bladeOffsetX = clumpState.x.add(bladeLocalOffset.x);
-    const bladeOffsetY = getYOffset(clumpState);
-    const bladeOffsetZ = clumpState.y.add(bladeLocalOffset.y);
-
-    const bendXZ = getBend(bladeState);
-    const scaleY = getScale(bladeState);
-    const positionNoise = getPositionNoise(bladeState);
+    const bladeLocalOffset = getBladeLocalOffset(bladeSlot, clumpIndex).toVar();
+    const rootXZ = clumpRoot.xy.add(bladeLocalOffset);
+    const worldPosition = vec3(rootXZ.x, clumpRoot.z, rootXZ.y).toVar();
 
     const bladeUv = uv();
     const bladeHeight = bladeUv.y;
     const bladeHeightSquared = bladeHeight.mul(bladeHeight);
     const bladeHash = hash(bladeIndex);
 
-    const playerDistanceSquared = bladeOffsetX
-      .mul(bladeOffsetX)
-      .add(bladeOffsetZ.mul(bladeOffsetZ));
-
-    const worldPosition = vec3(
-      bladeOffsetX.add(uniforms.uPlayerPosition.x),
-      bladeOffsetY,
-      bladeOffsetZ.add(uniforms.uPlayerPosition.z),
-    );
+    const playerOffset = rootXZ.sub(uniforms.uPlayerPosition.xz);
+    const playerDistanceSquared = playerOffset.dot(playerOffset);
 
     const widthDistanceFactor = smoothstep(
-      uniforms.uWidthNearRadiusSquared,
-      uniforms.uWidthFarRadiusSquared,
+      uniforms.uWidthNearRadius.mul(uniforms.uWidthNearRadius),
+      uniforms.uWidthFarRadius.mul(uniforms.uWidthFarRadius),
       playerDistanceSquared,
     );
 
@@ -103,45 +90,21 @@ export class GrassMaterial extends WireframeSpriteMaterial {
       uniforms.uSpriteRotationRandomness,
     );
 
-    const bendVariation = positionNoise.add(bladeHash).sub(1).mul(0.25);
+    const bendVariation = dryness.add(bladeHash).sub(1).mul(0.25);
     const baseBending = bendVariation
       .mul(uniforms.uBaseBending)
       .mul(bladeHeightSquared);
 
     this.rotationNode = spriteRotation.add(baseBending);
 
-    const clumpRadial = bladeLocalOffset.div(config.CLUMP_LOCAL_RADIUS);
-    const tuftSpread = clumpRadial.mul(uniforms.uTuftSpread).mul(scaleY);
-
-    const bladeLength = scaleY.mul(config.BLADE_HEIGHT);
-    const maxLean = bladeLength.mul(config.MAX_LEAN_PER_BLADE_LENGTH);
-    const swirlPhase = worldPosition.xz.mul(config.SWIRLS_PER_METER);
-    const swirl = vec2(
-      sin(swirlPhase.x.add(sin(swirlPhase.y.mul(0.6)).mul(2))),
-      sin(swirlPhase.y.mul(0.9).add(sin(swirlPhase.x.mul(0.5)).mul(2))),
-    );
-    const patchLean = swirl.mul(uniforms.uPatchLean);
-    const droopDirection = vec2(
-      bladeHash.mul(73.1).fract(),
-      bladeHash.mul(19.7).fract(),
-    ).sub(0.5);
-    const bladeDroop = droopDirection
-      .mul(droopDirection.length())
-      .mul(uniforms.uBladeDroop);
-    const restLean = tuftSpread.add(patchLean.add(bladeDroop).mul(scaleY));
-    const pushXZ = bendXZ.add(restLean);
-    const pushPerMaxLeanSquared = pushXZ.dot(pushXZ).div(maxLean.mul(maxLean));
-    const leanLimit = inverseSqrt(pushPerMaxLeanSquared.add(1));
-    const leanXZ = pushXZ.mul(leanLimit);
-    const leanLengthSquared = leanXZ.dot(leanXZ);
-
-    const bendDrop = leanLengthSquared
+    const bladeLength = scaleY.mul(BLADE_HEIGHT);
+    const bendDrop = leanXZ
+      .dot(leanXZ)
       .div(bladeLength.mul(2))
       .mul(uniforms.uBendDropStrength);
 
     const heightArc = bladeHeight.mul(float(1).sub(bladeHeight));
-    const controlStrength = uniforms.uBendControlPoint.mul(2);
-    const bendControlShape = heightArc.mul(controlStrength);
+    const bendControlShape = heightArc.mul(BEND_CONTROL_POINT * 2);
 
     const bendShape = bendControlShape.add(bladeHeightSquared);
 
@@ -149,19 +112,21 @@ export class GrassMaterial extends WireframeSpriteMaterial {
       bendShape,
     );
 
-    this.positionNode = vec3(bladeOffsetX, bladeOffsetY, bladeOffsetZ).add(
-      bendOffset,
-    );
+    this.positionNode = worldPosition.add(bendOffset);
 
     const nearDetailMask = float(1).sub(
-      smoothstep(0, uniforms.uAoRadiusSquared, playerDistanceSquared),
+      smoothstep(
+        0,
+        uniforms.uAoRadius.mul(uniforms.uAoRadius),
+        playerDistanceSquared,
+      ),
     );
 
     const nearDetailOcclusionValue = uniforms.uAoScale
       .mul(0.25)
       .mul(nearDetailMask);
 
-    const variedColor = getGrassColor(positionNoise);
+    const variedColor = getGrassColor(dryness);
 
     const viewOffset = cameraPosition.sub(worldPosition);
     const viewDirection = viewOffset.normalize();
@@ -174,14 +139,13 @@ export class GrassMaterial extends WireframeSpriteMaterial {
       .mul(uniforms.uBladeToneVariation)
       .add(1);
 
-    const windLean = bendXZ.mul(leanLimit).mul(bendShape);
     const faceExposure = float(1)
-      .sub(windLean.dot(viewDirectionXZ).mul(uniforms.uWindExposure))
+      .sub(windProjection.mul(bendShape).mul(uniforms.uWindExposure))
       .clamp(0.5, 1.5);
 
     const light = getGrassLight({
       normal: getGrassNormal({
-        clumpRadial,
+        clumpRadial: bladeLocalOffset.div(CLUMP_LOCAL_RADIUS),
         height: bladeHeight,
         widthCoordinate: bladeUv.x.mul(2).sub(1),
         viewSide: getGrassViewSide(viewDirectionXZ),
@@ -252,7 +216,7 @@ export class GrassMaterial extends WireframeSpriteMaterial {
       softShadow: vec4(bladeSurface.a),
     });
 
-    const lodIndex = instanceIndex.div(config.BLADE_COUNT);
+    const lodIndex = instanceIndex.div(BLADE_COUNT);
 
     const lodDebugColor = uniforms.uLodDebugColors.element(lodIndex);
 

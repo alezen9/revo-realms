@@ -18,19 +18,7 @@ const CLUMP_COUNT = CLUMPS_PER_SIDE * CLUMPS_PER_SIDE;
 const BLADE_COUNT = CLUMP_COUNT * BLADES_PER_CLUMP;
 const CLUMP_SPACING = TILE_SIZE / CLUMPS_PER_SIDE;
 const CLUMP_LOCAL_RADIUS = CLUMP_SPACING * 0.6;
-const MIN_VISIBLE_SCALE = 0.15;
-const DETAILED_WIND_TRANSITION_WIDTH = 5;
-const TUFT_CENTER_HEIGHT = 1.2;
-const TUFT_RIM_HEIGHT = 0.9;
-const CLUMP_MIN_HEIGHT = 0.85;
-const CLUMP_MAX_HEIGHT = 1.4;
-const STALK_CHANCE = 0.05;
-const STALK_HEIGHT = 1.6;
-const PATCH_MIN_HEIGHT = 0.55;
-const PATCH_MAX_HEIGHT = 1.3;
-const PATCH_DETAIL_REPEAT = 5;
 const MAX_LEAN_PER_BLADE_LENGTH = 0.85;
-const SWIRLS_PER_METER = 0.35;
 
 export const config = {
   LOD_DRAW_PROFILES,
@@ -41,7 +29,6 @@ export const config = {
   INSTANCE_COUNT_INDEX: 1,
   FIRST_INSTANCE_INDEX: 4,
   BLADE_HEIGHT,
-  BLADE_BOUNDING_SPHERE_RADIUS: BLADE_HEIGHT,
   TILE_SIZE,
   TILE_HALF_SIZE: TILE_SIZE / 2,
   BLADES_PER_CLUMP,
@@ -51,34 +38,22 @@ export const config = {
   CLUMP_SPACING,
   CLUMP_LOCAL_RADIUS,
   WORKGROUP_SIZE: 64,
-  MIN_VISIBLE_SCALE,
+  MIN_VISIBLE_SCALE: 0.15,
   STOCHASTIC_HYSTERESIS: 0.11,
-  DETAILED_WIND_TRANSITION_WIDTH,
-  TUFT_CENTER_HEIGHT,
-  TUFT_RIM_HEIGHT,
-  CLUMP_MIN_HEIGHT,
-  CLUMP_MAX_HEIGHT,
-  STALK_CHANCE,
-  STALK_HEIGHT,
-  PATCH_MIN_HEIGHT,
-  PATCH_MAX_HEIGHT,
-  PATCH_DETAIL_REPEAT,
+  BLADE_HEIGHT_VARIATION: 0.3,
+  TRAIL_GROUNDED_HEIGHT: 0.9,
+  TRAIL_MAX_SWEEP: 3,
+  PATCH_DETAIL_REPEAT: 5,
+  BEND_CONTROL_POINT: 0.4,
   MAX_LEAN_PER_BLADE_LENGTH,
-  SWIRLS_PER_METER,
+  MAX_REACH_PER_BLADE_LENGTH: Math.hypot(1, MAX_LEAN_PER_BLADE_LENGTH),
 };
 
 export type GrassConfig = typeof config;
 
 export const uniforms = {
-  uCullPadNDCX: uniform(0.075),
-  uCullPadNDCYNear: uniform(0.75),
-  uCullPadNDCYFar: uniform(0.2),
-  uClumpBoundMultiplier: uniform(1),
-
   uLod0Radius: uniform(15),
-  uLod0RadiusSquared: uniform(15 * 15),
   uLod1Radius: uniform(25),
-  uLod1RadiusSquared: uniform(25 * 25),
   uLodDebugEnabled: uniform(0),
   uLodDebugColors: uniformArray(
     [new Color("green"), new Color("blue"), new Color("red")],
@@ -86,42 +61,34 @@ export const uniforms = {
   ),
 
   uPlayerPosition: uniform(new Vector3(0, 0, 0)),
-  uPlayerDeltaXZ: uniform(new Vector2(0, 0)),
 
   uBladeWidth: uniform(0.09),
   uWidthFarGain: uniform(4),
   uWidthNearRadius: uniform(15),
-  uWidthNearRadiusSquared: uniform(15 * 15),
   uWidthFarRadius: uniform(45),
-  uWidthFarRadiusSquared: uniform(45 * 45),
 
   uBladeMinScale: uniform(0.75),
   uBladeMaxScale: uniform(2.25),
 
-  uTrailGrowthRate: uniform(5),
-  uTrailMinScale: uniform(0.15),
-  uTrailRadius: uniform(0.65),
-  uTrailRadiusSquared: uniform(0.65 * 0.65),
-  uTrailBendStrength: uniform(0.8),
-  uCrushSpeed: uniform(50),
+  uTuftSpread: uniform(0.25),
+  uBladeDroop: uniform(0.5),
 
-  uWindStrength: uniform(0.9),
-  uWindSpeed: uniform(0.08),
-  uWindUvScale: uniform(3),
-  uAmbientSwayStrength: uniform(0.12),
-  uWindLull: uniform(0.12),
-  uWindEddyStrength: uniform(0.7),
-  uWindGustCoverage: uniform(0.65),
-  uDetailedWindRadius: uniform(60),
-  uDetailedWindRadiusSquared: uniform(60 * 60),
-  uDetailedWindOuterRadiusSquared: uniform(
-    (60 + config.DETAILED_WIND_TRANSITION_WIDTH) *
-      (60 + config.DETAILED_WIND_TRANSITION_WIDTH),
-  ),
-  uWindCurveP1: uniform(0.16),
-  uWindCurveP2: uniform(0.85),
+  uAmbientAmount: uniform(0.12),
+  uAmbientSpeed: uniform(2.2),
+  uAmbientPhase: uniform(0),
+  uDirectionalStrength: uniform(2.5),
+  uGustTravelSpeed: uniform(5),
+  uGustTravel: uniform(new Vector2(0, 0)),
+  uGustSize: uniform(8),
+  uGustContrast: uniform(0.8),
+
+  uTrailRadius: uniform(0.65),
+  uTrailRemainingHeight: uniform(0.15),
+  uTrailRecoverySeconds: uniform(3),
+  uTrailStart: uniform(new Vector2(0, 0)),
+  uTrailDelta: uniform(0),
+
   uBendDropStrength: uniform(1.3),
-  uBendControlPoint: uniform(0.4),
 
   uBaseColorDark: uniform(new Color(0.12, 0.15, 0.07).convertSRGBToLinear()),
   uBaseColor: uniform(new Color(0.2, 0.38, 0.19).convertSRGBToLinear()),
@@ -137,23 +104,17 @@ export const uniforms = {
   uAoScale: uniform(1.75),
   uAoRimSmoothness: uniform(5),
   uAoRadius: uniform(65),
-  uAoRadiusSquared: uniform(65 * 65),
 
   uDiffuseContrast: uniform(0.5),
   uLightExposure: uniform(1.15),
   uHighlightStrength: uniform(0.02),
   uBacklightStrength: uniform(0.13),
   uTuftRoundness: uniform(0.6),
-  uTuftSpread: uniform(0.25),
-  uPatchLean: uniform(0.35),
-  uBladeDroop: uniform(0.5),
   uWindExposure: uniform(0.35),
   uWidthRoundness: uniform(0.8),
 
   uFullDensityRadius: uniform(18),
-  uFullDensityRadiusSquared: uniform(18 * 18),
   uDensityFalloffRadius: uniform(55),
-  uDensityFalloffRadiusSquared: uniform(55 * 55),
   uFarDensity: uniform(0.0625),
   uProjectedHeightMin: uniform(0.01),
   uProjectedHeightFull: uniform(0.04),

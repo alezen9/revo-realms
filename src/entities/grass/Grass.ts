@@ -1,9 +1,15 @@
-import { Group, Mesh, Vector2 } from "three";
+import { Mesh } from "three";
 import { ReadbackBuffer } from "three/webgpu";
 import { type State } from "../../Game";
-import { stage, graphics, eventBus, performanceMonitor } from "../../systems";
-import { config, uniforms } from "./config";
-import { debugGrass } from "./debug";
+import {
+  stage,
+  graphics,
+  eventBus,
+  performanceMonitor,
+  wind,
+} from "../../systems";
+import { config, uniforms } from "./grassConfig";
+import { debugGrass } from "./grassDebug";
 import { GrassBladeGeometry } from "./GrassBladeGeometry";
 import { GrassMaterial } from "./GrassMaterial";
 import { GrassCompute } from "./GrassCompute";
@@ -14,12 +20,11 @@ const UINT32_BYTE_SIZE = Uint32Array.BYTES_PER_ELEMENT;
 const INDIRECT_FIRST_INSTANCE_FEATURE = "indirect-first-instance";
 const INDIRECT_DRAW_BYTE_LENGTH =
   config.LOD_COUNT * config.INDIRECT_ARGS_STRIDE * UINT32_BYTE_SIZE;
+const { TRAIL_MAX_SWEEP } = config;
 
 export class Grass {
   private compute = new GrassCompute();
   private material = new GrassMaterial(this.compute);
-  private tile = new Group();
-  private playerDeltaXZ = new Vector2();
   private computeTask: ComputeTask;
   private monitoringReadback?: ReadbackBuffer;
 
@@ -36,10 +41,9 @@ export class Grass {
     });
 
     config.LOD_DRAW_PROFILES.forEach(({ segments }, lod) => {
-      this.tile.add(this.createMesh(segments, lod));
+      stage.mainScene.add(this.createMesh(segments, lod));
     });
 
-    stage.mainScene.add(this.tile);
     this.computeTask.init();
 
     eventBus.on("engine-render-update", this.onEngineUpdate);
@@ -79,38 +83,29 @@ export class Grass {
     return mesh;
   }
 
-  private onEngineUpdate = ({ player }: State) => {
-    this.accumulatePlayerDelta(player);
-
+  private onEngineUpdate = ({ player, delta }: State) => {
     uniforms.uPlayerPosition.value.copy(player.position);
+    uniforms.uAmbientPhase.value += uniforms.uAmbientSpeed.value * delta;
+    uniforms.uGustTravel.value.addScaledVector(
+      wind.uDirection.value,
+      uniforms.uGustTravelSpeed.value * delta,
+    );
 
-    this.updateCompute();
+    const trailStart = uniforms.uTrailStart.value;
+    const sweepX = player.position.x - trailStart.x;
+    const sweepZ = player.position.z - trailStart.y;
+    const sweepLengthSquared = sweepX * sweepX + sweepZ * sweepZ;
+    const isSweepBroken =
+      sweepLengthSquared > TRAIL_MAX_SWEEP * TRAIL_MAX_SWEEP;
+    if (isSweepBroken) trailStart.set(player.position.x, player.position.z);
+    uniforms.uTrailDelta.value += delta;
 
-    this.tile.position.set(player.position.x, 0, player.position.z);
-  };
+    if (!this.computeTask.update()) return;
 
-  private accumulatePlayerDelta(player: State["player"]) {
-    this.playerDeltaXZ.x += player.position.x - this.tile.position.x;
-
-    this.playerDeltaXZ.y += player.position.z - this.tile.position.z;
-  }
-
-  private updateCompute() {
-    if (!this.computeTask.canUpdate) return;
-
-    const deltaX = this.playerDeltaXZ.x;
-    const deltaZ = this.playerDeltaXZ.y;
-
-    uniforms.uPlayerDeltaXZ.value.set(deltaX, deltaZ);
-    this.playerDeltaXZ.set(0, 0);
-
-    if (!this.computeTask.update()) {
-      this.playerDeltaXZ.set(deltaX, deltaZ);
-      return;
-    }
-
+    trailStart.set(player.position.x, player.position.z);
+    uniforms.uTrailDelta.value = 0;
     this.registerMonitoringProvider();
-  }
+  };
 
   private registerMonitoringProvider() {
     if (!performanceMonitor.isEnabled) return;

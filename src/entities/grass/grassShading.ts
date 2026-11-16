@@ -10,7 +10,7 @@ import {
 } from "three/tsl";
 import { type Node } from "three/webgpu";
 import { lighting } from "../../systems";
-import { config, uniforms } from "./config";
+import { uniforms } from "./grassConfig";
 
 type GrassNormalInput = {
   clumpRadial: Node<"vec2">;
@@ -45,17 +45,6 @@ type GrassSurfaceInput = {
 
 const GROUND_HEIGHT = 0.7;
 const GROUND_WIDTH_SAMPLES = [-1, 0, 1];
-
-export const getGrassNoiseUv = (worldXZ: Node<"vec2">) =>
-  worldXZ.div(config.TILE_SIZE).fract();
-
-export const getGrassHeightFromMask = (grassMask: Node<"float">) =>
-  grassMask.sub(0.25).div(0.75).clamp();
-
-export const getLushness = (
-  patchBroadNoise: Node<"float">,
-  patchDetailNoise: Node<"float">,
-) => smoothstep(0.38, 0.62, mix(patchBroadNoise, patchDetailNoise, 0.5));
 
 export const getGrassViewSide = (viewDirectionXZ: Node<"vec2">) =>
   vec3(viewDirectionXZ.y, 0, viewDirectionXZ.x.negate());
