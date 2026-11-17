@@ -28,7 +28,7 @@ export const createClumpRootBuffer = () => instancedArray(CLUMP_COUNT, "vec4");
 export const createClumpGrowthBuffer = () =>
   instancedArray(CLUMP_COUNT, "vec2");
 
-// one bit per blade slot
+// bits 0..7 -> blade visibility, bits 8..9 -> previous geometry lod
 export const createClumpVisibilityBuffer = () =>
   instancedArray(CLUMP_COUNT, "uint");
 

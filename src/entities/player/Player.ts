@@ -175,6 +175,10 @@ export class Player {
     return this.visualRoot.position;
   }
 
+  get isGrounded() {
+    return this.movement.isGrounded;
+  }
+
   get yaw() {
     return this.movement.yaw;
   }

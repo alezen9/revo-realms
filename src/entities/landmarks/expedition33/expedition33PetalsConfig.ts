@@ -15,11 +15,11 @@ export const petalConfig = {
   MIN_SWAY_FREQUENCY: 1.2,
   MAX_SWAY_FREQUENCY: 2.2,
   REACH: 30,
-  MAX_STEP_SECONDS: 1 / 20,
 };
 
 export const petalUniforms = {
   uDelta: uniform(0),
+  uCanShed: uniform(false),
   uFlagOrigin: uniform(new Vector3()),
   uShedSeed: uniform(0, "uint"),
   uCalmShedRate: uniform(0.008),

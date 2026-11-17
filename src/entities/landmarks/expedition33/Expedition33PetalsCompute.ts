@@ -1,6 +1,7 @@
 import {
   Fn,
   If,
+  Return,
   TWO_PI,
   atomicAdd,
   cos,
@@ -101,6 +102,10 @@ const shedPetals = Fn<
   ],
   void
 >(([petals, motions, shedCount, clothPositions]) => {
+  If(petalUniforms.uCanShed.not(), () => {
+    Return();
+  });
+
   const column = float(instanceIndex).mod(POINTS_X);
   const isShedBand = step(MIN_SHED_WIDTH_RATIO, column.div(SEGMENTS_X));
   const shedRate = wind.uIntensityDirectional

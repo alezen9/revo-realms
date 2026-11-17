@@ -5,7 +5,7 @@ import { petalConfig, petalUniforms } from "./flowersPetalsConfig";
 import { FlowersPetalsCompute } from "./FlowersPetalsCompute";
 import { FlowersPetalsMaterial } from "./FlowersPetalsMaterial";
 
-const { COUNT, MAX_STEP_SECONDS, MAX_STEP_DISTANCE } = petalConfig;
+const { COUNT, MAX_STEP_DISTANCE } = petalConfig;
 const SHED_SEED_STEP = 0x9e3779b1;
 
 export class FlowersPetals {
@@ -54,7 +54,7 @@ export class FlowersPetals {
       : 0;
     petalUniforms.uShedSeed.value =
       (petalUniforms.uShedSeed.value + SHED_SEED_STEP) % 0x100000000;
-    petalUniforms.uDelta.value = Math.min(delta, MAX_STEP_SECONDS);
+    petalUniforms.uDelta.value = delta;
 
     this.computeTask.update();
   }

@@ -1,4 +1,4 @@
-import { Mesh } from "three";
+import { Mesh, Vector2 } from "three";
 import { ReadbackBuffer } from "three/webgpu";
 import { type State } from "../../Game";
 import {
@@ -20,13 +20,14 @@ const UINT32_BYTE_SIZE = Uint32Array.BYTES_PER_ELEMENT;
 const INDIRECT_FIRST_INSTANCE_FEATURE = "indirect-first-instance";
 const INDIRECT_DRAW_BYTE_LENGTH =
   config.LOD_COUNT * config.INDIRECT_ARGS_STRIDE * UINT32_BYTE_SIZE;
-const { TRAIL_MAX_SWEEP } = config;
+const { TRAIL_MAX_SWEEP, WIND_RESPONSE_SECONDS } = config;
 
 export class Grass {
   private compute = new GrassCompute();
   private material = new GrassMaterial(this.compute);
   private computeTask: ComputeTask;
   private monitoringReadback?: ReadbackBuffer;
+  private drawingBufferSize = new Vector2();
 
   constructor() {
     this.validateRequiredFeatures();
@@ -43,8 +44,6 @@ export class Grass {
     config.LOD_DRAW_PROFILES.forEach(({ segments }, lod) => {
       stage.mainScene.add(this.createMesh(segments, lod));
     });
-
-    this.computeTask.init();
 
     eventBus.on("engine-render-update", this.onEngineUpdate);
 
@@ -85,6 +84,30 @@ export class Grass {
 
   private onEngineUpdate = ({ player, delta }: State) => {
     uniforms.uPlayerPosition.value.copy(player.position);
+    uniforms.uRenderCameraPosition.value.copy(stage.renderCamera.position);
+    // inspection keeps the gameplay camera's lod decisions, like its culling.
+    const camera = stage.playerCamera;
+    graphics.renderer.getDrawingBufferSize(this.drawingBufferSize);
+    uniforms.uLodPixelScale.value =
+      camera.projectionMatrix.elements[5] * this.drawingBufferSize.y * 0.5;
+    camera.getWorldDirection(uniforms.uLodViewDirection.value);
+    uniforms.uLodNearPlane.value = camera.near;
+    const wasGrounded = uniforms.uIsGrounded.value;
+    uniforms.uIsGrounded.value = player.isGrounded;
+    if (!this.computeTask.canUpdate) {
+      uniforms.uTrailStart.value.set(player.position.x, player.position.z);
+      this.computeTask.init();
+      return;
+    }
+
+    // world wind updates every fourth frame; interpolate its force at render cadence.
+    const windResponse = -Math.expm1(-delta / WIND_RESPONSE_SECONDS);
+    uniforms.uDirectionalWind.value
+      .multiplyScalar(1 - windResponse)
+      .addScaledVector(
+        wind.uDirection.value,
+        wind.uIntensityDirectional.value * windResponse,
+      );
     uniforms.uAmbientPhase.value += uniforms.uAmbientSpeed.value * delta;
     uniforms.uGustTravel.value.addScaledVector(
       wind.uDirection.value,
@@ -97,7 +120,8 @@ export class Grass {
     const sweepLengthSquared = sweepX * sweepX + sweepZ * sweepZ;
     const isSweepBroken =
       sweepLengthSquared > TRAIL_MAX_SWEEP * TRAIL_MAX_SWEEP;
-    if (isSweepBroken) trailStart.set(player.position.x, player.position.z);
+    if (isSweepBroken || !wasGrounded || !player.isGrounded)
+      trailStart.set(player.position.x, player.position.z);
     uniforms.uTrailDelta.value += delta;
 
     if (!this.computeTask.update()) return;

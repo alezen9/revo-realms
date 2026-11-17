@@ -103,10 +103,9 @@ export class GrassMaterial extends WireframeSpriteMaterial {
       .div(bladeLength.mul(2))
       .mul(uniforms.uBendDropStrength);
 
-    const heightArc = bladeHeight.mul(float(1).sub(bladeHeight));
-    const bendControlShape = heightArc.mul(BEND_CONTROL_POINT * 2);
-
-    const bendShape = bendControlShape.add(bladeHeightSquared);
+    const bendShape = bladeHeight.mul(
+      bladeHeight.mul(1 - BEND_CONTROL_POINT * 2).add(BEND_CONTROL_POINT * 2),
+    );
 
     const bendOffset = vec3(leanXZ.x, bendDrop.negate(), leanXZ.y).mul(
       bendShape,

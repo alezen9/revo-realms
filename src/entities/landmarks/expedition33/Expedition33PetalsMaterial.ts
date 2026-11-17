@@ -27,8 +27,8 @@ export class Expedition33PetalsMaterial extends WireframeBasicMaterial {
   constructor(compute: Expedition33PetalsCompute) {
     super();
     this.side = DoubleSide;
-    this.transparent = true;
-    this.depthWrite = false;
+    // discard outside the petal before writing any scene or shadow attachment.
+    this.alphaTest = 0.5;
 
     const petal = compute.petals.element(instanceIndex);
     const age = petal.w;
@@ -37,7 +37,10 @@ export class Expedition33PetalsMaterial extends WireframeBasicMaterial {
     const fadeOut = smoothstep(FADE_OUT_START, 1, lifeRatio).oneMinus();
 
     const sizeSeed = getPetalSeed(instanceIndex, SEED_STREAMS.size);
-    const size = petalUniforms.uSize.mul(mix(0.7, 1.3, sizeSeed));
+    const size = petalUniforms.uSize
+      .mul(mix(0.7, 1.3, sizeSeed))
+      .mul(fadeIn)
+      .mul(fadeOut);
 
     const tilt = vec3(
       getPetalSeed(instanceIndex, SEED_STREAMS.tiltX),
@@ -57,7 +60,7 @@ export class Expedition33PetalsMaterial extends WireframeBasicMaterial {
       petal.xyz,
     );
 
-    this.opacityNode = getPetalMask(uv()).mul(fadeIn).mul(fadeOut);
+    this.opacityNode = getPetalMask(uv());
 
     const whiteSeed = getPetalSeed(instanceIndex, SEED_STREAMS.white);
     const isWhite = step(float(1).sub(petalUniforms.uWhiteShare), whiteSeed);

@@ -141,8 +141,8 @@ export class Expedition33Flag {
   };
 
   private onEngineUpdate = ({ delta, player }: State) => {
+    this.petals.update(delta, this.isPlayerNear);
     if (!this.isPlayerNear) return;
-    this.petals.update(delta);
     if (!this.computeTask.canUpdate) return;
 
     this.pendingSeconds = Math.min(

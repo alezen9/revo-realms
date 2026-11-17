@@ -61,6 +61,9 @@ import { computeGust, computeWindPush } from "./grassWind";
 const {
   LOD_DRAW_PROFILES,
   LOD_COUNT,
+  LOD_HYSTERESIS,
+  LOD_DISTANCE_TRANSITION_METERS,
+  LOD_THRESHOLD_VARIATION,
   INDIRECT_ARGS_STRIDE,
   INDEX_COUNT_INDEX,
   INSTANCE_COUNT_INDEX,
@@ -76,7 +79,6 @@ const {
   MIN_VISIBLE_SCALE,
   STOCHASTIC_HYSTERESIS,
   BLADE_HEIGHT_VARIATION,
-  TRAIL_GROUNDED_HEIGHT,
   MAX_REACH_PER_BLADE_LENGTH,
 } = config;
 
@@ -215,7 +217,7 @@ const updateClumps = Fn<
     });
 
     const rootXZ = clumpRoot.xy.toVar();
-    const trailContact = computeTrailContact(rootXZ, clumpRoot.z);
+    const trailContact = computeTrailContact(rootXZ);
     const trailRecovery = uniforms.uTrailDelta.div(
       uniforms.uTrailRecoverySeconds,
     );
@@ -263,6 +265,7 @@ const updateClumps = Fn<
     const previousVisibleBits = visibility.toVar();
     const visibleBits = uint(0).toVar();
     const visibleBladeCount = uint(0).toVar();
+    const tallestVisibleScale = float(0).toVar();
     const gust = computeGust(rootXZ).toVar();
 
     Loop(
@@ -287,6 +290,7 @@ const updateClumps = Fn<
         visibleBladeCount.addAssign(isVisible);
 
         If(isVisible.equal(uint(1)), () => {
+          tallestVisibleScale.assign(max(tallestVisibleScale, fullScale));
           const crushedScale = fullScale.mul(uniforms.uTrailRemainingHeight);
           const bladeScale = mix(fullScale, crushedScale, nextCrush).toVar();
           const bladeSeed = hash(bladeIndex).toVar();
@@ -310,7 +314,7 @@ const updateClumps = Fn<
           const pushXZ = restLean.add(windPush).toVar();
           const leanLimit = computeLeanLimit(pushXZ, bladeScale).toVar();
 
-          const viewDirectionXZ = stage.uPlayerCameraPosition.xz
+          const viewDirectionXZ = uniforms.uRenderCameraPosition.xz
             .sub(bladeXZ)
             .normalize();
           const windProjection = windPush.dot(viewDirectionXZ).mul(leanLimit);
@@ -324,15 +328,29 @@ const updateClumps = Fn<
       },
     );
 
-    visibility.assign(visibleBits);
-
     If(visibleBladeCount.equal(0), () => {
+      visibility.assign(uint(0));
       Return();
     });
 
+    const viewDepth = max(
+      cameraOffset.dot(uniforms.uLodViewDirection),
+      uniforms.uLodNearPlane,
+    );
+    const projectedPixels = tallestVisibleScale
+      .mul(BLADE_HEIGHT)
+      .mul(uniforms.uLodPixelScale)
+      .div(viewDepth);
+    const lodIndex = selectClumpLod(
+      projectedPixels,
+      cameraOffset.xz,
+      previousVisibleBits,
+    ).toVar();
+    visibility.assign(visibleBits.bitOr(lodIndex.shiftLeft(uint(8))));
+
     const drawSlotStart = reserveDrawSlots(
       drawArguments,
-      cameraOffset.xz,
+      lodIndex,
       visibleBladeCount,
     ).toVar();
     const writtenBladeCount = uint(0).toVar();
@@ -410,50 +428,80 @@ const computeThinningVisibility = Fn<
   return mix(canEnter, canStay, wasVisible);
 });
 
-const computeTrailContact = Fn<
-  [clumpXZ: Node<"vec2">, terrainHeight: Node<"float">],
-  Node<"float">
->(([clumpXZ, terrainHeight]) => {
-  const { uTrailStart, uTrailRadius, uPlayerPosition } = uniforms;
-  const sweep = uPlayerPosition.xz.sub(uTrailStart);
-  const clumpFromStart = clumpXZ.sub(uTrailStart);
-  const sweepLengthSquared = max(sweep.dot(sweep), EPSILON);
-  const sweepProgress = clumpFromStart.dot(sweep).div(sweepLengthSquared);
-  const closestSweepPoint = uTrailStart.add(sweep.mul(sweepProgress.clamp()));
-  const sweepOffset = clumpXZ.sub(closestSweepPoint);
+const computeTrailContact = Fn<[clumpXZ: Node<"vec2">], Node<"float">>(
+  ([clumpXZ]) => {
+    const { uTrailStart, uTrailRadius, uPlayerPosition } = uniforms;
+    const sweep = uPlayerPosition.xz.sub(uTrailStart);
+    const clumpFromStart = clumpXZ.sub(uTrailStart);
+    const sweepLengthSquared = max(sweep.dot(sweep), EPSILON);
+    const sweepProgress = clumpFromStart.dot(sweep).div(sweepLengthSquared);
+    const closestSweepPoint = uTrailStart.add(sweep.mul(sweepProgress.clamp()));
+    const sweepOffset = clumpXZ.sub(closestSweepPoint);
 
-  const trailFalloff = smoothstep(
-    0,
-    uTrailRadius.mul(uTrailRadius),
-    sweepOffset.dot(sweepOffset),
+    const trailFalloff = smoothstep(
+      0,
+      uTrailRadius.mul(uTrailRadius),
+      sweepOffset.dot(sweepOffset),
+    );
+    return float(1).sub(trailFalloff).mul(float(uniforms.uIsGrounded));
+  },
+);
+
+const selectClumpLod = Fn<
+  [
+    projectedPixels: Node<"float">,
+    cameraOffsetXZ: Node<"vec2">,
+    previousState: Node<"uint">,
+  ],
+  Node<"uint">
+>(([projectedPixels, cameraOffsetXZ, previousState]) => {
+  const previousLod = previousState.shiftRight(uint(8)).bitAnd(uint(3));
+  const hasPreviousVisibility = previousState.bitAnd(uint(255)).greaterThan(0);
+  const lodRoll = hash(instanceIndex.add(3571)).sub(0.5);
+  const thresholdVariation = lodRoll.mul(LOD_THRESHOLD_VARIATION * 2).add(1);
+  const highHysteresis = mix(
+    1 + LOD_HYSTERESIS,
+    1 - LOD_HYSTERESIS,
+    float(previousLod.equal(0)),
   );
-  const playerHeightAboveTerrain = uPlayerPosition.y.sub(terrainHeight);
-  const isPlayerGrounded = step(
-    playerHeightAboveTerrain,
-    TRAIL_GROUNDED_HEIGHT,
+  const midHysteresis = mix(
+    1 + LOD_HYSTERESIS,
+    1 - LOD_HYSTERESIS,
+    float(previousLod.lessThanEqual(1)),
   );
-  return float(1).sub(trailFalloff).mul(isPlayerGrounded);
+  const highThreshold = uniforms.uLod0PixelHeight
+    .mul(thresholdVariation)
+    .mul(mix(1, highHysteresis, float(hasPreviousVisibility)));
+  const midThreshold = uniforms.uLod1PixelHeight
+    .mul(thresholdVariation)
+    .mul(mix(1, midHysteresis, float(hasPreviousVisibility)));
+  const hasHighDetail = step(highThreshold, projectedPixels);
+  const hasMidDetail = max(hasHighDetail, step(midThreshold, projectedPixels));
+  const sizeLod = uint(2).sub(uint(hasHighDetail)).sub(uint(hasMidDetail));
+  const distanceSquared = cameraOffsetXZ.dot(cameraOffsetXZ);
+  const distanceOffset = lodRoll.mul(LOD_DISTANCE_TRANSITION_METERS);
+  const nearRadius = uniforms.uLod0Radius.add(distanceOffset).max(0);
+  const midRadius = uniforms.uLod1Radius.add(distanceOffset).max(0);
+  const distanceLod = uint(
+    step(nearRadius.mul(nearRadius), distanceSquared).add(
+      step(midRadius.mul(midRadius), distanceSquared),
+    ),
+  );
+  const lod = sizeLod.toVar();
+  If(distanceLod.greaterThan(sizeLod), () => {
+    lod.assign(distanceLod);
+  });
+  return lod;
 });
 
 const reserveDrawSlots = Fn<
   [
     drawArguments: DrawArguments,
-    cameraOffsetXZ: Node<"vec2">,
+    lodIndex: Node<"uint">,
     visibleBladeCount: Node<"uint">,
   ],
   Node<"uint">
->(([drawArguments, cameraOffsetXZ, visibleBladeCount]) => {
-  const { uLod0Radius, uLod1Radius } = uniforms;
-  const cameraDistanceXZSquared = cameraOffsetXZ.dot(cameraOffsetXZ);
-  const isPastNearRadius = step(
-    uLod0Radius.mul(uLod0Radius),
-    cameraDistanceXZSquared,
-  );
-  const isPastMidRadius = step(
-    uLod1Radius.mul(uLod1Radius),
-    cameraDistanceXZSquared,
-  );
-  const lodIndex = uint(isPastNearRadius.add(isPastMidRadius));
+>(([drawArguments, lodIndex, visibleBladeCount]) => {
   const instanceCountIndex = lodIndex
     .mul(INDIRECT_ARGS_STRIDE)
     .add(INSTANCE_COUNT_INDEX);

@@ -23,6 +23,9 @@ const MAX_LEAN_PER_BLADE_LENGTH = 0.85;
 export const config = {
   LOD_DRAW_PROFILES,
   LOD_COUNT: LOD_DRAW_PROFILES.length,
+  LOD_HYSTERESIS: 0.1,
+  LOD_DISTANCE_TRANSITION_METERS: 4,
+  LOD_THRESHOLD_VARIATION: 0.1,
   // indexCount, instanceCount, firstIndex, baseVertex, firstInstance
   INDIRECT_ARGS_STRIDE: 5,
   INDEX_COUNT_INDEX: 0,
@@ -38,10 +41,10 @@ export const config = {
   CLUMP_SPACING,
   CLUMP_LOCAL_RADIUS,
   WORKGROUP_SIZE: 64,
+  WIND_RESPONSE_SECONDS: 0.15,
   MIN_VISIBLE_SCALE: 0.15,
   STOCHASTIC_HYSTERESIS: 0.11,
   BLADE_HEIGHT_VARIATION: 0.3,
-  TRAIL_GROUNDED_HEIGHT: 0.9,
   TRAIL_MAX_SWEEP: 3,
   PATCH_DETAIL_REPEAT: 5,
   BEND_CONTROL_POINT: 0.4,
@@ -54,6 +57,11 @@ export type GrassConfig = typeof config;
 export const uniforms = {
   uLod0Radius: uniform(15),
   uLod1Radius: uniform(25),
+  uLod0PixelHeight: uniform(256),
+  uLod1PixelHeight: uniform(128),
+  uLodPixelScale: uniform(1),
+  uLodViewDirection: uniform(new Vector3(0, 0, -1)),
+  uLodNearPlane: uniform(0.5),
   uLodDebugEnabled: uniform(0),
   uLodDebugColors: uniformArray(
     [new Color("green"), new Color("blue"), new Color("red")],
@@ -61,26 +69,29 @@ export const uniforms = {
   ),
 
   uPlayerPosition: uniform(new Vector3(0, 0, 0)),
+  uRenderCameraPosition: uniform(new Vector3()),
+  uIsGrounded: uniform(false),
+  uDirectionalWind: uniform(new Vector2()),
 
-  uBladeWidth: uniform(0.09),
+  uBladeWidth: uniform(0.06),
   uWidthFarGain: uniform(4),
   uWidthNearRadius: uniform(15),
   uWidthFarRadius: uniform(45),
 
   uBladeMinScale: uniform(0.75),
-  uBladeMaxScale: uniform(2.25),
+  uBladeMaxScale: uniform(2),
 
   uTuftSpread: uniform(0.25),
   uBladeDroop: uniform(0.5),
 
-  uAmbientAmount: uniform(0.12),
+  uAmbientAmount: uniform(1),
   uAmbientSpeed: uniform(2.2),
   uAmbientPhase: uniform(0),
-  uDirectionalStrength: uniform(2.5),
-  uGustTravelSpeed: uniform(5),
+  uDirectionalStrength: uniform(4.5),
+  uGustTravelSpeed: uniform(7.5),
   uGustTravel: uniform(new Vector2(0, 0)),
   uGustSize: uniform(8),
-  uGustContrast: uniform(0.8),
+  uGustContrast: uniform(1),
 
   uTrailRadius: uniform(0.65),
   uTrailRemainingHeight: uniform(0.15),

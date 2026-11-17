@@ -258,14 +258,26 @@ export const debugGrass = (
     .on("change", ({ value }) => {
       uniforms.uLodDebugEnabled.value = Number(value);
     });
+  quality.addBinding(uniforms.uLod0PixelHeight, "value", {
+    label: "High detail height (px)",
+    min: 16,
+    max: 1024,
+    step: 1,
+  });
+  quality.addBinding(uniforms.uLod1PixelHeight, "value", {
+    label: "Medium detail height (px)",
+    min: 8,
+    max: 512,
+    step: 1,
+  });
   quality.addBinding(uniforms.uLod0Radius, "value", {
-    label: "LOD 0 radius",
+    label: "High detail radius",
     min: 0,
     max: config.TILE_HALF_SIZE,
     step: 0.5,
   });
   quality.addBinding(uniforms.uLod1Radius, "value", {
-    label: "LOD 1 radius",
+    label: "Medium detail radius",
     min: 0,
     max: config.TILE_HALF_SIZE,
     step: 0.5,

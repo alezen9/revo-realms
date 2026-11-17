@@ -8,7 +8,6 @@ import {
   vec2,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { wind } from "../../systems";
 import { uniforms } from "./grassConfig";
 
 export const computeGust = Fn<[clumpXZ: Node<"vec2">], Node<"float">>(
@@ -17,7 +16,7 @@ export const computeGust = Fn<[clumpXZ: Node<"vec2">], Node<"float">>(
       .sub(uniforms.uGustTravel)
       .div(uniforms.uGustSize);
     const gustNoise = mx_noise_float(gustPosition).mul(0.5).add(0.5);
-    const gustShape = smoothstep(0.25, 0.75, gustNoise);
+    const gustShape = smoothstep(0.3, 0.7, gustNoise);
     return mix(1, gustShape, uniforms.uGustContrast);
   },
 );
@@ -31,10 +30,9 @@ export const computeWindPush = Fn<
   ],
   Node<"vec2">
 >(([bladeXZ, gust, windResponse, bladeSeed]) => {
-  const windDirection = wind.uDirection;
-  const crossDirection = vec2(windDirection.y.negate(), windDirection.x);
-  const downwindDistance = bladeXZ.dot(windDirection);
-  const crossDistance = bladeXZ.dot(crossDirection);
+  // ambient phase must not rotate across the map when navigation changes wind.
+  const downwindDistance = bladeXZ.y.negate();
+  const crossDistance = bladeXZ.x;
   const bladeLag = bladeSeed.mul(TWO_PI);
   const bladePace = mix(0.8, 1.2, bladeSeed);
 
@@ -52,18 +50,18 @@ export const computeWindPush = Fn<
   const downwindSway = sin(swellPhase).mul(0.4).add(sin(ripplePhase).mul(0.2));
   const crossSway = sin(crossPhase).mul(0.6);
   const swayEnvelope = mix(0.35, 1, gust);
-  const ambientPush = windDirection
-    .mul(downwindSway)
-    .add(crossDirection.mul(crossSway))
+  const ambientPush = vec2(crossSway, downwindSway.negate())
     .mul(uniforms.uAmbientAmount)
     .mul(swayEnvelope);
 
   const bladeStrength = mix(0.7, 1.3, bladeSeed);
   const directionalAmount = uniforms.uDirectionalStrength
-    .mul(wind.uIntensityDirectional)
     .mul(gust)
     .mul(bladeStrength);
-  const directionalPush = windDirection.mul(directionalAmount);
+  const directionalWind = uniforms.uDirectionalWind;
+  const crossWind = vec2(directionalWind.y.negate(), directionalWind.x);
+  const gustWind = directionalWind.add(crossWind.mul(gust.sub(0.5).mul(0.3)));
+  const directionalPush = gustWind.mul(directionalAmount);
 
   return ambientPush.add(directionalPush).mul(windResponse);
 });
