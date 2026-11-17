@@ -153,32 +153,8 @@ export class GrassMaterial extends WireframeSpriteMaterial {
       viewDirectionXZ,
     });
 
-    const bladeSurface = varying(
-      vec4(
-        variedColor.mul(faceExposure).mul(bladeTone),
-        scaleY.div(uniforms.uBladeMaxScale).clamp(),
-      ),
-    );
-    const bladeColor = bladeSurface.rgb;
-
-    const lightingGrazing = varying(vec4(light.sceneLight, light.grazing));
-
-    const viewLightingDetail = varying(
-      vec4(
-        light.backlight,
-        light.viewSunAlignment,
-        nearDetailOcclusionValue,
-        light.skyFacing,
-      ),
-    );
-
-    const sceneLighting = lightingGrazing.rgb;
-    const bladeGrazing = lightingGrazing.a;
-
-    const bladeBacklight = viewLightingDetail.x;
-    const bladeViewSunAlignment = viewLightingDetail.y;
-    const nearDetailOcclusion = viewLightingDetail.z;
-    const bladeSkyFacing = viewLightingDetail.w;
+    const bladeColor = variedColor.mul(faceExposure).mul(bladeTone);
+    const bladeGrowth = scaleY.div(uniforms.uBladeMaxScale).clamp();
 
     const bladeEdgeDistance = bladeUv.x.mul(2).sub(1).abs();
 
@@ -190,7 +166,7 @@ export class GrassMaterial extends WireframeSpriteMaterial {
 
     const rootOcclusionMask = float(1).sub(smoothstep(0.1, 0.85, bladeHeight));
 
-    const occlusionAmount = nearDetailOcclusion
+    const occlusionAmount = nearDetailOcclusionValue
       .mul(edgeOcclusionMask)
       .mul(rootOcclusionMask);
 
@@ -200,29 +176,28 @@ export class GrassMaterial extends WireframeSpriteMaterial {
       albedo: getGrassAlbedo(bladeColor, bladeHeight),
       occlusion: detailOcclusion,
       height: bladeHeight,
-      sceneLight: sceneLighting,
-      skyFacing: bladeSkyFacing,
-      grazing: bladeGrazing,
-      backlight: bladeBacklight,
-      viewSunAlignment: bladeViewSunAlignment,
+      sceneLight: light.sceneLight,
+      skyFacing: light.skyFacing,
+      grazing: light.grazing,
+      backlight: light.backlight,
+      viewSunAlignment: light.viewSunAlignment,
     });
+
+    const shadedColor = varying(shaded.color);
+    const shadedDirectSun = varying(shaded.directSun);
 
     this.mrtNode = mrt({
       directSun: vec4(
-        mix(shaded.directSun, vec3(0), uniforms.uLodDebugEnabled),
+        mix(shadedDirectSun, vec3(0), uniforms.uLodDebugEnabled),
         1,
       ),
-      softShadow: vec4(bladeSurface.a),
+      softShadow: vec4(varying(bladeGrowth)),
     });
 
     const lodIndex = instanceIndex.div(BLADE_COUNT);
 
     const lodDebugColor = uniforms.uLodDebugColors.element(lodIndex);
 
-    this.colorNode = mix(
-      shaded.color,
-      lodDebugColor,
-      uniforms.uLodDebugEnabled,
-    );
+    this.colorNode = mix(shadedColor, lodDebugColor, uniforms.uLodDebugEnabled);
   }
 }
