@@ -1,7 +1,7 @@
 import { Terrain } from "./terrain/Terrain";
-import { Grass } from "./grass/Grass";
-import { Flowers } from "./flowers/Flowers";
-import { Pampas } from "./pampas/Pampas";
+import { Grass } from "./environment/grass/Grass";
+import { Flowers } from "./environment/flowers/Flowers";
+import { Pampas } from "./environment/pampas/Pampas";
 import { PineTrees } from "./pineTrees/PineTrees";
 import { WindParticles } from "./windParticles/WindParticles";
 import { WindStreaks } from "./windStreaks/WindStreaks";

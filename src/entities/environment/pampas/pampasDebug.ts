@@ -1,8 +1,8 @@
-import { debugPanel } from "../../systems";
-import { srgbColorTarget } from "../../systems/debug/tweakpaneColor";
+import { debugPanel } from "../../../systems";
+import { srgbColorTarget } from "../../../systems/debug/tweakpaneColor";
 import { uniforms } from "./pampasConfig";
 import { birdUniforms } from "./pampasBirdsConfig";
-import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
+import type { WireframeToggle } from "../../../systems/rendering/WireframeMaterials";
 
 export const debugPampas = (materials: WireframeToggle[]) => {
   const folder = debugPanel.world.addFolder({

@@ -12,6 +12,16 @@ import { config } from "./grassConfig";
 
 const { CLUMP_COUNT, BLADE_COUNT } = config;
 
+export const visibilityLayout = {
+  bladeMask: 0xff,
+  lodShift: 8,
+  lodMask: 0x3,
+  offsetShift: 10,
+  offsetMask: 0x1fffff,
+  activeBit: 0x80000000,
+  inactiveMask: 0x7fffffff,
+} as const;
+
 export type ClumpRootBuffer = ReturnType<typeof createClumpRootBuffer>;
 export type ClumpGrowthBuffer = ReturnType<typeof createClumpGrowthBuffer>;
 export type ClumpVisibilityBuffer = ReturnType<
@@ -21,24 +31,41 @@ export type ClumpCrushBuffer = ReturnType<typeof createClumpCrushBuffer>;
 export type BladeBuffer = ReturnType<typeof createBladeBuffer>;
 export type VisibleIndexBuffer = ReturnType<typeof createVisibleIndexBuffer>;
 
-// x -> root x, y -> root z, z -> terrain height, w -> dryness
+// component  bits   value
+// x          0..31  root world x
+// y          0..31  root world z
+// z          0..31  terrain height
+// w          0..31  dryness
 export const createClumpRootBuffer = () => instancedArray(CLUMP_COUNT, "vec4");
 
-// x -> mask growth, y -> lushness
+// component  bits   value
+// x          0..31  mask growth
+// y          0..31  lushness
 export const createClumpGrowthBuffer = () =>
   instancedArray(CLUMP_COUNT, "vec2");
 
-// bits 0..7 -> blade visibility, 8..9 -> lod, 10..30 -> offset, 31 -> current
+// component  bits    value
+// scalar      0..7   visible blade mask
+// scalar      8..9   selected lod
+// scalar     10..30  draw offset within lod
+// scalar     31      active in current update
 export const createClumpVisibilityBuffer = () =>
   instancedArray(CLUMP_COUNT, "uint");
 
-// 0 -> standing, 1 -> fully crushed
+// component  bits   value
+// scalar     0..31  crush: 0 standing, 1 fully crushed
 export const createClumpCrushBuffer = () =>
   instancedArray(CLUMP_COUNT, "float");
 
-// x -> half pair of lean x and lean z, y -> half pair of scale and wind projection
+// component  bits    value
+// x           0..15  lean x
+// x          16..31  lean z
+// y           0..15  blade scale
+// y          16..31  wind lighting projection
 export const createBladeBuffer = () => instancedArray(BLADE_COUNT, "uvec2");
 
+// component  bits   value
+// scalar     0..31  index of a visible blade
 export const createVisibleIndexBuffer = () =>
   instancedArray(BLADE_COUNT, "uint");
 
@@ -61,7 +88,6 @@ export const unpackBladeLean = Fn<[blade: Node<"uvec2">], Node<"vec2">>(
   },
 );
 
-// x -> scale, y -> wind projection
 export const unpackBladeScale = Fn<[blade: Node<"uvec2">], Node<"vec2">>(
   ([blade]) => {
     const scale = vec2(0).toVar();

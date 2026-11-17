@@ -1,7 +1,7 @@
-import { debugPanel } from "../../systems";
-import { srgbColorTarget } from "../../systems/debug/tweakpaneColor";
+import { debugPanel } from "../../../systems";
+import { srgbColorTarget } from "../../../systems/debug/tweakpaneColor";
 import type { GrassConfig, GrassUniforms } from "./grassConfig";
-import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
+import type { WireframeToggle } from "../../../systems/rendering/WireframeMaterials";
 
 export const debugGrass = (
   uniforms: GrassUniforms,

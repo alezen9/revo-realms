@@ -22,10 +22,10 @@ import {
   vec4,
 } from "three/tsl";
 import type { StorageArrayElementNode } from "three/webgpu";
-import { assets, stage } from "../../systems";
-import { computeMapUvByPosition } from "../../shaders/mapping";
-import { computeFrustumVisibility } from "../../shaders/frustum";
-import { gameDeltaTime } from "../../systems/time/gameTime";
+import { assets, stage } from "../../../systems";
+import { computeMapUvByPosition } from "../../../shaders/mapping";
+import { computeFrustumVisibility } from "../../../shaders/frustum";
+import { gameDeltaTime } from "../../../systems/time/gameTime";
 import { config, uniforms } from "./pampasConfig";
 import {
   flushBirdsFromClump,

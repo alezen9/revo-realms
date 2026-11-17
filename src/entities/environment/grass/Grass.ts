@@ -1,20 +1,20 @@
 import { Mesh, Vector2 } from "three";
 import { ReadbackBuffer } from "three/webgpu";
-import { type State } from "../../Game";
+import { type State } from "../../../Game";
 import {
   stage,
   graphics,
   eventBus,
   performanceMonitor,
   wind,
-} from "../../systems";
+} from "../../../systems";
 import { config, uniforms } from "./grassConfig";
 import { debugGrass } from "./grassDebug";
 import { GrassBladeGeometry } from "./geometry/GrassBladeGeometry";
 import { GrassMaterial } from "./material/GrassMaterial";
 import { GrassCompute } from "./compute/GrassCompute";
-import type { ComputeTask } from "../../systems/rendering/ComputeTask";
-import type { GrassMonitoringStats } from "../../systems/monitoring/monitoringTypes";
+import type { ComputeTask } from "../../../systems/rendering/ComputeTask";
+import type { GrassMonitoringStats } from "../../../systems/monitoring/monitoringTypes";
 
 const UINT32_BYTE_SIZE = Uint32Array.BYTES_PER_ELEMENT;
 const INDIRECT_FIRST_INSTANCE_FEATURE = "indirect-first-instance";

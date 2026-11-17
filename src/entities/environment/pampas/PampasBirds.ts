@@ -1,6 +1,6 @@
 import { InstancedMesh, Vector3 } from "three";
-import { graphics, stage } from "../../systems";
-import type { ComputeTask } from "../../systems/rendering/ComputeTask";
+import { graphics, stage } from "../../../systems";
+import type { ComputeTask } from "../../../systems/rendering/ComputeTask";
 import { birdConfig, birdUniforms } from "./pampasBirdsConfig";
 import { PampasBirdsCompute } from "./PampasBirdsCompute";
 import { createPampasBirdsGeometry } from "./pampasBirdsGeometry";

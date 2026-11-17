@@ -11,7 +11,7 @@ import {
   vec4,
 } from "three/tsl";
 import type { Node, TextureNode } from "three/webgpu";
-import { computeMapUvByPosition } from "../../../shaders/mapping";
+import { computeMapUvByPosition } from "../../../../shaders/mapping";
 import { config } from "../grassConfig";
 import type { ClumpGrowthBuffer, ClumpRootBuffer } from "../grassData";
 

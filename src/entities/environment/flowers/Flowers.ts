@@ -6,9 +6,9 @@ import {
   Mesh,
   Vector3,
 } from "three/webgpu";
-import { graphics, stage, eventBus } from "../../systems";
-import { type State } from "../../Game";
-import type { ComputeTask } from "../../systems/rendering/ComputeTask";
+import { graphics, stage, eventBus } from "../../../systems";
+import { type State } from "../../../Game";
+import type { ComputeTask } from "../../../systems/rendering/ComputeTask";
 import { config, uniforms } from "./flowersConfig";
 import { FlowersCompute } from "./FlowersCompute";
 import { FlowersMaterial } from "./FlowersMaterial";

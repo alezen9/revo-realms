@@ -16,7 +16,7 @@ import {
   getBirdSeed,
   type PampasBirdsCompute,
 } from "./PampasBirdsCompute";
-import { WireframeBasicMaterial } from "../../systems/rendering/WireframeMaterials";
+import { WireframeBasicMaterial } from "../../../systems/rendering/WireframeMaterials";
 
 const { FLAP_RATE, FLAP_ANGLE, GROW_SECONDS, MAX_LIFE_SECONDS } = birdConfig;
 

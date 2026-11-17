@@ -18,8 +18,8 @@ import {
   vec4,
 } from "three/tsl";
 import type { Node, StorageArrayElementNode } from "three/webgpu";
-import { wind } from "../../systems";
-import { gameTime } from "../../systems/time/gameTime";
+import { wind } from "../../../systems";
+import { gameTime } from "../../../systems/time/gameTime";
 import { petalConfig, petalUniforms } from "./flowersPetalsConfig";
 
 const {

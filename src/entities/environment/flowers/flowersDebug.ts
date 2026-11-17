@@ -1,8 +1,8 @@
-import { debugPanel } from "../../systems";
-import { srgbColorTarget } from "../../systems/debug/tweakpaneColor";
+import { debugPanel } from "../../../systems";
+import { srgbColorTarget } from "../../../systems/debug/tweakpaneColor";
 import { uniforms } from "./flowersConfig";
 import { petalUniforms } from "./flowersPetalsConfig";
-import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
+import type { WireframeToggle } from "../../../systems/rendering/WireframeMaterials";
 
 export const debugFlowers = (materials: WireframeToggle[]) => {
   const folder = debugPanel.world.addFolder({

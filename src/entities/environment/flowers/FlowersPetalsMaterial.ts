@@ -11,7 +11,7 @@ import {
   varying,
   vec3,
 } from "three/tsl";
-import { lighting } from "../../systems";
+import { lighting } from "../../../systems";
 import { uniforms } from "./flowersConfig";
 import { petalConfig, petalUniforms } from "./flowersPetalsConfig";
 import {
@@ -20,8 +20,8 @@ import {
   getPetalSeed,
   type FlowersPetalsCompute,
 } from "./FlowersPetalsCompute";
-import { WireframeBasicMaterial } from "../../systems/rendering/WireframeMaterials";
-import { getPetalMask } from "../../shaders/petals";
+import { WireframeBasicMaterial } from "../../../systems/rendering/WireframeMaterials";
+import { getPetalMask } from "../../../shaders/petals";
 
 const { GROW_END, SHRINK_START, SPIN, GLINT_SHARPNESS } = petalConfig;
 
@@ -74,7 +74,7 @@ export class FlowersPetalsMaterial extends WireframeBasicMaterial {
     const shade = mix(0.8, 1, shadeSeed);
     const towardTipShade = mix(0.85, 1, uv().y);
     const facing = varying(rotate(vec3(0, 0, 1), rotation));
-    const sunFacing = facing.normalize().dot(lighting.uSunDir).abs();
+    const sunFacing = facing.dot(lighting.uSunDir).abs();
     const glint = sunFacing.pow(GLINT_SHARPNESS).mul(petalUniforms.uGlint);
     this.colorNode = speciesColor
       .mul(shade)

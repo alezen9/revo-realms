@@ -15,7 +15,7 @@ import {
 } from "three/tsl";
 import { type Node } from "three/webgpu";
 import { VSMReceiverLambertMaterial } from "../../systems/vsm/VSMReceiverMaterials";
-import { shadeGrassGround } from "../grass/material/shading";
+import { shadeGrassGround } from "../environment/grass/material/shading";
 import { assets } from "../../systems";
 import { gameTime } from "../../systems/time/gameTime";
 import { computeMapUvByPosition } from "../../shaders/mapping";

@@ -16,16 +16,15 @@ import {
   vec4,
 } from "three/tsl";
 import type { Node, StorageArrayElementNode } from "three/webgpu";
-import { assets, stage } from "../../systems";
+import { assets, stage } from "../../../systems";
 import {
-  packFlag,
   packUnit,
   packUnits,
   unpackUnit,
   unpackUnits,
-} from "../../shaders/packing";
-import { computeMapUvByPosition } from "../../shaders/mapping";
-import { computeFrustumVisibility } from "../../shaders/frustum";
+} from "../../../shaders/packing";
+import { computeMapUvByPosition } from "../../../shaders/mapping";
+import { computeFrustumVisibility } from "../../../shaders/frustum";
 import { config, uniforms } from "./flowersConfig";
 import {
   shedPetalFromFlower,
@@ -89,13 +88,6 @@ const setYOffset = Fn<[data: FlowerData, value: Node<"float">], FlowerData>(
       Math.floor(assets.resources.heightmap.userData.min),
       Math.ceil(assets.resources.heightmap.userData.max),
     );
-    return data;
-  },
-);
-
-const setVisibility = Fn<[data: FlowerData, value: Node<"float">], FlowerData>(
-  ([data, value]) => {
-    data.z = packFlag(data.z, 12, value);
     return data;
   },
 );
@@ -202,8 +194,6 @@ const updateFlowers = Fn<
       uniforms.uCullPadNDCYFar,
     );
 
-    data.assign(setVisibility(data, isVisible));
-
     If(isVisible.greaterThan(0), () => {
       const mapUv = computeMapUvByPosition(worldPos.xz);
       const heightUv = vec2(mapUv.x, float(1).sub(mapUv.y));
@@ -223,9 +213,8 @@ const updateFlowers = Fn<
       const bloomShare = lilacShare.add(fields.a);
       const bloomRoll = hash(instanceIndex.add(7919));
       const isBlooming = step(bloomRoll, bloomShare);
-      const isDrawn = grassVisibility.mul(isBlooming).mul(isVisible);
+      const isDrawn = grassVisibility.mul(isBlooming);
       data.assign(setGrassScale(data, grassScale));
-      data.assign(setVisibility(data, isDrawn));
 
       const speciesIndex = step(whiteShare, bloomRoll)
         .add(step(yellowShare, bloomRoll))
@@ -257,7 +246,7 @@ const resetVisibleCount = Fn<[visibleCount: Counter], void>(
 export class FlowersCompute {
   // x -> offsetX (0 unused)
   // y -> offsetZ (0 unused)
-  // z -> 0/12 offsetY - 12/1 visibility - 13/6 grass scale - 19/2 species (3 unused)
+  // z -> 0/12 offsetY - 13/6 grass scale - 19/2 species
   // w -> noise (0 unused - also not used currently)
   readonly flowers = createFlowerBuffer();
   readonly visibleFlowerIndices = createIndexBuffer();

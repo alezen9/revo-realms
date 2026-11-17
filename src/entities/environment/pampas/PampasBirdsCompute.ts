@@ -18,10 +18,10 @@ import {
   vec4,
 } from "three/tsl";
 import type { Node, StorageArrayElementNode } from "three/webgpu";
-import { assets, stage } from "../../systems";
-import { computeFrustumVisibility } from "../../shaders/frustum";
-import { computeMapUvByPosition } from "../../shaders/mapping";
-import { gameTime } from "../../systems/time/gameTime";
+import { assets, stage } from "../../../systems";
+import { computeFrustumVisibility } from "../../../shaders/frustum";
+import { computeMapUvByPosition } from "../../../shaders/mapping";
+import { gameTime } from "../../../systems/time/gameTime";
 import { birdConfig, birdUniforms } from "./pampasBirdsConfig";
 import { config as pampasConfig } from "./pampasConfig";
 

@@ -26,8 +26,8 @@ import {
   type Node,
   type TextureNode,
 } from "three/webgpu";
-import { assets, stage } from "../../../systems";
-import { computeSphereFrustumVisibility } from "../../../shaders/frustum";
+import { assets, stage } from "../../../../systems";
+import { computeSphereFrustumVisibility } from "../../../../shaders/frustum";
 import { config, uniforms } from "../grassConfig";
 import {
   createBladeBuffer,
@@ -37,6 +37,7 @@ import {
   createClumpVisibilityBuffer,
   createVisibleIndexBuffer,
   packBlade,
+  visibilityLayout,
   type BladeBuffer,
   type ClumpCrushBuffer,
   type ClumpGrowthBuffer,
@@ -58,13 +59,11 @@ import {
   getBladeLocalOffset,
 } from "./blade";
 import { computeGust, computeWindPush } from "./wind";
+import { selectClumpLod } from "./lod";
 
 const {
   LOD_DRAW_PROFILES,
   LOD_COUNT,
-  LOD_HYSTERESIS,
-  LOD_DISTANCE_TRANSITION_METERS,
-  LOD_THRESHOLD_VARIATION,
   INDIRECT_ARGS_STRIDE,
   INDEX_COUNT_INDEX,
   INSTANCE_COUNT_INDEX,
@@ -105,7 +104,7 @@ export class GrassCompute {
   private clumpCrush = createClumpCrushBuffer();
 
   constructor() {
-    if (BLADE_COUNT > 0x200000) {
+    if (BLADE_COUNT > visibilityLayout.offsetMask + 1) {
       throw new Error("[Grass] blade capacity exceeds the packed draw offset");
     }
 
@@ -202,7 +201,7 @@ const updateClumps = Fn<
     const clumpRoot = clumpRoots.element(instanceIndex);
     const growth = clumpGrowth.element(instanceIndex);
     const visibility = clumpVisibility.element(instanceIndex);
-    visibility.assign(visibility.bitAnd(uint(0x7fffffff)));
+    visibility.assign(visibility.bitAnd(uint(visibilityLayout.inactiveMask)));
     const crush = clumpCrush.element(instanceIndex);
 
     const gridStart = computeGridOriginCell(uniforms.uPlayerPosition.xz).mul(
@@ -362,9 +361,9 @@ const updateClumps = Fn<
     ).toVar();
     visibility.assign(
       visibleBits
-        .bitOr(lodIndex.shiftLeft(uint(8)))
-        .bitOr(drawSlotStart.shiftLeft(uint(10)))
-        .bitOr(uint(0x80000000)),
+        .bitOr(lodIndex.shiftLeft(uint(visibilityLayout.lodShift)))
+        .bitOr(drawSlotStart.shiftLeft(uint(visibilityLayout.offsetShift)))
+        .bitOr(uint(visibilityLayout.activeBit)),
     );
   },
 );
@@ -393,11 +392,15 @@ const compactVisibleBlades = Fn<
     );
   });
   const state = clumpVisibility.element(instanceIndex);
-  If(state.bitAnd(uint(0x80000000)).equal(uint(0)), () => {
+  If(state.bitAnd(uint(visibilityLayout.activeBit)).equal(uint(0)), () => {
     Return();
   });
-  const lod = state.shiftRight(uint(8)).bitAnd(uint(3));
-  const offset = state.shiftRight(uint(10)).bitAnd(uint(0x1fffff));
+  const lod = state
+    .shiftRight(uint(visibilityLayout.lodShift))
+    .bitAnd(uint(visibilityLayout.lodMask));
+  const offset = state
+    .shiftRight(uint(visibilityLayout.offsetShift))
+    .bitAnd(uint(visibilityLayout.offsetMask));
   const base = uint(0).toVar();
   If(lod.greaterThan(uint(0)), () => {
     base.assign(highCount);
@@ -495,53 +498,6 @@ const computeTrailContact = Fn<[clumpXZ: Node<"vec2">], Node<"float">>(
     return float(1).sub(trailFalloff).mul(float(uniforms.uIsGrounded));
   },
 );
-
-const selectClumpLod = Fn<
-  [
-    projectedPixels: Node<"float">,
-    cameraOffsetXZ: Node<"vec2">,
-    previousState: Node<"uint">,
-  ],
-  Node<"uint">
->(([projectedPixels, cameraOffsetXZ, previousState]) => {
-  const previousLod = previousState.shiftRight(uint(8)).bitAnd(uint(3));
-  const hasPreviousVisibility = previousState.bitAnd(uint(255)).greaterThan(0);
-  const lodRoll = hash(instanceIndex.add(3571)).sub(0.5);
-  const thresholdVariation = lodRoll.mul(LOD_THRESHOLD_VARIATION * 2).add(1);
-  const highHysteresis = mix(
-    1 + LOD_HYSTERESIS,
-    1 - LOD_HYSTERESIS,
-    float(previousLod.equal(0)),
-  );
-  const midHysteresis = mix(
-    1 + LOD_HYSTERESIS,
-    1 - LOD_HYSTERESIS,
-    float(previousLod.lessThanEqual(1)),
-  );
-  const highThreshold = uniforms.uLod0PixelHeight
-    .mul(thresholdVariation)
-    .mul(mix(1, highHysteresis, float(hasPreviousVisibility)));
-  const midThreshold = uniforms.uLod1PixelHeight
-    .mul(thresholdVariation)
-    .mul(mix(1, midHysteresis, float(hasPreviousVisibility)));
-  const hasHighDetail = step(highThreshold, projectedPixels);
-  const hasMidDetail = max(hasHighDetail, step(midThreshold, projectedPixels));
-  const sizeLod = uint(2).sub(uint(hasHighDetail)).sub(uint(hasMidDetail));
-  const distanceSquared = cameraOffsetXZ.dot(cameraOffsetXZ);
-  const distanceOffset = lodRoll.mul(LOD_DISTANCE_TRANSITION_METERS);
-  const nearRadius = uniforms.uLod0Radius.add(distanceOffset).max(0);
-  const midRadius = uniforms.uLod1Radius.add(distanceOffset).max(0);
-  const distanceLod = uint(
-    step(nearRadius.mul(nearRadius), distanceSquared).add(
-      step(midRadius.mul(midRadius), distanceSquared),
-    ),
-  );
-  const lod = sizeLod.toVar();
-  If(distanceLod.greaterThan(sizeLod), () => {
-    lod.assign(distanceLod);
-  });
-  return lod;
-});
 
 const reserveDrawSlots = Fn<
   [

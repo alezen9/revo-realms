@@ -1,6 +1,6 @@
 import { InstancedMesh, PlaneGeometry, Vector3 } from "three";
-import { graphics, stage } from "../../systems";
-import type { ComputeTask } from "../../systems/rendering/ComputeTask";
+import { graphics, stage } from "../../../systems";
+import type { ComputeTask } from "../../../systems/rendering/ComputeTask";
 import { petalConfig, petalUniforms } from "./flowersPetalsConfig";
 import { FlowersPetalsCompute } from "./FlowersPetalsCompute";
 import { FlowersPetalsMaterial } from "./FlowersPetalsMaterial";

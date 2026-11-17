@@ -16,8 +16,8 @@ import {
   vec4,
 } from "three/tsl";
 import { type Node } from "three/webgpu";
-import { assets, lighting, wind } from "../../systems";
-import { gameTime } from "../../systems/time/gameTime";
+import { assets, lighting, wind } from "../../../systems";
+import { gameTime } from "../../../systems/time/gameTime";
 import { uniforms } from "./flowersConfig";
 import {
   type FlowersCompute,
@@ -26,7 +26,7 @@ import {
   getSpecies,
   getYOffset,
 } from "./FlowersCompute";
-import { WireframeBasicMaterial } from "../../systems/rendering/WireframeMaterials";
+import { WireframeBasicMaterial } from "../../../systems/rendering/WireframeMaterials";
 
 const getFlowerLocalPosition = (
   flowersCompute: FlowersCompute,

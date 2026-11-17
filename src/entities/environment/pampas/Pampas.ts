@@ -4,9 +4,9 @@ import {
   InstancedBufferGeometry,
   Mesh,
 } from "three/webgpu";
-import { assets, eventBus, graphics, stage } from "../../systems";
-import { type State } from "../../Game";
-import type { ComputeTask } from "../../systems/rendering/ComputeTask";
+import { assets, eventBus, graphics, stage } from "../../../systems";
+import { type State } from "../../../Game";
+import type { ComputeTask } from "../../../systems/rendering/ComputeTask";
 import { config, uniforms } from "./pampasConfig";
 import { PampasBirds } from "./PampasBirds";
 import { PampasCompute } from "./PampasCompute";

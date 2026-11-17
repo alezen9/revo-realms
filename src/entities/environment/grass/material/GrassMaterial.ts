@@ -19,7 +19,7 @@ import {
   shadeGrassSurface,
 } from "./shading";
 import { getGrassPositioning } from "./positioning";
-import { WireframeSpriteMaterial } from "../../../systems/rendering/WireframeMaterials";
+import { WireframeSpriteMaterial } from "../../../../systems/rendering/WireframeMaterials";
 
 const { CLUMP_LOCAL_RADIUS } = config;
 
