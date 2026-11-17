@@ -10,7 +10,7 @@ import {
 import type { Node } from "three/webgpu";
 import { config } from "./grassConfig";
 
-const { CLUMP_COUNT, BLADE_COUNT, LOD_COUNT } = config;
+const { CLUMP_COUNT, BLADE_COUNT } = config;
 
 export type ClumpRootBuffer = ReturnType<typeof createClumpRootBuffer>;
 export type ClumpGrowthBuffer = ReturnType<typeof createClumpGrowthBuffer>;
@@ -28,7 +28,7 @@ export const createClumpRootBuffer = () => instancedArray(CLUMP_COUNT, "vec4");
 export const createClumpGrowthBuffer = () =>
   instancedArray(CLUMP_COUNT, "vec2");
 
-// bits 0..7 -> blade visibility, bits 8..9 -> previous geometry lod
+// bits 0..7 -> blade visibility, 8..9 -> lod, 10..30 -> offset, 31 -> current
 export const createClumpVisibilityBuffer = () =>
   instancedArray(CLUMP_COUNT, "uint");
 
@@ -40,7 +40,7 @@ export const createClumpCrushBuffer = () =>
 export const createBladeBuffer = () => instancedArray(BLADE_COUNT, "uvec2");
 
 export const createVisibleIndexBuffer = () =>
-  instancedArray(BLADE_COUNT * LOD_COUNT, "uint");
+  instancedArray(BLADE_COUNT, "uint");
 
 export const packBlade = Fn<
   [leanXZ: Node<"vec2">, scale: Node<"float">, windProjection: Node<"float">],

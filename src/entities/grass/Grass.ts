@@ -10,9 +10,9 @@ import {
 } from "../../systems";
 import { config, uniforms } from "./grassConfig";
 import { debugGrass } from "./grassDebug";
-import { GrassBladeGeometry } from "./GrassBladeGeometry";
-import { GrassMaterial } from "./GrassMaterial";
-import { GrassCompute } from "./GrassCompute";
+import { GrassBladeGeometry } from "./geometry/GrassBladeGeometry";
+import { GrassMaterial } from "./material/GrassMaterial";
+import { GrassCompute } from "./compute/GrassCompute";
 import type { ComputeTask } from "../../systems/rendering/ComputeTask";
 import type { GrassMonitoringStats } from "../../systems/monitoring/monitoringTypes";
 
@@ -24,7 +24,9 @@ const { TRAIL_MAX_SWEEP, WIND_RESPONSE_SECONDS } = config;
 
 export class Grass {
   private compute = new GrassCompute();
-  private material = new GrassMaterial(this.compute);
+  private materials = config.LOD_DRAW_PROFILES.map(
+    (_, lod) => new GrassMaterial(this.compute, lod),
+  );
   private computeTask: ComputeTask;
   private monitoringReadback?: ReadbackBuffer;
   private drawingBufferSize = new Vector2();
@@ -38,6 +40,7 @@ export class Grass {
       update: [
         this.compute.computeResetInstanceCount,
         this.compute.computeUpdate,
+        this.compute.computeCompact,
       ],
     });
 
@@ -47,7 +50,7 @@ export class Grass {
 
     eventBus.on("engine-render-update", this.onEngineUpdate);
 
-    debugGrass(uniforms, config, [this.material]);
+    debugGrass(uniforms, config, this.materials);
   }
 
   private validateRequiredFeatures() {
@@ -76,7 +79,7 @@ export class Grass {
       indirectByteOffset,
     );
 
-    const mesh = new Mesh(geometry, this.material);
+    const mesh = new Mesh(geometry, this.materials[lod]);
     mesh.frustumCulled = false;
 
     return mesh;

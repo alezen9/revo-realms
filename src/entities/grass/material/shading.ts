@@ -9,8 +9,8 @@ import {
   vec3,
 } from "three/tsl";
 import { type Node } from "three/webgpu";
-import { lighting } from "../../systems";
-import { uniforms } from "./grassConfig";
+import { lighting } from "../../../systems";
+import { uniforms } from "../grassConfig";
 
 type GrassNormalInput = {
   clumpRadial: Node<"vec2">;

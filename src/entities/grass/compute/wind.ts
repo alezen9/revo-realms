@@ -8,7 +8,7 @@ import {
   vec2,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { uniforms } from "./grassConfig";
+import { uniforms } from "../grassConfig";
 
 export const computeGust = Fn<[clumpXZ: Node<"vec2">], Node<"float">>(
   ([clumpXZ]) => {

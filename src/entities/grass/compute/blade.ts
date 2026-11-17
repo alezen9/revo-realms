@@ -9,7 +9,7 @@ import {
   vec2,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { config, uniforms } from "./grassConfig";
+import { config, uniforms } from "../grassConfig";
 
 const {
   BLADE_HEIGHT,

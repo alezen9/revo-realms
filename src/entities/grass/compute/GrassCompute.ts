@@ -5,6 +5,7 @@ import {
   Loop,
   Return,
   atomicAdd,
+  atomicLoad,
   atomicStore,
   float,
   hash,
@@ -25,9 +26,9 @@ import {
   type Node,
   type TextureNode,
 } from "three/webgpu";
-import { assets, stage } from "../../systems";
-import { computeSphereFrustumVisibility } from "../../shaders/frustum";
-import { config, uniforms } from "./grassConfig";
+import { assets, stage } from "../../../systems";
+import { computeSphereFrustumVisibility } from "../../../shaders/frustum";
+import { config, uniforms } from "../grassConfig";
 import {
   createBladeBuffer,
   createClumpCrushBuffer,
@@ -42,12 +43,12 @@ import {
   type ClumpRootBuffer,
   type ClumpVisibilityBuffer,
   type VisibleIndexBuffer,
-} from "./grassData";
+} from "../grassData";
 import {
   computeClumpRoot,
   computeGridOriginCell,
   placeClump,
-} from "./grassPlacement";
+} from "./placement";
 import {
   computeBladeScale,
   computeClumpHeight,
@@ -55,8 +56,8 @@ import {
   computeRestLean,
   computeWindResponse,
   getBladeLocalOffset,
-} from "./grassBlade";
-import { computeGust, computeWindPush } from "./grassWind";
+} from "./blade";
+import { computeGust, computeWindPush } from "./wind";
 
 const {
   LOD_DRAW_PROFILES,
@@ -97,12 +98,17 @@ export class GrassCompute {
   readonly visibleIndices = createVisibleIndexBuffer();
   readonly computeInit;
   readonly computeUpdate;
+  readonly computeCompact;
   readonly computeResetInstanceCount;
   private clumpGrowth = createClumpGrowthBuffer();
   private clumpVisibility = createClumpVisibilityBuffer();
   private clumpCrush = createClumpCrushBuffer();
 
   constructor() {
+    if (BLADE_COUNT > 0x200000) {
+      throw new Error("[Grass] blade capacity exceeds the packed draw offset");
+    }
+
     this.indirectDrawAttribute.name = "grass.indirectDrawArguments";
     this.clumpRoots.value.name = "grass.clumpRoots";
     this.clumpGrowth.value.name = "grass.clumpGrowth";
@@ -130,11 +136,15 @@ export class GrassCompute {
       this.clumpVisibility,
       this.clumpCrush,
       this.blades,
-      this.visibleIndices,
       drawArguments,
       terrainMasks,
       heightmap,
       noiseAtlas,
+    ).compute(CLUMP_COUNT, workgroup);
+    this.computeCompact = compactVisibleBlades(
+      this.clumpVisibility,
+      this.visibleIndices,
+      drawArguments,
     ).compute(CLUMP_COUNT, workgroup);
     this.computeResetInstanceCount = resetInstanceCounts(drawArguments).compute(
       1,
@@ -171,7 +181,6 @@ const updateClumps = Fn<
     clumpVisibility: ClumpVisibilityBuffer,
     clumpCrush: ClumpCrushBuffer,
     blades: BladeBuffer,
-    visibleIndices: VisibleIndexBuffer,
     drawArguments: DrawArguments,
     terrainMasks: TextureNode,
     heightmap: TextureNode,
@@ -185,7 +194,6 @@ const updateClumps = Fn<
     clumpVisibility,
     clumpCrush,
     blades,
-    visibleIndices,
     drawArguments,
     terrainMasks,
     heightmap,
@@ -194,6 +202,7 @@ const updateClumps = Fn<
     const clumpRoot = clumpRoots.element(instanceIndex);
     const growth = clumpGrowth.element(instanceIndex);
     const visibility = clumpVisibility.element(instanceIndex);
+    visibility.assign(visibility.bitAnd(uint(0x7fffffff)));
     const crush = clumpCrush.element(instanceIndex);
 
     const gridStart = computeGridOriginCell(uniforms.uPlayerPosition.xz).mul(
@@ -346,29 +355,69 @@ const updateClumps = Fn<
       cameraOffset.xz,
       previousVisibleBits,
     ).toVar();
-    visibility.assign(visibleBits.bitOr(lodIndex.shiftLeft(uint(8))));
-
     const drawSlotStart = reserveDrawSlots(
       drawArguments,
       lodIndex,
       visibleBladeCount,
     ).toVar();
-    const writtenBladeCount = uint(0).toVar();
-
-    Loop(
-      { start: 0, end: BLADES_PER_CLUMP, type: "uint" },
-      ({ i: bladeSlot }) => {
-        const isVisible = visibleBits.shiftRight(bladeSlot).bitAnd(uint(1));
-
-        If(isVisible.equal(uint(1)), () => {
-          const drawSlot = drawSlotStart.add(writtenBladeCount);
-          visibleIndices.element(drawSlot).assign(getBladeIndex(bladeSlot));
-          writtenBladeCount.addAssign(1);
-        });
-      },
+    visibility.assign(
+      visibleBits
+        .bitOr(lodIndex.shiftLeft(uint(8)))
+        .bitOr(drawSlotStart.shiftLeft(uint(10)))
+        .bitOr(uint(0x80000000)),
     );
   },
 );
+
+const compactVisibleBlades = Fn<
+  [
+    clumpVisibility: ClumpVisibilityBuffer,
+    visibleIndices: VisibleIndexBuffer,
+    drawArguments: DrawArguments,
+  ],
+  void
+>(([clumpVisibility, visibleIndices, drawArguments]) => {
+  const highCount = atomicLoad(drawArguments.element(INSTANCE_COUNT_INDEX));
+  const midCount = atomicLoad(
+    drawArguments.element(INDIRECT_ARGS_STRIDE + INSTANCE_COUNT_INDEX),
+  );
+  If(instanceIndex.equal(uint(0)), () => {
+    atomicStore(drawArguments.element(FIRST_INSTANCE_INDEX), uint(0));
+    atomicStore(
+      drawArguments.element(INDIRECT_ARGS_STRIDE + FIRST_INSTANCE_INDEX),
+      highCount,
+    );
+    atomicStore(
+      drawArguments.element(2 * INDIRECT_ARGS_STRIDE + FIRST_INSTANCE_INDEX),
+      highCount.add(midCount),
+    );
+  });
+  const state = clumpVisibility.element(instanceIndex);
+  If(state.bitAnd(uint(0x80000000)).equal(uint(0)), () => {
+    Return();
+  });
+  const lod = state.shiftRight(uint(8)).bitAnd(uint(3));
+  const offset = state.shiftRight(uint(10)).bitAnd(uint(0x1fffff));
+  const base = uint(0).toVar();
+  If(lod.greaterThan(uint(0)), () => {
+    base.assign(highCount);
+  });
+  If(lod.greaterThan(uint(1)), () => {
+    base.addAssign(midCount);
+  });
+  const written = uint(0).toVar();
+  Loop(
+    { start: 0, end: BLADES_PER_CLUMP, type: "uint" },
+    ({ i: bladeSlot }) => {
+      If(state.shiftRight(bladeSlot).bitAnd(uint(1)).equal(uint(1)), () => {
+        visibleIndices
+          .element(base.add(offset).add(written))
+          .assign(getBladeIndex(bladeSlot));
+        written.addAssign(1);
+      });
+    },
+  );
+});
 
 const resetInstanceCounts = Fn<[drawArguments: DrawArguments], void>(
   ([drawArguments]) => {
@@ -509,7 +558,7 @@ const reserveDrawSlots = Fn<
     drawArguments.element(instanceCountIndex),
     visibleBladeCount,
   );
-  return lodIndex.mul(BLADE_COUNT).add(drawStartIndex);
+  return drawStartIndex;
 });
 
 const createIndirectDrawArguments = () => {
