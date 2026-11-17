@@ -8,6 +8,7 @@ import {
   If,
   instancedArray,
   instanceIndex,
+  mix,
   mod,
   step,
   texture,
@@ -16,7 +17,7 @@ import {
   vec4,
 } from "three/tsl";
 import type { Node, StorageArrayElementNode } from "three/webgpu";
-import { assets, stage } from "../../../systems";
+import { assets, wind } from "../../../systems";
 import {
   packUnit,
   packUnits,
@@ -24,7 +25,7 @@ import {
   unpackUnits,
 } from "../../../shaders/packing";
 import { computeMapUvByPosition } from "../../../shaders/mapping";
-import { computeFrustumVisibility } from "../../../shaders/frustum";
+import { isEnvironmentSphereVisible } from "../culling";
 import { config, uniforms } from "./flowersConfig";
 import {
   shedPetalFromFlower,
@@ -39,9 +40,12 @@ const {
   SPACING,
   TILE_HALF_SIZE,
   TILE_SIZE,
-  FLOWER_BOUNDING_SPHERE_RADIUS,
   WORKGROUP_SIZE,
 } = config;
+
+const MAX_FLOWER_RADIUS = 0.8;
+const MAX_AMBIENT_SWAY_FACTOR = 1.42;
+const MAX_DIRECTIONAL_SWAY_FACTOR = 1.21;
 
 type FlowerData = Node<"vec4">;
 type FlowerBuffer = ReturnType<typeof createFlowerBuffer>;
@@ -182,29 +186,44 @@ const updateFlowers = Fn<
     data.y = wrappedOffset.z;
 
     const worldPos = wrappedOffset.add(uniforms.uPlayerPosition);
-    const clipPosition = stage.uCameraMatrix.mul(vec4(worldPos, 1));
-
-    const isVisible = computeFrustumVisibility(
-      clipPosition,
-      stage.uFx,
-      stage.uFy,
-      FLOWER_BOUNDING_SPHERE_RADIUS,
-      uniforms.uCullPadNDCX,
-      uniforms.uCullPadNDCYNear,
-      uniforms.uCullPadNDCYFar,
-    );
+    const mapUv = computeMapUvByPosition(worldPos.xz);
+    const heightUv = vec2(mapUv.x, float(1).sub(mapUv.y));
+    const yOffset = texture(assets.resources.heightmap, heightUv).r;
+    const masks = texture(assets.resources.terrainMasks, mapUv);
+    const grassScale = masks.g
+      .sub(0.5)
+      .div(1 - 0.5)
+      .clamp();
+    const heightRoll = hash(instanceIndex.add(9234));
+    const bobRoll = hash(instanceIndex.add(33.87));
+    const growthBound = grassScale.add(1 / 126).min(1);
+    const flowerRadius = mix(uniforms.uMinScale, uniforms.uMaxScale, heightRoll)
+      .mul(growthBound)
+      .mul(MAX_FLOWER_RADIUS);
+    const baseHeight = heightRoll
+      .add(bobRoll)
+      .add(0.25)
+      .clamp()
+      .mul(growthBound);
+    const maxBob = bobRoll
+      .mul(0.28)
+      .add(uniforms.uWindVerticalBobStrength.mul(growthBound));
+    const halfHeight = baseHeight.add(maxBob).add(flowerRadius).mul(0.5);
+    const center = vec3(worldPos.x, yOffset.add(halfHeight), worldPos.z);
+    const maxSway = uniforms.uWindAmbientStrength
+      .mul(MAX_AMBIENT_SWAY_FACTOR)
+      .add(
+        uniforms.uWindDirectionalStrength
+          .mul(wind.uIntensityDirectional)
+          .mul(MAX_DIRECTIONAL_SWAY_FACTOR),
+      )
+      .mul(growthBound);
+    const boundsRadius = halfHeight.add(flowerRadius).add(maxSway);
+    const isVisible = isEnvironmentSphereVisible(center, boundsRadius);
 
     If(isVisible.greaterThan(0), () => {
-      const mapUv = computeMapUvByPosition(worldPos.xz);
-      const heightUv = vec2(mapUv.x, float(1).sub(mapUv.y));
-      const yOffset = texture(assets.resources.heightmap, heightUv).r;
       data.assign(setYOffset(data, yOffset));
 
-      const masks = texture(assets.resources.terrainMasks, mapUv);
-      const grassScale = masks.g
-        .sub(0.5)
-        .div(1 - 0.5)
-        .clamp();
       const grassVisibility = step(0.05, grassScale);
       const fields = texture(assets.resources.terrainFields, mapUv);
       const whiteShare = fields.r;

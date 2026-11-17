@@ -27,7 +27,7 @@ import {
   type TextureNode,
 } from "three/webgpu";
 import { assets, stage } from "../../../../systems";
-import { computeSphereFrustumVisibility } from "../../../../shaders/frustum";
+import { isEnvironmentSphereVisible } from "../../culling";
 import { config, uniforms } from "../grassConfig";
 import {
   createBladeBuffer,
@@ -246,11 +246,7 @@ const updateClumps = Fn<
     const boundsRadius = maxBladeReach
       .add(maxBladeWidth)
       .add(CLUMP_LOCAL_RADIUS);
-    const isInFrustum = computeSphereFrustumVisibility(
-      clumpPosition,
-      boundsRadius,
-      stage.uFrustumPlanes,
-    );
+    const isInFrustum = isEnvironmentSphereVisible(clumpPosition, boundsRadius);
     const hasGrass = step(MIN_VISIBLE_SCALE, maxBladeScale);
 
     If(isInFrustum.mul(hasGrass).equal(0), () => {

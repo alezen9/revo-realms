@@ -10,6 +10,7 @@ import {
   instancedArray,
   instanceIndex,
   min,
+  max,
   mix,
   mod,
   PI2,
@@ -19,12 +20,11 @@ import {
   texture,
   vec2,
   vec3,
-  vec4,
 } from "three/tsl";
 import type { StorageArrayElementNode } from "three/webgpu";
-import { assets, stage } from "../../../systems";
+import { assets, wind } from "../../../systems";
 import { computeMapUvByPosition } from "../../../shaders/mapping";
-import { computeFrustumVisibility } from "../../../shaders/frustum";
+import { isEnvironmentSphereVisible } from "../culling";
 import { gameDeltaTime } from "../../../systems/time/gameTime";
 import { config, uniforms } from "./pampasConfig";
 import {
@@ -48,7 +48,16 @@ const {
   PRESS_RATE,
   MIN_CLUMP_FULLNESS,
   WORKGROUP_SIZE,
+  MIN_HEIGHT,
+  MAX_HEIGHT,
+  MIN_THICKNESS,
+  MAX_THICKNESS,
 } = config;
+
+const MAX_AMBIENT_SWAY_FACTOR = 1.3;
+const MAX_GUST_LEAN_FACTOR = 1.25;
+const MAX_PLAYER_PUSH_FACTOR = 1.5;
+const MAX_FLUTTER_FACTOR = 1.5;
 
 type PlantBuffer = ReturnType<typeof createPlantBuffer>;
 type BendBuffer = ReturnType<typeof createBendBuffer>;
@@ -119,23 +128,50 @@ const updatePlants = Fn<
   bend.assign(mix(bend, pressedBend, min(bendRate.mul(gameDeltaTime), 1)));
 
   const worldPos = vec3(offset.x, 0, offset.y).add(uniforms.uPlayerPosition);
-  const clipPosition = stage.uCameraMatrix.mul(vec4(worldPos, 1));
-  const isVisible = computeFrustumVisibility(
-    clipPosition,
-    stage.uFx,
-    stage.uFy,
-    PLANT_HEIGHT,
-    uniforms.uCullPadNDCX,
-    uniforms.uCullPadNDCYNear,
-    uniforms.uCullPadNDCYFar,
+  const mapUv = computeMapUvByPosition(worldPos.xz);
+  const heightUv = vec2(mapUv.x, float(1).sub(mapUv.y));
+  const terrainHeight = texture(assets.resources.heightmap, heightUv).r;
+  const growth = texture(assets.resources.terrainMasks, mapUv).r;
+  const height = mix(
+    MIN_HEIGHT,
+    MAX_HEIGHT,
+    hash(instanceIndex.add(9234)).mul(growth),
   );
+  const thickness = mix(
+    MIN_THICKNESS,
+    MAX_THICKNESS,
+    hash(instanceIndex.add(4177)),
+  );
+  const center = vec3(
+    worldPos.x,
+    terrainHeight.add(uniforms.uModelCenterY.mul(height)),
+    worldPos.z,
+  );
+  const windMotion = uniforms.uAmbientSway
+    .mul(MAX_AMBIENT_SWAY_FACTOR)
+    .add(
+      uniforms.uGustLean
+        .mul(wind.uIntensityDirectional)
+        .mul(MAX_GUST_LEAN_FACTOR),
+    );
+  const playerMotion = uniforms.uPlayerPush.mul(MAX_PLAYER_PUSH_FACTOR);
+  const flutterMotion = uniforms.uFlutter
+    .mul(wind.uIntensityDirectional.add(1))
+    .mul(MAX_FLUTTER_FACTOR);
+  const maxMotion = windMotion
+    .add(playerMotion)
+    .add(flutterMotion)
+    .mul(uniforms.uModelBendFactor)
+    .mul(max(height, thickness));
+  const boundsRadius = uniforms.uModelHalfHeight
+    .mul(height)
+    .add(uniforms.uModelRadiusXZ.mul(thickness))
+    .add(maxMotion);
+  const isVisible = isEnvironmentSphereVisible(center, boundsRadius);
 
   If(isVisible.greaterThan(0), () => {
-    const mapUv = computeMapUvByPosition(worldPos.xz);
-    const heightUv = vec2(mapUv.x, float(1).sub(mapUv.y));
-    plant.z = texture(assets.resources.heightmap, heightUv).r;
+    plant.z = terrainHeight;
 
-    const growth = texture(assets.resources.terrainMasks, mapUv).r;
     plant.w = growth;
 
     const clumpIndex = getClumpIndex();

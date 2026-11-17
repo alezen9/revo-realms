@@ -23,6 +23,29 @@ export class Pampas {
   constructor() {
     const { pampasModel } = assets.resources;
     const model = assets.getMesh("pampas", pampasModel);
+    model.geometry.computeBoundingBox();
+    const { boundingBox } = model.geometry;
+    if (!boundingBox) {
+      throw new Error("[Pampas] geometry bounds are unavailable");
+    }
+    uniforms.uModelCenterY.value =
+      (boundingBox.min.y + boundingBox.max.y) * 0.5;
+    uniforms.uModelHalfHeight.value =
+      (boundingBox.max.y - boundingBox.min.y) * 0.5;
+    const maxX = Math.max(
+      Math.abs(boundingBox.min.x),
+      Math.abs(boundingBox.max.x),
+    );
+    const maxZ = Math.max(
+      Math.abs(boundingBox.min.z),
+      Math.abs(boundingBox.max.z),
+    );
+    uniforms.uModelRadiusXZ.value = Math.hypot(maxX, maxZ);
+    const maxHeight = Math.max(
+      Math.abs(boundingBox.min.y),
+      Math.abs(boundingBox.max.y),
+    );
+    uniforms.uModelBendFactor.value = (maxHeight / config.PLANT_HEIGHT) ** 2;
     const geometry = new InstancedBufferGeometry();
     geometry.setAttribute("position", model.geometry.getAttribute("position"));
     geometry.setAttribute("uv", model.geometry.getAttribute("uv"));

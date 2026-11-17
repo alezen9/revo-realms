@@ -28,11 +28,12 @@ export const config = {
 };
 
 export const uniforms = {
+  uModelCenterY: uniform(0),
+  uModelHalfHeight: uniform(0),
+  uModelRadiusXZ: uniform(0),
+  uModelBendFactor: uniform(0),
   uPlayerDeltaXZ: uniform(new Vector2(0, 0)),
   uPlayerPosition: uniform(new Vector3(0, 0, 0)),
-  uCullPadNDCX: uniform(0.075),
-  uCullPadNDCYNear: uniform(0.75),
-  uCullPadNDCYFar: uniform(0.2),
   uDensity: uniform(0.2),
   uTint: uniform(new Color(1, 0.9, 0.72).convertSRGBToLinear()),
   uBrightness: uniform(0.7),
