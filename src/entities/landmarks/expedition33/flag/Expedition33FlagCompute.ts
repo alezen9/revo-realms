@@ -19,7 +19,7 @@ import {
   getGridCoordinates,
   type ParticleBuffer,
 } from "./data";
-import { getStaffAnchor, solveParticle } from "./constraints";
+import { getStaffAnchor, solveConstraintsJacobi } from "./constraints";
 import { getWindAcceleration } from "./wind";
 
 const {
@@ -31,7 +31,7 @@ const {
 } = config;
 const EPSILON = 1e-5;
 
-const integrateParticle = Fn<
+const integrateVerlet = Fn<
   [
     positions: ParticleBuffer,
     previousPositions: ParticleBuffer,
@@ -78,7 +78,7 @@ const OWNED_SLOTS = {
   type: "uint",
 } as const;
 
-const getOwnedParticle = Fn<[slot: Node<"uint">], Node<"uint">>(([slot]) =>
+const getOwnedParticleIndex = Fn<[slot: Node<"uint">], Node<"uint">>(([slot]) =>
   invocationLocalIndex.add(slot.mul(WORKGROUP_SIZE)),
 );
 
@@ -106,9 +106,9 @@ const simulateSteps = Fn<
 >(([positions, previousPositions, predictedPositions]) => {
   Loop({ start: 0, end: uniforms.uStepCount, type: "uint" }, () => {
     Loop(OWNED_SLOTS, ({ i: slot }) => {
-      const index = getOwnedParticle(slot);
+      const index = getOwnedParticleIndex(slot);
       If(index.lessThan(COUNT), () => {
-        integrateParticle(
+        integrateVerlet(
           positions,
           previousPositions,
           predictedPositions,
@@ -119,9 +119,9 @@ const simulateSteps = Fn<
     storageBarrier();
 
     Loop(OWNED_SLOTS, ({ i: slot }) => {
-      const index = getOwnedParticle(slot);
+      const index = getOwnedParticleIndex(slot);
       If(index.lessThan(COUNT), () => {
-        solveParticle(predictedPositions, positions, index);
+        solveConstraintsJacobi(predictedPositions, positions, index);
       });
     });
     storageBarrier();

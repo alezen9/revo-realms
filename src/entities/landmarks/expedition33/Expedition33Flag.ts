@@ -8,7 +8,7 @@ import { UP } from "../../axes";
 import { placeAtAnchor } from "../placeAtAnchor";
 import { config, uniforms } from "./flag/expedition33FlagConfig";
 import { Expedition33FlagCompute } from "./flag/Expedition33FlagCompute";
-import { getParticleAtPlanePosition } from "./flag/data";
+import { getParticlePositionAtPlanePosition } from "./flag/data";
 import { createExpedition33FlagCollider } from "./expedition33FlagCollider";
 import { Expedition33FlagMaterial } from "./flag/Expedition33FlagMaterial";
 import { Expedition33Petals } from "./petals/Expedition33Petals";
@@ -122,7 +122,7 @@ export class Expedition33Flag {
     const flag = new Mesh(geometry, this.flagMaterial);
     flag.position.copy(this.origin);
 
-    const particlePosition = getParticleAtPlanePosition(
+    const particlePosition = getParticlePositionAtPlanePosition(
       this.compute.positions,
       positionLocal,
     );

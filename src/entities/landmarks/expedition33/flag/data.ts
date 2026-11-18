@@ -46,7 +46,7 @@ export const getParticleNormal = Fn<
   return cross.div(cross.length().max(EPSILON));
 });
 
-export const getParticleAtPlanePosition = Fn<
+export const getParticlePositionAtPlanePosition = Fn<
   [positions: ParticleBuffer, planePosition: Node<"vec3">],
   Node<"vec3">
 >(([positions, planePosition]) => {

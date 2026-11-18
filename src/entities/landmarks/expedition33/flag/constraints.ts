@@ -105,7 +105,7 @@ const pullTowardRest = Fn<
   },
 );
 
-export const solveParticle = Fn<
+export const solveConstraintsJacobi = Fn<
   [
     predictedPositions: ParticleBuffer,
     positions: ParticleBuffer,
