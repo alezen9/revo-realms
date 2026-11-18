@@ -17,13 +17,11 @@ import {
   vec4,
 } from "three/tsl";
 import type { Node, StorageArrayElementNode } from "three/webgpu";
-import { wind } from "../../../systems";
-import { config, uniforms } from "./expedition33FlagConfig";
+import { wind } from "../../../../systems";
+import { config, uniforms } from "../flag/expedition33FlagConfig";
 import { petalConfig, petalUniforms } from "./expedition33PetalsConfig";
-import {
-  type Expedition33FlagCompute,
-  type ParticleBuffer,
-} from "./Expedition33FlagCompute";
+import { type Expedition33FlagCompute } from "../flag/Expedition33FlagCompute";
+import type { ParticleBuffer } from "../flag/data";
 
 const {
   COUNT,

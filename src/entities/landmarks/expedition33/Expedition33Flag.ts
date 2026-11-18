@@ -6,14 +6,12 @@ import type { ComputeTask } from "../../../systems/rendering/ComputeTask";
 import { VSMReceiverStandardMaterial } from "../../../systems/vsm/VSMReceiverMaterials";
 import { UP } from "../../axes";
 import { placeAtAnchor } from "../placeAtAnchor";
-import { config, uniforms } from "./expedition33FlagConfig";
-import {
-  Expedition33FlagCompute,
-  getParticleAtPlanePosition,
-} from "./Expedition33FlagCompute";
+import { config, uniforms } from "./flag/expedition33FlagConfig";
+import { Expedition33FlagCompute } from "./flag/Expedition33FlagCompute";
+import { getParticleAtPlanePosition } from "./flag/data";
 import { createExpedition33FlagCollider } from "./expedition33FlagCollider";
-import { Expedition33FlagMaterial } from "./Expedition33FlagMaterial";
-import { Expedition33Petals } from "./Expedition33Petals";
+import { Expedition33FlagMaterial } from "./flag/Expedition33FlagMaterial";
+import { Expedition33Petals } from "./petals/Expedition33Petals";
 import { debugExpedition33Flag } from "./expedition33FlagDebug";
 
 const {

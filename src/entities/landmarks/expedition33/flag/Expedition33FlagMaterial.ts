@@ -9,13 +9,11 @@ import {
   vec2,
   vertexIndex,
 } from "three/tsl";
-import { VSMReceiverLambertMaterial } from "../../../systems/vsm/VSMReceiverMaterials";
-import { assets } from "../../../systems";
+import { VSMReceiverLambertMaterial } from "../../../../systems/vsm/VSMReceiverMaterials";
+import { assets } from "../../../../systems";
 import { uniforms } from "./expedition33FlagConfig";
-import {
-  getParticleNormal,
-  type Expedition33FlagCompute,
-} from "./Expedition33FlagCompute";
+import { type Expedition33FlagCompute } from "./Expedition33FlagCompute";
+import { getParticleNormal } from "./data";
 
 export class Expedition33FlagMaterial extends VSMReceiverLambertMaterial {
   constructor(compute: Expedition33FlagCompute) {

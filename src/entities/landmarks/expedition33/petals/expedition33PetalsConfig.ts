@@ -29,7 +29,7 @@ export const petalUniforms = {
   uSway: uniform(0.5),
   uSpin: uniform(1.6),
   uAirDrag: uniform(1.5),
-  uSize: uniform(0.16),
+  uSize: uniform(0.21),
   uBordeaux: uniform(new Color(0x6a0d1d)),
   uWhite: uniform(new Color(1, 1, 1)),
   uWhiteShare: uniform(1 / 6),

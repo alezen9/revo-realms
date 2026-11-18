@@ -1,7 +1,7 @@
 import { InstancedMesh, PlaneGeometry, Sphere, type Vector3 } from "three";
-import { graphics, stage } from "../../../systems";
-import type { ComputeTask } from "../../../systems/rendering/ComputeTask";
-import type { Expedition33FlagCompute } from "./Expedition33FlagCompute";
+import { graphics, stage } from "../../../../systems";
+import type { ComputeTask } from "../../../../systems/rendering/ComputeTask";
+import type { Expedition33FlagCompute } from "../flag/Expedition33FlagCompute";
 import { petalConfig, petalUniforms } from "./expedition33PetalsConfig";
 import { Expedition33PetalsCompute } from "./Expedition33PetalsCompute";
 import { Expedition33PetalsMaterial } from "./Expedition33PetalsMaterial";

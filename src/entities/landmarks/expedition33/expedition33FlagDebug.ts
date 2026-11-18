@@ -1,6 +1,6 @@
 import { debugPanel } from "../../../systems";
-import { uniforms } from "./expedition33FlagConfig";
-import { petalUniforms } from "./expedition33PetalsConfig";
+import { uniforms } from "./flag/expedition33FlagConfig";
+import { petalUniforms } from "./petals/expedition33PetalsConfig";
 import type { WireframeToggle } from "../../../systems/rendering/WireframeMaterials";
 
 export const debugExpedition33Flag = (materials: WireframeToggle[]) => {

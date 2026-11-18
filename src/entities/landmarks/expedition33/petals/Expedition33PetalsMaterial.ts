@@ -11,8 +11,8 @@ import {
   uv,
   vec3,
 } from "three/tsl";
-import { WireframeBasicMaterial } from "../../../systems/rendering/WireframeMaterials";
-import { getPetalMask } from "../../../shaders/petals";
+import { WireframeBasicMaterial } from "../../../../systems/rendering/WireframeMaterials";
+import { getPetalMask } from "../../../../shaders/petals";
 import { petalConfig, petalUniforms } from "./expedition33PetalsConfig";
 import {
   SEED_STREAMS,
