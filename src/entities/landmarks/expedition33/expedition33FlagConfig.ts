@@ -7,7 +7,7 @@ const POINTS_X = SEGMENTS_X + 1;
 const POINTS_Y = SEGMENTS_Y + 1;
 const COUNT = POINTS_X * POINTS_Y;
 const SIM_DISTANCE = 80;
-const STEPS_PER_SECOND = 960;
+const STEPS_PER_SECOND = 480;
 const WORKGROUP_SIZE = 256;
 
 export const config = {
