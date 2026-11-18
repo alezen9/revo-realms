@@ -1,3 +1,4 @@
+import { startEnvironmentWind } from "./environment/wind";
 import { Terrain } from "./terrain/Terrain";
 import { Grass } from "./environment/grass/Grass";
 import { Flowers } from "./environment/flowers/Flowers";
@@ -22,6 +23,7 @@ import { FootballPitch } from "./landmarks/footballPitch/FootballPitch";
 
 export class RevoRealm {
   constructor() {
+    startEnvironmentWind();
     new Terrain();
     new Grass();
     new Flowers();

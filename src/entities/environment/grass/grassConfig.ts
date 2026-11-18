@@ -88,10 +88,6 @@ export const uniforms = {
   uAmbientSpeed: uniform(2.2),
   uAmbientPhase: uniform(0),
   uDirectionalStrength: uniform(4.5),
-  uGustTravelSpeed: uniform(7.5),
-  uGustTravel: uniform(new Vector2(0, 0)),
-  uGustSize: uniform(8),
-  uGustContrast: uniform(1),
 
   uTrailRadius: uniform(0.65),
   uTrailRemainingHeight: uniform(0.15),

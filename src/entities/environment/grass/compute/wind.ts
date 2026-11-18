@@ -1,25 +1,6 @@
-import {
-  Fn,
-  TWO_PI,
-  mix,
-  mx_noise_float,
-  sin,
-  smoothstep,
-  vec2,
-} from "three/tsl";
+import { Fn, TWO_PI, mix, sin, vec2 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import { uniforms } from "../grassConfig";
-
-export const computeGust = Fn<[clumpXZ: Node<"vec2">], Node<"float">>(
-  ([clumpXZ]) => {
-    const gustPosition = clumpXZ
-      .sub(uniforms.uGustTravel)
-      .div(uniforms.uGustSize);
-    const gustNoise = mx_noise_float(gustPosition).mul(0.5).add(0.5);
-    const gustShape = smoothstep(0.3, 0.7, gustNoise);
-    return mix(1, gustShape, uniforms.uGustContrast);
-  },
-);
 
 export const computeWindPush = Fn<
   [

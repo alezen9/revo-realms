@@ -21,6 +21,7 @@ import type { Node, StorageArrayElementNode } from "three/webgpu";
 import { assets, stage } from "../../../systems";
 import { computeFrustumVisibility } from "../../../shaders/frustum";
 import { computeMapUvByPosition } from "../../../shaders/mapping";
+import { sampleTerrainHeight } from "../terrain";
 import { gameTime } from "../../../systems/time/gameTime";
 import { birdConfig, birdUniforms } from "./pampasBirdsConfig";
 import { config as pampasConfig } from "./pampasConfig";
@@ -174,8 +175,10 @@ const updateBirds = Fn<[birds: BirdBuffer, headings: BirdBuffer], void>(
       const positionXZ = bird.xz.add(nextHeading.mul(speed.mul(delta)));
 
       const mapUv = computeMapUvByPosition(positionXZ);
-      const heightUv = vec2(mapUv.x, float(1).sub(mapUv.y));
-      const terrainHeight = texture(assets.resources.heightmap, heightUv).r;
+      const terrainHeight = sampleTerrainHeight(
+        texture(assets.resources.heightmap),
+        mapUv,
+      );
       const climbSpeed = mix(
         MIN_CLIMB_SPEED,
         MAX_CLIMB_SPEED,

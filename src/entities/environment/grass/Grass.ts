@@ -112,10 +112,6 @@ export class Grass {
         wind.uIntensityDirectional.value * windResponse,
       );
     uniforms.uAmbientPhase.value += uniforms.uAmbientSpeed.value * delta;
-    uniforms.uGustTravel.value.addScaledVector(
-      wind.uDirection.value,
-      uniforms.uGustTravelSpeed.value * delta,
-    );
 
     const trailStart = uniforms.uTrailStart.value;
     const sweepX = player.position.x - trailStart.x;

@@ -9,9 +9,9 @@ import {
   instancedArray,
   instanceIndex,
   mix,
-  mod,
   step,
   texture,
+  uint,
   vec2,
   vec3,
   vec4,
@@ -25,6 +25,9 @@ import {
   unpackUnits,
 } from "../../../shaders/packing";
 import { computeMapUvByPosition } from "../../../shaders/mapping";
+import { sampleTerrainHeight } from "../terrain";
+import { computeGust } from "../wind";
+import { wrapEnvironmentOffset } from "../placement";
 import { isEnvironmentSphereVisible } from "../culling";
 import { config, uniforms } from "./flowersConfig";
 import {
@@ -171,24 +174,22 @@ const updateFlowers = Fn<
     shedCount,
   ]) => {
     const data = flowers.element(instanceIndex);
-    const unwrappedOffset = vec2(data.x, data.y).sub(uniforms.uPlayerDeltaXZ);
-    const wrappedOffsetX = mod(
-      unwrappedOffset.x.add(TILE_HALF_SIZE),
-      TILE_SIZE,
-    ).sub(TILE_HALF_SIZE);
-    const wrappedOffsetZ = mod(
-      unwrappedOffset.y.add(TILE_HALF_SIZE),
-      TILE_SIZE,
-    ).sub(TILE_HALF_SIZE);
-    const wrappedOffset = vec3(wrappedOffsetX, 0, wrappedOffsetZ);
+    const offset = wrapEnvironmentOffset(
+      vec2(data.x, data.y),
+      uniforms.uPlayerDeltaXZ,
+      float(TILE_SIZE),
+    );
+    const wrappedOffset = vec3(offset.x, 0, offset.y);
 
     data.x = wrappedOffset.x;
     data.y = wrappedOffset.z;
 
     const worldPos = wrappedOffset.add(uniforms.uPlayerPosition);
     const mapUv = computeMapUvByPosition(worldPos.xz);
-    const heightUv = vec2(mapUv.x, float(1).sub(mapUv.y));
-    const yOffset = texture(assets.resources.heightmap, heightUv).r;
+    const yOffset = sampleTerrainHeight(
+      texture(assets.resources.heightmap),
+      mapUv,
+    );
     const masks = texture(assets.resources.terrainMasks, mapUv);
     const grassScale = masks.g
       .sub(0.5)
@@ -242,7 +243,10 @@ const updateFlowers = Fn<
 
       If(isDrawn, () => {
         const drawIndex = atomicAdd(visibleCount, 1);
-        visibleIndices.element(drawIndex).assign(instanceIndex);
+        const gust = uint(computeGust(worldPos.xz).clamp().mul(65535));
+        visibleIndices
+          .element(drawIndex)
+          .assign(instanceIndex.bitOr(gust.shiftLeft(16)));
         shedPetalFromFlower(petals, petalMotions, shedCount, {
           flowerIndex: instanceIndex,
           playerOffset: wrappedOffset,

@@ -12,18 +12,21 @@ import {
   min,
   max,
   mix,
-  mod,
   PI2,
   sin,
   smoothstep,
   step,
   texture,
+  uint,
   vec2,
   vec3,
 } from "three/tsl";
 import type { StorageArrayElementNode } from "three/webgpu";
 import { assets, wind } from "../../../systems";
 import { computeMapUvByPosition } from "../../../shaders/mapping";
+import { sampleTerrainHeight } from "../terrain";
+import { computeGust } from "../wind";
+import { wrapEnvironmentOffset } from "../placement";
 import { isEnvironmentSphereVisible } from "../culling";
 import { gameDeltaTime } from "../../../systems/time/gameTime";
 import { config, uniforms } from "./pampasConfig";
@@ -109,9 +112,10 @@ const updatePlants = Fn<
   const [birds, birdHeadings, birdNests, flushCount] = birdNodes;
   const plant = plants.element(instanceIndex);
 
-  const unwrappedOffset = vec2(plant.x, plant.y).sub(uniforms.uPlayerDeltaXZ);
-  const offset = mod(unwrappedOffset.add(TILE_HALF_SIZE), TILE_SIZE).sub(
-    TILE_HALF_SIZE,
+  const offset = wrapEnvironmentOffset(
+    vec2(plant.x, plant.y),
+    uniforms.uPlayerDeltaXZ,
+    float(TILE_SIZE),
   );
   plant.x = offset.x;
   plant.y = offset.y;
@@ -129,8 +133,10 @@ const updatePlants = Fn<
 
   const worldPos = vec3(offset.x, 0, offset.y).add(uniforms.uPlayerPosition);
   const mapUv = computeMapUvByPosition(worldPos.xz);
-  const heightUv = vec2(mapUv.x, float(1).sub(mapUv.y));
-  const terrainHeight = texture(assets.resources.heightmap, heightUv).r;
+  const terrainHeight = sampleTerrainHeight(
+    texture(assets.resources.heightmap),
+    mapUv,
+  );
   const growth = texture(assets.resources.terrainMasks, mapUv).r;
   const height = mix(
     MIN_HEIGHT,
@@ -193,7 +199,10 @@ const updatePlants = Fn<
 
     If(isGrowing.greaterThan(0), () => {
       const drawIndex = atomicAdd(visibleCount, 1);
-      visibleIndices.element(drawIndex).assign(instanceIndex);
+      const gust = uint(computeGust(worldPos.xz).clamp().mul(65535));
+      visibleIndices
+        .element(drawIndex)
+        .assign(instanceIndex.bitOr(gust.shiftLeft(16)));
     });
   });
 });

@@ -7,7 +7,6 @@ import {
   PI2,
   positionLocal,
   sin,
-  smoothstep,
   step,
   texture,
   uv,
@@ -32,6 +31,7 @@ const getFlowerLocalPosition = (
   flowersCompute: FlowersCompute,
   flowerIndex: Node<"uint">,
   sourcePosition: Node<"vec3">,
+  gust: Node<"float">,
 ) => {
   const data = flowersCompute.flowers.element(flowerIndex);
   const grassScale = getGrassScale(data);
@@ -48,13 +48,7 @@ const getFlowerLocalPosition = (
   const windDirection = wind.uDirection;
   const windEvent = wind.uIntensityDirectional;
   const timer = gameTime.mul(uniforms.uWindSwaySpeed);
-  const windTravel = x.mul(windDirection.x).add(z.mul(windDirection.y));
-  const travelPhase = windTravel
-    .mul(0.16)
-    .sub(timer.mul(2.2))
-    .add(rand3.mul(PI2));
-  const travelWave = sin(travelPhase).mul(0.5).add(0.5);
-  const directionalWave = smoothstep(0.28, 0.88, travelWave);
+  const directionalWave = gust;
   const noiseResponse = mix(0.55, 1.15, noise.g);
   const randomResponse = mix(0.72, 1.05, rand1);
   const responseVariation = noiseResponse.mul(randomResponse);
@@ -95,13 +89,16 @@ export class FlowersMaterial extends WireframeBasicMaterial {
     this.forceSinglePass = true;
     this.transparent = false;
 
-    const flowerIndex =
+    const visibleFlower =
       flowersCompute.visibleFlowerIndices.element(instanceIndex);
+    const flowerIndex = visibleFlower.bitAnd(65535);
+    const gust = float(visibleFlower.shiftRight(16)).div(65535);
     const rand2 = hash(flowerIndex.add(33.87));
     this.positionNode = getFlowerLocalPosition(
       flowersCompute,
       flowerIndex,
       positionLocal,
+      gust,
     );
 
     const flower = texture(assets.resources.edelweiss, uv());

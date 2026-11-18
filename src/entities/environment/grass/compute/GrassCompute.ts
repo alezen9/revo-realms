@@ -58,7 +58,8 @@ import {
   computeWindResponse,
   getBladeLocalOffset,
 } from "./blade";
-import { computeGust, computeWindPush } from "./wind";
+import { computeGust } from "../../wind";
+import { computeWindPush } from "./wind";
 import { selectClumpLod } from "./lod";
 
 const {

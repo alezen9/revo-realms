@@ -1,5 +1,6 @@
 import {
   cos,
+  float,
   hash,
   instanceIndex,
   mix,
@@ -28,7 +29,10 @@ export class PampasMaterial extends WireframeBasicMaterial {
     this.side = DoubleSide;
     this.forceSinglePass = true;
 
-    const plantIndex = pampasCompute.visiblePlantIndices.element(instanceIndex);
+    const visiblePlant =
+      pampasCompute.visiblePlantIndices.element(instanceIndex);
+    const plantIndex = visiblePlant.bitAnd(65535);
+    const gust = float(visiblePlant.shiftRight(16)).div(65535);
     const plant = pampasCompute.plants.element(plantIndex);
     const heightHash = hash(plantIndex.add(9234));
     const thicknessHash = hash(plantIndex.add(4177));
@@ -56,7 +60,7 @@ export class PampasMaterial extends WireframeBasicMaterial {
     const ambientSway = swell.add(flutter.mul(0.3)).mul(uniforms.uAmbientSway);
     const gustLean = wind.uIntensityDirectional
       .mul(uniforms.uGustLean)
-      .mul(swell.mul(0.25).add(1));
+      .mul(gust);
     const playerPush = pampasCompute.bends
       .element(plantIndex)
       .mul(uniforms.uPlayerPush);
