@@ -1,5 +1,5 @@
 import { debugPanel } from "../../systems";
-import { uniforms } from "./waterConfig";
+import { rippleConfig, uniforms } from "./waterConfig";
 import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
 
 export const debugWater = (materials: WireframeToggle[]) => {
@@ -13,6 +13,56 @@ export const debugWater = (materials: WireframeToggle[]) => {
     .on("change", () => {
       for (const material of materials) material.toggleWireframe();
     });
+
+  const ripples = folder.addFolder({ title: "Ripples", expanded: false });
+  ripples.addBinding(uniforms.uRippleStrength, "value", {
+    label: "Shading intensity",
+    min: 0,
+    max: 1,
+    step: 0.01,
+  });
+  ripples.addBinding(uniforms.uRippleRefraction, "value", {
+    label: "Refraction scale",
+    min: 0,
+    max: 1,
+    step: 0.01,
+  });
+  ripples.addBinding(rippleConfig, "idleStrength", {
+    label: "Bob strength",
+    min: 0,
+    max: 1,
+    step: 0.01,
+  });
+  ripples.addBinding(rippleConfig, "movingStrength", {
+    label: "Wake strength",
+    min: 0,
+    max: 2,
+    step: 0.01,
+  });
+  ripples.addBinding(uniforms.uRippleStretch, "value", {
+    label: "Bow reach",
+    min: 0,
+    max: 3,
+    step: 0.01,
+  });
+  ripples.addBinding(rippleConfig, "expansion", {
+    label: "Wave travel",
+    min: 0.2,
+    max: 4,
+    step: 0.1,
+  });
+  ripples.addBinding(rippleConfig, "lifetime", {
+    label: "Lifetime",
+    min: 0.5,
+    max: 5,
+    step: 0.1,
+  });
+  ripples.addBinding(rippleConfig, "bobResponseSeconds", {
+    label: "Bob response (s)",
+    min: 0.05,
+    max: 1,
+    step: 0.05,
+  });
 
   const waves = folder.addFolder({
     title: "Waves",

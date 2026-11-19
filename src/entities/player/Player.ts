@@ -175,6 +175,18 @@ export class Player {
     return this.visualRoot.position;
   }
 
+  get isInWater() {
+    return this.buoyancy.isInWater;
+  }
+
+  readLinearVelocity(target: Vector3) {
+    this.rigidBody.linvel(target);
+  }
+
+  consumeWaterEntrySpeed() {
+    return this.buoyancy.consumeWaterEntrySpeed();
+  }
+
   get isGrounded() {
     return this.movement.isGrounded;
   }

@@ -1,7 +1,6 @@
-import type { Camera, Scene } from "three";
+import { type Camera, Frustum, Matrix4, Mesh, type Scene } from "three";
 import {
   NodeFrame,
-  type Node,
   type PassNode,
   type Renderer,
   type TextureNode,
@@ -13,8 +12,14 @@ export class WaterPass {
   private passNode: PassNode;
   private water: TextureNode;
   private frame = new NodeFrame();
+  private frustum = new Frustum();
+  private projectionView = new Matrix4();
 
-  constructor(renderer: WebGPURenderer, scene: Scene, camera: Camera) {
+  constructor(
+    renderer: WebGPURenderer,
+    private scene: Scene,
+    camera: Camera,
+  ) {
     this.passNode = pass(scene, camera, { samples: 0, depthBuffer: false });
     this.passNode.name = "Water";
     this.water = texture(this.passNode.getTexture("output"));
@@ -26,9 +31,29 @@ export class WaterPass {
     this.passNode.needsUpdate = true;
   }
 
-  apply(sceneColor: Node<"vec4">) {
+  hasVisibleSurface() {
+    const { camera } = this.passNode;
+    camera.updateWorldMatrix(true, false);
+    this.projectionView.multiplyMatrices(
+      camera.projectionMatrix,
+      camera.matrixWorldInverse,
+    );
+    this.frustum.setFromProjectionMatrix(
+      this.projectionView,
+      camera.coordinateSystem,
+      camera.reversedDepth,
+    );
+    return this.scene.children.some(
+      (object) =>
+        object instanceof Mesh &&
+        object.visible &&
+        (!object.frustumCulled || this.frustum.intersectsObject(object)),
+    );
+  }
+
+  apply(sceneColor: TextureNode) {
     const water = this.water.sample(screenUV);
-    return mix(sceneColor, vec4(water.rgb, 1), water.a);
+    return mix(sceneColor.sample(screenUV), vec4(water.rgb, 1), water.a);
   }
 
   compileAsync(renderer: Renderer) {

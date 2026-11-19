@@ -17,6 +17,7 @@ export class PlayerBuoyancy {
   private impulse = new Vector3();
   private velocity = new Vector3();
   private bobTime = 0;
+  private waterEntrySpeed = 0;
 
   constructor(rigidBody: RigidBody) {
     this.rigidBody = rigidBody;
@@ -28,8 +29,20 @@ export class PlayerBuoyancy {
     const wasInWater = this.isInWater;
     this.isInWater = this.checkIfInWater(position, bottomY);
 
-    if (this.isInWater !== wasInWater) this.applyDamping();
+    if (this.isInWater !== wasInWater) {
+      if (this.isInWater) {
+        this.rigidBody.linvel(this.velocity);
+        this.waterEntrySpeed = Math.max(this.waterEntrySpeed, -this.velocity.y);
+      }
+      this.applyDamping();
+    }
     if (this.isInWater) this.applyBuoyancy(delta, bottomY);
+  }
+
+  consumeWaterEntrySpeed() {
+    const speed = this.waterEntrySpeed;
+    this.waterEntrySpeed = 0;
+    return speed;
   }
 
   private checkIfInWater(position: Vector3, bottomY: number) {

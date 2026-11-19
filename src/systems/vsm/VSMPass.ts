@@ -217,10 +217,6 @@ export class VSMPass {
     this.isSunViewActive = SUN_VIEWS.has(view);
   }
 
-  sampleShadowedColor(uv: Node<"vec2">) {
-    return this.resolveShadows(this.scene.output.sample(uv), uv);
-  }
-
   addBindings(folder: DebugFolder) {
     folder.addBinding(this.uShadowIntensity, "value", {
       label: "Intensity",

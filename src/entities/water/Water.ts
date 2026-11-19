@@ -1,10 +1,22 @@
-import { Mesh } from "three";
-import { assets, sound, stage, eventBus, landmarks } from "../../systems";
+import { Box3, Mesh, Vector3 } from "three";
+import type { State } from "../../Game";
+import {
+  assets,
+  graphics,
+  sound,
+  stage,
+  eventBus,
+  landmarks,
+  pipelineWarmup,
+} from "../../systems";
 import { debugWater } from "./waterDebug";
 import { WaterMaterial } from "./WaterMaterial";
+import { WaterRipples } from "./WaterRipples";
 
 export class Water {
   private lakeSurface: Mesh;
+  private ripples: WaterRipples;
+  private playerVelocity = new Vector3();
   private unsubscribeAudioProgress?: VoidFunction;
 
   constructor() {
@@ -14,7 +26,15 @@ export class Water {
     );
     this.lakeSurface = lakeSurface;
 
-    const material = new WaterMaterial(lakeSurface.matrixWorld);
+    const lakeBounds = new Box3().setFromObject(lakeSurface, true);
+    this.ripples = new WaterRipples(lakeBounds);
+    pipelineWarmup.registerTask({
+      prepare: this.ripples.compileAsync,
+      restore: () => {},
+    });
+    const material = new WaterMaterial(lakeSurface.matrixWorld, this.ripples);
+    eventBus.on("engine-render-update", this.updateRipples);
+    graphics.setWaterSimulation(this.ripples.render);
     lakeSurface.material = material;
     debugWater([material]);
 
@@ -38,6 +58,21 @@ export class Water {
         this.onAudioProgress,
       );
   }
+
+  private updateRipples = ({ delta, player }: State) => {
+    const { isInWater, position, radius } = player;
+    const entrySpeed = player.consumeWaterEntrySpeed();
+    if (isInWater) player.readLinearVelocity(this.playerVelocity);
+
+    this.ripples.updateSource(
+      delta,
+      position,
+      radius,
+      this.playerVelocity,
+      isInWater,
+      entrySpeed,
+    );
+  };
 
   private attachLakeAudio() {
     this.lakeSurface.add(sound.lake);

@@ -1,5 +1,16 @@
-import { ColorManagement, NoToneMapping } from "three";
-import { RenderPipeline, WebGPURenderer, type Node } from "three/webgpu";
+import {
+  ColorManagement,
+  NoToneMapping,
+  RGBFormat,
+  UnsignedInt101111Type,
+} from "three";
+import {
+  NodeMaterial,
+  RenderPipeline,
+  WebGPURenderer,
+  type Node,
+  type TextureNode,
+} from "three/webgpu";
 import { renderOutput, screenUV, vec3, vec4 } from "three/tsl";
 import type {
   DebugBinding,
@@ -27,6 +38,8 @@ export class FramePipeline extends RenderPipeline {
   private scenePass: ScenePass;
   readonly vsmPass: VSMPass;
   private waterPass: WaterPass;
+  private shadowedScene: TextureNode;
+  private renderWaterSimulation?: VoidFunction;
   private hdrPass: TexturePass;
   private dualKawaseBloomPass: DualKawaseBloomPass;
   private acesToneMappingPass: ACESToneMappingPass;
@@ -77,11 +90,31 @@ export class FramePipeline extends RenderPipeline {
     this.dualKawaseBloomPass = new DualKawaseBloomPass(renderer, BLOOM_OPTIONS);
     this.acesToneMappingPass = new ACESToneMappingPass();
 
-    this.chain = PostChain.from(this.scenePass)
-      .pipe(this.vsmPass)
-      .pipe(this.waterPass)
-      .pipe(this.vsmPass.volumetricLight)
-      .pipe(this.hdrPass)
+    const scene = PostChain.from(this.scenePass).pipe(this.vsmPass);
+    const shadowedScene = new TexturePass(renderer, "Shadowed scene");
+    this.shadowedScene = shadowedScene.apply(scene.output);
+    this.shadowedScene.value.format = RGBFormat;
+    this.shadowedScene.value.type = UnsignedInt101111Type;
+    const { volumetricLight } = this.vsmPass;
+    const dryHdr = new NodeMaterial();
+    dryHdr.fragmentNode = volumetricLight.apply(scene.output);
+    let isLakeVisible = false;
+
+    this.chain = scene
+      .pipe({
+        apply: () => this.waterPass.apply(this.shadowedScene),
+        render: () => {
+          isLakeVisible = this.waterPass.hasVisibleSurface();
+          if (!isLakeVisible) return;
+          shadowedScene.render();
+          this.waterPass.render();
+        },
+      })
+      .pipe(volumetricLight)
+      .pipe({
+        apply: (color) => this.hdrPass.apply(color),
+        render: () => this.hdrPass.render(isLakeVisible ? undefined : dryHdr),
+      })
       .pipe(this.dualKawaseBloomPass)
       .pipe(this.acesToneMappingPass);
 
@@ -181,13 +214,17 @@ export class FramePipeline extends RenderPipeline {
     this.debugLegendBinding.hidden = !legend;
   };
 
+  setWaterSimulation(render: VoidFunction) {
+    this.renderWaterSimulation = render;
+  }
+
   async compileAsync() {
     await this.scenePass.compileAsync(this.renderer);
     await this.waterPass.compileAsync(this.renderer);
   }
 
   sampleMainSceneColor(uv: Node<"vec2">) {
-    return this.vsmPass.sampleShadowedColor(uv);
+    return this.shadowedScene.sample(uv);
   }
 
   get mainSceneDepthNode() {
@@ -200,6 +237,7 @@ export class FramePipeline extends RenderPipeline {
     this.renderer.toneMapping = NoToneMapping;
     this.renderer.outputColorSpace = ColorManagement.workingColorSpace;
     try {
+      this.renderWaterSimulation?.();
       this.chain.render();
     } finally {
       this.renderer.toneMapping = toneMapping;

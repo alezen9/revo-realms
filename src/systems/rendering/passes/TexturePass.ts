@@ -34,7 +34,8 @@ export class TexturePass {
     return texture(this.renderTarget.texture);
   }
 
-  render() {
+  render(material = this.material) {
+    this.quad.material = material;
     this.renderer.getDrawingBufferSize(this.drawingBufferSize);
     const width = Math.max(
       1,

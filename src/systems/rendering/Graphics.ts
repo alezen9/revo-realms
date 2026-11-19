@@ -110,6 +110,10 @@ export class Graphics {
     });
   }
 
+  setWaterSimulation(render: VoidFunction) {
+    this.framePipeline.setWaterSimulation(render);
+  }
+
   render() {
     this.framePipeline.render();
   }
