@@ -20,7 +20,7 @@ export const uniforms = {
   uColor1: uniform(new Color(0.92, 0.9, 0.84).convertSRGBToLinear()),
   uColor2: uniform(new Color(0.96, 0.7, 0.06).convertSRGBToLinear()),
   uColor3: uniform(new Color(0.58, 0.36, 0.86).convertSRGBToLinear()),
-  uColor4: uniform(new Color(0.86, 0.1, 0.07).convertSRGBToLinear()),
+  uColor4: uniform(new Color(0.5, 0.03, 0.06).convertSRGBToLinear()),
   uBrightness: uniform(1),
   uWindAmbientStrength: uniform(0.2),
   uWindDirectionalStrength: uniform(0.45),

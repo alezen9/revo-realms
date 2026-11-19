@@ -9,9 +9,9 @@ import {
   instancedArray,
   instanceIndex,
   mix,
+  Return,
   step,
   texture,
-  uint,
   vec2,
   vec3,
   vec4,
@@ -53,10 +53,12 @@ const MAX_DIRECTIONAL_SWAY_FACTOR = 1.21;
 type FlowerData = Node<"vec4">;
 type FlowerBuffer = ReturnType<typeof createFlowerBuffer>;
 type IndexBuffer = ReturnType<typeof createIndexBuffer>;
+type GustBuffer = ReturnType<typeof createGustBuffer>;
 type Counter = StorageArrayElementNode<"uint">;
 
 const createFlowerBuffer = () => instancedArray(COUNT, "vec4");
 const createIndexBuffer = () => instancedArray(COUNT, "uint");
+const createGustBuffer = () => instancedArray(COUNT, "float");
 
 export const getYOffset = Fn<[data: FlowerData], Node<"float">>(([data]) =>
   unpackUnits(
@@ -158,6 +160,7 @@ const updateFlowers = Fn<
   [
     flowers: FlowerBuffer,
     visibleIndices: IndexBuffer,
+    visibleGusts: GustBuffer,
     visibleCount: Counter,
     petals: PetalBuffer,
     petalMotions: PetalBuffer,
@@ -168,6 +171,7 @@ const updateFlowers = Fn<
   ([
     flowers,
     visibleIndices,
+    visibleGusts,
     visibleCount,
     petals,
     petalMotions,
@@ -222,40 +226,42 @@ const updateFlowers = Fn<
     const boundsRadius = halfHeight.add(flowerRadius).add(maxSway);
     const isVisible = isEnvironmentSphereVisible(center, boundsRadius);
 
-    If(isVisible.greaterThan(0), () => {
-      data.assign(setYOffset(data, yOffset));
+    If(isVisible.equal(0), () => {
+      Return();
+    });
 
-      const grassVisibility = step(0.05, grassScale);
-      const fields = texture(assets.resources.terrainFields, mapUv);
-      const whiteShare = fields.r;
-      const yellowShare = whiteShare.add(fields.g);
-      const lilacShare = yellowShare.add(fields.b);
-      const bloomShare = lilacShare.add(fields.a);
-      const bloomRoll = hash(instanceIndex.add(7919));
-      const isBlooming = step(bloomRoll, bloomShare);
-      const isDrawn = grassVisibility.mul(isBlooming);
-      data.assign(setGrassScale(data, grassScale));
+    data.assign(setYOffset(data, yOffset));
 
-      const speciesIndex = step(whiteShare, bloomRoll)
-        .add(step(yellowShare, bloomRoll))
-        .add(step(lilacShare, bloomRoll));
-      data.assign(setSpecies(data, speciesIndex));
+    const grassVisibility = step(0.05, grassScale);
+    const fields = texture(assets.resources.terrainFields, mapUv);
+    const whiteShare = fields.r;
+    const yellowShare = whiteShare.add(fields.g);
+    const lilacShare = yellowShare.add(fields.b);
+    const bloomShare = lilacShare.add(fields.a);
+    const bloomRoll = hash(instanceIndex.add(7919));
+    const isBlooming = step(bloomRoll, bloomShare);
+    const isDrawn = grassVisibility.mul(isBlooming);
+    data.assign(setGrassScale(data, grassScale));
 
-      If(isDrawn, () => {
-        const drawIndex = atomicAdd(visibleCount, 1);
-        const gust = uint(computeGust(worldPos.xz).clamp().mul(65535));
-        visibleIndices
-          .element(drawIndex)
-          .assign(instanceIndex.bitOr(gust.shiftLeft(16)));
-        shedPetalFromFlower(petals, petalMotions, shedCount, {
-          flowerIndex: instanceIndex,
-          playerOffset: wrappedOffset,
-          playerPosition: uniforms.uPlayerPosition,
-          terrainHeight: yOffset,
-          grassScale,
-          species: speciesIndex,
-        });
-      });
+    const speciesIndex = step(whiteShare, bloomRoll)
+      .add(step(yellowShare, bloomRoll))
+      .add(step(lilacShare, bloomRoll));
+    data.assign(setSpecies(data, speciesIndex));
+
+    If(isDrawn.equal(0), () => {
+      Return();
+    });
+
+    const drawIndex = atomicAdd(visibleCount, 1);
+    visibleIndices.element(drawIndex).assign(instanceIndex);
+    visibleGusts.element(drawIndex).assign(computeGust(worldPos.xz).clamp());
+    shedPetalFromFlower(petals, petalMotions, shedCount, {
+      flowerIndex: instanceIndex,
+      playerOffset: wrappedOffset,
+      playerPosition: uniforms.uPlayerPosition,
+      terrainHeight: yOffset,
+      grassScale,
+      species: speciesIndex,
     });
   },
 );
@@ -273,6 +279,7 @@ export class FlowersCompute {
   // w -> noise (0 unused - also not used currently)
   readonly flowers = createFlowerBuffer();
   readonly visibleFlowerIndices = createIndexBuffer();
+  readonly visibleFlowerGusts = createGustBuffer();
   readonly computeInit;
   readonly computeUpdate;
   readonly computeResetInstanceCount;
@@ -283,6 +290,7 @@ export class FlowersCompute {
     this.computeUpdate = updateFlowers(
       this.flowers,
       this.visibleFlowerIndices,
+      this.visibleFlowerGusts,
       visibleCount,
       petalsCompute.petals,
       petalsCompute.motions,

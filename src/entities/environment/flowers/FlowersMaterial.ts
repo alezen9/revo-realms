@@ -89,10 +89,9 @@ export class FlowersMaterial extends WireframeBasicMaterial {
     this.forceSinglePass = true;
     this.transparent = false;
 
-    const visibleFlower =
+    const flowerIndex =
       flowersCompute.visibleFlowerIndices.element(instanceIndex);
-    const flowerIndex = visibleFlower.bitAnd(65535);
-    const gust = float(visibleFlower.shiftRight(16)).div(65535);
+    const gust = flowersCompute.visibleFlowerGusts.element(instanceIndex);
     const rand2 = hash(flowerIndex.add(33.87));
     this.positionNode = getFlowerLocalPosition(
       flowersCompute,
