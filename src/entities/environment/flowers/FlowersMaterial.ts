@@ -77,7 +77,12 @@ const getFlowerLocalPosition = (
   const verticalBob = rand2.mul(0.28).add(sin(bobPhase).mul(bobStrength));
   const lean = ambientLean.add(windLean);
   const swayOffset = vec3(lean.x, verticalBob, lean.y);
-  const baseHeight = rand1.add(rand2).add(0.25).clamp().mul(grassScale);
+  const baseHeight = rand1
+    .add(rand2)
+    .add(0.25)
+    .clamp()
+    .mul(mix(0.65, 1, rand2))
+    .mul(grassScale);
   const flowerBase = vec3(x, y.add(baseHeight), z);
   return sourcePosition.mul(scale).add(flowerBase).add(swayOffset);
 };
