@@ -4,8 +4,6 @@ import {
   MathUtils,
   Matrix4,
   Quaternion,
-  Sphere,
-  Vector2,
   Vector3,
 } from "three";
 import { positionLocal, texture } from "three/tsl";
@@ -13,6 +11,7 @@ import { type State } from "../../Game";
 import { assets, eventBus, graphics, stage } from "../../systems";
 import { gameTime } from "../../systems/time/gameTime";
 import { realmConfig } from "../realmConfig";
+import type { WaterRipples } from "../water/WaterRipples";
 import { config, uniforms } from "./waterLiliesConfig";
 import { debugWaterLilies } from "./waterLiliesDebug";
 import {
@@ -25,7 +24,8 @@ import { WaterLilyStemsMaterial } from "./WaterLilyStemsMaterial";
 const {
   PERCH_Z,
   PERCH_CLEAR_RADIUS,
-  PERCH_PUSH_SPEED,
+  CONTACT_RADIUS,
+  PERCH_KICK_SPEED,
   BOB_SPEED,
   SWELL_FREQUENCY,
   SWELL_SPEED,
@@ -34,7 +34,6 @@ const {
   MAX_PRESS_HEIGHT,
   PUSH_RADIUS,
   MIN_DRIFT_SPEED,
-  ACTIVE_MARGIN,
 } = config;
 
 type LilyPerch = {
@@ -45,14 +44,16 @@ type LilyPerch = {
 
 type Lily = {
   instanceId: number;
+  home: Vector3;
   position: Vector3;
+  velocity: Vector3;
   rotation: Quaternion;
   scale: Vector3;
   radius: number;
+  contactRadius: number;
   perch: LilyPerch;
   perchOffset: Vector3;
   bobPhase: number;
-  velocity: Vector2;
 };
 
 export class WaterLilies {
@@ -60,11 +61,16 @@ export class WaterLilies {
   private lilyPerches: LilyPerch[] = [];
   private pads: InstancedMesh;
   private stems: InstancedMesh;
-  private activeArea = new Sphere();
-  private awayFromPlayer = new Vector2();
+  private surfaceHeight: number;
+  private awayFromPlayer = new Vector3();
+  private towardHome = new Vector3();
+  private contactNormal = new Vector3();
+  private relativeVelocity = new Vector3();
+  private nextPosition = new Vector3();
+  private kick = new Vector3();
   private lilyMatrix = new Matrix4();
 
-  constructor() {
+  constructor(ripples: WaterRipples) {
     const markers = assets.getObject(
       "water-lilies",
       assets.resources.terrainModel,
@@ -84,38 +90,41 @@ export class WaterLilies {
       const instanceId = this.lilies.length;
       this.lilies.push({
         instanceId,
+        home: position.clone(),
         position,
+        velocity: new Vector3(),
         rotation,
         scale,
         radius: size / 2,
+        contactRadius: size * CONTACT_RADIUS,
         perch,
         perchOffset: new Vector3(0, 0, PERCH_Z * size).applyQuaternion(
           rotation,
         ),
-        bobPhase: getBobPhase(instanceId),
-        velocity: new Vector2(),
+        bobPhase: getTslHash(instanceId) * Math.PI * 2,
       });
       this.lilyPerches.push(perch);
     }
+    const [firstLily] = this.lilies;
+    this.surfaceHeight = firstLily.home.y;
 
-    const padMaterial = new WaterLilyPadsMaterial();
-    const stemMaterial = new WaterLilyStemsMaterial();
+    const rippleHeight = ripples.sampleHeight(positionLocal.xz);
+    const lilyPosition = getLilyPosition(positionLocal, rippleHeight);
+    const padMaterial = new WaterLilyPadsMaterial(lilyPosition);
+    const stemMaterial = new WaterLilyStemsMaterial(lilyPosition);
     this.pads = this.createLilyMesh("lily-pad", padMaterial);
     this.stems = this.createLilyMesh("lily-stem", stemMaterial);
-    for (const lily of this.lilies) this.updateLilyMatrix(lily);
+    this.updateLilyMatrices();
 
     graphics.vsmPass.registerCaster(this.pads, {
       type: "dynamic",
       opacityNode: texture(assets.resources.waterLilyDiffuse, getPadUv()).a,
-      positionNode: getLilyPosition(positionLocal),
+      positionNode: lilyPosition,
     });
     graphics.vsmPass.registerCaster(this.stems, {
       type: "dynamic",
-      positionNode: getLilyPosition(positionLocal),
+      positionNode: lilyPosition,
     });
-
-    this.activeArea.setFromPoints(this.lilies.map((lily) => lily.position));
-    this.activeArea.radius += ACTIVE_MARGIN;
     this.updatePerches();
 
     eventBus.on("engine-render-update", this.onEngineUpdate);
@@ -129,10 +138,8 @@ export class WaterLilies {
   pushPerch(position: Vector3, direction: Vector3) {
     const lily = this.lilies.find((item) => item.perch.position === position);
     if (!lily) return;
-    lily.velocity
-      .set(-direction.x, -direction.z)
-      .normalize()
-      .multiplyScalar(PERCH_PUSH_SPEED);
+    this.kick.set(-direction.x, 0, -direction.z).normalize();
+    lily.velocity.addScaledVector(this.kick, PERCH_KICK_SPEED);
   }
 
   private createLilyMesh(name: string, material: Material) {
@@ -145,62 +152,113 @@ export class WaterLilies {
   }
 
   private onEngineUpdate = ({ player, delta }: State) => {
-    const isPlayerNearLilies = this.activeArea.containsPoint(player.position);
-    if (!isPlayerNearLilies) {
-      this.updatePerches();
-      return;
-    }
-
-    const { uPlayerPosition, uPlayerPress, uPushStrength, uPushDrag } =
-      uniforms;
-    const heightAboveWater = player.position.y - this.activeArea.center.y;
+    const { uPlayerPosition, uPlayerPress } = uniforms;
+    const heightAboveWater = player.position.y - this.surfaceHeight;
     const isPlayerAtSurface = heightAboveWater < MAX_PRESS_HEIGHT;
+    const targetPress = isPlayerAtSurface ? 1 : 0;
     uPlayerPosition.value.copy(player.position);
     uPlayerPress.value = MathUtils.damp(
       uPlayerPress.value,
-      isPlayerAtSurface ? 1 : 0,
+      targetPress,
       PRESS_RATE,
       delta,
     );
 
-    const drag = Math.exp(-uPushDrag.value * delta);
-    for (const lily of this.lilies) {
-      const { position, radius, velocity } = lily;
-      this.awayFromPlayer.set(
-        position.x - player.position.x,
-        position.z - player.position.z,
-      );
-      const distance = this.awayFromPlayer.length();
-      const nearness = Math.max(0, 1 - distance / PUSH_RADIUS);
-      const push = uPlayerPress.value * nearness * uPushStrength.value * delta;
-      velocity.add(this.awayFromPlayer.normalize().multiplyScalar(push));
-      velocity.multiplyScalar(drag);
+    this.accelerateLilies(player.position, delta);
+    const hasMoved = this.moveLilies(delta);
+    const hasSeparated = this.separateLilies();
+    if (hasMoved || hasSeparated) this.updateLilyMatrices();
+    this.updatePerches();
+  };
+
+  private accelerateLilies(playerPosition: Vector3, delta: number) {
+    const { uPlayerPress, uPushStrength, uAnchorStiffness, uDrag } = uniforms;
+    const dragFactor = Math.exp(-uDrag.value * delta);
+    for (const { home, position, velocity } of this.lilies) {
+      this.awayFromPlayer.subVectors(position, playerPosition).setY(0);
+      const playerDistance = this.awayFromPlayer.length();
+      const playerProximity = Math.max(0, 1 - playerDistance / PUSH_RADIUS);
+      const playerPress = playerProximity * uPlayerPress.value;
+      const pushSpeed = playerPress * uPushStrength.value * delta;
+      this.awayFromPlayer.normalize();
+      velocity.addScaledVector(this.awayFromPlayer, pushSpeed);
+
+      this.towardHome.subVectors(home, position);
+      const anchorSpeedPerMeter = uAnchorStiffness.value * delta;
+      velocity.addScaledVector(this.towardHome, anchorSpeedPerMeter);
+      velocity.multiplyScalar(dragFactor);
+    }
+  }
+
+  private moveLilies(delta: number) {
+    let hasMoved = false;
+    for (const { position, velocity, radius } of this.lilies) {
       const speed = velocity.length();
       const isDrifting = speed > MIN_DRIFT_SPEED;
       if (!isDrifting) continue;
 
-      const nextX = position.x + velocity.x * delta;
-      const nextZ = position.z + velocity.y * delta;
+      this.nextPosition.copy(position).addScaledVector(velocity, delta);
       const isRimOnWater = this.isWater(
-        nextX + (velocity.x / speed) * radius,
-        nextZ + (velocity.y / speed) * radius,
+        this.nextPosition.x + (velocity.x / speed) * radius,
+        this.nextPosition.z + (velocity.z / speed) * radius,
       );
-      if (!isRimOnWater || this.isTouchingAnotherLily(lily, nextX, nextZ)) {
-        velocity.set(0, 0);
+      if (!isRimOnWater) {
+        velocity.set(0, 0, 0);
         continue;
       }
 
-      position.x = nextX;
-      position.z = nextZ;
-      this.updateLilyMatrix(lily);
+      position.copy(this.nextPosition);
+      hasMoved = true;
     }
-    this.updatePerches();
-  };
+    return hasMoved;
+  }
+
+  private separateLilies() {
+    const { lilies } = this;
+    let hasSeparated = false;
+    for (let index = 0; index < lilies.length; index++) {
+      const lily = lilies[index];
+      for (
+        let otherIndex = index + 1;
+        otherIndex < lilies.length;
+        otherIndex++
+      ) {
+        const other = lilies[otherIndex];
+        this.contactNormal.subVectors(lily.position, other.position);
+        const distance = this.contactNormal.length();
+        const overlap = lily.contactRadius + other.contactRadius - distance;
+        const isTouching = overlap > 0;
+        if (!isTouching) continue;
+
+        this.contactNormal.divideScalar(distance);
+        lily.position.addScaledVector(this.contactNormal, overlap / 2);
+        other.position.addScaledVector(this.contactNormal, -overlap / 2);
+        hasSeparated = true;
+
+        this.relativeVelocity.subVectors(lily.velocity, other.velocity);
+        const closingSpeed = this.relativeVelocity.dot(this.contactNormal);
+        const isClosing = closingSpeed < 0;
+        if (!isClosing) continue;
+        lily.velocity.addScaledVector(this.contactNormal, -closingSpeed / 2);
+        other.velocity.addScaledVector(this.contactNormal, closingSpeed / 2);
+      }
+    }
+    return hasSeparated;
+  }
+
+  private updateLilyMatrices() {
+    for (const { instanceId, position, rotation, scale } of this.lilies) {
+      this.lilyMatrix.compose(position, rotation, scale);
+      this.pads.setMatrixAt(instanceId, this.lilyMatrix);
+      this.stems.setMatrixAt(instanceId, this.lilyMatrix);
+    }
+    this.pads.instanceMatrix.needsUpdate = true;
+    this.stems.instanceMatrix.needsUpdate = true;
+  }
 
   private updatePerches() {
     const { uBob, uSwell, uDipDepth, uPlayerPosition, uPlayerPress } = uniforms;
     const { x: playerX, z: playerZ } = uPlayerPosition.value;
-    const dipDepth = uDipDepth.value * uPlayerPress.value;
     const swellTime = gameTime.value * SWELL_SPEED;
     for (const { position, perch, perchOffset, bobPhase } of this.lilies) {
       perch.position.copy(position).add(perchOffset);
@@ -209,32 +267,13 @@ export class WaterLilies {
       const swellAlongX = Math.sin(x * SWELL_FREQUENCY + swellTime);
       const swellAlongZ = Math.sin(z * SWELL_FREQUENCY - swellTime);
       const swell = (swellAlongX + swellAlongZ) * uSwell.value;
-      const distance = Math.hypot(x - playerX, z - playerZ);
-      const dip =
-        (1 - MathUtils.smoothstep(distance, 0, DIP_RADIUS)) * dipDepth;
+      const playerDistance = Math.hypot(x - playerX, z - playerZ);
+      const playerProximity =
+        1 - MathUtils.smoothstep(playerDistance, 0, DIP_RADIUS);
+      const playerPress = playerProximity * uPlayerPress.value;
+      const dip = playerPress * uDipDepth.value;
       perch.position.y += bob + swell - dip;
     }
-  }
-
-  private updateLilyMatrix(lily: Lily) {
-    const { instanceId, position, rotation, scale } = lily;
-    this.lilyMatrix.compose(position, rotation, scale);
-    this.pads.setMatrixAt(instanceId, this.lilyMatrix);
-    this.pads.instanceMatrix.needsUpdate = true;
-    this.stems.setMatrixAt(instanceId, this.lilyMatrix);
-    this.stems.instanceMatrix.needsUpdate = true;
-  }
-
-  private isTouchingAnotherLily(lily: Lily, x: number, z: number) {
-    for (const other of this.lilies) {
-      const isSameLily = other === lily;
-      if (isSameLily) continue;
-      const touchDistance = lily.radius + other.radius;
-      const distance = Math.hypot(x - other.position.x, z - other.position.z);
-      const isTouching = distance < touchDistance;
-      if (isTouching) return true;
-    }
-    return false;
   }
 
   private isWater(x: number, z: number) {
@@ -248,10 +287,9 @@ export class WaterLilies {
   }
 }
 
-const getBobPhase = (instanceId: number) => {
-  // match the phase of the pad's three tsl hash(instanceIndex)
-  const state = (Math.imul(instanceId, 747796405) + 2891336453) >>> 0;
+const getTslHash = (seed: number) => {
+  const state = (Math.imul(seed, 747796405) + 2891336453) >>> 0;
   const word = Math.imul((state >>> ((state >>> 28) + 4)) ^ state, 277803737);
   const hash = ((word >>> 22) ^ word) >>> 0;
-  return (hash / 2 ** 32) * Math.PI * 2;
+  return hash / 2 ** 32;
 };

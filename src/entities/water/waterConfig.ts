@@ -3,22 +3,23 @@ import { uniform } from "three/tsl";
 import { lighting } from "../../systems";
 
 export const rippleConfig = {
-  idleStrength: 0.18,
-  movingStrength: 1.11,
-  expansion: 4,
-  lifetime: 3.5,
-  bobResponseSeconds: 0.25,
+  strength: 0.12,
+  speed: 1.8,
+  lifetime: 3,
 };
 
 export const uniforms = {
-  uRippleStrength: uniform(0.55),
+  uRippleShading: uniform(0.55),
   uRippleRefraction: uniform(0.16),
-  uRippleStretch: uniform(1.4),
-  uUvScale: uniform(2.7),
+  uPlayerRippleRefraction: uniform(0.03),
+  uPlayerRefractionReach: uniform(1.5),
+  uPlayerPosition: uniform(new Vector3()),
+  uPlayerRadius: uniform(0),
+  uUvScale: uniform(7),
   uNormalScale: uniform(0.05),
   uRefractionStrength: uniform(0.1),
   uFresnelScale: uniform(0.5),
-  uSpeed: uniform(0.1),
+  uSpeed: uniform(0.03),
   uNoiseScrollDir: uniform(new Vector2(0.1, 0)),
   uShininess: uniform(500),
   uMinDist: uniform(0),

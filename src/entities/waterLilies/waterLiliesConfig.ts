@@ -6,7 +6,8 @@ export const config = {
   PAD_SEED: 101,
   PERCH_Z: -0.22,
   PERCH_CLEAR_RADIUS: 0.228,
-  PERCH_PUSH_SPEED: 0.3,
+  CONTACT_RADIUS: 0.36,
+  PERCH_KICK_SPEED: 0.08,
   BOB_SPEED: 1.3,
   SWELL_FREQUENCY: 0.9,
   SWELL_SPEED: 0.5,
@@ -15,7 +16,6 @@ export const config = {
   MAX_PRESS_HEIGHT: 1.2,
   PUSH_RADIUS: 2.4,
   MIN_DRIFT_SPEED: 0.001,
-  ACTIVE_MARGIN: 20,
 };
 
 export const uniforms = {
@@ -26,9 +26,11 @@ export const uniforms = {
   uStemColor: uniform(new Color(0.12, 0.2, 0.08)),
   uBob: uniform(0.012),
   uSwell: uniform(0.02),
+  uRippleLift: uniform(1),
   uDipDepth: uniform(0.3),
   uPushStrength: uniform(1.5),
-  uPushDrag: uniform(0.2),
+  uAnchorStiffness: uniform(0.04),
+  uDrag: uniform(0.2),
   uPlayerPosition: uniform(new Vector3()),
   uPlayerPress: uniform(0),
 };

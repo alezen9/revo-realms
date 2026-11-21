@@ -7,10 +7,10 @@ import { LakePlants } from "../lakePlants/LakePlants";
 
 export class Lake {
   constructor() {
-    new Water();
+    const water = new Water();
     new LakeRocks();
     new Koi();
-    const waterLilies = new WaterLilies();
+    const waterLilies = new WaterLilies(water.ripples);
     new Frogs(waterLilies);
     new LakePlants();
   }

@@ -14,54 +14,48 @@ export const debugWater = (materials: WireframeToggle[]) => {
       for (const material of materials) material.toggleWireframe();
     });
 
-  const ripples = folder.addFolder({ title: "Ripples", expanded: false });
-  ripples.addBinding(uniforms.uRippleStrength, "value", {
-    label: "Shading intensity",
+  const ripples = folder.addFolder({ title: "Ripples", expanded: true });
+  ripples.addBinding(rippleConfig, "strength", {
+    label: "Strength",
     min: 0,
     max: 1,
     step: 0.01,
   });
-  ripples.addBinding(uniforms.uRippleRefraction, "value", {
-    label: "Refraction scale",
-    min: 0,
-    max: 1,
-    step: 0.01,
-  });
-  ripples.addBinding(rippleConfig, "idleStrength", {
-    label: "Bob strength",
-    min: 0,
-    max: 1,
-    step: 0.01,
-  });
-  ripples.addBinding(rippleConfig, "movingStrength", {
-    label: "Wake strength",
-    min: 0,
-    max: 2,
-    step: 0.01,
-  });
-  ripples.addBinding(uniforms.uRippleStretch, "value", {
-    label: "Bow reach",
-    min: 0,
-    max: 3,
-    step: 0.01,
-  });
-  ripples.addBinding(rippleConfig, "expansion", {
-    label: "Wave travel",
-    min: 0.2,
-    max: 4,
+  ripples.addBinding(rippleConfig, "speed", {
+    label: "Speed",
+    min: 0.5,
+    max: 6,
     step: 0.1,
   });
   ripples.addBinding(rippleConfig, "lifetime", {
     label: "Lifetime",
     min: 0.5,
-    max: 5,
+    max: 8,
     step: 0.1,
   });
-  ripples.addBinding(rippleConfig, "bobResponseSeconds", {
-    label: "Bob response (s)",
-    min: 0.05,
+  ripples.addBinding(uniforms.uRippleShading, "value", {
+    label: "Shading",
+    min: 0,
     max: 1,
-    step: 0.05,
+    step: 0.01,
+  });
+  ripples.addBinding(uniforms.uRippleRefraction, "value", {
+    label: "Refraction",
+    min: 0,
+    max: 1,
+    step: 0.01,
+  });
+  ripples.addBinding(uniforms.uPlayerRippleRefraction, "value", {
+    label: "Under player",
+    min: 0,
+    max: 1,
+    step: 0.01,
+  });
+  ripples.addBinding(uniforms.uPlayerRefractionReach, "value", {
+    label: "Player fade",
+    min: 0,
+    max: 5,
+    step: 0.1,
   });
 
   const waves = folder.addFolder({

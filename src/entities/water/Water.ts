@@ -1,4 +1,4 @@
-import { Box3, Mesh, Vector3 } from "three";
+import { Box3, Mesh } from "three";
 import type { State } from "../../Game";
 import {
   assets,
@@ -9,14 +9,14 @@ import {
   landmarks,
   pipelineWarmup,
 } from "../../systems";
+import { uniforms } from "./waterConfig";
 import { debugWater } from "./waterDebug";
 import { WaterMaterial } from "./WaterMaterial";
 import { WaterRipples } from "./WaterRipples";
 
 export class Water {
   private lakeSurface: Mesh;
-  private ripples: WaterRipples;
-  private playerVelocity = new Vector3();
+  readonly ripples: WaterRipples;
   private unsubscribeAudioProgress?: VoidFunction;
 
   constructor() {
@@ -61,17 +61,9 @@ export class Water {
 
   private updateRipples = ({ delta, player }: State) => {
     const { isInWater, position, radius } = player;
-    const entrySpeed = player.consumeWaterEntrySpeed();
-    if (isInWater) player.readLinearVelocity(this.playerVelocity);
-
-    this.ripples.updateSource(
-      delta,
-      position,
-      radius,
-      this.playerVelocity,
-      isInWater,
-      entrySpeed,
-    );
+    uniforms.uPlayerPosition.value.copy(position);
+    uniforms.uPlayerRadius.value = radius;
+    this.ripples.trackPlayer(delta, position, radius, isInWater);
   };
 
   private attachLakeAudio() {

@@ -78,8 +78,8 @@ export class WaterMaterial extends WireframeBasicMaterial {
     const tex2 = texture(assets.resources.normVeinWater, nUV2);
     // the blend normalizes its result and is homogeneous in both inputs
     const blendedTsn = blendRNM(tex1.rgb.mul(2).sub(1), tex2.rgb.mul(2).sub(1));
-    const rippleSlope = ripples.sampleNormal(positionWorld.xz);
-    const rippleNormal = rippleSlope.mul(uniforms.uRippleStrength);
+    const rippleSlope = ripples.sampleSlope(positionWorld.xz);
+    const rippleNormal = rippleSlope.mul(uniforms.uRippleShading);
     const ambientSlope = blendedTsn.xy.mul(uniforms.uNormalScale);
     const surface = vec3(ambientSlope.add(rippleNormal), blendedTsn.z);
     const normal = surface.x
@@ -94,8 +94,21 @@ export class WaterMaterial extends WireframeBasicMaterial {
       uniforms.uRefractionStrength.mul(1.5),
       waterDepth,
     );
-    const rippleRefraction = smoothstep(0.05, 0.85, fragmentDepth).mul(
+    const { uPlayerPosition, uPlayerRadius, uPlayerRefractionReach } = uniforms;
+    const playerDistance = positionWorld.xz.distance(uPlayerPosition.xz);
+    const playerFadeEnd = uPlayerRadius.add(uPlayerRefractionReach);
+    const playerProximity = smoothstep(
+      playerFadeEnd,
+      uPlayerRadius,
+      playerDistance,
+    );
+    const rippleRefractionScale = mix(
       uniforms.uRippleRefraction,
+      uniforms.uPlayerRippleRefraction,
+      playerProximity,
+    );
+    const rippleRefraction = smoothstep(0.05, 0.85, fragmentDepth).mul(
+      rippleRefractionScale,
     );
     const refractionSlope = ambientSlope.add(rippleSlope.mul(rippleRefraction));
     const refractionNormal = vec3(refractionSlope, blendedTsn.z);

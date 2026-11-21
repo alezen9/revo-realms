@@ -52,6 +52,12 @@ export const debugWaterLilies = (materials: WireframeToggle[]) => {
     max: 0.1,
     step: 0.001,
   });
+  folder.addBinding(uniforms.uRippleLift, "value", {
+    label: "Ripple lift",
+    min: 0,
+    max: 10,
+    step: 0.1,
+  });
   folder.addBinding(uniforms.uDipDepth, "value", {
     label: "Dip depth",
     min: 0,
@@ -64,8 +70,14 @@ export const debugWaterLilies = (materials: WireframeToggle[]) => {
     max: 3,
     step: 0.01,
   });
-  folder.addBinding(uniforms.uPushDrag, "value", {
-    label: "Push drag",
+  folder.addBinding(uniforms.uAnchorStiffness, "value", {
+    label: "Anchor stiffness",
+    min: 0,
+    max: 1,
+    step: 0.01,
+  });
+  folder.addBinding(uniforms.uDrag, "value", {
+    label: "Drag",
     min: 0.05,
     max: 5,
     step: 0.01,
