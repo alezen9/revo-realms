@@ -142,6 +142,25 @@
 		</div>
 
 		<div class="asset">
+			<h2>🐸 Frog <span>[3d model]</span></h2>
+			<p>
+				This work is based on
+				<a
+					target="_blank"
+					href="https://sketchfab.com/3d-models/frog-jump-a3e1dfd0a6134060a0e23d5772edb42f"
+					>Frog Jump</a
+				>
+				by
+				<a target="_blank" href="https://sketchfab.com/rukh3d">Rukh3D</a>
+				licensed under
+				<a target="_blank" href="https://creativecommons.org/licenses/by/4.0/"
+					>CC-BY-4.0</a
+				>.
+				The mesh, materials, and animations were adapted for Revo Realms.
+			</p>
+		</div>
+
+		<div class="asset">
 			<h2>🐉 Goku's hair <span>[3d model]</span></h2>
 			<p>
 				This work is based on

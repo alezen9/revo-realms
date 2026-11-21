@@ -2,7 +2,12 @@ import { uniform } from "three/tsl";
 import { Color, Vector3 } from "three";
 
 export const config = {
-  PADS: ["lily-pad-1", "lily-pad-2", "lily-pad-3"],
+  PADS: [
+    { name: "lily-pad-1", perchX: 0.018, perchZ: 0.23 },
+    { name: "lily-pad-2", perchX: 0.224, perchZ: -0.048 },
+    { name: "lily-pad-3", perchX: -0.224, perchZ: -0.048 },
+  ],
+  PERCH_CLEAR_RADIUS: 0.228,
   MAX_LILIES_PER_CLUSTER: 3,
   FIRST_SIZE: { min: 2.6, max: 3.8 },
   COMPANION_SIZE: { min: 1.3, max: 2.6 },

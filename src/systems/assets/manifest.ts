@@ -20,6 +20,7 @@ import campfireModelUrl from "/models/campfire.glb?url";
 import footballModelUrl from "/models/football.glb?url";
 import koiModelUrl from "/models/koi.glb?url";
 import koiLakeFieldUrl from "/models/koi-lake-field.bin?url";
+import frogModelUrl from "/models/frog.glb?url";
 import pampasModelUrl from "/models/pampas.glb?url";
 import lakeRocksModelUrl from "/models/lake-rocks.glb?url";
 import lakeRocksPlacementsUrl from "/models/lake-rocks-placements.bin?url";
@@ -65,6 +66,8 @@ import footballNormalUrl from "/textures/new-world/football/football-normal.ktx2
 import koiRedWhiteDiffuseUrl from "/textures/new-world/koi/koi-red-white-diffuse.ktx2?url";
 import koiRedBlackDiffuseUrl from "/textures/new-world/koi/koi-red-black-diffuse.ktx2?url";
 import koiGoldDiffuseUrl from "/textures/new-world/koi/koi-gold-diffuse.ktx2?url";
+import frogDiffuseUrl from "/textures/new-world/frog/frog-diffuse.ktx2?url";
+import frogNormalUrl from "/textures/new-world/frog/frog-normal.ktx2?url";
 import edelweissUrl from "/textures/new-world/edelweiss/edelweiss-diffuse.ktx2?url";
 import lakeRocksDiffuseUrl from "/textures/new-world/lake-rocks/lake-rocks-diffuse.ktx2?url";
 import reedsDiffuseUrl from "/textures/new-world/reeds/reeds-diffuse.ktx2?url";
@@ -141,6 +144,7 @@ export const manifest = [
   { name: "footballModel", url: footballModelUrl, type: "gltf" },
   { name: "koiModel", url: koiModelUrl, type: "gltf" },
   { name: "koiLakeField", url: koiLakeFieldUrl, type: "binary" },
+  { name: "frogModel", url: frogModelUrl, type: "gltf" },
   { name: "pampasModel", url: pampasModelUrl, type: "gltf" },
   { name: "lakeRocksModel", url: lakeRocksModelUrl, type: "gltf" },
   {
@@ -426,6 +430,19 @@ export const manifest = [
     type: "ktx2",
     flipY: false,
     colorSpace: SRGBColorSpace,
+  },
+  {
+    name: "frogDiffuse",
+    url: frogDiffuseUrl,
+    type: "ktx2",
+    flipY: false,
+    colorSpace: SRGBColorSpace,
+  },
+  {
+    name: "frogNormal",
+    url: frogNormalUrl,
+    type: "ktx2",
+    flipY: false,
   },
 
   {

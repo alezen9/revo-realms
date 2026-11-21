@@ -12,12 +12,8 @@ import { Yoru } from "./landmarks/yoru/Yoru";
 import { Zangetsu } from "./landmarks/zangetsu/Zangetsu";
 import { GokuStatue } from "./landmarks/gokuStatue/GokuStatue";
 import { Expedition33Flag } from "./landmarks/expedition33/Expedition33Flag";
-import { Water } from "./water/Water";
-import { Koi } from "./koi/Koi";
+import { Lake } from "./lake/Lake";
 import { DragonBalls } from "./dragonBalls/DragonBalls";
-import { LakeRocks } from "./lakeRocks/LakeRocks";
-import { WaterLilies } from "./waterLilies/WaterLilies";
-import { LakePlants } from "./lakePlants/LakePlants";
 import { Campfire } from "./landmarks/campfire/Campfire";
 import { FootballPitch } from "./landmarks/footballPitch/FootballPitch";
 
@@ -38,11 +34,7 @@ export class RevoRealm {
     new DragonBalls();
     new GokuStatue();
     new Expedition33Flag();
-    new Water();
-    new LakeRocks();
-    new Koi();
-    new WaterLilies();
-    new LakePlants();
+    new Lake();
     new Campfire();
     new FootballPitch();
   }
