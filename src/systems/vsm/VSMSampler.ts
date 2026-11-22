@@ -360,14 +360,20 @@ export class VSMSampler {
           );
           weight.assign(1);
         }).Else(() => {
-          const rotation = interleavedGradientNoise(screenCoordinate.xy).mul(
-            Math.PI * 2,
-          );
+          const pixelNoise = interleavedGradientNoise(screenCoordinate.xy);
+          const rotation = pixelNoise.mul(Math.PI * 2);
+          const rotationCos = cos(rotation);
+          const rotationSin = sin(rotation);
           for (let tapIndex = 0; tapIndex < PENUMBRA_TAP_COUNT; tapIndex++) {
-            const angle = rotation.add(tapIndex * GOLDEN_ANGLE);
+            const tapAngle = tapIndex * GOLDEN_ANGLE;
+            const tapCos = Math.cos(tapAngle);
+            const tapSin = Math.sin(tapAngle);
+            const cosineAxis = vec2(tapCos, tapSin).mul(rotationCos);
+            const sineAxis = vec2(-tapSin, tapCos).mul(rotationSin);
+            const direction = cosineAxis.add(sineAxis);
             const tapRatio = Math.sqrt((tapIndex + 0.5) / PENUMBRA_TAP_COUNT);
             const tapDistance = radius.mul(tapRatio);
-            const offset = vec2(cos(angle), sin(angle)).mul(tapDistance);
+            const offset = direction.mul(tapDistance);
             const tap = this.sampleTap(
               pagePosition,
               offset.div(VSM_PAGE_TEXELS),

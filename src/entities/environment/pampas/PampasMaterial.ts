@@ -42,11 +42,12 @@ export class PampasMaterial extends WireframeBasicMaterial {
     const height = mix(MIN_HEIGHT, MAX_HEIGHT, heightHash.mul(growth));
     const thickness = mix(MIN_THICKNESS, MAX_THICKNESS, thicknessHash);
     const facing = facingHash.mul(PI2);
-    const turned = vec3(
-      positionLocal.x.mul(cos(facing)).add(positionLocal.z.mul(sin(facing))),
-      positionLocal.y,
-      positionLocal.z.mul(cos(facing)).sub(positionLocal.x.mul(sin(facing))),
-    );
+    const facingCos = cos(facing);
+    const facingSin = sin(facing);
+    const { x: localX, y: localY, z: localZ } = positionLocal;
+    const turnedX = localX.mul(facingCos).add(localZ.mul(facingSin));
+    const turnedZ = localZ.mul(facingCos).sub(localX.mul(facingSin));
+    const turned = vec3(turnedX, localY, turnedZ);
 
     const plantBase = vec3(plant.x, plant.z, plant.y);
     const worldXZ = plantBase.xz.add(uniforms.uPlayerPosition.xz);
