@@ -1,6 +1,7 @@
 import { Vector3 } from "three";
 import { Ray, RigidBody, type Vector } from "@dimforge/rapier3d";
 import { input, physicsWorld } from "../../systems";
+import { getCollisionGroups } from "../../systems/physics/colliderTypes";
 import { DOWN, UP } from "../axes";
 import type { PlayerBuoyancy } from "./PlayerBuoyancy";
 import { playerConfig as config } from "./playerConfig";
@@ -100,12 +101,13 @@ export class PlayerMovement {
     this.rigidBody.translation(this.rayOrigin);
     this.rayOrigin.y -=
       config.RADIUS_IN_METERS - config.GROUND_RAY_START_ABOVE_BOTTOM_IN_METERS;
+    const collisionGroups = getCollisionGroups("player");
     const hit = physicsWorld.world.castRay(
       this.ray,
       config.GROUND_RAY_MAX_DISTANCE_IN_METERS,
       true,
       undefined,
-      undefined,
+      collisionGroups,
       undefined,
       this.rigidBody,
     );

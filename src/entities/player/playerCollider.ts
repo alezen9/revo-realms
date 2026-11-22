@@ -5,7 +5,10 @@ import {
   RigidBodyDesc,
 } from "@dimforge/rapier3d";
 import { physicsWorld } from "../../systems";
-import { RevoColliderType } from "../../systems/physics/colliderTypes";
+import {
+  getCollisionGroups,
+  RevoColliderType,
+} from "../../systems/physics/colliderTypes";
 import { playerConfig as config } from "./playerConfig";
 
 export const createPlayerCollider = () => {
@@ -21,11 +24,13 @@ export const createPlayerCollider = () => {
 };
 
 const createColliderDesc = () => {
+  const collisionGroups = getCollisionGroups("player");
   return ColliderDesc.ball(config.RADIUS_IN_METERS)
     .setRestitution(config.RESTITUTION)
     .setRestitutionCombineRule(CoefficientCombineRule.Average)
     .setFriction(config.FRICTION)
     .setFrictionCombineRule(CoefficientCombineRule.Min)
     .setMass(config.MASS_IN_KILOGRAMS)
+    .setCollisionGroups(collisionGroups)
     .setActiveEvents(ActiveEvents.COLLISION_EVENTS);
 };

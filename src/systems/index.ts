@@ -5,6 +5,7 @@ import { EventBus } from "./events/EventBus";
 import { FrameScheduler } from "./time/FrameScheduler";
 import { Input } from "./input/Input";
 import { Landmarks } from "./world/Landmarks";
+import { FrogSpots } from "./world/FrogSpots";
 import { Lighting } from "./lighting/Lighting";
 import { PhysicsWorld } from "./physics/PhysicsWorld";
 import { PhysicsScheduler } from "./time/PhysicsScheduler";
@@ -39,6 +40,7 @@ const init = () => {
     gameClock,
   );
   const landmarks = new Landmarks();
+  const frogSpots = new FrogSpots();
   const lighting = new Lighting(stage, debugPanel, eventBus, assets);
   const wind = new Wind(eventBus, landmarks);
   return {
@@ -58,6 +60,7 @@ const init = () => {
     physicsScheduler,
     gameClock,
     landmarks,
+    frogSpots,
     wind,
   };
 };
@@ -79,5 +82,6 @@ export const {
   physicsScheduler,
   gameClock,
   landmarks,
+  frogSpots,
   wind,
 } = init();

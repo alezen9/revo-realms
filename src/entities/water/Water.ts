@@ -17,6 +17,7 @@ import { WaterRipples } from "./WaterRipples";
 export class Water {
   private lakeSurface: Mesh;
   readonly ripples: WaterRipples;
+  readonly surfaceHeight: number;
   private unsubscribeAudioProgress?: VoidFunction;
 
   constructor() {
@@ -27,6 +28,7 @@ export class Water {
     this.lakeSurface = lakeSurface;
 
     const lakeBounds = new Box3().setFromObject(lakeSurface, true);
+    this.surfaceHeight = lakeBounds.min.y;
     this.ripples = new WaterRipples(lakeBounds);
     pipelineWarmup.registerTask({
       prepare: this.ripples.compileAsync,
@@ -63,7 +65,7 @@ export class Water {
     const { isInWater, position, radius } = player;
     uniforms.uPlayerPosition.value.copy(position);
     uniforms.uPlayerRadius.value = radius;
-    this.ripples.trackPlayer(delta, position, radius, isInWater);
+    this.ripples.trackPlayer(delta, isInWater);
   };
 
   private attachLakeAudio() {

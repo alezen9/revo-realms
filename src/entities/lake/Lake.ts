@@ -10,8 +10,8 @@ export class Lake {
     const water = new Water();
     new LakeRocks();
     new Koi();
-    const waterLilies = new WaterLilies(water.ripples);
-    new Frogs(waterLilies);
+    new WaterLilies(water.ripples);
+    new Frogs(water);
     new LakePlants();
   }
 }

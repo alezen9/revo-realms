@@ -3,7 +3,6 @@ import {
   float,
   Fn,
   If,
-  int,
   instanceIndex,
   instancedArray,
   ivec2,
@@ -21,16 +20,12 @@ import {
 } from "three/webgpu";
 import { assets, graphics } from "../../systems";
 import { realmConfig } from "../realmConfig";
-import { rippleConfig } from "./waterConfig";
+import { rippleConfig, uniforms } from "./waterConfig";
 
 const STEP_SECONDS = 1 / 60;
 const MAX_STEPS_PER_FRAME = 4;
 const LIFETIMES_UNTIL_CALM = 3;
-
-const WEST = 1;
-const EAST = 2;
-const NORTH = 4;
-const SOUTH = 8;
+const SPLASH_RADIUS = 0.3;
 
 const isWet = (bits: Uint8Array, size: number, x: number, z: number) => {
   if (x < 0 || z < 0 || x >= size || z >= size) return false;
@@ -55,12 +50,7 @@ const createLakeGrid = ({ min, max }: Box3) => {
       const mapX = startX + x;
       const mapZ = startZ + z;
       if (!isWet(bits, size, mapX, mapZ)) continue;
-      let flags = 0;
-      if (x > 1 && isWet(bits, size, mapX - 1, mapZ)) flags |= WEST;
-      if (x < width - 2 && isWet(bits, size, mapX + 1, mapZ)) flags |= EAST;
-      if (z > 1 && isWet(bits, size, mapX, mapZ - 1)) flags |= NORTH;
-      if (z < height - 2 && isWet(bits, size, mapX, mapZ + 1)) flags |= SOUTH;
-      cells.push(((z * width + x) << 4) | flags);
+      cells.push(z * width + x);
     }
   }
   return {
@@ -88,18 +78,18 @@ const createHeightTexture = (width: number, height: number) => {
 const getSubmergedDepth = Fn<
   [
     cellPosition: Node<"vec2">,
-    playerPosition: Node<"vec3">,
-    playerRadius: Node<"float">,
+    bodyPosition: Node<"vec3">,
+    bodyRadius: Node<"float">,
     waterY: Node<"float">,
   ],
   Node<"float">
->(([cellPosition, playerPosition, playerRadius, waterY]) => {
-  const offset = cellPosition.sub(playerPosition.xz);
+>(([cellPosition, bodyPosition, bodyRadius, waterY]) => {
+  const offset = cellPosition.sub(bodyPosition.xz);
   const distanceSquared = offset.dot(offset);
-  const radiusSquared = playerRadius.mul(playerRadius);
+  const radiusSquared = bodyRadius.mul(bodyRadius);
   const halfHeightAtCell = radiusSquared.sub(distanceSquared).max(0).sqrt();
-  const bottom = playerPosition.y.sub(halfHeightAtCell);
-  const top = playerPosition.y.add(halfHeightAtCell).min(waterY);
+  const bottom = bodyPosition.y.sub(halfHeightAtCell);
+  const top = bodyPosition.y.add(halfHeightAtCell).min(waterY);
   return top.sub(bottom).max(0);
 });
 
@@ -108,16 +98,17 @@ export class WaterRipples {
   private heights;
   private steps;
   private output;
-  private playerPosition = uniform(new Vector3());
   private previousPlayerPosition = uniform(new Vector3());
-  private playerRadius = uniform(0);
-  private displacementPerStep = uniform(0);
+  private playerDisplacementPerStep = uniform(0);
+  private splashPosition = uniform(new Vector3());
+  private splashDisplacementPerStep = uniform(0);
   private stiffness = uniform(0);
   private damping = uniform(1);
   private isClearing = uniform(false);
   private hasWaves = uniform(false);
   private unsteppedSeconds = 0;
   private activeSeconds = 0;
+  private pendingSplashStrength = 0;
   private readIndex = 0;
 
   constructor(lakeBounds: Box3) {
@@ -142,110 +133,119 @@ export class WaterRipples {
     const { cellSize, cells: wetCells, origin, width, waterY } = this.grid;
     const history = texture(read);
     const step = Fn(() => {
-      const packed = cells.element(instanceIndex).toVar();
-      const index = packed.shiftRight(4).toVar();
-      const cell = ivec2(int(index.mod(width)), int(index.div(width))).toVar();
+      const cellIndex = cells.element(instanceIndex).toVar();
+      const column = cellIndex.mod(width).toInt();
+      const row = cellIndex.div(width).toInt();
+      const cell = ivec2(column, row).toVar();
       If(this.isClearing, () => {
-        textureStore(write, cell, vec4(0)).toWriteOnly();
+        const calmState = vec4(0);
+        textureStore(write, cell, calmState).toWriteOnly();
         Return();
       });
       const heights = history.load(cell).rg.toVar();
       const height = heights.x;
       const previousHeight = heights.y;
-      const isWestWet = packed.bitAnd(WEST).notEqual(0);
-      const isEastWet = packed.bitAnd(EAST).notEqual(0);
-      const isNorthWet = packed.bitAnd(NORTH).notEqual(0);
-      const isSouthWet = packed.bitAnd(SOUTH).notEqual(0);
-      const westHeight = isWestWet.select(
-        history.load(cell.add(ivec2(-1, 0))).r,
-        height,
-      );
-      const eastHeight = isEastWet.select(
-        history.load(cell.add(ivec2(1, 0))).r,
-        height,
-      );
-      const northHeight = isNorthWet.select(
-        history.load(cell.add(ivec2(0, -1))).r,
-        height,
-      );
-      const southHeight = isSouthWet.select(
-        history.load(cell.add(ivec2(0, 1))).r,
-        height,
-      );
-      const laplacian = westHeight
+      const westOffset = ivec2(-1, 0);
+      const eastOffset = ivec2(1, 0);
+      const northOffset = ivec2(0, -1);
+      const southOffset = ivec2(0, 1);
+      const westCell = cell.add(westOffset);
+      const eastCell = cell.add(eastOffset);
+      const northCell = cell.add(northOffset);
+      const southCell = cell.add(southOffset);
+      const westHeight = history.load(westCell).r;
+      const eastHeight = history.load(eastCell).r;
+      const northHeight = history.load(northCell).r;
+      const southHeight = history.load(southCell).r;
+      const neighborHeights = westHeight
         .add(eastHeight)
         .add(northHeight)
-        .add(southHeight)
-        .sub(height.mul(4));
+        .add(southHeight);
+      const centerHeights = height.mul(4);
+      const laplacian = neighborHeights.sub(centerHeights);
 
-      const cellPosition = vec2(cell)
-        .add(0.5)
-        .mul(cellSize)
-        .add(vec2(origin.x, origin.y));
+      const gridOrigin = vec2(origin.x, origin.y);
+      const cellCenter = vec2(cell).add(0.5);
+      const cellPosition = cellCenter.mul(cellSize).add(gridOrigin);
       const surfaceY = float(waterY);
+      const { uPlayerPosition, uPlayerRadius } = uniforms;
       const playerDepth = getSubmergedDepth(
         cellPosition,
-        this.playerPosition,
-        this.playerRadius,
+        uPlayerPosition,
+        uPlayerRadius,
         surfaceY,
       );
       const previousPlayerDepth = getSubmergedDepth(
         cellPosition,
         this.previousPlayerPosition,
-        this.playerRadius,
+        uPlayerRadius,
         surfaceY,
       );
-      const displacement = playerDepth
+      const playerDisplacement = playerDepth
         .sub(previousPlayerDepth)
-        .mul(this.displacementPerStep);
+        .mul(this.playerDisplacementPerStep);
+      const splashRadius = float(SPLASH_RADIUS);
+      const splashDepth = getSubmergedDepth(
+        cellPosition,
+        this.splashPosition,
+        splashRadius,
+        surfaceY,
+      );
+      const splashDisplacement = splashDepth.mul(
+        this.splashDisplacementPerStep,
+      );
+      const displacement = playerDisplacement.add(splashDisplacement);
 
+      const waveForce = laplacian.mul(this.stiffness);
       const nextHeight = height
         .mul(2)
         .sub(previousHeight)
-        .add(laplacian.mul(this.stiffness))
+        .add(waveForce)
         .sub(displacement)
         .mul(this.damping);
-      const slope = vec2(
-        westHeight.sub(eastHeight),
-        southHeight.sub(northHeight),
-      ).div(2 * cellSize);
-      textureStore(write, cell, vec4(nextHeight, height, slope)).toWriteOnly();
+      const slopeX = westHeight.sub(eastHeight);
+      const slopeZ = southHeight.sub(northHeight);
+      const slope = vec2(slopeX, slopeZ).div(2 * cellSize);
+      const nextState = vec4(nextHeight, height, slope);
+      textureStore(write, cell, nextState).toWriteOnly();
     })().compute(wetCells.length);
     step.name = "Lake ripple simulation";
     return step;
   }
 
   sampleSlope(worldXZ: Node<"vec2">) {
-    const { origin, size } = this.grid;
-    const uv = worldXZ.sub(vec2(origin.x, origin.y)).div(vec2(size.x, size.y));
+    const uv = this.getGridUv(worldXZ);
     return Fn(() => {
       const slope = vec2(0).toVar();
       If(this.hasWaves, () => {
-        slope.assign(this.output.sample(uv).level(float(0)).ba);
+        const baseLevel = float(0);
+        const rippleSlope = this.output.sample(uv).level(baseLevel).ba;
+        slope.assign(rippleSlope);
       });
       return slope;
     })();
   }
 
   sampleHeight(worldXZ: Node<"vec2">) {
-    const { origin, size } = this.grid;
-    const uv = worldXZ.sub(vec2(origin.x, origin.y)).div(vec2(size.x, size.y));
-    return this.output.sample(uv).level(float(0)).r;
+    const uv = this.getGridUv(worldXZ);
+    const baseLevel = float(0);
+    return this.output.sample(uv).level(baseLevel).r;
   }
 
-  trackPlayer(
-    delta: number,
-    position: Vector3,
-    radius: number,
-    isInWater: boolean,
-  ) {
-    this.playerPosition.value.copy(position);
-    this.playerRadius.value = radius;
+  trackPlayer(delta: number, isInWater: boolean) {
     this.unsteppedSeconds += delta;
     const wavesFadeSeconds = rippleConfig.lifetime * LIFETIMES_UNTIL_CALM;
     this.activeSeconds = isInWater
       ? wavesFadeSeconds
       : Math.max(0, this.activeSeconds - delta);
+  }
+
+  splash(position: Vector3) {
+    const { x, z } = position;
+    this.splashPosition.value.set(x, this.grid.waterY, z);
+    this.pendingSplashStrength = rippleConfig.splashStrength;
+    const wavesFadeSeconds = rippleConfig.lifetime * LIFETIMES_UNTIL_CALM;
+    this.activeSeconds = Math.max(this.activeSeconds, wavesFadeSeconds);
   }
 
   compileAsync = () => graphics.renderer.compileComputeAsync(this.steps);
@@ -271,12 +271,22 @@ export class WaterRipples {
     const cellsPerStep = (speed * STEP_SECONDS) / this.grid.cellSize;
     this.stiffness.value = cellsPerStep ** 2;
     this.damping.value = Math.exp(-STEP_SECONDS / lifetime);
-    this.displacementPerStep.value = strength / stepCount;
+    this.playerDisplacementPerStep.value = strength / stepCount;
+    this.splashDisplacementPerStep.value =
+      this.pendingSplashStrength / stepCount;
+    this.pendingSplashStrength = 0;
     this.isClearing.value = false;
     this.hasWaves.value = true;
     for (let step = 0; step < stepCount; step++) this.runStep();
-    this.previousPlayerPosition.value.copy(this.playerPosition.value);
+    this.previousPlayerPosition.value.copy(uniforms.uPlayerPosition.value);
   };
+
+  private getGridUv(worldXZ: Node<"vec2">) {
+    const { origin, size } = this.grid;
+    const gridOrigin = vec2(origin.x, origin.y);
+    const gridSize = vec2(size.x, size.y);
+    return worldXZ.sub(gridOrigin).div(gridSize);
+  }
 
   private runStep() {
     graphics.renderer.compute(this.steps[this.readIndex]);

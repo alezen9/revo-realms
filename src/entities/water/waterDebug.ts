@@ -33,6 +33,12 @@ export const debugWater = (materials: WireframeToggle[]) => {
     max: 8,
     step: 0.1,
   });
+  ripples.addBinding(rippleConfig, "splashStrength", {
+    label: "Frog splash",
+    min: 0,
+    max: 1,
+    step: 0.01,
+  });
   ripples.addBinding(uniforms.uRippleShading, "value", {
     label: "Shading",
     min: 0,

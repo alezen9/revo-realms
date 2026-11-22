@@ -5,7 +5,6 @@ import {
   hash,
   instanceIndex,
   normalMap,
-  PI2,
   sin,
   smoothstep,
   texture,
@@ -19,14 +18,8 @@ import { gameTime } from "../../systems/time/gameTime";
 import { VSMReceiverStandardMaterial } from "../../systems/vsm/VSMReceiverMaterials";
 import { config, uniforms } from "./waterLiliesConfig";
 
-const {
-  PADS_PER_SIDE,
-  PAD_SEED,
-  BOB_SPEED,
-  SWELL_FREQUENCY,
-  SWELL_SPEED,
-  DIP_RADIUS,
-} = config;
+const { PADS_PER_SIDE, PAD_SEED, SWELL_FREQUENCY, SWELL_SPEED, DIP_RADIUS } =
+  config;
 
 export class WaterLilyPadsMaterial extends VSMReceiverStandardMaterial {
   constructor(lilyPosition: Node<"vec3">) {
@@ -54,7 +47,9 @@ export class WaterLilyPadsMaterial extends VSMReceiverStandardMaterial {
 
 export const getPadUv = Fn(() => {
   const padCount = PADS_PER_SIDE * PADS_PER_SIDE;
-  const padIndex = hash(instanceIndex.add(PAD_SEED)).mul(padCount).floor();
+  const seededInstance = instanceIndex.add(PAD_SEED);
+  const padHash = hash(seededInstance);
+  const padIndex = padHash.mul(padCount).floor();
   const padColumn = padIndex.mod(PADS_PER_SIDE);
   const padRow = padIndex.div(PADS_PER_SIDE).floor();
   const quadrantOffset = vec2(padColumn, padRow).div(PADS_PER_SIDE);
@@ -65,19 +60,20 @@ export const getLilyPosition = Fn<
   [position: Node<"vec3">, rippleHeight: Node<"float">],
   Node<"vec3">
 >(([position, rippleHeight]) => {
-  const bobPhase = hash(instanceIndex).mul(PI2).add(gameTime.mul(BOB_SPEED));
-  const bob = sin(bobPhase).mul(uniforms.uBob);
   const swellTime = gameTime.mul(SWELL_SPEED);
-  const swellAlongX = sin(position.x.mul(SWELL_FREQUENCY).add(swellTime));
-  const swellAlongZ = sin(position.z.mul(SWELL_FREQUENCY).sub(swellTime));
+  const swellPhaseX = position.x.mul(SWELL_FREQUENCY).add(swellTime);
+  const swellPhaseZ = position.z.mul(SWELL_FREQUENCY).sub(swellTime);
+  const swellAlongX = sin(swellPhaseX);
+  const swellAlongZ = sin(swellPhaseZ);
   const swell = swellAlongX.add(swellAlongZ).mul(uniforms.uSwell);
   const playerDistance = position.xz.distance(uniforms.uPlayerPosition.xz);
   const playerProximity = smoothstep(DIP_RADIUS, 0, playerDistance);
-  const playerPress = playerProximity.mul(uniforms.uPlayerPress);
-  const freeFromPlayer = float(1).sub(playerPress);
+  const playerInfluence = playerProximity.mul(uniforms.uPlayerOnWater);
+  const freeFromPlayer = float(1).sub(playerInfluence);
   const rippleLift = rippleHeight.mul(uniforms.uRippleLift);
   const ripple = rippleLift.mul(freeFromPlayer);
-  const dip = playerPress.mul(uniforms.uDipDepth);
-  const heightOffset = bob.add(swell).add(ripple).sub(dip);
-  return position.add(vec3(0, heightOffset, 0));
+  const dip = playerInfluence.mul(uniforms.uDipDepth);
+  const heightOffset = swell.add(ripple).sub(dip);
+  const surfaceOffset = vec3(0, heightOffset, 0);
+  return position.add(surfaceOffset);
 });

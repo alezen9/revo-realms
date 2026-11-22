@@ -1,8 +1,12 @@
+import type { RigidBody } from "@dimforge/rapier3d";
 import { debugPanel } from "../../systems";
 import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
-import { uniforms } from "./waterLiliesConfig";
+import { motion, uniforms } from "./waterLiliesConfig";
 
-export const debugWaterLilies = (materials: WireframeToggle[]) => {
+export const debugWaterLilies = (
+  materials: WireframeToggle[],
+  bodies: RigidBody[],
+) => {
   const folder = debugPanel.world.addFolder({
     title: "Water lilies",
     expanded: false,
@@ -40,12 +44,6 @@ export const debugWaterLilies = (materials: WireframeToggle[]) => {
     view: "color",
     color: { type: "float" },
   });
-  folder.addBinding(uniforms.uBob, "value", {
-    label: "Bob",
-    min: 0,
-    max: 0.1,
-    step: 0.001,
-  });
   folder.addBinding(uniforms.uSwell, "value", {
     label: "Swell",
     min: 0,
@@ -64,22 +62,36 @@ export const debugWaterLilies = (materials: WireframeToggle[]) => {
     max: 1,
     step: 0.01,
   });
-  folder.addBinding(uniforms.uPushStrength, "value", {
+  folder.addBinding(motion, "pushStrength", {
     label: "Push strength",
     min: 0,
     max: 3,
     step: 0.01,
   });
-  folder.addBinding(uniforms.uAnchorStiffness, "value", {
-    label: "Anchor stiffness",
+  folder.addBinding(motion, "wakeDrag", {
+    label: "Wake drag",
     min: 0,
-    max: 1,
+    max: 2,
     step: 0.01,
   });
-  folder.addBinding(uniforms.uDrag, "value", {
-    label: "Drag",
-    min: 0.05,
-    max: 5,
-    step: 0.01,
-  });
+  folder
+    .addBinding(motion, "drag", {
+      label: "Drag",
+      min: 0.05,
+      max: 5,
+      step: 0.01,
+    })
+    .on("change", ({ value }) => {
+      for (const body of bodies) body.setLinearDamping(value);
+    });
+  folder
+    .addBinding(motion, "spinDrag", {
+      label: "Spin drag",
+      min: 0.05,
+      max: 5,
+      step: 0.01,
+    })
+    .on("change", ({ value }) => {
+      for (const body of bodies) body.setAngularDamping(value);
+    });
 };

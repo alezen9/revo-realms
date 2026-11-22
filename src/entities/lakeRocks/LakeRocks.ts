@@ -1,5 +1,5 @@
-import { InstancedMesh, Matrix4, Mesh } from "three";
-import { assets, graphics, stage } from "../../systems";
+import { InstancedMesh, Matrix4, Mesh, Vector3 } from "three";
+import { assets, frogSpots, graphics, stage } from "../../systems";
 import { createLakeRocksCollider } from "./lakeRocksCollider";
 import { config } from "./lakeRocksConfig";
 import { debugLakeRocks } from "./lakeRocksDebug";
@@ -64,6 +64,20 @@ export class LakeRocks {
     }
 
     createLakeRocksCollider(surfacingRock);
+    this.addFrogSpots();
     debugLakeRocks(this.meshes, this.shadowSettings, [material]);
+  }
+
+  private addFrogSpots() {
+    const markers = assets.getObject(
+      "frog-rock-spots",
+      assets.resources.terrainModel,
+    );
+    markers.updateWorldMatrix(true, true);
+    const frogSpot = new Vector3();
+    for (const marker of markers.children) {
+      marker.getWorldPosition(frogSpot);
+      frogSpots.register(frogSpot);
+    }
   }
 }
