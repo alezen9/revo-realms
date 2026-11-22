@@ -32,8 +32,8 @@ export const uniforms = {
   uNormalScale: uniform(0.8),
   uStemColor: uniform(new Color(0.12, 0.2, 0.08)),
   uSwell: uniform(0.02),
-  uRippleLift: uniform(0.8),
-  uDipDepth: uniform(0.3),
+  uRippleLift: uniform(0.4),
+  uDipDepth: uniform(0.5),
   uPlayerPosition: uniform(new Vector3()),
   uPlayerOnWater: uniform(0),
 };
