@@ -21,7 +21,6 @@ import footballModelUrl from "/models/football.glb?url";
 import koiModelUrl from "/models/koi.glb?url";
 import koiLakeFieldUrl from "/models/koi-lake-field.bin?url";
 import frogModelUrl from "/models/frog.glb?url";
-import pampasModelUrl from "/models/pampas.glb?url";
 import lakeRocksModelUrl from "/models/lake-rocks.glb?url";
 import lakeRocksPlacementsUrl from "/models/lake-rocks-placements.bin?url";
 import waterLilyModelUrl from "/models/water-lily.glb?url";
@@ -36,7 +35,7 @@ import pyUrl from "/textures/environment/py.webp?url";
 import nyUrl from "/textures/environment/ny.webp?url";
 import pzUrl from "/textures/environment/pz.webp?url";
 import nzUrl from "/textures/environment/nz.webp?url";
-import terrainMasksUrl from "/textures/new-world/terrain/terrain-masks.ktx2?url"; // R pampas, G grass, B water, A trees
+import terrainMasksUrl from "/textures/new-world/terrain/terrain-masks.ktx2?url"; // R unused, G grass, B water, A trees
 import terrainFieldsUrl from "/textures/new-world/terrain/terrain-fields.ktx2?url"; // flower species: R white, G yellow, B lilac, A red
 import waterMaskUrl from "/textures/new-world/terrain/water-mask.bin?url";
 import heightmapDataUrl from "/textures/new-world/terrain/heightmap.bin?url";
@@ -74,7 +73,6 @@ import reedsDiffuseUrl from "/textures/new-world/reeds/reeds-diffuse.ktx2?url";
 import seaweedDiffuseUrl from "/textures/new-world/seaweed/seaweed-diffuse.ktx2?url";
 import waterLilyNormalUrl from "/textures/new-world/water-lily/water-lily-normal.ktx2?url";
 import waterLilyDiffuseUrl from "/textures/new-world/water-lily/water-lily-diffuse.ktx2?url";
-import pampasDiffuseUrl from "/textures/new-world/pampas/pampas-diffuse.ktx2?url";
 import pineCanopyDiffuseUrl from "/textures/new-world/pine/pine-canopy-diffuse.ktx2?url";
 import pineBarkDiffuseUrl from "/textures/new-world/pine/pine-bark-diffuse.ktx2?url";
 import pineBarkNormalUrl from "/textures/new-world/pine/pine-bark-normal.ktx2?url";
@@ -146,7 +144,6 @@ export const manifest = [
   { name: "koiModel", url: koiModelUrl, type: "gltf" },
   { name: "koiLakeField", url: koiLakeFieldUrl, type: "binary" },
   { name: "frogModel", url: frogModelUrl, type: "gltf" },
-  { name: "pampasModel", url: pampasModelUrl, type: "gltf" },
   { name: "lakeRocksModel", url: lakeRocksModelUrl, type: "gltf" },
   {
     name: "lakeRocksPlacements",
@@ -457,12 +454,6 @@ export const manifest = [
   {
     name: "edelweiss",
     url: edelweissUrl,
-    type: "ktx2",
-    colorSpace: SRGBColorSpace,
-  },
-  {
-    name: "pampasDiffuse",
-    url: pampasDiffuseUrl,
     type: "ktx2",
     colorSpace: SRGBColorSpace,
   },
