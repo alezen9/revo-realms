@@ -112,7 +112,6 @@ export class Lighting {
     hemiLight.color.copy(this.uHemiSkyColor.value);
     hemiLight.groundColor.copy(this.uHemiGroundColor.value);
     hemiLight.intensity = this.uHemiIntensity.value;
-    hemiLight.position.copy(config.LIGHT_POSITION_OFFSET);
     return hemiLight;
   }
 
