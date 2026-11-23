@@ -10,6 +10,7 @@ const POSITIONS = {
   lake: [52, 0.5, 48],
   dragonball: [150, 0.5, 80],
   pitch: [-15, 0.5, -165],
+  sakura: [170, 0.5, -107],
 } as const;
 
 export const playerConfig = {
@@ -69,7 +70,7 @@ export const playerConfig = {
   SPIN_NORMAL_SCALE: 3.5,
   SPIN_NORMAL_SCALE_MIN: 1.2,
 
-  PLAYER_INITIAL_POSITION: new Vector3(...POSITIONS.lake),
+  PLAYER_INITIAL_POSITION: new Vector3(...POSITIONS.sakura),
   RESET_Y_IN_METERS: -15,
 };
 

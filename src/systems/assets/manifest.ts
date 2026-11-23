@@ -35,7 +35,7 @@ import pyUrl from "/textures/environment/py.webp?url";
 import nyUrl from "/textures/environment/ny.webp?url";
 import pzUrl from "/textures/environment/pz.webp?url";
 import nzUrl from "/textures/environment/nz.webp?url";
-import terrainMasksUrl from "/textures/new-world/terrain/terrain-masks.ktx2?url"; // R unused, G grass, B water, A trees
+import terrainMasksUrl from "/textures/new-world/terrain/terrain-masks.ktx2?url"; // R grass density, G grass, B water, A trees
 import terrainFieldsUrl from "/textures/new-world/terrain/terrain-fields.ktx2?url"; // flower species: R white, G yellow, B lilac, A red
 import waterMaskUrl from "/textures/new-world/terrain/water-mask.bin?url";
 import heightmapDataUrl from "/textures/new-world/terrain/heightmap.bin?url";

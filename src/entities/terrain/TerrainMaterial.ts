@@ -75,8 +75,10 @@ export class TerrainMaterial extends VSMReceiverLambertMaterial {
     const worldUv = computeMapUvByPosition(positionWorld.xz);
     const mapUv = varying(worldUv);
     const terrainMapSample = texture(assets.resources.terrainMasks, mapUv);
+    const grassDensity = terrainMapSample.r;
     const grassMask = terrainMapSample.g;
-    const grassBlend = smoothstep(0.05, 0.35, grassMask);
+    const grassCover = smoothstep(0.05, 0.35, grassMask);
+    const grassBlend = grassCover.mul(grassDensity);
     this.softShadowNode = grassBlend.mul(GRASS_GROUND_SOFTNESS);
     const waterMask = terrainMapSample.b;
     const waterDepth = positionWorld.y.negate();

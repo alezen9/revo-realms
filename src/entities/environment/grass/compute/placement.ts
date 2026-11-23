@@ -7,6 +7,7 @@ import {
   mix,
   mod,
   smoothstep,
+  step,
   vec2,
   vec4,
 } from "three/tsl";
@@ -53,8 +54,13 @@ export const placeClump = (
 ) => {
   const mapUv = computeMapUvByPosition(rootXZ);
   const terrainHeight = sampleTerrainHeight(rootXZ);
-  const grassMask = terrainMasks.sample(mapUv).g;
-  const maskGrowth = grassMask.sub(0.25).div(0.75).clamp();
+  const terrainMask = terrainMasks.sample(mapUv);
+  const grassDensity = terrainMask.r;
+  const grassMask = terrainMask.g;
+  const densityRoll = hash(instanceIndex.add(2718));
+  const isGrown = step(densityRoll, grassDensity);
+  const maskHeight = grassMask.sub(0.25).div(0.75).clamp();
+  const maskGrowth = maskHeight.mul(isGrown);
 
   const patchUv = rootXZ.div(TILE_SIZE);
   const patchDetailUv = patchUv.mul(PATCH_DETAIL_REPEAT);
