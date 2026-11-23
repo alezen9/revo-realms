@@ -18,7 +18,7 @@ import { VSMReceiverLambertMaterial } from "../../systems/vsm/VSMReceiverMateria
 import { shadeGrassGround } from "../environment/grass/material/shading";
 import { assets } from "../../systems";
 import { gameTime } from "../../systems/time/gameTime";
-import { computeMapUvByPosition } from "../../shaders/mapping";
+import { computeMapUvByPosition } from "../environment/terrain";
 import { config, uniforms } from "./terrainConfig";
 
 const { GRASS_GROUND_SOFTNESS } = config;

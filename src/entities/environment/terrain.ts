@@ -1,10 +1,20 @@
-import { Fn, float, vec2 } from "three/tsl";
-import type { Node, TextureNode } from "three/webgpu";
+import { Fn, float, texture, vec2 } from "three/tsl";
+import type { Node } from "three/webgpu";
+import { assets } from "../../systems";
+import { realmConfig } from "../realmConfig";
+
+export const computeMapUvByPosition = Fn<
+  [positionWorldXZ: Node<"vec2">],
+  Node<"vec2">
+>(([positionWorldXZ]) =>
+  positionWorldXZ.add(realmConfig.HALF_MAP_SIZE).div(realmConfig.MAP_SIZE),
+);
 
 export const sampleTerrainHeight = Fn<
-  [heightmap: TextureNode, mapUv: Node<"vec2">],
+  [positionWorldXZ: Node<"vec2">],
   Node<"float">
->(([heightmap, mapUv]) => {
+>(([positionWorldXZ]) => {
+  const mapUv = computeMapUvByPosition(positionWorldXZ);
   const heightUv = vec2(mapUv.x, float(1).sub(mapUv.y));
-  return heightmap.sample(heightUv).r;
+  return texture(assets.resources.heightmap, heightUv).r;
 });

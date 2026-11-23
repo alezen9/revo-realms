@@ -119,7 +119,6 @@ export class GrassCompute {
 
     const drawArguments = createDrawArgumentsNode(this.indirectDrawAttribute);
     const terrainMasks = texture(assets.resources.terrainMasks);
-    const heightmap = texture(assets.resources.heightmap);
     const noiseAtlas = texture(assets.resources.noiseAtlas);
     const workgroup = [WORKGROUP_SIZE];
 
@@ -127,7 +126,6 @@ export class GrassCompute {
       this.clumpRoots,
       this.clumpGrowth,
       terrainMasks,
-      heightmap,
       noiseAtlas,
     ).compute(CLUMP_COUNT, workgroup);
     this.computeUpdate = updateClumps(
@@ -138,7 +136,6 @@ export class GrassCompute {
       this.blades,
       drawArguments,
       terrainMasks,
-      heightmap,
       noiseAtlas,
     ).compute(CLUMP_COUNT, workgroup);
     this.computeCompact = compactVisibleBlades(
@@ -158,20 +155,12 @@ const initClumps = Fn<
     clumpRoots: ClumpRootBuffer,
     clumpGrowth: ClumpGrowthBuffer,
     terrainMasks: TextureNode,
-    heightmap: TextureNode,
     noiseAtlas: TextureNode,
   ],
   void
->(([clumpRoots, clumpGrowth, terrainMasks, heightmap, noiseAtlas]) => {
+>(([clumpRoots, clumpGrowth, terrainMasks, noiseAtlas]) => {
   const rootXZ = computeClumpRoot(uniforms.uPlayerPosition.xz).toVar();
-  placeClump(
-    clumpRoots,
-    clumpGrowth,
-    rootXZ,
-    terrainMasks,
-    heightmap,
-    noiseAtlas,
-  );
+  placeClump(clumpRoots, clumpGrowth, rootXZ, terrainMasks, noiseAtlas);
 });
 
 const updateClumps = Fn<
@@ -183,7 +172,6 @@ const updateClumps = Fn<
     blades: BladeBuffer,
     drawArguments: DrawArguments,
     terrainMasks: TextureNode,
-    heightmap: TextureNode,
     noiseAtlas: TextureNode,
   ],
   void
@@ -196,7 +184,6 @@ const updateClumps = Fn<
     blades,
     drawArguments,
     terrainMasks,
-    heightmap,
     noiseAtlas,
   ]) => {
     const clumpRoot = clumpRoots.element(instanceIndex);
@@ -218,7 +205,6 @@ const updateClumps = Fn<
         clumpGrowth,
         computeClumpRoot(uniforms.uPlayerPosition.xz),
         terrainMasks,
-        heightmap,
         noiseAtlas,
       );
       visibility.assign(uint(0));

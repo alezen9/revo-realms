@@ -12,15 +12,14 @@ import {
   sin,
   smoothstep,
   step,
-  texture,
   vec2,
   vec3,
   vec4,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { assets, wind } from "../../systems";
+import { wind } from "../../systems";
 import { gameTime } from "../../systems/time/gameTime";
-import { computeMapUvByPosition } from "../../shaders/mapping";
+import { sampleTerrainHeight } from "../environment/terrain";
 import { config, uniforms } from "./windStreaksConfig";
 
 const {
@@ -124,9 +123,7 @@ const updateStreaks = Fn<
   const nextOrigin = mix(origin, getSpawnOrigin(streakIndex), shouldReset);
   const nextArc = mix(arc, float(0), shouldReset);
   const nextHeadXZ = getCurveXZ(nextOrigin, nextArc, seed);
-  const headMapUv = computeMapUvByPosition(nextHeadXZ);
-  const headHeightUv = vec2(headMapUv.x, float(1).sub(headMapUv.y));
-  const headTerrainHeight = texture(assets.resources.heightmap, headHeightUv).r;
+  const headTerrainHeight = sampleTerrainHeight(nextHeadXZ);
   const heightVariation = mix(0.05, 0.9, variation.mul(variation));
   const hoverHeight = uniforms.uHeight.mul(heightVariation);
   const targetHeight = headTerrainHeight.add(hoverHeight).add(GROUND_CLEARANCE);
@@ -142,9 +139,7 @@ const updateStreaks = Fn<
     const trailProgress = float(i).div(SEGMENT_COUNT);
     const pointArc = nextArc.sub(trailProgress.mul(TRAIL_LENGTH));
     const positionXZ = getCurveXZ(nextOrigin, pointArc, seed);
-    const pointMapUv = computeMapUvByPosition(positionXZ);
-    const pointHeightUv = vec2(pointMapUv.x, float(1).sub(pointMapUv.y));
-    const terrainHeight = texture(assets.resources.heightmap, pointHeightUv).r;
+    const terrainHeight = sampleTerrainHeight(positionXZ);
     const clearedTerrainHeight = terrainHeight.add(GROUND_CLEARANCE);
     const height = nextHeight.max(clearedTerrainHeight);
     const position = vec3(positionXZ.x, height, positionXZ.y);

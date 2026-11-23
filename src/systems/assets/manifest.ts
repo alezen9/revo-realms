@@ -78,6 +78,7 @@ import pampasDiffuseUrl from "/textures/new-world/pampas/pampas-diffuse.ktx2?url
 import pineCanopyDiffuseUrl from "/textures/new-world/pine/pine-canopy-diffuse.ktx2?url";
 import pineBarkDiffuseUrl from "/textures/new-world/pine/pine-bark-diffuse.ktx2?url";
 import pineBarkNormalUrl from "/textures/new-world/pine/pine-bark-normal.ktx2?url";
+import butterfliesDiffuseUrl from "/textures/new-world/butterflies/butterflies-diffuse.ktx2?url";
 import noiseAtlasUrl from "/textures/new-world/noise/noise-atlas.ktx2?url";
 
 export type ResourceType = {
@@ -372,6 +373,14 @@ export const manifest = [
     type: "ktx2",
     flipY: false,
     wrap: true,
+  },
+
+  {
+    name: "butterfliesDiffuse",
+    url: butterfliesDiffuseUrl,
+    type: "ktx2",
+    flipY: false,
+    colorSpace: SRGBColorSpace,
   },
 
   {

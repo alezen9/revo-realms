@@ -37,7 +37,7 @@ export const petalUniforms = {
   uPlayerVelocity: uniform(new Vector3()),
   uPlayerStepDistance: uniform(0),
   uShedSeed: uniform(0, "uint"),
-  uPetalsPerFlower: uniform(0.92),
+  uPetalsPerFlower: uniform(5),
   uGustShedRate: uniform(0.5),
   uSize: uniform(0.27),
   uGlint: uniform(5),

@@ -24,8 +24,7 @@ import {
   unpackUnit,
   unpackUnits,
 } from "../../../shaders/packing";
-import { computeMapUvByPosition } from "../../../shaders/mapping";
-import { sampleTerrainHeight } from "../terrain";
+import { computeMapUvByPosition, sampleTerrainHeight } from "../terrain";
 import { computeGust } from "../wind";
 import { wrapEnvironmentOffset } from "../placement";
 import { isEnvironmentSphereVisible } from "../culling";
@@ -190,10 +189,7 @@ const updateFlowers = Fn<
 
     const worldPos = wrappedOffset.add(uniforms.uPlayerPosition);
     const mapUv = computeMapUvByPosition(worldPos.xz);
-    const yOffset = sampleTerrainHeight(
-      texture(assets.resources.heightmap),
-      mapUv,
-    );
+    const yOffset = sampleTerrainHeight(worldPos.xz);
     const masks = texture(assets.resources.terrainMasks, mapUv);
     const grassScale = masks.g
       .sub(0.5)

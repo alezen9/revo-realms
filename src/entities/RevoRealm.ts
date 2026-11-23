@@ -3,6 +3,7 @@ import { Terrain } from "./terrain/Terrain";
 import { Grass } from "./environment/grass/Grass";
 import { Flowers } from "./environment/flowers/Flowers";
 import { Pampas } from "./environment/pampas/Pampas";
+import { Butterflies } from "./butterflies/Butterflies";
 import { PineTrees } from "./pineTrees/PineTrees";
 import { WindParticles } from "./windParticles/WindParticles";
 import { WindStreaks } from "./windStreaks/WindStreaks";
@@ -24,6 +25,7 @@ export class RevoRealm {
     new Grass();
     new Flowers();
     new Pampas();
+    new Butterflies();
     new PineTrees();
     new WindParticles();
     new WindStreaks();

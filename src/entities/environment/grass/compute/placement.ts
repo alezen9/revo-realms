@@ -11,8 +11,7 @@ import {
   vec4,
 } from "three/tsl";
 import type { Node, TextureNode } from "three/webgpu";
-import { computeMapUvByPosition } from "../../../../shaders/mapping";
-import { sampleTerrainHeight } from "../../terrain";
+import { computeMapUvByPosition, sampleTerrainHeight } from "../../terrain";
 import { config } from "../grassConfig";
 import type { ClumpGrowthBuffer, ClumpRootBuffer } from "../grassData";
 
@@ -50,11 +49,10 @@ export const placeClump = (
   clumpGrowth: ClumpGrowthBuffer,
   rootXZ: Node<"vec2">,
   terrainMasks: TextureNode,
-  heightmap: TextureNode,
   noiseAtlas: TextureNode,
 ) => {
   const mapUv = computeMapUvByPosition(rootXZ);
-  const terrainHeight = sampleTerrainHeight(heightmap, mapUv);
+  const terrainHeight = sampleTerrainHeight(rootXZ);
   const grassMask = terrainMasks.sample(mapUv).g;
   const maskGrowth = grassMask.sub(0.25).div(0.75).clamp();
 

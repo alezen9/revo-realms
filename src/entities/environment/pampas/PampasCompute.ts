@@ -23,8 +23,7 @@ import {
 } from "three/tsl";
 import type { StorageArrayElementNode } from "three/webgpu";
 import { assets, wind } from "../../../systems";
-import { computeMapUvByPosition } from "../../../shaders/mapping";
-import { sampleTerrainHeight } from "../terrain";
+import { computeMapUvByPosition, sampleTerrainHeight } from "../terrain";
 import { computeGust } from "../wind";
 import { wrapEnvironmentOffset } from "../placement";
 import { isEnvironmentSphereVisible } from "../culling";
@@ -133,10 +132,7 @@ const updatePlants = Fn<
 
   const worldPos = vec3(offset.x, 0, offset.y).add(uniforms.uPlayerPosition);
   const mapUv = computeMapUvByPosition(worldPos.xz);
-  const terrainHeight = sampleTerrainHeight(
-    texture(assets.resources.heightmap),
-    mapUv,
-  );
+  const terrainHeight = sampleTerrainHeight(worldPos.xz);
   const growth = texture(assets.resources.terrainMasks, mapUv).r;
   const height = mix(
     MIN_HEIGHT,

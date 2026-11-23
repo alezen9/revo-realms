@@ -17,7 +17,10 @@ import {
 import { type Node } from "three/webgpu";
 import { assets, wind } from "../../systems";
 import { gameTime } from "../../systems/time/gameTime";
-import { computeMapUvByPosition } from "../../shaders/mapping";
+import {
+  computeMapUvByPosition,
+  sampleTerrainHeight,
+} from "../environment/terrain";
 import { config, uniforms } from "./windParticlesConfig";
 
 const {
@@ -47,12 +50,8 @@ const initParticles = Fn<[particles: ParticleBuffer], void>(([particles]) => {
   const offsetZ = row.add(variation).mul(PARTICLE_SPACING).sub(FIELD_HALF_SIZE);
   const worldPosition = vec3(offsetX, 0, offsetZ).add(uniforms.uPlayerPosition);
   const mapUv = computeMapUvByPosition(worldPosition.xz);
-  const heightUv = vec2(mapUv.x, float(1).sub(mapUv.y));
-  const terrainHeight = texture(assets.resources.heightmap, heightUv).r;
-  const grassMapValue = texture(
-    assets.resources.terrainMasks,
-    computeMapUvByPosition(worldPosition.xz),
-  ).g;
+  const terrainHeight = sampleTerrainHeight(worldPosition.xz);
+  const grassMapValue = texture(assets.resources.terrainMasks, mapUv).g;
   const isSpawnValid = step(0.25, grassMapValue);
   const heightOffset = mix(0.25, uniforms.uHeight.mul(0.85), variation);
   const spawnHeight = terrainHeight.add(heightOffset).mul(isSpawnValid);
@@ -155,11 +154,10 @@ const updateParticles = Fn<
       uniforms.uPlayerPosition,
     );
     const spawnMapUv = computeMapUvByPosition(spawnWorldPosition.xz);
-    const spawnHeightUv = vec2(spawnMapUv.x, float(1).sub(spawnMapUv.y));
-    const terrainHeight = texture(assets.resources.heightmap, spawnHeightUv).r;
+    const terrainHeight = sampleTerrainHeight(spawnWorldPosition.xz);
     const spawnGrassMapValue = texture(
       assets.resources.terrainMasks,
-      computeMapUvByPosition(spawnWorldPosition.xz),
+      spawnMapUv,
     ).g;
     const isSpawnValid = step(0.25, spawnGrassMapValue);
     const heightOffset = mix(0.25, uniforms.uHeight.mul(0.85), variation);
