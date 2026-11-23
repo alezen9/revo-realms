@@ -78,6 +78,7 @@ const {
   CLUMP_LOCAL_RADIUS,
   WORKGROUP_SIZE,
   MIN_VISIBLE_SCALE,
+  EDGE_GROWTH,
   STOCHASTIC_HYSTERESIS,
   BLADE_HEIGHT_VARIATION,
   MAX_REACH_PER_BLADE_LENGTH,
@@ -241,9 +242,15 @@ const updateClumps = Fn<
     });
 
     const playerOffset = rootXZ.sub(uniforms.uPlayerPosition.xz);
-    const densityKeep = computeDensityKeep(
-      playerOffset.dot(playerOffset),
-    ).toVar();
+    const edgeDensity = smoothstep(
+      EDGE_GROWTH.sparse,
+      EDGE_GROWTH.full,
+      growth.x,
+    );
+    const playerDistanceSquared = playerOffset.dot(playerOffset);
+    const densityKeep = computeDensityKeep(playerDistanceSquared)
+      .mul(edgeDensity)
+      .toVar();
     const cameraOffset = clumpPosition.sub(stage.uPlayerCameraPosition).toVar();
     const inverseCameraDistance = inverseSqrt(
       max(cameraOffset.dot(cameraOffset), EPSILON),

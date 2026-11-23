@@ -22,25 +22,63 @@ export const debugTerrain = (materials: WireframeToggle[]) => {
     view: "color",
     color: { type: "float" },
   });
+  color.addBinding(srgbColorTarget(uniforms.uDirtColor.value), "value", {
+    label: "Dirt",
+    view: "color",
+    color: { type: "float" },
+  });
+  color.addBinding(srgbColorTarget(uniforms.uGravelColor.value), "value", {
+    label: "Gravel",
+    view: "color",
+    color: { type: "float" },
+  });
   color.addBinding(srgbColorTarget(uniforms.uSandColor.value), "value", {
     label: "Sand",
     view: "color",
     color: { type: "float" },
   });
-  color.addBinding(
-    srgbColorTarget(uniforms.uUnderwaterSandColor.value),
-    "value",
-    {
-      label: "Underwater sand",
-      view: "color",
-      color: { type: "float" },
-    },
-  );
+  color.addBinding(srgbColorTarget(uniforms.uMudColor.value), "value", {
+    label: "Mud",
+    view: "color",
+    color: { type: "float" },
+  });
+  const ground = folder.addFolder({
+    title: "Ground",
+  });
+  ground.addBinding(uniforms.uDirtUvScale, "value", {
+    label: "Dirt UV scale",
+    min: 4,
+    max: 512,
+    step: 1,
+  });
+  ground.addBinding(uniforms.uGravelUvScale, "value", {
+    label: "Gravel UV scale",
+    min: 4,
+    max: 512,
+    step: 1,
+  });
+  ground.addBinding(uniforms.uSandUvScale, "value", {
+    label: "Sand UV scale",
+    min: 4,
+    max: 512,
+    step: 1,
+  });
+  ground.addBinding(uniforms.uMudUvScale, "value", {
+    label: "Mud UV scale",
+    min: 4,
+    max: 512,
+    step: 1,
+  });
+  ground.addBinding(uniforms.uGroundBlendSoftness, "value", {
+    label: "Blend softness",
+    min: 0.01,
+    max: 1,
+  });
   const normal = folder.addFolder({
     title: "Normal",
   });
-  normal.addBinding(uniforms.uSandNormalScale, "value", {
-    label: "Sand",
+  normal.addBinding(uniforms.uBareNormalScale, "value", {
+    label: "Bare ground",
   });
   normal.addBinding(uniforms.uGrassNormalScale, "value", {
     label: "Grass",

@@ -7,7 +7,7 @@ const POSITIONS = {
   hill: [102.83, 0.5, 25.35],
   campfire: [-165, 0.5, -150],
   gow: [70, 0.5, 125],
-  lake: [-19.67, 0.5, -44.65],
+  lake: [52, 0.5, 48],
   dragonball: [150, 0.5, 80],
   pitch: [-15, 0.5, -165],
 } as const;

@@ -39,7 +39,8 @@ import terrainMasksUrl from "/textures/new-world/terrain/terrain-masks.ktx2?url"
 import terrainFieldsUrl from "/textures/new-world/terrain/terrain-fields.ktx2?url"; // flower species: R white, G yellow, B lilac, A red
 import waterMaskUrl from "/textures/new-world/terrain/water-mask.bin?url";
 import heightmapDataUrl from "/textures/new-world/terrain/heightmap.bin?url";
-import woodChipsNormalAoUrl from "/textures/new-world/terrain/wood-chips-normal-ao.ktx2?url";
+import terrainGroundUrl from "/textures/new-world/terrain/terrain-ground.ktx2?url"; // R dirt, G gravel, B sand, A mud
+import groundMaterialsUrl from "/textures/new-world/terrain/ground-materials.ktx2?url"; // layers dirt, gravel, sand, mud: RG normal, B ao, A height
 import waterNormalVeinUrl from "/textures/new-world/terrain/water-normal-vein.ktx2?url";
 import leviathanAxeDiffuseEmissionUrl from "/textures/new-world/leviathan-axe/leviathan-axe-diffuse-emission.ktx2?url";
 import leviathanAxeNormalUrl from "/textures/new-world/leviathan-axe/leviathan-axe-normal.ktx2?url";
@@ -203,11 +204,20 @@ export const manifest = [
     type: "binary",
   },
   {
-    name: "woodChipsNormalAo",
-    url: woodChipsNormalAoUrl,
+    name: "groundMaterials",
+    url: groundMaterialsUrl,
     type: "ktx2",
     wrap: true,
     anisotropy: 4,
+  },
+  {
+    name: "terrainGround",
+    url: terrainGroundUrl,
+    type: "ktx2",
+    flipY: false,
+    minFilter: LinearFilter,
+    magFilter: LinearFilter,
+    generateMipmaps: false,
   },
   {
     name: "normVeinWater",

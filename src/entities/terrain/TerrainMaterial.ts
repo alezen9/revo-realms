@@ -2,6 +2,8 @@ import {
   float,
   Fn,
   If,
+  int,
+  max,
   mix,
   normalMap,
   normalWorld,
@@ -12,6 +14,7 @@ import {
   varying,
   vec2,
   vec3,
+  vec4,
 } from "three/tsl";
 import { type Node } from "three/webgpu";
 import { VSMReceiverLambertMaterial } from "../../systems/vsm/VSMReceiverMaterials";
@@ -22,6 +25,10 @@ import { computeMapUvByPosition } from "../environment/terrain";
 import { config, uniforms } from "./terrainConfig";
 
 const { GRASS_GROUND_SOFTNESS } = config;
+const DIRT_LAYER = int(0);
+const GRAVEL_LAYER = int(1);
+const SAND_LAYER = int(2);
+const MUD_LAYER = int(3);
 
 type CausticsArgs = [
   mapUv: Node<"vec2">,
@@ -78,19 +85,63 @@ export class TerrainMaterial extends VSMReceiverLambertMaterial {
     const causticsColor = computeCausticsColor(mapUv, waterDepth, waterMask);
     const shallowBoost = smoothstep(0, 1.5, waterDepth);
     const sandHighlight = vec3(1, 0.9, 0.7).mul(0.1).mul(shallowBoost);
-    const waterBaseColor = mix(
-      uniforms.uUnderwaterSandColor,
-      waterTint,
-      waterDepthBlend,
-    ).add(sandHighlight);
-    const waterColor = waterBaseColor.add(causticsColor);
-    const surfaceColor = mix(uniforms.uSandColor, waterColor, waterMask);
-    const normalAoSample = texture(
-      assets.resources.woodChipsNormalAo,
-      mapUv.mul(41.7),
+
+    const { groundMaterials, terrainGround } = assets.resources;
+    const groundWeights = texture(terrainGround, mapUv);
+    const dirtUv = mapUv.mul(uniforms.uDirtUvScale);
+    const gravelUv = mapUv.mul(uniforms.uGravelUvScale);
+    const sandUv = mapUv.mul(uniforms.uSandUvScale);
+    const mudUv = mapUv.mul(uniforms.uMudUvScale);
+    // x -> normal x
+    // y -> normal y
+    // z -> ambient occlusion
+    // w -> height
+    const dirt = texture(groundMaterials, dirtUv).depth(DIRT_LAYER);
+    const gravel = texture(groundMaterials, gravelUv).depth(GRAVEL_LAYER);
+    const sand = texture(groundMaterials, sandUv).depth(SAND_LAYER);
+    const mud = texture(groundMaterials, mudUv).depth(MUD_LAYER);
+
+    const heights = vec4(dirt.a, gravel.a, sand.a, mud.a);
+    const raises = groundWeights.mul(heights.add(1));
+    const firstPairRaise = max(raises.x, raises.y);
+    const secondPairRaise = max(raises.z, raises.w);
+    const highestRaise = max(firstPairRaise, secondPairRaise);
+    const blendFloor = highestRaise.sub(uniforms.uGroundBlendSoftness);
+    const blendWeights = raises.sub(blendFloor).max(0);
+    const allWeights = vec4(1);
+    const blendTotal = blendWeights.dot(allWeights);
+    const shares = blendWeights.div(blendTotal);
+
+    const occlusions = vec4(dirt.b, gravel.b, sand.b, mud.b);
+    const groundAo = shares.dot(occlusions);
+    const dirtColor = uniforms.uDirtColor.mul(shares.x);
+    const gravelColor = uniforms.uGravelColor.mul(shares.y);
+    const sandColor = uniforms.uSandColor.mul(shares.z);
+    const mudColor = uniforms.uMudColor.mul(shares.w);
+    const groundAlbedo = dirtColor
+      .add(gravelColor)
+      .add(sandColor)
+      .add(mudColor);
+    const groundColor = groundAlbedo.mul(groundAo);
+
+    const dirtSlope = dirt.rg.mul(shares.x);
+    const gravelSlope = gravel.rg.mul(shares.y);
+    const sandSlope = sand.rg.mul(shares.z);
+    const mudSlope = mud.rg.mul(shares.w);
+    const packedSlope = dirtSlope.add(gravelSlope).add(sandSlope).add(mudSlope);
+    const slope = packedSlope.mul(2).sub(1);
+    const slopeLengthSquared = slope.dot(slope);
+    const normalZ = float(1).sub(slopeLengthSquared).max(0).sqrt();
+    const packedNormalZ = normalZ.mul(0.5).add(0.5);
+    const groundNormal = vec3(packedSlope, packedNormalZ);
+
+    const waterBaseColor = mix(groundColor, waterTint, waterDepthBlend).add(
+      sandHighlight,
     );
+    const waterColor = waterBaseColor.add(causticsColor);
+    const surfaceColor = mix(groundColor, waterColor, waterMask);
     const landNormalScale = mix(
-      uniforms.uSandNormalScale,
+      uniforms.uBareNormalScale,
       uniforms.uGrassNormalScale,
       grassBlend,
     );
@@ -99,8 +150,8 @@ export class TerrainMaterial extends VSMReceiverLambertMaterial {
       uniforms.uWaterNormalScale,
       waterMask,
     );
-    this.normalNode = normalMap(normalAoSample.rgb, normalScale);
-    this.aoNode = normalAoSample.a;
+    this.normalNode = normalMap(groundNormal, normalScale);
+    this.aoNode = groundAo;
     const dryMask = float(1).sub(waterMask);
     const groundWeight = grassBlend.mul(dryMask);
     const ground = shadeGrassGround({
