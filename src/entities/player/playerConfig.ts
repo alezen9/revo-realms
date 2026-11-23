@@ -2,12 +2,12 @@ import { Vector3 } from "three";
 import { uniform } from "three/tsl";
 
 const POSITIONS = {
-  center: [0, 0.5, 10],
+  center: [0, 0.5, 50],
   berserk: [210, 0.5, -110],
-  hill: [-100, 0.5, 240],
+  hill: [102.83, 0.5, 25.35],
   campfire: [-165, 0.5, -150],
   gow: [70, 0.5, 125],
-  lake: [-222.5, 0.5, 170],
+  lake: [-19.67, 0.5, -44.65],
   dragonball: [150, 0.5, 80],
   pitch: [-15, 0.5, -165],
 } as const;
