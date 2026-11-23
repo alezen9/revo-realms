@@ -8,7 +8,7 @@ type ShadowSettings = { depthBias: number };
 type StarSettings = { scale: number };
 
 export const debugDragonBalls = (
-  balls: Mesh,
+  balls: Mesh[],
   shadowSettings: ShadowSettings,
   starSettings: StarSettings,
   onStarScaleChange: () => void,
@@ -85,6 +85,11 @@ export const debugDragonBalls = (
     min: 0,
     max: 1,
   });
+  folder.addBinding(uniforms.uFlightGlow, "value", {
+    label: "Flight glow",
+    min: 0,
+    max: 30,
+  });
   shadow.addBinding(uniforms.uShadowSoftness, "value", {
     label: "Softness",
     min: 0,
@@ -98,6 +103,7 @@ export const debugDragonBalls = (
       step: 0.005,
     })
     .on("change", ({ value }) => {
-      graphics.vsmPass.setCasterDepthBias(balls, value);
+      for (const ball of balls)
+        graphics.vsmPass.setCasterDepthBias(ball, value);
     });
 };
