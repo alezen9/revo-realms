@@ -1,13 +1,14 @@
-import { Matrix4, Sphere, type BufferGeometry } from "three";
+import { Box3, Sphere, type Mesh } from "three";
 import {
   Fn,
   If,
   Return,
   atomicAdd,
   atomicStore,
+  float,
   instanceIndex,
-  instancedArray,
   storage,
+  vec4,
 } from "three/tsl";
 import {
   IndirectStorageBufferAttribute,
@@ -19,129 +20,103 @@ import { MAX_CANOPY_SWAY } from "./spruceTreesConfig";
 
 // indexCount, instanceCount, firstIndex, baseVertex, firstInstance
 const DRAW_ARGUMENTS_STRIDE = 5;
-const INSTANCE_COUNT_INDEX = 1;
-const PART_COUNT = 2;
-const WORKGROUP_SIZE = 64;
-
-const createMatricesNode = (attribute: StorageInstancedBufferAttribute) =>
-  storage(attribute, "mat4", attribute.count);
-const createDrawArgumentsNode = (attribute: IndirectStorageBufferAttribute) =>
-  storage(attribute, "uint", attribute.count).toAtomic();
-
-type MatricesNode = ReturnType<typeof createMatricesNode>;
-type BoundsNode = ReturnType<typeof createBoundsBuffer>;
-type DrawArgumentsNode = ReturnType<typeof createDrawArgumentsNode>;
-
-const createBoundsBuffer = (matrices: Float32Array, bounds: Sphere) => {
-  const values = new Float32Array((matrices.length / 16) * 4);
-  const sphere = new Sphere();
-  const matrix = new Matrix4();
-  for (let index = 0; index < matrices.length / 16; index++) {
-    matrix.fromArray(matrices, index * 16);
-    sphere.copy(bounds).applyMatrix4(matrix);
-    sphere.center.toArray(values, index * 4);
-    values[index * 4 + 3] = sphere.radius + MAX_CANOPY_SWAY;
-  }
-  return instancedArray(values, "vec4");
-};
-
-const createDrawArguments = (geometries: BufferGeometry[]) => {
-  const hasEveryPart = geometries.length === PART_COUNT;
-  if (!hasEveryPart)
-    throw new Error(
-      `Spruce trees draw ${PART_COUNT} parts, got ${geometries.length}`,
-    );
-  const drawArguments = new Uint32Array(PART_COUNT * DRAW_ARGUMENTS_STRIDE);
-  geometries.forEach(({ index, name }, draw) => {
-    if (!index) throw new Error(`Spruce geometry "${name}" has no index`);
-    drawArguments[draw * DRAW_ARGUMENTS_STRIDE] = index.count;
-  });
-  return drawArguments;
-};
-
-const resetInstanceCounts = Fn<[drawArguments: DrawArgumentsNode], void>(
-  ([drawArguments]) => {
-    for (let draw = 0; draw < PART_COUNT; draw++) {
-      const instanceCountIndex = draw * DRAW_ARGUMENTS_STRIDE;
-      atomicStore(
-        drawArguments.element(instanceCountIndex + INSTANCE_COUNT_INDEX),
-        0,
-      );
-    }
-  },
-);
-
-const cullSpruceTrees = Fn<
-  [
-    placementMatrices: MatricesNode,
-    bounds: BoundsNode,
-    visibleMatrices: MatricesNode,
-    drawArguments: DrawArgumentsNode,
-  ],
-  void
->(([placementMatrices, bounds, visibleMatrices, drawArguments]) => {
-  const sphere = bounds.element(instanceIndex);
-  const isVisible = computeSphereFrustumVisibility(
-    sphere.xyz,
-    sphere.w,
-    stage.uFrustumPlanes,
-  );
-  If(isVisible.equal(0), () => {
-    Return();
-  });
-
-  const slot = atomicAdd(drawArguments.element(INSTANCE_COUNT_INDEX), 1);
-  for (let draw = 1; draw < PART_COUNT; draw++) {
-    const instanceCountIndex = draw * DRAW_ARGUMENTS_STRIDE;
-    atomicAdd(
-      drawArguments.element(instanceCountIndex + INSTANCE_COUNT_INDEX),
-      1,
-    );
-  }
-  visibleMatrices
-    .element(slot)
-    .assign(placementMatrices.element(instanceIndex));
-});
+const BARK_INDEX_COUNT = 0;
+const BARK_INSTANCE_COUNT = 1;
+const CANOPY_INDEX_COUNT = DRAW_ARGUMENTS_STRIDE;
+const CANOPY_INSTANCE_COUNT = DRAW_ARGUMENTS_STRIDE + 1;
 
 export class SpruceTreesCompute {
-  readonly drawArgumentsAttribute: IndirectStorageBufferAttribute;
-  readonly visibleMatrices: StorageInstancedBufferAttribute;
+  readonly drawArgumentsAttribute;
+  readonly visibleMatrices;
   readonly computeResetInstanceCounts;
   readonly computeCull;
+  private drawArguments;
+  private placementMatrices;
+  private visibleMatricesNode;
+  private localCenter;
+  private localRadius;
 
-  constructor(matrices: Float32Array, geometries: BufferGeometry[]) {
+  constructor(matrices: Float32Array, bark: Mesh, canopy: Mesh) {
+    const barkIndex = bark.geometry.index;
+    const canopyIndex = canopy.geometry.index;
+    if (!barkIndex || !canopyIndex)
+      throw new Error("Spruce bark and canopy need indexed geometry");
+    const treeCount = matrices.length / 16;
+
+    const drawArgumentValues = new Uint32Array(DRAW_ARGUMENTS_STRIDE * 2);
+    drawArgumentValues[BARK_INDEX_COUNT] = barkIndex.count;
+    drawArgumentValues[CANOPY_INDEX_COUNT] = canopyIndex.count;
     this.drawArgumentsAttribute = new IndirectStorageBufferAttribute(
-      createDrawArguments(geometries),
+      drawArgumentValues,
       1,
     );
-    this.visibleMatrices = new StorageInstancedBufferAttribute(
-      matrices.slice(),
+    this.drawArgumentsAttribute.name = "spruceTrees.drawArguments";
+    this.drawArguments = storage(
+      this.drawArgumentsAttribute,
+      "uint",
+      drawArgumentValues.length,
+    ).toAtomic();
+
+    const placementAttribute = new StorageInstancedBufferAttribute(
+      matrices,
       16,
     );
-    const placementMatrices = new StorageInstancedBufferAttribute(matrices, 16);
-    this.drawArgumentsAttribute.name = "spruceTrees.drawArguments";
+    placementAttribute.name = "spruceTrees.placementMatrices";
+    this.placementMatrices = storage(placementAttribute, "mat4", treeCount);
+
+    const visibleValues = matrices.slice();
+    this.visibleMatrices = new StorageInstancedBufferAttribute(
+      visibleValues,
+      16,
+    );
     this.visibleMatrices.name = "spruceTrees.visibleMatrices";
-    placementMatrices.name = "spruceTrees.placementMatrices";
+    this.visibleMatricesNode = storage(this.visibleMatrices, "mat4", treeCount);
 
-    const bounds = new Sphere();
-    for (const geometry of geometries) {
-      if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-      if (geometry.boundingSphere) bounds.union(geometry.boundingSphere);
-    }
+    const localBounds = new Box3();
+    localBounds.expandByObject(bark);
+    localBounds.expandByObject(canopy);
+    const localSphere = new Sphere();
+    localBounds.getBoundingSphere(localSphere);
+    const { x, y, z } = localSphere.center;
+    this.localCenter = vec4(x, y, z, 1);
+    this.localRadius = float(localSphere.radius);
 
-    const drawArguments = createDrawArgumentsNode(this.drawArgumentsAttribute);
-    this.computeResetInstanceCounts = resetInstanceCounts(
-      drawArguments,
-    ).compute(1, [1]);
-    this.computeCull = cullSpruceTrees(
-      createMatricesNode(placementMatrices),
-      createBoundsBuffer(matrices, bounds),
-      createMatricesNode(this.visibleMatrices),
-      drawArguments,
-    ).compute(matrices.length / 16, [WORKGROUP_SIZE]);
+    this.computeResetInstanceCounts = Fn(this.resetInstanceCounts)().compute(
+      1,
+      [1],
+    );
+    this.computeCull = Fn(this.cullSpruceTrees)().compute(treeCount);
   }
 
   getDrawArgumentsOffset(draw: number) {
     return draw * DRAW_ARGUMENTS_STRIDE * Uint32Array.BYTES_PER_ELEMENT;
   }
+
+  private resetInstanceCounts = () => {
+    atomicStore(this.drawArguments.element(BARK_INSTANCE_COUNT), 0);
+    atomicStore(this.drawArguments.element(CANOPY_INSTANCE_COUNT), 0);
+  };
+
+  private cullSpruceTrees = () => {
+    const placement = this.placementMatrices.element(instanceIndex);
+    const worldCenter = placement.mul(this.localCenter).xyz;
+    const placementScale = placement.mul(vec4(1, 0, 0, 0)).xyz.length();
+    const radius = this.localRadius.mul(placementScale).add(MAX_CANOPY_SWAY);
+    const isVisible = computeSphereFrustumVisibility(
+      worldCenter,
+      radius,
+      stage.uFrustumPlanes,
+    );
+    If(isVisible.equal(0), () => {
+      Return();
+    });
+
+    const barkInstanceCount = this.drawArguments.element(BARK_INSTANCE_COUNT);
+    const canopyInstanceCount = this.drawArguments.element(
+      CANOPY_INSTANCE_COUNT,
+    );
+    const slot = atomicAdd(barkInstanceCount, 1);
+    atomicAdd(canopyInstanceCount, 1);
+    this.visibleMatricesNode.element(slot).assign(placement);
+  };
 }

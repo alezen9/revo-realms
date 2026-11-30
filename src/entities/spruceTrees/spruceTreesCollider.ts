@@ -18,11 +18,10 @@ export const createSpruceTreesColliders = (
       .decompose(position, quaternion, size);
     const radius = size.x / 2;
     const colliderDesc = ColliderDesc.capsule(size.y / 2 - radius, radius)
-      .setTranslation(...position.toArray())
+      .setTranslation(position.x, position.y, position.z)
       .setRotation(quaternion)
       .setRestitution(0.5);
-    physicsWorld.world.createCollider(colliderDesc).userData = {
-      type: RevoColliderType.Wood,
-    };
+    const collider = physicsWorld.world.createCollider(colliderDesc);
+    collider.userData = { type: RevoColliderType.Wood };
   }
 };

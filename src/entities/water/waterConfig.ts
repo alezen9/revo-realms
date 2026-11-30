@@ -6,7 +6,7 @@ export const rippleConfig = {
   strength: 0.12,
   speed: 1.8,
   lifetime: 3,
-  splashStrength: 0.08,
+  splashStrength: 1,
 };
 
 export const uniforms = {

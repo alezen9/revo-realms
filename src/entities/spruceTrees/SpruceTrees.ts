@@ -26,10 +26,7 @@ export class SpruceTrees {
     const { buffer, byteOffset, byteLength } = sprucePlacements;
     const matrices = new Float32Array(buffer, byteOffset, byteLength / 4);
 
-    this.compute = new SpruceTreesCompute(matrices, [
-      bark.geometry,
-      canopy.geometry,
-    ]);
+    this.compute = new SpruceTreesCompute(matrices, bark, canopy);
     this.computeTask = graphics.createComputeTask({
       label: "Spruce trees",
       update: [
