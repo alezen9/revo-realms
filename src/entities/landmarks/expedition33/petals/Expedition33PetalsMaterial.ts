@@ -29,7 +29,7 @@ export class Expedition33PetalsMaterial extends WireframeBasicMaterial {
     this.side = DoubleSide;
     this.alphaTest = 0.5;
 
-    const petal = compute.petals.element(instanceIndex);
+    const petal = compute.data1.element(instanceIndex);
     const age = petal.w;
     const lifeRatio = age.div(getLifetime(instanceIndex));
     const fadeIn = smoothstep(0, FADE_IN_END, lifeRatio);

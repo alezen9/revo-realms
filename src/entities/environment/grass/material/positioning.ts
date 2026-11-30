@@ -7,12 +7,12 @@ import { unpackBladeLean, unpackBladeScale } from "../grassData";
 const { CLUMP_COUNT, BLADE_HEIGHT, BEND_CONTROL_POINT } = config;
 
 export const getGrassPositioning = (compute: GrassCompute) => {
-  const bladeIndex = compute.visibleIndices.element(instanceIndex);
+  const bladeIndex = compute.data6.element(instanceIndex);
   const clumpIndex = bladeIndex.mod(CLUMP_COUNT);
   const bladeSlot = bladeIndex.div(CLUMP_COUNT);
 
-  const clumpRoot = compute.clumpRoots.element(clumpIndex);
-  const blade = compute.blades.element(bladeIndex);
+  const clumpRoot = compute.data1.element(clumpIndex);
+  const blade = compute.data5.element(bladeIndex);
 
   const leanXZ = unpackBladeLean(blade).toVar();
   const bladeScale = unpackBladeScale(blade).toVar();

@@ -31,9 +31,10 @@ export class FlowersPetalsMaterial extends WireframeBasicMaterial {
     super();
     this.side = DoubleSide;
     this.alphaTest = 0.5;
+
     this.opacityNode = getPetalMask(uv());
 
-    const petal = compute.petals.element(instanceIndex);
+    const petal = compute.data1.element(instanceIndex);
     const age = petal.w;
     const lifeRatio = age.div(getLifetime(instanceIndex));
     const grow = smoothstep(0, GROW_END, lifeRatio);
@@ -62,7 +63,7 @@ export class FlowersPetalsMaterial extends WireframeBasicMaterial {
       petal.xyz,
     );
 
-    const species = compute.motions.element(instanceIndex).w;
+    const species = compute.data2.element(instanceIndex).w;
     const speciesColor = mix(
       mix(
         mix(uniforms.uColor1, uniforms.uColor2, step(0.5, species)),

@@ -18,7 +18,11 @@ import {
 } from "three/tsl";
 import { type Node } from "three/webgpu";
 import { VSMReceiverLambertMaterial } from "../../systems/vsm/VSMReceiverMaterials";
-import { shadeGrassGround } from "../environment/grass/material/shading";
+import {
+  GRASS_COLOR,
+  GRASS_DIRECT_SUN,
+  shadeGrassGround,
+} from "../environment/grass/material/shading";
 import { assets } from "../../systems";
 import { gameTime } from "../../systems/time/gameTime";
 import { computeMapUvByPosition } from "../environment/terrain";
@@ -164,7 +168,8 @@ export class TerrainMaterial extends VSMReceiverLambertMaterial {
     });
     const surfaceWeight = float(1).sub(groundWeight);
     this.colorNode = surfaceColor.mul(surfaceWeight);
-    this.emissiveNode = ground.color.mul(groundWeight);
-    this.extraDirectSun = ground.directSun.mul(groundWeight);
+
+    this.emissiveNode = ground.element(GRASS_COLOR).mul(groundWeight);
+    this.extraDirectSun = ground.element(GRASS_DIRECT_SUN).mul(groundWeight);
   }
 }

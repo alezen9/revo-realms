@@ -34,8 +34,8 @@ export class CampfireFireMaterial extends WireframeSpriteMaterial {
     this.blendSrc = OneFactor;
     this.blendDst = OneMinusSrcAlphaFactor;
 
-    const particle = compute.particles.element(instanceIndex);
-    const isSpark = compute.sparkFlags.element(instanceIndex);
+    const particle = compute.data1.element(instanceIndex);
+    const isSpark = compute.data2.element(instanceIndex);
     const firstRandom = hash(instanceIndex.add(9234));
     const secondRandom = hash(instanceIndex.add(33.87));
 

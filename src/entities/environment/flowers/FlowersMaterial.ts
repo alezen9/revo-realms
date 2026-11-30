@@ -27,13 +27,63 @@ import {
 } from "./FlowersCompute";
 import { WireframeBasicMaterial } from "../../../systems/rendering/WireframeMaterials";
 
+export class FlowersMaterial extends WireframeBasicMaterial {
+  constructor(flowersCompute: FlowersCompute) {
+    super();
+    this.stencilWrite = false;
+    this.forceSinglePass = true;
+    this.transparent = false;
+
+    const flowerIndex = flowersCompute.data2.element(instanceIndex);
+    const gust = flowersCompute.data3.element(instanceIndex);
+    const rand2 = hash(flowerIndex.add(33.87));
+    this.positionNode = getFlowerLocalPosition(
+      flowersCompute,
+      flowerIndex,
+      positionLocal,
+      gust,
+    );
+
+    const flower = texture(assets.resources.edelweiss, uv());
+    const species = getSpecies(flowersCompute.data1.element(flowerIndex));
+    const speciesColor = mix(
+      mix(
+        mix(uniforms.uColor1, uniforms.uColor2, step(0.5, species)),
+        uniforms.uColor3,
+        step(1.5, species),
+      ),
+      uniforms.uColor4,
+      step(2.5, species),
+    );
+    const tint = speciesColor.mul(mix(0.85, 1.05, rand2));
+    const flowerColor = tint.mul(flower.rgb).mul(uniforms.uBrightness);
+    this.colorNode = flowerColor;
+
+    const hemiRadiance = lighting.uHemiSkyColor.rgb.add(
+      lighting.uHemiGroundColor.rgb,
+    );
+    const ambientRadiance = hemiRadiance.mul(lighting.uHemiIntensity.mul(0.5));
+    const sunRadiance = lighting.uSunRadiance.rgb;
+    const totalRadiance = sunRadiance.add(ambientRadiance).max(0.0001);
+    const directFraction = sunRadiance.div(totalRadiance);
+    this.mrtNode = mrt({
+      directSun: vec4(flowerColor.mul(directFraction), 1),
+      softShadow: vec4(1),
+    });
+
+    this.opacityNode = flower.a;
+    this.alphaTest = 0.15;
+    this.alphaToCoverage = true;
+  }
+}
+
 const getFlowerLocalPosition = (
   flowersCompute: FlowersCompute,
   flowerIndex: Node<"uint">,
   sourcePosition: Node<"vec3">,
   gust: Node<"float">,
 ) => {
-  const data = flowersCompute.flowers.element(flowerIndex);
+  const data = flowersCompute.data1.element(flowerIndex);
   const grassScale = getGrassScale(data);
   const noise = getNoise(data);
   const x = data.x;
@@ -86,53 +136,3 @@ const getFlowerLocalPosition = (
   const flowerBase = vec3(x, y.add(baseHeight), z);
   return sourcePosition.mul(scale).add(flowerBase).add(swayOffset);
 };
-
-export class FlowersMaterial extends WireframeBasicMaterial {
-  constructor(flowersCompute: FlowersCompute) {
-    super();
-    this.stencilWrite = false;
-    this.forceSinglePass = true;
-    this.transparent = false;
-
-    const flowerIndex =
-      flowersCompute.visibleFlowerIndices.element(instanceIndex);
-    const gust = flowersCompute.visibleFlowerGusts.element(instanceIndex);
-    const rand2 = hash(flowerIndex.add(33.87));
-    this.positionNode = getFlowerLocalPosition(
-      flowersCompute,
-      flowerIndex,
-      positionLocal,
-      gust,
-    );
-
-    const flower = texture(assets.resources.edelweiss, uv());
-    const species = getSpecies(flowersCompute.flowers.element(flowerIndex));
-    const speciesColor = mix(
-      mix(
-        mix(uniforms.uColor1, uniforms.uColor2, step(0.5, species)),
-        uniforms.uColor3,
-        step(1.5, species),
-      ),
-      uniforms.uColor4,
-      step(2.5, species),
-    );
-    const tint = speciesColor.mul(mix(0.85, 1.05, rand2));
-    const flowerColor = tint.mul(flower.rgb).mul(uniforms.uBrightness);
-    this.colorNode = flowerColor;
-    const hemiRadiance = lighting.uHemiSkyColor.rgb.add(
-      lighting.uHemiGroundColor.rgb,
-    );
-    const ambientRadiance = hemiRadiance.mul(lighting.uHemiIntensity.mul(0.5));
-    const sunRadiance = lighting.uSunRadiance.rgb;
-    const totalRadiance = sunRadiance.add(ambientRadiance).max(0.0001);
-    const directFraction = sunRadiance.div(totalRadiance);
-    this.mrtNode = mrt({
-      directSun: vec4(flowerColor.mul(directFraction), 1),
-      softShadow: vec4(1),
-    });
-
-    this.opacityNode = flower.a;
-    this.alphaTest = 0.15;
-    this.alphaToCoverage = true;
-  }
-}

@@ -19,8 +19,8 @@ export class WindStreaks {
   constructor() {
     this.computeTask = graphics.createComputeTask({
       label: "WindStreaks",
-      init: this.streaksCompute.computeStreaks,
-      update: this.streaksCompute.computeStreaks,
+      init: this.streaksCompute.computeUpdate,
+      update: this.streaksCompute.computeUpdate,
     });
     this.mesh = this.createMesh();
     stage.mainScene.add(this.mesh);

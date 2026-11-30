@@ -21,9 +21,9 @@ export class Expedition33FlagMaterial extends VSMReceiverLambertMaterial {
     super();
     this.side = DoubleSide;
 
-    this.positionNode = compute.positions.element(vertexIndex).xyz;
+    this.positionNode = compute.data1.element(vertexIndex).xyz;
 
-    const normal = getParticleNormal(compute.positions, vertexIndex);
+    const normal = getParticleNormal(compute.data1, vertexIndex);
     const normalView = varying(transformNormalToView(normal));
     this.normalNode = normalView.normalize().mul(faceDirection);
 
@@ -36,6 +36,7 @@ export class Expedition33FlagMaterial extends VSMReceiverLambertMaterial {
     ).rgb;
     const isGold = step(0.25, design.r.max(design.g).max(design.b));
     this.colorNode = design.mul(uniforms.uDiffuseScale);
+
     this.emissiveNode = design.mul(isGold.mul(uniforms.uEmissive));
   }
 }

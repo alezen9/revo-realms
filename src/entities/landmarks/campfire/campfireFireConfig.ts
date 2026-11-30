@@ -1,6 +1,5 @@
 export const config = {
   COUNT: 2048,
-  WORKGROUP_SIZE: 256,
   SPEED: 0.5,
   RADIUS: 0.85,
   HEIGHT: 1.85,

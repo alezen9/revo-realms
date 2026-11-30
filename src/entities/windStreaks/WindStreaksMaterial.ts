@@ -32,7 +32,7 @@ export class WindStreaksMaterial extends WireframeBasicMaterial {
     const row = trailProgress.mul(SEGMENT_COUNT).round();
     const headRow = row.sub(1).max(0);
     const tailRow = row.add(1).min(SEGMENT_COUNT);
-    const { spinePoints } = streaksCompute;
+    const { data2: spinePoints } = streaksCompute;
     const point = spinePoints.element(baseIndex.add(row));
     const towardHead = spinePoints.element(baseIndex.add(headRow)).xyz;
     const towardTail = spinePoints.element(baseIndex.add(tailRow)).xyz;
@@ -75,6 +75,7 @@ export class WindStreaksMaterial extends WireframeBasicMaterial {
     const sideOffset = sideAxis.mul(sideSign).mul(width);
 
     this.positionNode = point.xyz.add(sideOffset);
+
     this.colorNode = uniforms.uColor;
 
     const edgeFade = float(1).sub(smoothstep(0.08, 0.92, sideSign.abs()));

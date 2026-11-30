@@ -14,7 +14,7 @@ export class WindParticlesMaterial extends WireframeSpriteMaterial {
     this.depthWrite = true;
     this.forceSinglePass = true;
 
-    const data = particlesCompute.particles.element(instanceIndex);
+    const data = particlesCompute.data1.element(instanceIndex);
     const particleIndex = float(instanceIndex);
     const seed = hash(particleIndex);
     const variation = hash(particleIndex.add(VARIATION_SEED_OFFSET));

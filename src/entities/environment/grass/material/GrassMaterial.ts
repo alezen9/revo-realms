@@ -11,10 +11,14 @@ import {
 import { config, uniforms } from "../grassConfig";
 import type { GrassCompute } from "../compute/GrassCompute";
 import {
+  GRASS_COLOR,
+  GRASS_DIRECT_SUN,
   getGrassAlbedo,
   getGrassColor,
-  getGrassLight,
+  getGrassLightAngles,
   getGrassNormal,
+  getGrassSceneLight,
+  getGrassSunFacing,
   getGrassViewSide,
   shadeGrassSurface,
 } from "./shading";
@@ -47,7 +51,9 @@ export class GrassMaterial extends WireframeSpriteMaterial {
       bendShape,
     } = getGrassPositioning(compute);
     this.scaleNode = scaleNode;
+
     this.rotationNode = rotationNode;
+
     this.positionNode = positionNode;
 
     const nearDetailMask = float(1).sub(
@@ -79,16 +85,20 @@ export class GrassMaterial extends WireframeSpriteMaterial {
       .sub(windProjection.mul(bendShape).mul(uniforms.uWindExposure))
       .clamp(0.5, 1.5);
 
-    const light = getGrassLight({
-      normal: getGrassNormal({
-        clumpRadial: bladeLocalOffset.div(CLUMP_LOCAL_RADIUS),
-        height: bladeHeight,
-        widthCoordinate: bladeUv.x.mul(2).sub(1),
-        viewSide: getGrassViewSide(viewDirectionXZ),
-      }),
+    const normal = getGrassNormal({
+      clumpRadial: bladeLocalOffset.div(CLUMP_LOCAL_RADIUS),
+      height: bladeHeight,
+      widthCoordinate: bladeUv.x.mul(2).sub(1),
+      viewSide: getGrassViewSide(viewDirectionXZ),
+    });
+    const signedNdotL = getGrassSunFacing(normal);
+    const lightAngles = getGrassLightAngles({
+      normal,
       viewDirection,
       viewDirectionXZ,
+      signedNdotL,
     });
+    const sceneLight = getGrassSceneLight(signedNdotL, lightAngles.x);
 
     const bladeColor = variedColor.mul(faceExposure).mul(bladeTone);
     const bladeGrowth = scaleY.div(uniforms.uBladeMaxScale).clamp();
@@ -109,19 +119,17 @@ export class GrassMaterial extends WireframeSpriteMaterial {
 
     const detailOcclusion = float(1).sub(occlusionAmount);
 
+    const albedo = getGrassAlbedo(bladeColor, bladeHeight);
     const shaded = shadeGrassSurface({
-      albedo: getGrassAlbedo(bladeColor, bladeHeight),
+      albedo,
       occlusion: detailOcclusion,
       height: bladeHeight,
-      sceneLight: light.sceneLight,
-      skyFacing: light.skyFacing,
-      grazing: light.grazing,
-      backlight: light.backlight,
-      viewSunAlignment: light.viewSunAlignment,
+      sceneLight,
+      lightAngles,
     });
 
-    const shadedColor = varying(shaded.color);
-    const shadedDirectSun = varying(shaded.directSun);
+    const shadedColor = varying(shaded.element(GRASS_COLOR));
+    const shadedDirectSun = varying(shaded.element(GRASS_DIRECT_SUN));
 
     this.mrtNode = mrt({
       directSun: vec4(

@@ -1,5 +1,6 @@
 import {
   Fn,
+  array,
   cameraPosition,
   float,
   mix,
@@ -7,6 +8,7 @@ import {
   smoothstep,
   vec2,
   vec3,
+  vec4,
 } from "three/tsl";
 import { type Node } from "three/webgpu";
 import { lighting } from "../../../../systems";
@@ -30,6 +32,7 @@ type GrassLightInput = {
   normal: Node<"vec3">;
   viewDirection: Node<"vec3">;
   viewDirectionXZ: Node<"vec2">;
+  signedNdotL: Node<"float">;
 };
 
 type GrassSurfaceInput = {
@@ -37,14 +40,13 @@ type GrassSurfaceInput = {
   occlusion: Node<"float">;
   height: Node<"float">;
   sceneLight: Node<"vec3">;
-  skyFacing: Node<"float">;
-  grazing: Node<"float">;
-  backlight: Node<"float">;
-  viewSunAlignment: Node<"float">;
+  lightAngles: Node<"vec4">;
 };
 
 const GROUND_HEIGHT = 0.7;
 const GROUND_WIDTH_SAMPLES = [-1, 0, 1];
+export const GRASS_COLOR = 0;
+export const GRASS_DIRECT_SUN = 1;
 
 export const getGrassViewSide = (viewDirectionXZ: Node<"vec2">) =>
   vec3(viewDirectionXZ.y, 0, viewDirectionXZ.x.negate());
@@ -104,40 +106,41 @@ const getGrassSkyLight = (skyFacing: Node<"float">) => {
   return skyColor.mul(uHemiIntensity).mul(uniforms.uLightExposure);
 };
 
-export const getGrassLight = (input: GrassLightInput) => {
-  const { normal, viewDirection, viewDirectionXZ } = input;
+export const getGrassSunFacing = (normal: Node<"vec3">) =>
+  normal.dot(lighting.uSunDir.negate());
 
-  const signedNdotL = normal.dot(lighting.uSunDir.negate());
-
+export const getGrassSceneLight = (
+  signedNdotL: Node<"float">,
+  skyFacing: Node<"float">,
+) => {
   const diffuseFacing = mix(0.65, signedNdotL.abs(), uniforms.uDiffuseContrast);
-
   const diffuseLight = mix(0.35, 1, diffuseFacing);
   const sunLight = lighting.uSunRadiance
     .mul(diffuseLight)
     .mul(uniforms.uLightExposure);
+  return getGrassSkyLight(skyFacing).add(sunLight);
+};
 
+export const getGrassLightAngles = (input: GrassLightInput) => {
+  const { normal, viewDirection, viewDirectionXZ, signedNdotL } = input;
   const skyFacing = normal.y.mul(0.5).add(0.5);
-  const sceneLight = getGrassSkyLight(skyFacing).add(sunLight);
   const viewFacing = normal.dot(viewDirection).abs().clamp();
   const grazing = float(1).sub(viewFacing);
   const backlight = saturate(signedNdotL.negate());
   const viewSunDot = viewDirectionXZ.dot(lighting.uSunDirXZ);
   const viewSunAlignment = viewSunDot.mul(0.5).add(0.5).clamp();
 
-  return { sceneLight, skyFacing, grazing, backlight, viewSunAlignment };
+  return vec4(skyFacing, grazing, backlight, viewSunAlignment);
 };
 
 export const shadeGrassSurface = (input: GrassSurfaceInput) => {
+  const { albedo, occlusion, height, sceneLight, lightAngles } = input;
   const {
-    albedo,
-    occlusion,
-    height,
-    sceneLight,
-    skyFacing,
-    grazing,
-    backlight,
-    viewSunAlignment,
-  } = input;
+    x: skyFacing,
+    y: grazing,
+    z: backlight,
+    w: viewSunAlignment,
+  } = lightAngles;
 
   const detailStrength = smoothstep(0.1, 0.9, height);
 
@@ -160,10 +163,9 @@ export const shadeGrassSurface = (input: GrassSurfaceInput) => {
   const litAlbedo = albedo.mul(occlusion);
   const sunLight = sceneLight.sub(getGrassSkyLight(skyFacing));
 
-  return {
-    color: litAlbedo.mul(sceneLight).add(sheen).add(transmitted),
-    directSun: litAlbedo.mul(sunLight).add(sheen).add(transmitted),
-  };
+  const color = litAlbedo.mul(sceneLight).add(sheen).add(transmitted);
+  const directSun = litAlbedo.mul(sunLight).add(sheen).add(transmitted);
+  return array([color, directSun]);
 };
 
 export const shadeGrassGround = (input: GrassGroundInput) => {
@@ -175,26 +177,23 @@ export const shadeGrassGround = (input: GrassGroundInput) => {
   const viewSide = getGrassViewSide(viewDirectionXZ);
 
   let sceneLight: Node<"vec3"> = vec3(0);
-  let skyFacing: Node<"float"> = float(0);
-  let grazing: Node<"float"> = float(0);
-  let backlight: Node<"float"> = float(0);
-  let viewSunAlignment: Node<"float"> = float(0);
+  let lightAngles: Node<"vec4"> = vec4(0);
   for (const widthCoordinate of GROUND_WIDTH_SAMPLES) {
-    const light = getGrassLight({
-      normal: getGrassNormal({
-        clumpRadial: vec2(0),
-        height,
-        widthCoordinate: float(widthCoordinate),
-        viewSide,
-      }),
+    const grassNormal = getGrassNormal({
+      clumpRadial: vec2(0),
+      height,
+      widthCoordinate: float(widthCoordinate),
+      viewSide,
+    });
+    const signedNdotL = getGrassSunFacing(grassNormal);
+    const angles = getGrassLightAngles({
+      normal: grassNormal,
       viewDirection,
       viewDirectionXZ,
+      signedNdotL,
     });
-    sceneLight = sceneLight.add(light.sceneLight);
-    skyFacing = skyFacing.add(light.skyFacing);
-    grazing = grazing.add(light.grazing);
-    backlight = backlight.add(light.backlight);
-    viewSunAlignment = viewSunAlignment.add(light.viewSunAlignment);
+    sceneLight = sceneLight.add(getGrassSceneLight(signedNdotL, angles.x));
+    lightAngles = lightAngles.add(angles);
   }
   const sampleWeight = 1 / GROUND_WIDTH_SAMPLES.length;
 
@@ -203,10 +202,7 @@ export const shadeGrassGround = (input: GrassGroundInput) => {
     occlusion: float(1),
     height,
     sceneLight: sceneLight.mul(sampleWeight),
-    skyFacing: skyFacing.mul(sampleWeight),
-    grazing: grazing.mul(sampleWeight),
-    backlight: backlight.mul(sampleWeight),
-    viewSunAlignment: viewSunAlignment.mul(sampleWeight),
+    lightAngles: lightAngles.mul(sampleWeight),
   });
 
   const sunDirection = lighting.uSunDir.negate();
@@ -214,8 +210,7 @@ export const shadeGrassGround = (input: GrassGroundInput) => {
   const surfaceSunFacing = geometryNormal.dot(sunDirection).max(0.05);
   const relief = detailSunFacing.div(surfaceSunFacing).clamp(0, 2);
 
-  return {
-    color: ground.color.mul(relief),
-    directSun: ground.directSun.mul(relief),
-  };
+  const color = ground.element(GRASS_COLOR).mul(relief);
+  const directSun = ground.element(GRASS_DIRECT_SUN).mul(relief);
+  return array([color, directSun]);
 };

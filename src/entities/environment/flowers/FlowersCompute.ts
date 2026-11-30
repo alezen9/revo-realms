@@ -29,11 +29,7 @@ import { computeGust } from "../wind";
 import { wrapEnvironmentOffset } from "../placement";
 import { isEnvironmentSphereVisible } from "../culling";
 import { config, uniforms } from "./flowersConfig";
-import {
-  shedPetalFromFlower,
-  type FlowersPetalsCompute,
-  type PetalBuffer,
-} from "./FlowersPetalsCompute";
+import type { FlowersPetalsCompute } from "./FlowersPetalsCompute";
 
 const {
   COUNT,
@@ -49,134 +45,71 @@ const MAX_FLOWER_RADIUS = 0.8;
 const MAX_AMBIENT_SWAY_FACTOR = 1.42;
 const MAX_DIRECTIONAL_SWAY_FACTOR = 1.21;
 
-type FlowerData = Node<"vec4">;
-type FlowerBuffer = ReturnType<typeof createFlowerBuffer>;
-type IndexBuffer = ReturnType<typeof createIndexBuffer>;
-type GustBuffer = ReturnType<typeof createGustBuffer>;
-type Counter = StorageArrayElementNode<"uint">;
+export class FlowersCompute {
+  // x -> offset x
+  // y -> offset z
+  // z -> packed offset y, grass scale and species
+  // w -> packed noise
+  readonly data1 = instancedArray(COUNT, "vec4");
+  // visible flower index
+  readonly data2 = instancedArray(COUNT, "uint");
+  // visible flower gust
+  readonly data3 = instancedArray(COUNT, "float");
+  readonly computeInit;
+  readonly computeUpdate;
+  readonly computeResetInstanceCount;
+  private readonly visibleCount: StorageArrayElementNode<"uint">;
+  private readonly petalsCompute: FlowersPetalsCompute;
 
-const createFlowerBuffer = () => instancedArray(COUNT, "vec4");
-const createIndexBuffer = () => instancedArray(COUNT, "uint");
-const createGustBuffer = () => instancedArray(COUNT, "float");
-
-export const getYOffset = Fn<[data: FlowerData], Node<"float">>(([data]) =>
-  unpackUnits(
-    data.z,
-    0,
-    12,
-    Math.floor(assets.resources.heightmap.userData.min),
-    Math.ceil(assets.resources.heightmap.userData.max),
-  ),
-);
-
-export const getGrassScale = Fn<[data: FlowerData], Node<"float">>(([data]) =>
-  unpackUnit(data.z, 13, 6),
-);
-
-export const getSpecies = Fn<[data: FlowerData], Node<"float">>(([data]) =>
-  unpackUnits(data.z, 19, 2, 0, SPECIES_COUNT - 1),
-);
-
-export const getNoise = Fn<[data: FlowerData], Node<"vec4">>(([data]) =>
-  vec4(
-    unpackUnit(data.w, 0, 6),
-    unpackUnit(data.w, 6, 6),
-    unpackUnit(data.w, 12, 6),
-    unpackUnit(data.w, 18, 6),
-  ),
-);
-
-const setYOffset = Fn<[data: FlowerData, value: Node<"float">], FlowerData>(
-  ([data, value]) => {
-    data.z = packUnits(
-      data.z,
-      0,
-      12,
-      value,
-      Math.floor(assets.resources.heightmap.userData.min),
-      Math.ceil(assets.resources.heightmap.userData.max),
+  constructor(
+    visibleCount: StorageArrayElementNode<"uint">,
+    petalsCompute: FlowersPetalsCompute,
+  ) {
+    this.visibleCount = visibleCount;
+    this.petalsCompute = petalsCompute;
+    const workgroup = [WORKGROUP_SIZE];
+    this.computeInit = Fn(this.initFlowers)().compute(COUNT, workgroup);
+    this.computeUpdate = Fn(this.updateFlowers)().compute(COUNT, workgroup);
+    this.computeUpdate.name = "Flowers";
+    this.computeResetInstanceCount = Fn(this.resetVisibleCount)().compute(
+      1,
+      [1],
     );
-    return data;
-  },
-);
+  }
 
-const setGrassScale = Fn<[data: FlowerData, value: Node<"float">], FlowerData>(
-  ([data, value]) => {
-    data.z = packUnit(data.z, 13, 6, value);
-    return data;
-  },
-);
+  private initFlowers = () => {
+    const data = this.data1.element(instanceIndex);
 
-const setSpecies = Fn<[data: FlowerData, value: Node<"float">], FlowerData>(
-  ([data, value]) => {
-    data.z = packUnits(data.z, 19, 2, value, 0, SPECIES_COUNT - 1);
-    return data;
-  },
-);
+    const row = floor(float(instanceIndex).div(FLOWERS_PER_SIDE));
+    const col = float(instanceIndex).mod(FLOWERS_PER_SIDE);
 
-const setNoise = Fn<[data: FlowerData, value: Node<"vec4">], FlowerData>(
-  ([data, value]) => {
-    data.w = packUnit(data.w, 0, 6, value.x);
-    data.w = packUnit(data.w, 6, 6, value.y);
-    data.w = packUnit(data.w, 12, 6, value.z);
-    data.w = packUnit(data.w, 18, 6, value.a);
-    return data;
-  },
-);
+    const randX = hash(instanceIndex.add(4321));
+    const randZ = hash(instanceIndex.add(1234));
+    const offsetX = col
+      .mul(SPACING)
+      .sub(TILE_HALF_SIZE)
+      .add(randX.mul(SPACING * 0.5));
+    const offsetZ = row
+      .mul(SPACING)
+      .sub(TILE_HALF_SIZE)
+      .add(randZ.mul(SPACING * 0.5));
 
-const initFlowers = Fn<[flowers: FlowerBuffer], void>(([flowers]) => {
-  const data = flowers.element(instanceIndex);
+    const tileUv = vec3(offsetX, 0, offsetZ)
+      .xz.add(TILE_HALF_SIZE)
+      .div(TILE_SIZE)
+      .abs();
 
-  const row = floor(float(instanceIndex).div(FLOWERS_PER_SIDE));
-  const col = float(instanceIndex).mod(FLOWERS_PER_SIDE);
+    const noise = texture(assets.resources.noiseAtlas, tileUv);
+    data.assign(setNoise(data, noise));
+    const noiseX = noise.r.mul(99.37);
+    const noiseZ = noise.g.mul(49.71);
 
-  const randX = hash(instanceIndex.add(4321));
-  const randZ = hash(instanceIndex.add(1234));
-  const offsetX = col
-    .mul(SPACING)
-    .sub(TILE_HALF_SIZE)
-    .add(randX.mul(SPACING * 0.5));
-  const offsetZ = row
-    .mul(SPACING)
-    .sub(TILE_HALF_SIZE)
-    .add(randZ.mul(SPACING * 0.5));
+    data.x = offsetX.add(noiseX);
+    data.y = offsetZ.add(noiseZ);
+  };
 
-  const tileUv = vec3(offsetX, 0, offsetZ)
-    .xz.add(TILE_HALF_SIZE)
-    .div(TILE_SIZE)
-    .abs();
-
-  const noise = texture(assets.resources.noiseAtlas, tileUv);
-  data.assign(setNoise(data, noise));
-  const noiseX = noise.r.mul(99.37);
-  const noiseZ = noise.g.mul(49.71);
-
-  data.x = offsetX.add(noiseX);
-  data.y = offsetZ.add(noiseZ);
-});
-
-const updateFlowers = Fn<
-  [
-    flowers: FlowerBuffer,
-    visibleIndices: IndexBuffer,
-    visibleGusts: GustBuffer,
-    visibleCount: Counter,
-    petals: PetalBuffer,
-    petalMotions: PetalBuffer,
-    shedCount: Counter,
-  ],
-  void
->(
-  ([
-    flowers,
-    visibleIndices,
-    visibleGusts,
-    visibleCount,
-    petals,
-    petalMotions,
-    shedCount,
-  ]) => {
-    const data = flowers.element(instanceIndex);
+  private updateFlowers = () => {
+    const data = this.data1.element(instanceIndex);
     const offset = wrapEnvironmentOffset(
       vec2(data.x, data.y),
       uniforms.uPlayerDeltaXZ,
@@ -248,10 +181,10 @@ const updateFlowers = Fn<
       Return();
     });
 
-    const drawIndex = atomicAdd(visibleCount, 1);
-    visibleIndices.element(drawIndex).assign(instanceIndex);
-    visibleGusts.element(drawIndex).assign(computeGust(worldPos.xz).clamp());
-    shedPetalFromFlower(petals, petalMotions, shedCount, {
+    const drawIndex = atomicAdd(this.visibleCount, 1);
+    this.data2.element(drawIndex).assign(instanceIndex);
+    this.data3.element(drawIndex).assign(computeGust(worldPos.xz).clamp());
+    this.petalsCompute.shedFromFlower({
       flowerIndex: instanceIndex,
       playerOffset: wrappedOffset,
       playerPosition: uniforms.uPlayerPosition,
@@ -259,43 +192,76 @@ const updateFlowers = Fn<
       grassScale,
       species: speciesIndex,
     });
-  },
-);
+  };
 
-const resetVisibleCount = Fn<[visibleCount: Counter], void>(
-  ([visibleCount]) => {
-    atomicStore(visibleCount, 0);
-  },
-);
-
-export class FlowersCompute {
-  // x -> offsetX (0 unused)
-  // y -> offsetZ (0 unused)
-  // z -> 0/12 offsetY - 13/6 grass scale - 19/2 species
-  // w -> noise (0 unused - also not used currently)
-  readonly flowers = createFlowerBuffer();
-  readonly visibleFlowerIndices = createIndexBuffer();
-  readonly visibleFlowerGusts = createGustBuffer();
-  readonly computeInit;
-  readonly computeUpdate;
-  readonly computeResetInstanceCount;
-
-  constructor(visibleCount: Counter, petalsCompute: FlowersPetalsCompute) {
-    const workgroup = [WORKGROUP_SIZE];
-    this.computeInit = initFlowers(this.flowers).compute(COUNT, workgroup);
-    this.computeUpdate = updateFlowers(
-      this.flowers,
-      this.visibleFlowerIndices,
-      this.visibleFlowerGusts,
-      visibleCount,
-      petalsCompute.petals,
-      petalsCompute.motions,
-      petalsCompute.shedCounter.element(0),
-    ).compute(COUNT, workgroup);
-    this.computeUpdate.name = "Flowers";
-    this.computeResetInstanceCount = resetVisibleCount(visibleCount).compute(
-      1,
-      [1],
-    );
-  }
+  private resetVisibleCount = () => {
+    atomicStore(this.visibleCount, 0);
+  };
 }
+
+type FlowerData = Node<"vec4">;
+
+export const getYOffset = Fn<[data: FlowerData], Node<"float">>(([data]) =>
+  unpackUnits(
+    data.z,
+    0,
+    12,
+    Math.floor(assets.resources.heightmap.userData.min),
+    Math.ceil(assets.resources.heightmap.userData.max),
+  ),
+);
+
+export const getGrassScale = Fn<[data: FlowerData], Node<"float">>(([data]) =>
+  unpackUnit(data.z, 13, 6),
+);
+
+export const getSpecies = Fn<[data: FlowerData], Node<"float">>(([data]) =>
+  unpackUnits(data.z, 19, 2, 0, SPECIES_COUNT - 1),
+);
+
+export const getNoise = Fn<[data: FlowerData], Node<"vec4">>(([data]) =>
+  vec4(
+    unpackUnit(data.w, 0, 6),
+    unpackUnit(data.w, 6, 6),
+    unpackUnit(data.w, 12, 6),
+    unpackUnit(data.w, 18, 6),
+  ),
+);
+
+const setYOffset = Fn<[data: FlowerData, value: Node<"float">], FlowerData>(
+  ([data, value]) => {
+    data.z = packUnits(
+      data.z,
+      0,
+      12,
+      value,
+      Math.floor(assets.resources.heightmap.userData.min),
+      Math.ceil(assets.resources.heightmap.userData.max),
+    );
+    return data;
+  },
+);
+
+const setGrassScale = Fn<[data: FlowerData, value: Node<"float">], FlowerData>(
+  ([data, value]) => {
+    data.z = packUnit(data.z, 13, 6, value);
+    return data;
+  },
+);
+
+const setSpecies = Fn<[data: FlowerData, value: Node<"float">], FlowerData>(
+  ([data, value]) => {
+    data.z = packUnits(data.z, 19, 2, value, 0, SPECIES_COUNT - 1);
+    return data;
+  },
+);
+
+const setNoise = Fn<[data: FlowerData, value: Node<"vec4">], FlowerData>(
+  ([data, value]) => {
+    data.w = packUnit(data.w, 0, 6, value.x);
+    data.w = packUnit(data.w, 6, 6, value.y);
+    data.w = packUnit(data.w, 12, 6, value.z);
+    data.w = packUnit(data.w, 18, 6, value.a);
+    return data;
+  },
+);

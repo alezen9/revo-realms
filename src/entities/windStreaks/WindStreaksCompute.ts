@@ -41,6 +41,78 @@ const {
   STREAK_WORKGROUP_SIZE,
 } = config;
 
+export class WindStreaksCompute {
+  // x -> curve origin x
+  // y -> curve origin z
+  // z -> travelled arc
+  // w -> smoothed height
+  private readonly data1 = instancedArray(STREAK_COUNT, "vec4");
+  // x -> world x
+  // y -> world y
+  // z -> world z
+  // w -> visibility
+  readonly data2 = instancedArray(TOTAL_SPINE_POINT_COUNT, "vec4");
+  readonly computeUpdate;
+
+  constructor() {
+    this.data1.value.name = "windStreaks.streaks";
+    this.data2.value.name = "windStreaks.spinePoints";
+    this.computeUpdate = Fn(this.updateStreaks)().compute(STREAK_COUNT, [
+      STREAK_WORKGROUP_SIZE,
+    ]);
+  }
+
+  private updateStreaks = () => {
+    const streakIndex = float(instanceIndex);
+    const seed = hash(streakIndex);
+    const variation = streakIndex.mul(HEIGHT_SEQUENCE_STEP).fract();
+    const streak = this.data1.element(instanceIndex);
+    const origin = streak.xy.toVar();
+
+    const speedVariation = mix(0.88, 1.12, seed);
+    const speed = float(STREAK_SPEED).mul(uniforms.uSpeed).mul(speedVariation);
+    const arcStep = speed.mul(wind.uIntensityDirectional).mul(uniforms.uDelta);
+    const arc = streak.z.add(arcStep);
+
+    const headXZ = getCurveXZ(origin, arc, seed);
+    const headOffset = headXZ.sub(getFieldCenter());
+    const alongDistance = headOffset.dot(wind.uDirection);
+    const isRecycling = step(RECYCLE_DISTANCE, alongDistance);
+    const shouldReset = uniforms.uReset.max(isRecycling).toVar();
+    const nextOrigin = mix(origin, getSpawnOrigin(streakIndex), shouldReset);
+    const nextArc = mix(arc, float(0), shouldReset);
+    const nextHeadXZ = getCurveXZ(nextOrigin, nextArc, seed);
+    const headTerrainHeight = sampleTerrainHeight(nextHeadXZ);
+    const heightVariation = mix(0.05, 0.9, variation.mul(variation));
+    const hoverHeight = uniforms.uHeight.mul(heightVariation);
+    const targetHeight = headTerrainHeight
+      .add(hoverHeight)
+      .add(GROUND_CLEARANCE);
+    const followDecay = exp(uniforms.uDelta.mul(HEIGHT_FOLLOW_RATE).negate());
+    const heightFollow = float(1).sub(followDecay);
+    const movedHeight = mix(streak.w, targetHeight, heightFollow);
+    const nextHeight = mix(movedHeight, targetHeight, shouldReset);
+
+    streak.assign(vec4(nextOrigin.x, nextOrigin.y, nextArc, nextHeight));
+
+    const baseIndex = streakIndex.mul(SPINE_POINT_COUNT);
+    Loop(SPINE_POINT_COUNT, ({ i }) => {
+      const trailProgress = float(i).div(SEGMENT_COUNT);
+      const pointArc = nextArc.sub(trailProgress.mul(TRAIL_LENGTH));
+      const positionXZ = getCurveXZ(nextOrigin, pointArc, seed);
+      const terrainHeight = sampleTerrainHeight(positionXZ);
+      const clearedTerrainHeight = terrainHeight.add(GROUND_CLEARANCE);
+      const height = nextHeight.max(clearedTerrainHeight);
+      const position = vec3(positionXZ.x, height, positionXZ.y);
+      const visibility = getVisibility(position, nextArc);
+
+      this.data2
+        .element(baseIndex.add(float(i)))
+        .assign(vec4(position, visibility));
+    });
+  };
+}
+
 const getWindSide = Fn(() =>
   vec3(wind.uDirection.y.negate(), 0, wind.uDirection.x),
 );
@@ -93,76 +165,3 @@ const getVisibility = Fn<
   const spawnFade = smoothstep(0, SPAWN_FADE_DISTANCE, lifecycleDistance);
   return wind.uIntensityDirectional.mul(fieldFade).mul(spawnFade);
 });
-
-const createStreakBuffer = () => instancedArray(STREAK_COUNT, "vec4");
-const createSpinePointBuffer = () =>
-  instancedArray(TOTAL_SPINE_POINT_COUNT, "vec4");
-type StreakBuffer = ReturnType<typeof createStreakBuffer>;
-type SpinePointBuffer = ReturnType<typeof createSpinePointBuffer>;
-
-const updateStreaks = Fn<
-  [streaks: StreakBuffer, spinePoints: SpinePointBuffer],
-  void
->(([streaks, spinePoints]) => {
-  const streakIndex = float(instanceIndex);
-  const seed = hash(streakIndex);
-  const variation = streakIndex.mul(HEIGHT_SEQUENCE_STEP).fract();
-  const streak = streaks.element(instanceIndex);
-  const origin = streak.xy.toVar();
-
-  const speedVariation = mix(0.88, 1.12, seed);
-  const speed = float(STREAK_SPEED).mul(uniforms.uSpeed).mul(speedVariation);
-  const arcStep = speed.mul(wind.uIntensityDirectional).mul(uniforms.uDelta);
-  const arc = streak.z.add(arcStep);
-
-  const headXZ = getCurveXZ(origin, arc, seed);
-  const headOffset = headXZ.sub(getFieldCenter());
-  const alongDistance = headOffset.dot(wind.uDirection);
-  const isRecycling = step(RECYCLE_DISTANCE, alongDistance);
-  const shouldReset = uniforms.uReset.max(isRecycling).toVar();
-  const nextOrigin = mix(origin, getSpawnOrigin(streakIndex), shouldReset);
-  const nextArc = mix(arc, float(0), shouldReset);
-  const nextHeadXZ = getCurveXZ(nextOrigin, nextArc, seed);
-  const headTerrainHeight = sampleTerrainHeight(nextHeadXZ);
-  const heightVariation = mix(0.05, 0.9, variation.mul(variation));
-  const hoverHeight = uniforms.uHeight.mul(heightVariation);
-  const targetHeight = headTerrainHeight.add(hoverHeight).add(GROUND_CLEARANCE);
-  const followDecay = exp(uniforms.uDelta.mul(HEIGHT_FOLLOW_RATE).negate());
-  const heightFollow = float(1).sub(followDecay);
-  const movedHeight = mix(streak.w, targetHeight, heightFollow);
-  const nextHeight = mix(movedHeight, targetHeight, shouldReset);
-
-  streak.assign(vec4(nextOrigin.x, nextOrigin.y, nextArc, nextHeight));
-
-  const baseIndex = streakIndex.mul(SPINE_POINT_COUNT);
-  Loop(SPINE_POINT_COUNT, ({ i }) => {
-    const trailProgress = float(i).div(SEGMENT_COUNT);
-    const pointArc = nextArc.sub(trailProgress.mul(TRAIL_LENGTH));
-    const positionXZ = getCurveXZ(nextOrigin, pointArc, seed);
-    const terrainHeight = sampleTerrainHeight(positionXZ);
-    const clearedTerrainHeight = terrainHeight.add(GROUND_CLEARANCE);
-    const height = nextHeight.max(clearedTerrainHeight);
-    const position = vec3(positionXZ.x, height, positionXZ.y);
-    const visibility = getVisibility(position, nextArc);
-
-    spinePoints
-      .element(baseIndex.add(float(i)))
-      .assign(vec4(position, visibility));
-  });
-});
-
-export class WindStreaksCompute {
-  // xy -> curve origin in world XZ, z -> travelled arc, w -> smoothed height
-  readonly streaks = createStreakBuffer();
-  readonly spinePoints = createSpinePointBuffer();
-  readonly computeStreaks;
-
-  constructor() {
-    this.streaks.value.name = "windStreaks.streaks";
-    this.spinePoints.value.name = "windStreaks.spinePoints";
-    this.computeStreaks = updateStreaks(this.streaks, this.spinePoints).compute(
-      STREAK_COUNT,
-      [STREAK_WORKGROUP_SIZE],
-    );
-  }
-}

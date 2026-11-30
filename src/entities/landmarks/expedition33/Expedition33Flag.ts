@@ -23,13 +23,6 @@ const {
   STEP_SECONDS,
 } = config;
 
-const getModelBounds = (mesh: Mesh) => {
-  mesh.geometry.computeBoundingBox();
-  const { boundingBox } = mesh.geometry;
-  if (!boundingBox) throw new Error(`"${mesh.name}" has no bounds`);
-  return boundingBox.clone().applyMatrix4(mesh.matrix);
-};
-
 export class Expedition33Flag {
   private compute = new Expedition33FlagCompute();
   private flagMaterial = new Expedition33FlagMaterial(this.compute);
@@ -123,7 +116,7 @@ export class Expedition33Flag {
     flag.position.copy(this.origin);
 
     const particlePosition = getParticlePositionAtPlanePosition(
-      this.compute.positions,
+      this.compute.data1,
       positionLocal,
     );
     graphics.vsmPass.registerCaster(flag, {
@@ -157,3 +150,10 @@ export class Expedition33Flag {
     this.computeTask.update();
   };
 }
+
+const getModelBounds = (mesh: Mesh) => {
+  mesh.geometry.computeBoundingBox();
+  const { boundingBox } = mesh.geometry;
+  if (!boundingBox) throw new Error(`"${mesh.name}" has no bounds`);
+  return boundingBox.clone().applyMatrix4(mesh.matrix);
+};

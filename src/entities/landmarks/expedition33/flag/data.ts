@@ -1,12 +1,11 @@
-import { Fn, float, floor, instancedArray, vec4 } from "three/tsl";
-import type { Node } from "three/webgpu";
+import { Fn, float, floor, vec4 } from "three/tsl";
+import type { Node, StorageBufferNode } from "three/webgpu";
 import { config } from "./expedition33FlagConfig";
 
-const { COUNT, POINTS_X, SEGMENTS_X, SEGMENTS_Y } = config;
+const { POINTS_X, SEGMENTS_X, SEGMENTS_Y } = config;
 const EPSILON = 1e-5;
 
-export const createParticleBuffer = () => instancedArray(COUNT, "vec4");
-export type ParticleBuffer = ReturnType<typeof createParticleBuffer>;
+export type ParticleBuffer = StorageBufferNode<"vec4">;
 
 // x -> column, y -> row, z -> widthRatio (0 staff, 1 free edge),
 // w -> heightRatio (0 top, 1 bottom)
