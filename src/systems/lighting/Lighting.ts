@@ -24,7 +24,6 @@ const config = {
   hemiGroundColor: new Color(0.36, 0.31, 0.19).convertSRGBToLinear(),
   hemiIntensity: 0.5,
   fogColor: new Color(0.64, 0.6, 0.48).convertSRGBToLinear(),
-  fogDensity: 0.007,
   fogEnabled: true,
   backgroundEnabled: false,
 };
@@ -68,7 +67,7 @@ export class Lighting {
     this.hemisphereLight = this.setupHemisphereLight();
     stage.mainScene.add(this.hemisphereLight);
 
-    this.fog = new FogExp2(config.fogColor, config.fogDensity);
+    this.fog = new FogExp2(config.fogColor, environment.fogDensity);
     this.syncFog();
     this.syncSun();
 
@@ -119,6 +118,7 @@ export class Lighting {
     this.uHemiIntensity.value = hemiIntensity;
     this.hemisphereLight.intensity = hemiIntensity;
     this.fog.color.copy(config.fogColor).multiplyScalar(skyLightRatio);
+    this.fog.density = this.environment.fogDensity;
   }
 
   private setupHemisphereLight() {
@@ -180,12 +180,6 @@ export class Lighting {
       label: "Color",
       view: "color",
       color: { type: "float" },
-    });
-    fog.addBinding(this.fog, "density", {
-      label: "Density",
-      min: 0,
-      max: 0.025,
-      step: 0.0001,
     });
     fog
       .addBinding(config, "fogEnabled", {
