@@ -1,34 +1,26 @@
 import {
-  attribute,
-  instanceIndex,
+  mix,
   normalMap,
   positionGeometry,
   positionLocal,
   sin,
   smoothstep,
-  storage,
   texture,
   uv,
   vec2,
   vec3,
 } from "three/tsl";
-import {
-  MeshLambertNodeMaterial,
-  type StorageInstancedBufferAttribute,
-} from "three/webgpu";
+import { MeshLambertNodeMaterial } from "three/webgpu";
 import { assets } from "../../systems";
 import { toggleWireframe } from "../../systems/rendering/WireframeMaterials";
-import { gameTime } from "../../systems/time/gameTime";
 import { VSMReceiverLambertMaterial } from "../../systems/vsm/VSMReceiverMaterials";
+import { computeGust } from "../environment/wind";
 import { uniforms } from "./spruceTreesConfig";
 
 export class SpruceTreesCanopyMaterial extends MeshLambertNodeMaterial {
-  constructor(matrices: StorageInstancedBufferAttribute) {
+  constructor() {
     super();
     this.forceSinglePass = true;
-
-    const windWeight = attribute<"float">("_windweight");
-    const branchSway = attribute<"vec4">("branchSway");
 
     const diffuse = texture(assets.resources.spruceCanopyDiffuse, uv());
     this.colorNode = diffuse.rgb.mul(uniforms.uCanopyDiffuseScale);
@@ -36,40 +28,28 @@ export class SpruceTreesCanopyMaterial extends MeshLambertNodeMaterial {
     this.alphaTest = 0.35;
     this.alphaToCoverage = true;
 
-    const reach = smoothstep(0.65, 3, positionGeometry.xz.length());
-    const time = gameTime.mul(uniforms.uCanopySwaySpeed);
-    const breezeUv = positionLocal.xz
-      .mul(0.012)
-      .add(vec2(0.031, -0.019).mul(time));
-    const breeze = texture(assets.resources.noiseAtlas, breezeUv, 2);
-    const phase = time
-      .mul(branchSway.z)
-      .add(branchSway.w)
-      .add(breeze.g.mul(1.4));
-    const swing = sin(
-      vec3(phase, phase.mul(1.61).add(2), phase.mul(1.23).add(1.4)),
-    );
-    const instanceMatrix = storage(matrices, "mat4", matrices.count)
-      .toReadOnly()
-      .element(instanceIndex);
-    const heading = vec3(branchSway.x, 0, branchSway.y).transformDirection(
-      instanceMatrix,
-    );
-    const acrossBranch = vec3(heading.z.negate(), 0, heading.x);
-    const ambientSway = acrossBranch
-      .mul(swing.x)
-      .add(vec3(0, swing.y.mul(0.48), 0))
-      .add(heading.mul(swing.z.mul(0.35)))
-      .mul(breeze.r.mul(0.1).add(0.12))
-      .mul(smoothstep(0, 1, windWeight));
+    const distanceFromTrunk = positionGeometry.xz.length();
+    const reach = smoothstep(0.65, 3, distanceFromTrunk);
+    const canopyXZ = positionLocal.xz;
+    const gust = computeGust(canopyXZ);
+    const gustShare = mix(0.4, 1, gust);
+
+    const waveOffset = canopyXZ.dot(vec2(0.11, 0.07));
+    const phase = uniforms.uCanopySwayPhase.sub(waveOffset);
+    const verticalPhase = phase.mul(1.61).add(2);
+    const crossPhase = phase.mul(1.23).add(1.4);
+    const swingPhases = vec3(phase, verticalPhase, crossPhase);
+    const swing = sin(swingPhases).mul(vec3(1, 0.48, 1));
+    const ambientStrength = gustShare.mul(uniforms.uCanopyAmbientAmount);
+    const ambientSway = swing.mul(ambientStrength);
 
     const { uCanopyWind } = uniforms;
-    const gustStrength = breeze.r
-      .mul(0.15)
-      .add(0.25)
-      .mul(windWeight.mul(windWeight).mul(0.55).add(0.45));
-    const gustSway = vec3(uCanopyWind.x, 0, uCanopyWind.y).mul(gustStrength);
-    this.positionNode = positionLocal.add(ambientSway.add(gustSway).mul(reach));
+    const windPush = vec3(uCanopyWind.x, 0, uCanopyWind.y);
+    const gustStrength = gustShare.mul(uniforms.uCanopyGustAmount);
+    const gustSway = windPush.mul(gustStrength);
+
+    const sway = ambientSway.add(gustSway).mul(reach);
+    this.positionNode = positionLocal.add(sway);
   }
 
   toggleWireframe() {
@@ -81,11 +61,11 @@ export class SpruceTreesBarkMaterial extends VSMReceiverLambertMaterial {
   constructor() {
     super();
     this.forceSinglePass = true;
-    const _uv = uv().mul(uniforms.uBarkUvScale);
-    const diffuse = texture(assets.resources.spruceBarkDiffuse, _uv);
+    const barkUv = uv().mul(uniforms.uBarkUvScale);
+    const diffuse = texture(assets.resources.spruceBarkDiffuse, barkUv);
     this.colorNode = diffuse.rgb.mul(uniforms.uBarkDiffuseScale);
 
-    const normal = texture(assets.resources.spruceBarkNormal, _uv);
+    const normal = texture(assets.resources.spruceBarkNormal, barkUv);
     this.normalNode = normalMap(normal, uniforms.uBarkNormalScale);
   }
 }

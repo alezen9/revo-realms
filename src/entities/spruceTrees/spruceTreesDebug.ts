@@ -1,5 +1,5 @@
 import { debugPanel } from "../../systems";
-import { uniforms } from "./spruceTreesConfig";
+import { canopySway, uniforms } from "./spruceTreesConfig";
 import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
 
 export const debugSpruceTrees = (materials: WireframeToggle[]) => {
@@ -20,8 +20,20 @@ export const debugSpruceTrees = (materials: WireframeToggle[]) => {
     label: "Diffuse scale",
     min: 0,
   });
-  canopy.addBinding(uniforms.uCanopySwaySpeed, "value", {
+  canopy.addBinding(canopySway, "speed", {
     label: "Sway speed",
+    min: 0,
+  });
+  canopy.addBinding(canopySway, "windSpeedup", {
+    label: "Sway speedup in wind",
+    min: 0,
+  });
+  canopy.addBinding(uniforms.uCanopyAmbientAmount, "value", {
+    label: "Ambient sway",
+    min: 0,
+  });
+  canopy.addBinding(uniforms.uCanopyGustAmount, "value", {
+    label: "Wind push",
     min: 0,
   });
 
