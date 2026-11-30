@@ -71,23 +71,11 @@ export const debugGrass = (
   });
 
   const wind = folder.addFolder({ title: "Wind" });
-  wind.addBinding(uniforms.uAmbientAmount, "value", {
-    label: "Ambient amount",
+  wind.addBinding(uniforms.uWindDrag, "value", {
+    label: "Drag",
     min: 0,
-    max: 1,
-    step: 0.01,
-  });
-  wind.addBinding(uniforms.uAmbientSpeed, "value", {
-    label: "Ambient speed",
-    min: 0,
-    max: 10,
-    step: 0.05,
-  });
-  wind.addBinding(uniforms.uDirectionalStrength, "value", {
-    label: "Directional strength",
-    min: 0,
-    max: 10,
-    step: 0.05,
+    max: 0.3,
+    step: 0.005,
   });
   wind.addBinding(gustUniforms.uGustTravelSpeed, "value", {
     label: "Gust travel speed",

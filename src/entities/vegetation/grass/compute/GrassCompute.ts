@@ -27,7 +27,7 @@ import {
   type Node,
   type StorageBufferNode,
 } from "three/webgpu";
-import { assets, stage } from "../../../../systems";
+import { assets, environment, stage } from "../../../../systems";
 import { isVegetationSphereVisible } from "../../culling";
 import { config, uniforms } from "../grassConfig";
 import { packBlade, visibilityLayout } from "../grassData";
@@ -44,8 +44,7 @@ import {
   computeWindResponse,
   getBladeLocalOffset,
 } from "./blade";
-import { computeGust } from "../../wind";
-import { computeAmbientPush, computeWindPush } from "./wind";
+import { computeWindPush, computeWindVelocity } from "./wind";
 import { selectClumpLod } from "./lod";
 
 const {
@@ -225,8 +224,11 @@ export class GrassCompute {
     const visibleBits = uint(0).toVar();
     const visibleBladeCount = uint(0).toVar();
     const tallestVisibleScale = float(0).toVar();
-    const gust = computeGust(rootXZ).toVar();
-    const ambientPush = computeAmbientPush(rootXZ, gust).toVar();
+    const windFieldUv = rootXZ
+      .sub(environment.uWindTravel)
+      .div(environment.uWindFieldSize);
+    const windSample = this.noiseAtlas.sample(windFieldUv);
+    const windVelocity = computeWindVelocity(windSample).toVar();
 
     Loop(
       { start: 0, end: BLADES_PER_CLUMP, type: "uint" },
@@ -265,10 +267,10 @@ export class GrassCompute {
             bladeScale,
             bladeSeed,
           );
+          const windResponse = computeWindResponse(bladeScale);
           const windPush = computeWindPush(
-            ambientPush,
-            gust,
-            computeWindResponse(bladeScale),
+            windVelocity,
+            windResponse,
             bladeSeed,
           ).toVar();
           const pushXZ = restLean.add(windPush).toVar();

@@ -13,6 +13,7 @@ import { Graphics } from "./rendering/Graphics";
 import { Stage } from "./scene/Stage";
 import { GameClock } from "./time/GameClock";
 import { Wind } from "./world/Wind";
+import { Environment } from "./world/Environment";
 import { PipelineWarmup } from "./rendering/PipelineWarmup";
 import { DebugPanel } from "./debug/DebugPanel";
 import { PerformanceMonitor } from "./monitoring/PerformanceMonitor";
@@ -43,6 +44,7 @@ const init = () => {
   const frogSpots = new FrogSpots();
   const lighting = new Lighting(stage, debugPanel, eventBus, assets);
   const wind = new Wind(eventBus, landmarks);
+  const environment = new Environment(eventBus, wind, debugPanel);
   return {
     eventBus,
     frameScheduler,
@@ -61,6 +63,7 @@ const init = () => {
     gameClock,
     landmarks,
     frogSpots,
+    environment,
     wind,
   };
 };
@@ -83,5 +86,6 @@ export const {
   gameClock,
   landmarks,
   frogSpots,
+  environment,
   wind,
 } = init();

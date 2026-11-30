@@ -41,7 +41,6 @@ export const config = {
   CLUMP_SPACING,
   CLUMP_LOCAL_RADIUS,
   WORKGROUP_SIZE: 64,
-  WIND_RESPONSE_SECONDS: 0.15,
   MIN_VISIBLE_SCALE: 0.15,
   EDGE_GROWTH: { sparse: 0.05, full: 0.22 },
   STOCHASTIC_HYSTERESIS: 0.11,
@@ -72,7 +71,6 @@ export const uniforms = {
   uPlayerPosition: uniform(new Vector3(0, 0, 0)),
   uRenderCameraPosition: uniform(new Vector3()),
   uIsGrounded: uniform(false),
-  uDirectionalWind: uniform(new Vector2()),
 
   uBladeWidth: uniform(0.06),
   uWidthFarGain: uniform(4),
@@ -85,10 +83,7 @@ export const uniforms = {
   uTuftSpread: uniform(0.25),
   uBladeDroop: uniform(0.5),
 
-  uAmbientAmount: uniform(1),
-  uAmbientSpeed: uniform(1.6),
-  uAmbientPhase: uniform(0),
-  uDirectionalStrength: uniform(4.5),
+  uWindDrag: uniform(0.05),
 
   uTrailRadius: uniform(0.65),
   uTrailRemainingHeight: uniform(0.15),

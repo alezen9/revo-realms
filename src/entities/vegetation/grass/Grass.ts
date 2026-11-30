@@ -6,7 +6,6 @@ import {
   graphics,
   eventBus,
   performanceMonitor,
-  wind,
 } from "../../../systems";
 import { config, uniforms } from "./grassConfig";
 import { debugGrass } from "./grassDebug";
@@ -20,7 +19,7 @@ const UINT32_BYTE_SIZE = Uint32Array.BYTES_PER_ELEMENT;
 const INDIRECT_FIRST_INSTANCE_FEATURE = "indirect-first-instance";
 const INDIRECT_DRAW_BYTE_LENGTH =
   config.LOD_COUNT * config.INDIRECT_ARGS_STRIDE * UINT32_BYTE_SIZE;
-const { TRAIL_MAX_SWEEP, WIND_RESPONSE_SECONDS } = config;
+const { TRAIL_MAX_SWEEP } = config;
 
 export class Grass {
   private compute = new GrassCompute();
@@ -101,15 +100,6 @@ export class Grass {
       this.computeTask.init();
       return;
     }
-
-    const windResponse = -Math.expm1(-delta / WIND_RESPONSE_SECONDS);
-    uniforms.uDirectionalWind.value
-      .multiplyScalar(1 - windResponse)
-      .addScaledVector(
-        wind.uDirection.value,
-        wind.uIntensityDirectional.value * windResponse,
-      );
-    uniforms.uAmbientPhase.value += uniforms.uAmbientSpeed.value * delta;
 
     const trailStart = uniforms.uTrailStart.value;
     const sweepX = player.position.x - trailStart.x;
