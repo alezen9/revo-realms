@@ -22,7 +22,7 @@ import {
 } from "three/tsl";
 import { assets } from "../../systems";
 import { gameDeltaTime, gameTime } from "../../systems/time/gameTime";
-import { sampleTerrainHeight } from "../environment/terrain";
+import { sampleTerrainHeight } from "../vegetation/terrain";
 import { realmConfig } from "../realmConfig";
 import { config, uniforms } from "./butterfliesConfig";
 

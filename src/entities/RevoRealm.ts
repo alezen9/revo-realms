@@ -1,7 +1,7 @@
-import { startEnvironmentWind } from "./environment/wind";
+import { startEnvironmentWind } from "./vegetation/wind";
 import { Terrain } from "./terrain/Terrain";
-import { Grass } from "./environment/grass/Grass";
-import { Flowers } from "./environment/flowers/Flowers";
+import { Grass } from "./vegetation/grass/Grass";
+import { Flowers } from "./vegetation/flowers/Flowers";
 import { Butterflies } from "./butterflies/Butterflies";
 import { SpruceTrees } from "./spruceTrees/SpruceTrees";
 import { WindParticles } from "./windParticles/WindParticles";

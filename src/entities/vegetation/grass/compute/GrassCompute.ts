@@ -28,7 +28,7 @@ import {
   type StorageBufferNode,
 } from "three/webgpu";
 import { assets, stage } from "../../../../systems";
-import { isEnvironmentSphereVisible } from "../../culling";
+import { isVegetationSphereVisible } from "../../culling";
 import { config, uniforms } from "../grassConfig";
 import { packBlade, visibilityLayout } from "../grassData";
 import {
@@ -195,7 +195,7 @@ export class GrassCompute {
     const boundsRadius = maxBladeReach
       .add(maxBladeWidth)
       .add(CLUMP_LOCAL_RADIUS);
-    const isInFrustum = isEnvironmentSphereVisible(clumpPosition, boundsRadius);
+    const isInFrustum = isVegetationSphereVisible(clumpPosition, boundsRadius);
     const hasGrass = step(MIN_VISIBLE_SCALE, maxBladeScale);
 
     If(isInFrustum.mul(hasGrass).equal(0), () => {

@@ -19,7 +19,7 @@ import {
 import type { Node } from "three/webgpu";
 import { wind } from "../../systems";
 import { gameTime } from "../../systems/time/gameTime";
-import { sampleTerrainHeight } from "../environment/terrain";
+import { sampleTerrainHeight } from "../vegetation/terrain";
 import { config, uniforms } from "./windStreaksConfig";
 
 const {

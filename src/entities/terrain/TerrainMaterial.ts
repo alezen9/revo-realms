@@ -22,10 +22,10 @@ import {
   GRASS_COLOR,
   GRASS_DIRECT_SUN,
   shadeGrassGround,
-} from "../environment/grass/material/shading";
+} from "../vegetation/grass/material/shading";
 import { assets } from "../../systems";
 import { gameTime } from "../../systems/time/gameTime";
-import { computeMapUvByPosition } from "../environment/terrain";
+import { computeMapUvByPosition } from "../vegetation/terrain";
 import { config, uniforms } from "./terrainConfig";
 
 const { GRASS_GROUND_SOFTNESS } = config;

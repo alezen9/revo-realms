@@ -19,7 +19,7 @@ import { gameTime } from "../../systems/time/gameTime";
 import {
   computeMapUvByPosition,
   sampleTerrainHeight,
-} from "../environment/terrain";
+} from "../vegetation/terrain";
 import { config, uniforms } from "./windParticlesConfig";
 
 const {

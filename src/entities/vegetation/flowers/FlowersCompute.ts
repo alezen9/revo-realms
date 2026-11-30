@@ -26,8 +26,8 @@ import {
 } from "../../../shaders/packing";
 import { computeMapUvByPosition, sampleTerrainHeight } from "../terrain";
 import { computeGust } from "../wind";
-import { wrapEnvironmentOffset } from "../placement";
-import { isEnvironmentSphereVisible } from "../culling";
+import { wrapVegetationOffset } from "../placement";
+import { isVegetationSphereVisible } from "../culling";
 import { config, uniforms } from "./flowersConfig";
 import type { FlowersPetalsCompute } from "./FlowersPetalsCompute";
 
@@ -110,7 +110,7 @@ export class FlowersCompute {
 
   private updateFlowers = () => {
     const data = this.data1.element(instanceIndex);
-    const offset = wrapEnvironmentOffset(
+    const offset = wrapVegetationOffset(
       vec2(data.x, data.y),
       uniforms.uPlayerDeltaXZ,
       float(TILE_SIZE),
@@ -153,7 +153,7 @@ export class FlowersCompute {
       )
       .mul(growthBound);
     const boundsRadius = halfHeight.add(flowerRadius).add(maxSway);
-    const isVisible = isEnvironmentSphereVisible(center, boundsRadius);
+    const isVisible = isVegetationSphereVisible(center, boundsRadius);
 
     If(isVisible.equal(0), () => {
       Return();

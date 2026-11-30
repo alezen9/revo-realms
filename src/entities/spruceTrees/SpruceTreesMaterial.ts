@@ -14,7 +14,7 @@ import { MeshLambertNodeMaterial } from "three/webgpu";
 import { assets } from "../../systems";
 import { toggleWireframe } from "../../systems/rendering/WireframeMaterials";
 import { VSMReceiverLambertMaterial } from "../../systems/vsm/VSMReceiverMaterials";
-import { computeGust } from "../environment/wind";
+import { computeGust } from "../vegetation/wind";
 import { uniforms } from "./spruceTreesConfig";
 
 export class SpruceTreesCanopyMaterial extends MeshLambertNodeMaterial {

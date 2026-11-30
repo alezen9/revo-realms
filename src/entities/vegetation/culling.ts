@@ -5,7 +5,7 @@ import { computeSphereFrustumVisibility } from "../../shaders/frustum";
 
 const CULL_PADDING = 0.5;
 
-export const isEnvironmentSphereVisible = Fn<
+export const isVegetationSphereVisible = Fn<
   [center: Node<"vec3">, radius: Node<"float">],
   Node<"float">
 >(([center, radius]) =>
