@@ -9,8 +9,8 @@ import {
 } from "three";
 import { type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import terrainModelUrl from "/models/terrain.glb?url";
-import pineModelUrl from "/models/pine.glb?url";
-import pinesPlacementsUrl from "/models/pines-placements.bin?url";
+import spruceModelUrl from "/models/spruce.glb?url";
+import sprucePlacementsUrl from "/models/spruce-placements.bin?url";
 import leviathanAxeModelUrl from "/models/leviathan-axe.glb?url";
 import dragonSlayerModelUrl from "/models/dragon-slayer.glb?url";
 import yoruModelUrl from "/models/yoru.glb?url";
@@ -74,9 +74,9 @@ import reedsDiffuseUrl from "/textures/new-world/reeds/reeds-diffuse.ktx2?url";
 import seaweedDiffuseUrl from "/textures/new-world/seaweed/seaweed-diffuse.ktx2?url";
 import waterLilyNormalUrl from "/textures/new-world/water-lily/water-lily-normal.ktx2?url";
 import waterLilyDiffuseUrl from "/textures/new-world/water-lily/water-lily-diffuse.ktx2?url";
-import pineCanopyDiffuseUrl from "/textures/new-world/pine/pine-canopy-diffuse.ktx2?url";
-import pineBarkDiffuseUrl from "/textures/new-world/pine/pine-bark-diffuse.ktx2?url";
-import pineBarkNormalUrl from "/textures/new-world/pine/pine-bark-normal.ktx2?url";
+import spruceCanopyDiffuseUrl from "/textures/new-world/spruce/spruce-canopy-diffuse.ktx2?url";
+import spruceBarkDiffuseUrl from "/textures/new-world/spruce/spruce-bark-diffuse.ktx2?url";
+import spruceBarkNormalUrl from "/textures/new-world/spruce/spruce-bark-normal.ktx2?url";
 import butterfliesDiffuseUrl from "/textures/new-world/butterflies/butterflies-diffuse.ktx2?url";
 import noiseAtlasUrl from "/textures/new-world/noise/noise-atlas.ktx2?url";
 
@@ -133,7 +133,7 @@ export type ResourceRaw =
 
 export const manifest = [
   { name: "terrainModel", url: terrainModelUrl, type: "gltf" },
-  { name: "pineModel", url: pineModelUrl, type: "gltf" },
+  { name: "spruceModel", url: spruceModelUrl, type: "gltf" },
   { name: "leviathanAxeModel", url: leviathanAxeModelUrl, type: "gltf" },
   { name: "dragonSlayerModel", url: dragonSlayerModelUrl, type: "gltf" },
   { name: "dragonBallsModel", url: dragonBallsModelUrl, type: "gltf" },
@@ -161,7 +161,7 @@ export const manifest = [
     url: expedition33FlagModelUrl,
     type: "gltf",
   },
-  { name: "pinesPlacements", url: pinesPlacementsUrl, type: "binary" },
+  { name: "sprucePlacements", url: sprucePlacementsUrl, type: "binary" },
   {
     name: "noiseAtlas", // super_noise_low / super_perlin / grainy / cracks
     url: noiseAtlasUrl,
@@ -361,22 +361,22 @@ export const manifest = [
   },
 
   {
-    name: "pineCanopyDiffuse",
-    url: pineCanopyDiffuseUrl,
+    name: "spruceCanopyDiffuse",
+    url: spruceCanopyDiffuseUrl,
     type: "ktx2",
     flipY: false,
   },
   {
-    name: "pineBarkDiffuse",
-    url: pineBarkDiffuseUrl,
+    name: "spruceBarkDiffuse",
+    url: spruceBarkDiffuseUrl,
     type: "ktx2",
     flipY: false,
     wrap: true,
     colorSpace: SRGBColorSpace,
   },
   {
-    name: "pineBarkNormal",
-    url: pineBarkNormalUrl,
+    name: "spruceBarkNormal",
+    url: spruceBarkNormalUrl,
     type: "ktx2",
     flipY: false,
     wrap: true,

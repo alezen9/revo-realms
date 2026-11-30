@@ -3,7 +3,7 @@ import { Matrix4, Quaternion, Vector3 } from "three";
 import { physicsWorld } from "../../systems";
 import { RevoColliderType } from "../../systems/physics/colliderTypes";
 
-export const createPineTreesColliders = (
+export const createSpruceTreesColliders = (
   colliderMatrix: Matrix4,
   matrices: Float32Array,
 ) => {

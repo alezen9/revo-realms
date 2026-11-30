@@ -1,10 +1,10 @@
 import { debugPanel } from "../../systems";
-import { uniforms } from "./pineTreesConfig";
+import { uniforms } from "./spruceTreesConfig";
 import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
 
-export const debugPineTrees = (materials: WireframeToggle[]) => {
+export const debugSpruceTrees = (materials: WireframeToggle[]) => {
   const folder = debugPanel.world.addFolder({
-    title: "Pine trees",
+    title: "Spruce trees",
     expanded: false,
   });
   const wireframe = { isEnabled: false };
@@ -39,22 +39,6 @@ export const debugPineTrees = (materials: WireframeToggle[]) => {
   });
   bark.addBinding(uniforms.uBarkNormalScale, "value", {
     label: "Normal scale",
-    min: 0,
-  });
-
-  const trunk = folder.addFolder({
-    title: "Trunk",
-  });
-  trunk.addBinding(uniforms.uTrunkSwaySpeed, "value", {
-    label: "Sway speed",
-    min: 0,
-  });
-  trunk.addBinding(uniforms.uTrunkSway, "value", {
-    label: "Sway",
-    min: 0,
-  });
-  trunk.addBinding(uniforms.uGustLean, "value", {
-    label: "Gust lean",
     min: 0,
   });
 };

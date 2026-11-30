@@ -86,7 +86,7 @@ export const uniforms = {
   uBladeDroop: uniform(0.5),
 
   uAmbientAmount: uniform(1),
-  uAmbientSpeed: uniform(2.2),
+  uAmbientSpeed: uniform(1.6),
   uAmbientPhase: uniform(0),
   uDirectionalStrength: uniform(4.5),
 

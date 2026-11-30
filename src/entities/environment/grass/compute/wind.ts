@@ -1,40 +1,31 @@
-import { Fn, TWO_PI, mix, sin, vec2 } from "three/tsl";
+import { Fn, mix, sin, vec2 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import { uniforms } from "../grassConfig";
 
+export const computeAmbientPush = Fn<
+  [clumpXZ: Node<"vec2">, gust: Node<"float">],
+  Node<"vec2">
+>(([clumpXZ, gust]) => {
+  // fixed world-space waves keep their phase when navigation wind changes direction
+  const phase = uniforms.uAmbientPhase;
+  const swellPhase = clumpXZ.dot(vec2(0.08, -0.42)).sub(phase);
+  const ripplePhase = clumpXZ.dot(vec2(0.26, -0.24)).sub(phase.mul(0.71));
+  const ripple = sin(ripplePhase);
+  const swell = sin(swellPhase.add(ripple.mul(0.45)));
+  return vec2(ripple.mul(0.264), swell.mul(-0.6))
+    .mul(uniforms.uAmbientAmount)
+    .mul(mix(0.45, 0.9, gust));
+});
+
 export const computeWindPush = Fn<
   [
-    bladeXZ: Node<"vec2">,
+    ambientPush: Node<"vec2">,
     gust: Node<"float">,
     windResponse: Node<"float">,
     bladeSeed: Node<"float">,
   ],
   Node<"vec2">
->(([bladeXZ, gust, windResponse, bladeSeed]) => {
-  // ambient phase must not rotate across the map when navigation changes wind.
-  const downwindDistance = bladeXZ.y.negate();
-  const crossDistance = bladeXZ.x;
-  const bladeLag = bladeSeed.mul(TWO_PI);
-  const bladePace = mix(0.8, 1.2, bladeSeed);
-
-  const swellPhase = downwindDistance
-    .mul(0.3)
-    .sub(uniforms.uAmbientPhase.mul(bladePace))
-    .add(bladeLag);
-  const ripplePhase = downwindDistance
-    .mul(0.8)
-    .add(crossDistance.mul(0.5))
-    .sub(uniforms.uAmbientPhase.mul(1.7))
-    .add(bladeLag.mul(2));
-  const crossPhase = swellPhase.mul(0.6).add(crossDistance.mul(0.2));
-
-  const downwindSway = sin(swellPhase).mul(0.4).add(sin(ripplePhase).mul(0.2));
-  const crossSway = sin(crossPhase).mul(0.6);
-  const swayEnvelope = mix(0.35, 1, gust);
-  const ambientPush = vec2(crossSway, downwindSway.negate())
-    .mul(uniforms.uAmbientAmount)
-    .mul(swayEnvelope);
-
+>(([ambientPush, gust, windResponse, bladeSeed]) => {
   const bladeStrength = mix(0.7, 1.3, bladeSeed);
   const directionalAmount = uniforms.uDirectionalStrength
     .mul(gust)

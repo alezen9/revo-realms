@@ -59,7 +59,7 @@ import {
   getBladeLocalOffset,
 } from "./blade";
 import { computeGust } from "../../wind";
-import { computeWindPush } from "./wind";
+import { computeAmbientPush, computeWindPush } from "./wind";
 import { selectClumpLod } from "./lod";
 
 const {
@@ -265,6 +265,7 @@ const updateClumps = Fn<
     const visibleBladeCount = uint(0).toVar();
     const tallestVisibleScale = float(0).toVar();
     const gust = computeGust(rootXZ).toVar();
+    const ambientPush = computeAmbientPush(rootXZ, gust).toVar();
 
     Loop(
       { start: 0, end: BLADES_PER_CLUMP, type: "uint" },
@@ -304,7 +305,7 @@ const updateClumps = Fn<
             bladeSeed,
           );
           const windPush = computeWindPush(
-            bladeXZ,
+            ambientPush,
             gust,
             computeWindResponse(bladeScale),
             bladeSeed,

@@ -65,8 +65,8 @@ export const getGrassPositioning = (compute: GrassCompute) => {
     .div(bladeLength.mul(2))
     .mul(uniforms.uBendDropStrength);
 
-  const bendShape = bladeHeight.mul(
-    bladeHeight.mul(1 - BEND_CONTROL_POINT * 2).add(BEND_CONTROL_POINT * 2),
+  const bendShape = bladeHeightSquared.mul(
+    bladeHeight.mul(1 - BEND_CONTROL_POINT * 3).add(BEND_CONTROL_POINT * 3),
   );
 
   const bendOffset = vec3(leanXZ.x, bendDrop.negate(), leanXZ.y).mul(bendShape);

@@ -13,5 +13,5 @@ export const config = {
 export const uniforms = {
   uDiffuseScale: uniform(1),
   uShadeDepth: uniform(0.8),
-  uUvScale: uniform(1.25),
+  uUvScale: uniform(0.25),
 };
