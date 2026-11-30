@@ -78,6 +78,7 @@ const MAX_RECEIVER_SLOPE = 4;
 const GOLDEN_ANGLE = 2.399963;
 const SURFACE_SPLIT_RATIO = 0.01;
 const MIN_DETERMINANT = 1e-12;
+const MIN_SHADOW_SUN_HEIGHT = Math.sin((2 * Math.PI) / 180);
 
 const getReceiverSlope = (lightPosition: Vec2Node, worldHeight: FloatNode) => {
   const lightDx = dFdx(lightPosition);
@@ -304,7 +305,7 @@ export class VSMSampler {
     };
     const isShadowReady = this.staticPool.isReady.greaterThan(0);
     const isSurface = sceneDepth.lessThan(1);
-    const isSunUp = sunDirection.y.lessThan(-0.25);
+    const isSunUp = sunDirection.y.lessThan(-MIN_SHADOW_SUN_HEIGHT);
     const isInside = isShadowReady.and(isSurface).and(isSunUp);
     const visibility = float(1).toVar();
     const hasCasters = bool(false).toVar();
