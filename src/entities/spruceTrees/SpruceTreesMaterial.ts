@@ -9,15 +9,13 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
-import { MeshLambertNodeMaterial } from "three/webgpu";
 import { assets, environment } from "../../systems";
 import { gameTime } from "../../systems/time/gameTime";
 import { computeWindFieldUv, computeWindVelocity } from "../../shaders/wind";
-import { toggleWireframe } from "../../systems/rendering/WireframeMaterials";
 import { VSMReceiverLambertMaterial } from "../../systems/vsm/VSMReceiverMaterials";
 import { uniforms } from "./spruceTreesConfig";
 
-export class SpruceTreesCanopyMaterial extends MeshLambertNodeMaterial {
+export class SpruceTreesCanopyMaterial extends VSMReceiverLambertMaterial {
   constructor() {
     super();
     this.forceSinglePass = true;
@@ -52,10 +50,6 @@ export class SpruceTreesCanopyMaterial extends MeshLambertNodeMaterial {
 
     const canopyPush = lean.add(sway).mul(reach);
     this.positionNode = positionLocal.add(vec3(canopyPush.x, 0, canopyPush.y));
-  }
-
-  toggleWireframe() {
-    toggleWireframe(this);
   }
 }
 

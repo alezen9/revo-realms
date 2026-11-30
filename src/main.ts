@@ -6,6 +6,7 @@ import { TOOLING_FLAGS } from "./systems/debug/toolingFlags";
 import {
   assets,
   debugPanel,
+  environment,
   eventBus,
   graphics,
   lighting,
@@ -26,7 +27,12 @@ const setupSystemsAsync = async () => {
   await performanceMonitor.initAsync();
   eventBus.emit("engine-loading-core-progress", 25);
   await Promise.all([physicsWorld.initAsync(), assets.initAsync(graphics)]);
-  graphics.initFramePipeline({ lighting, assets, performanceMonitor });
+  graphics.initFramePipeline({
+    lighting,
+    environment,
+    assets,
+    performanceMonitor,
+  });
   eventBus.emit("engine-loading-core-progress", 75);
   sound
     .initAsync()

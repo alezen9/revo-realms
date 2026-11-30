@@ -18,7 +18,11 @@ import {
 } from "three/tsl";
 import type { Node, StorageArrayElementNode } from "three/webgpu";
 import { assets, environment } from "../../../systems";
-import { computeWindFieldUv, computeWindVelocity } from "../../../shaders/wind";
+import {
+  computeMaxWindSpeed,
+  computeWindFieldUv,
+  computeWindVelocity,
+} from "../../../shaders/wind";
 import {
   packUnit,
   packUnits,
@@ -144,23 +148,15 @@ export class FlowersCompute {
       .add(uniforms.uWindVerticalBobStrength.mul(growthBound));
     const halfHeight = baseHeight.add(maxBob).add(flowerRadius).mul(0.5);
     const center = vec3(worldPos.x, yOffset.add(halfHeight), worldPos.z);
-    const windFieldUv = computeWindFieldUv(
-      worldPos.xz,
-      environment.uWindTravel,
-      environment.uWindFieldSize,
-    );
-    const windSample = texture(assets.resources.noiseAtlas, windFieldUv);
-    const windVelocity = computeWindVelocity(
-      windSample,
+    const maxWindSpeed = computeMaxWindSpeed(
       environment.uWindVelocity,
       environment.uWindVariation,
-    ).toVar();
-    const windSpeed = windVelocity.length();
-    const maxLean = windSpeed
-      .mul(windSpeed)
+    );
+    const maxLean = maxWindSpeed
+      .mul(maxWindSpeed)
       .mul(uniforms.uWindDrag)
       .mul(MAX_LEAN_FACTOR);
-    const maxSwing = windSpeed
+    const maxSwing = maxWindSpeed
       .mul(uniforms.uWindSwayAmount)
       .mul(MAX_SWAY_FACTOR);
     const maxSway = maxLean.add(maxSwing).mul(growthBound);
@@ -193,6 +189,17 @@ export class FlowersCompute {
       Return();
     });
 
+    const windFieldUv = computeWindFieldUv(
+      worldPos.xz,
+      environment.uWindTravel,
+      environment.uWindFieldSize,
+    );
+    const windSample = texture(assets.resources.noiseAtlas, windFieldUv);
+    const windVelocity = computeWindVelocity(
+      windSample,
+      environment.uWindVelocity,
+      environment.uWindVariation,
+    ).toVar();
     const drawIndex = atomicAdd(this.visibleCount, 1);
     this.data2.element(drawIndex).assign(instanceIndex);
     this.data3.element(drawIndex).assign(windVelocity);

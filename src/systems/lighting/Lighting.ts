@@ -1,6 +1,7 @@
 import {
   Color,
   DirectionalLight,
+  MathUtils,
   FogExp2,
   HemisphereLight,
   Object3D,
@@ -96,7 +97,13 @@ export class Lighting {
   };
 
   private syncSun() {
-    const { sunDirection, sunLightTint, skyLightRatio } = this.environment;
+    const {
+      sunDirection,
+      sunLightTint,
+      skyLightRatio,
+      cloudCover,
+      cloudTransmittance,
+    } = this.environment;
     this.sunDirection.copy(sunDirection).negate();
     this.sunDirectionXZ
       .set(this.sunDirection.x, this.sunDirection.z)
@@ -114,7 +121,18 @@ export class Lighting {
     this.directionalLight.color.copy(sunColor);
     this.directionalLight.intensity = config.directionalIntensity;
 
-    const hemiIntensity = config.hemiIntensity * skyLightRatio;
+    const clearSkyIntensity = config.hemiIntensity * skyLightRatio;
+    const sunLuminance =
+      sunColor.r * 0.2126 + sunColor.g * 0.7152 + sunColor.b * 0.0722;
+    const sunHeight = Math.max(sunDirection.y, 0);
+    const sunOnGround = config.directionalIntensity * sunHeight * sunLuminance;
+    const overcastSkyIntensity =
+      (clearSkyIntensity + sunOnGround) * cloudTransmittance;
+    const hemiIntensity = MathUtils.lerp(
+      clearSkyIntensity,
+      overcastSkyIntensity,
+      cloudCover,
+    );
     this.uHemiIntensity.value = hemiIntensity;
     this.hemisphereLight.intensity = hemiIntensity;
     this.fog.color.copy(config.fogColor).multiplyScalar(skyLightRatio);

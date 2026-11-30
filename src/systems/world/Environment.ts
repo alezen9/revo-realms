@@ -11,6 +11,13 @@ const DRY_AEROSOL_OPTICAL_DEPTH = 0.0685112;
 const DRY_HAZE_EXTINCTION_PER_METER = 0.0094855;
 const MIST_EXTINCTION_PER_METER = 0.085;
 const KOSCHMIEDER_CONTRAST = 3.912;
+const CLOUD_OPTICAL_DEPTH = 8;
+const NOISE_ATLAS_G_MIP3_QUANTILES = [
+  0, 0.373, 0.396, 0.404, 0.424, 0.431, 0.443, 0.451, 0.467, 0.471, 0.486,
+  0.498, 0.51, 0.514, 0.533, 0.541, 0.557, 0.576, 0.6, 0.627, 1,
+];
+
+export const CLOUD_NOISE_MIP_LEVEL = 3;
 
 const parameters = {
   airTemperatureInCelsius: 22,
@@ -20,6 +27,9 @@ const parameters = {
   windFieldSizeInMeters: 96,
   windVariationRatio: 0.1,
   cloudCoverRatio: 0.15,
+  cloudHeightInMeters: 300,
+  cloudFieldSizeInMeters: 1500,
+  cloudSpeedRatio: 0.7,
   precipitationRateInMillimetersPerHour: 0,
   sunAzimuthInDegrees: 135,
   sunElevationInDegrees: SUN_REFERENCE_ELEVATION_IN_DEGREES,
@@ -31,6 +41,10 @@ export class Environment {
   uWindTravel = uniform(new Vector2());
   uWindFieldSize = uniform(parameters.windFieldSizeInMeters);
   uWindVariation = uniform(parameters.windVariationRatio);
+  uCloudTravel = uniform(new Vector2());
+  uCloudHeight = uniform(parameters.cloudHeightInMeters);
+  uCloudFieldSize = uniform(parameters.cloudFieldSizeInMeters);
+  uCloudThreshold = uniform(1);
 
   relativeHumidityRatio = 0;
   visibilityInMeters = 0;
@@ -38,6 +52,8 @@ export class Environment {
   sunDirection = new Vector3();
   sunLightTint = new Vector3();
   skyLightRatio = 1;
+  cloudCover = 0;
+  cloudTransmittance = 1 / (1 + 0.1125 * CLOUD_OPTICAL_DEPTH);
 
   private wind: Wind;
   private aerosolOpticalDepth = 0;
@@ -69,7 +85,31 @@ export class Environment {
 
     this.deriveAir();
     this.deriveSun();
+    this.deriveClouds(delta);
   };
+
+  private deriveClouds(delta: number) {
+    const { cloudCoverRatio, ambientWindSpeedInMetersPerSecond } = parameters;
+    const cloudSpeed =
+      ambientWindSpeedInMetersPerSecond * parameters.cloudSpeedRatio;
+    this.uCloudTravel.value.addScaledVector(
+      this.wind.uDirection.value,
+      cloudSpeed * delta,
+    );
+    this.uCloudHeight.value = parameters.cloudHeightInMeters;
+    this.uCloudFieldSize.value = parameters.cloudFieldSizeInMeters;
+    this.cloudCover = cloudCoverRatio;
+
+    const lastIndex = NOISE_ATLAS_G_MIP3_QUANTILES.length - 1;
+    const quantilePosition = (1 - cloudCoverRatio) * lastIndex;
+    const lowerIndex = Math.floor(quantilePosition);
+    const upperIndex = Math.min(lowerIndex + 1, lastIndex);
+    this.uCloudThreshold.value = MathUtils.lerp(
+      NOISE_ATLAS_G_MIP3_QUANTILES[lowerIndex],
+      NOISE_ATLAS_G_MIP3_QUANTILES[upperIndex],
+      quantilePosition - lowerIndex,
+    );
+  }
 
   private deriveAir() {
     const { airTemperatureInCelsius, dewPointInCelsius } = parameters;
@@ -180,6 +220,32 @@ export class Environment {
       min: 0,
       max: 1,
       step: 0.01,
+    });
+
+    const clouds = folder.addFolder({ title: "Clouds" });
+    clouds.addBinding(parameters, "cloudCoverRatio", {
+      label: "Cover",
+      min: 0,
+      max: 1,
+      step: 0.01,
+    });
+    clouds.addBinding(parameters, "cloudHeightInMeters", {
+      label: "Height",
+      min: 50,
+      max: 2000,
+      step: 10,
+    });
+    clouds.addBinding(parameters, "cloudFieldSizeInMeters", {
+      label: "Field size",
+      min: 50,
+      max: 3000,
+      step: 10,
+    });
+    clouds.addBinding(parameters, "cloudSpeedRatio", {
+      label: "Speed ratio",
+      min: 0,
+      max: 10,
+      step: 0.1,
     });
 
     const sun = folder.addFolder({ title: "Sun" });

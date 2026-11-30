@@ -22,7 +22,9 @@ import {
   positionWorld,
   renderOutput,
   screenUV,
+  smoothstep,
   step,
+  texture,
   uint,
   uniform,
   uvec2,
@@ -34,6 +36,7 @@ import type { DebugFolder } from "../debug/DebugPanel";
 import type { ScenePass } from "../rendering/passes/ScenePass";
 import type { Assets } from "../assets/Assets";
 import type { Lighting } from "../lighting/Lighting";
+import { CLOUD_NOISE_MIP_LEVEL, type Environment } from "../world/Environment";
 import type { PerformanceMonitor } from "../monitoring/PerformanceMonitor";
 import {
   VSM_POOL_CAPACITY,
@@ -76,6 +79,8 @@ const CAMERA_FOOTPRINT_COLOR = vec3(1, 0.85, 0.1);
 const SUN_VIEW_DISTANCE = 3000;
 const SUN_VIEW_RANGE = 190;
 const SUN_VIEWS = new Set(["Sun view", "Sun view pages"]);
+const CLOUD_MIN_SUN_HEIGHT = 0.035;
+const CLOUD_EDGE_SOFTNESS = 0.05;
 
 const getOutlinedPageColor = (level: Node<"uint">, pageUv: Node<"vec2">) => {
   const levelHue = LEVEL_HUE_STEPS.mul(float(level)).fract();
@@ -94,6 +99,7 @@ const formatLegend = (entries: [color: string, meaning: string][]) => {
 
 export type VSMDependencies = {
   lighting: Lighting;
+  environment: Environment;
   assets: Assets;
   performanceMonitor: PerformanceMonitor;
 };
@@ -104,6 +110,7 @@ export class VSMPass {
   private scene: ScenePass;
   private camera: Camera;
   private lighting: Lighting;
+  private environment: Environment;
   private assets: Assets;
   private context: VSMContext;
   private pages: VSMPages;
@@ -135,11 +142,12 @@ export class VSMPass {
     camera: Camera,
     dependencies: VSMDependencies,
   ) {
-    const { lighting, assets, performanceMonitor } = dependencies;
+    const { lighting, environment, assets, performanceMonitor } = dependencies;
     this.renderer = renderer;
     this.scene = scene;
     this.camera = camera;
     this.lighting = lighting;
+    this.environment = environment;
     this.assets = assets;
     this.context = new VSMContext(renderer, lighting.uSunDir);
     this.context.setCamera(camera);
@@ -318,10 +326,38 @@ export class VSMPass {
   private resolveShadows(sceneColor: Node<"vec4">, uv: Node<"vec2">) {
     const visibility = this.sampler.resolveVisibility(uv);
     const directSun = this.scene.directSun.sample(uv).rgb;
-    const shadowVisibility = mix(float(1), visibility, this.uShadowIntensity);
+    const cloudLight = this.resolveCloudLight(uv);
+    const shadowVisibility = mix(
+      float(1),
+      visibility,
+      this.uShadowIntensity,
+    ).mul(cloudLight);
     const sunOcclusion = float(1).sub(shadowVisibility);
     const occludedSun = directSun.mul(sunOcclusion);
     return sceneColor.sub(vec4(occludedSun, 0)).max(0);
+  }
+
+  private resolveCloudLight(uv: Node<"vec2">) {
+    const { environment } = this;
+    const { worldPosition } = this.sampler.getReceiver(uv);
+    const towardSun = this.lighting.uSunDir.negate();
+    const sunHeight = towardSun.y.max(CLOUD_MIN_SUN_HEIGHT);
+    const heightToClouds = environment.uCloudHeight.sub(worldPosition.y);
+    const distanceToClouds = heightToClouds.div(sunHeight);
+    const cloudOffset = towardSun.xz.mul(distanceToClouds);
+    const cloudXZ = worldPosition.xz.add(cloudOffset);
+    const cloudUv = cloudXZ
+      .sub(environment.uCloudTravel)
+      .div(environment.uCloudFieldSize);
+    const cloudNoise = texture(this.assets.resources.noiseAtlas, cloudUv);
+    const cloudDensity = cloudNoise.level(float(CLOUD_NOISE_MIP_LEVEL)).g;
+    const threshold = environment.uCloudThreshold;
+    const cloudShadow = smoothstep(
+      threshold.sub(CLOUD_EDGE_SOFTNESS),
+      threshold.add(CLOUD_EDGE_SOFTNESS),
+      cloudDensity,
+    );
+    return float(1).sub(cloudShadow);
   }
 
   private getDebugPage() {
