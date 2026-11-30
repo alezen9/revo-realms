@@ -1,18 +1,14 @@
-import { InstancedMesh, MathUtils, type Mesh } from "three";
+import { InstancedMesh, type Mesh } from "three";
 import { texture } from "three/tsl";
-import type { State } from "../../Game";
-import { assets, eventBus, graphics, stage, wind } from "../../systems";
+import { assets, eventBus, graphics, stage } from "../../systems";
 import type { ComputeTask } from "../../systems/rendering/ComputeTask";
 import { createSpruceTreesColliders } from "./spruceTreesCollider";
 import { SpruceTreesCompute } from "./SpruceTreesCompute";
-import { canopySway, uniforms } from "./spruceTreesConfig";
 import { debugSpruceTrees } from "./spruceTreesDebug";
 import {
   SpruceTreesBarkMaterial,
   SpruceTreesCanopyMaterial,
 } from "./SpruceTreesMaterial";
-
-const WIND_RESPONSE = 8;
 
 export class SpruceTrees {
   private compute: SpruceTreesCompute;
@@ -70,18 +66,7 @@ export class SpruceTrees {
     return mesh;
   }
 
-  private onEngineUpdate = ({ delta }: State) => {
-    const { value: canopyWind } = uniforms.uCanopyWind;
-    const { value: direction } = wind.uDirection;
-    const { value: intensity } = wind.uIntensityDirectional;
-    const targetX = direction.x * intensity;
-    const targetZ = direction.y * intensity;
-    const windX = MathUtils.damp(canopyWind.x, targetX, WIND_RESPONSE, delta);
-    const windZ = MathUtils.damp(canopyWind.y, targetZ, WIND_RESPONSE, delta);
-    canopyWind.set(windX, windZ);
-
-    const windSpeedup = 1 + intensity * canopySway.windSpeedup;
-    uniforms.uCanopySwayPhase.value += canopySway.speed * windSpeedup * delta;
+  private onEngineUpdate = () => {
     this.computeTask.update();
   };
 }

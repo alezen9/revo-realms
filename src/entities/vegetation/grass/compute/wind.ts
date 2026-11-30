@@ -1,19 +1,6 @@
 import { Fn, mix } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { environment } from "../../../../systems";
 import { uniforms } from "../grassConfig";
-
-export const computeWindVelocity = Fn<[windSample: Node<"vec4">], Node<"vec2">>(
-  ([windSample]) => {
-    const meanSpeed = environment.uWindVelocity.length();
-    const variation = windSample.rg
-      .mul(2)
-      .sub(1)
-      .mul(meanSpeed)
-      .mul(environment.uWindVariation);
-    return environment.uWindVelocity.add(variation);
-  },
-);
 
 export const computeWindPush = Fn<
   [

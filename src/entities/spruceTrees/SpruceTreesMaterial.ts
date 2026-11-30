@@ -1,5 +1,4 @@
 import {
-  mix,
   normalMap,
   positionGeometry,
   positionLocal,
@@ -11,10 +10,11 @@ import {
   vec3,
 } from "three/tsl";
 import { MeshLambertNodeMaterial } from "three/webgpu";
-import { assets } from "../../systems";
+import { assets, environment } from "../../systems";
+import { gameTime } from "../../systems/time/gameTime";
+import { computeWindFieldUv, computeWindVelocity } from "../../shaders/wind";
 import { toggleWireframe } from "../../systems/rendering/WireframeMaterials";
 import { VSMReceiverLambertMaterial } from "../../systems/vsm/VSMReceiverMaterials";
-import { computeGust } from "../vegetation/wind";
 import { uniforms } from "./spruceTreesConfig";
 
 export class SpruceTreesCanopyMaterial extends MeshLambertNodeMaterial {
@@ -31,25 +31,27 @@ export class SpruceTreesCanopyMaterial extends MeshLambertNodeMaterial {
     const distanceFromTrunk = positionGeometry.xz.length();
     const reach = smoothstep(0.65, 3, distanceFromTrunk);
     const canopyXZ = positionLocal.xz;
-    const gust = computeGust(canopyXZ);
-    const gustShare = mix(0.4, 1, gust);
+    const windFieldUv = computeWindFieldUv(
+      canopyXZ,
+      environment.uWindTravel,
+      environment.uWindFieldSize,
+    );
+    const windSample = texture(assets.resources.noiseAtlas, windFieldUv);
+    const windVelocity = computeWindVelocity(
+      windSample,
+      environment.uWindVelocity,
+      environment.uWindVariation,
+    );
+    const windSpeed = windVelocity.length();
+    const lean = windVelocity.mul(windSpeed).mul(uniforms.uCanopyDrag);
 
     const waveOffset = canopyXZ.dot(vec2(0.11, 0.07));
-    const phase = uniforms.uCanopySwayPhase.sub(waveOffset);
-    const verticalPhase = phase.mul(1.61).add(2);
-    const crossPhase = phase.mul(1.23).add(1.4);
-    const swingPhases = vec3(phase, verticalPhase, crossPhase);
-    const swing = sin(swingPhases).mul(vec3(1, 0.48, 1));
-    const ambientStrength = gustShare.mul(uniforms.uCanopyAmbientAmount);
-    const ambientSway = swing.mul(ambientStrength);
+    const swayPhase = gameTime.mul(uniforms.uCanopySwaySpeed).sub(waveOffset);
+    const swing = sin(swayPhase).mul(uniforms.uCanopySwayAmount);
+    const sway = windVelocity.mul(swing);
 
-    const { uCanopyWind } = uniforms;
-    const windPush = vec3(uCanopyWind.x, 0, uCanopyWind.y);
-    const gustStrength = gustShare.mul(uniforms.uCanopyGustAmount);
-    const gustSway = windPush.mul(gustStrength);
-
-    const sway = ambientSway.add(gustSway).mul(reach);
-    this.positionNode = positionLocal.add(sway);
+    const canopyPush = lean.add(sway).mul(reach);
+    this.positionNode = positionLocal.add(vec3(canopyPush.x, 0, canopyPush.y));
   }
 
   toggleWireframe() {

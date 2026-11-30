@@ -11,7 +11,7 @@ const parameters = {
   ambientWindSpeedInMetersPerSecond: 3,
   boostWindSpeedInMetersPerSecond: 6,
   windFieldSizeInMeters: 96,
-  windVariationRatio: 0.35,
+  windVariationRatio: 0.1,
   cloudCoverRatio: 0.15,
   precipitationRateInMillimetersPerHour: 0,
   sunAzimuthInDegrees: 135,

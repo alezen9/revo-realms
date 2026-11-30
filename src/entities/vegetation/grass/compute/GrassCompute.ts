@@ -44,7 +44,11 @@ import {
   computeWindResponse,
   getBladeLocalOffset,
 } from "./blade";
-import { computeWindPush, computeWindVelocity } from "./wind";
+import { computeWindPush } from "./wind";
+import {
+  computeWindFieldUv,
+  computeWindVelocity,
+} from "../../../../shaders/wind";
 import { selectClumpLod } from "./lod";
 
 const {
@@ -224,11 +228,17 @@ export class GrassCompute {
     const visibleBits = uint(0).toVar();
     const visibleBladeCount = uint(0).toVar();
     const tallestVisibleScale = float(0).toVar();
-    const windFieldUv = rootXZ
-      .sub(environment.uWindTravel)
-      .div(environment.uWindFieldSize);
+    const windFieldUv = computeWindFieldUv(
+      rootXZ,
+      environment.uWindTravel,
+      environment.uWindFieldSize,
+    );
     const windSample = this.noiseAtlas.sample(windFieldUv);
-    const windVelocity = computeWindVelocity(windSample).toVar();
+    const windVelocity = computeWindVelocity(
+      windSample,
+      environment.uWindVelocity,
+      environment.uWindVariation,
+    ).toVar();
 
     Loop(
       { start: 0, end: BLADES_PER_CLUMP, type: "uint" },
