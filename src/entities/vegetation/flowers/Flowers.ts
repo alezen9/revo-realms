@@ -114,7 +114,7 @@ export class Flowers {
   private onEngineUpdate = ({ delta, player }: State) => {
     this.petals.update(delta, player.position);
     if (!this.computeTask.canUpdate) return;
-    this.computeTask.update();
+    this.computeTask.request();
     this.syncFrameUniforms(player.position);
     this.mesh.position.copy(player.position).setY(0);
   };

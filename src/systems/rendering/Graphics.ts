@@ -30,6 +30,9 @@ export class Graphics {
   private debugPanel: DebugPanel;
   private eventBus: EventBus;
   private framePipeline!: FramePipeline;
+  private computeTasks: ComputeTask[] = [];
+  private requestedTasks: ComputeTask[] = [];
+  private requestedNodes: ComputeNode[] = [];
   private sizes?: Sizes;
   private onRendererDeviceLost: WebGPURenderer["onDeviceLost"];
 
@@ -104,10 +107,12 @@ export class Graphics {
   }
 
   createComputeTask(options: CreateComputeTaskOptions) {
-    return new ComputeTask({
+    const computeTask = new ComputeTask({
       renderer: this.renderer,
       ...options,
     });
+    this.computeTasks.push(computeTask);
+    return computeTask;
   }
 
   setWaterSimulation(render: VoidFunction) {
@@ -115,7 +120,28 @@ export class Graphics {
   }
 
   render() {
+    this.dispatchRequestedComputes();
     this.framePipeline.render();
+  }
+
+  private dispatchRequestedComputes() {
+    const { requestedTasks, requestedNodes } = this;
+    requestedTasks.length = 0;
+    requestedNodes.length = 0;
+    for (const computeTask of this.computeTasks) {
+      if (!computeTask.isRequested) continue;
+      requestedTasks.push(computeTask);
+      requestedNodes.push(...computeTask.updateNodes);
+    }
+    if (requestedNodes.length === 0) return;
+
+    try {
+      this.renderer.compute(requestedNodes);
+    } catch (error) {
+      console.error("[Pre-render computes] dispatch failed:", error);
+      return;
+    }
+    for (const computeTask of requestedTasks) computeTask.completeRequest();
   }
 
   private onDeviceLost: WebGPURenderer["onDeviceLost"] = (info) => {

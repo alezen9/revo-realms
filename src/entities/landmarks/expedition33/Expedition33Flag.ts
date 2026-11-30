@@ -148,7 +148,7 @@ export class Expedition33Flag {
     uniforms.uStepCount.value = stepCount;
     uniforms.uPlayerLocalPosition.value.copy(player.position).sub(this.origin);
     uniforms.uPlayerRadius.value = player.radius;
-    this.computeTask.update();
+    this.computeTask.request();
   };
 }
 

@@ -67,6 +67,6 @@ export class SpruceTrees {
   }
 
   private onEngineUpdate = () => {
-    this.computeTask.update();
+    this.computeTask.request();
   };
 }

@@ -20,15 +20,17 @@ export class ComputeTask {
   private label: string;
   private renderer: WebGPURenderer;
   private initNodes?: ComputeTaskNodes;
-  private updateNodes: ComputeTaskNodes;
+  readonly updateNodes: ComputeNode[];
   private initPromise?: Promise<boolean>;
   private hasInitialized: boolean;
+  private onUpdated?: VoidFunction;
+  isRequested = false;
 
   constructor(options: ComputeTaskOptions) {
     this.label = options.label;
     this.renderer = options.renderer;
     this.initNodes = options.init;
-    this.updateNodes = options.update;
+    this.updateNodes = [options.update].flat();
     this.hasInitialized = !options.init;
     setNodeNames(this.initNodes, `${this.label} init`);
     setNodeNames(this.updateNodes, this.label);
@@ -44,6 +46,19 @@ export class ComputeTask {
 
     this.initPromise = this.runInit();
     return this.initPromise;
+  }
+
+  request(onUpdated?: VoidFunction) {
+    if (!this.canUpdate) return;
+    this.isRequested = true;
+    this.onUpdated = onUpdated;
+  }
+
+  completeRequest() {
+    const { onUpdated } = this;
+    this.isRequested = false;
+    this.onUpdated = undefined;
+    onUpdated?.();
   }
 
   update() {

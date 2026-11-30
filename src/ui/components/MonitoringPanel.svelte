@@ -144,12 +144,6 @@
 							<span class="aside">/{countFormat.format(grass.total)}</span>
 						</span>
 					</span>
-					{#if gpu && gpu.grassComputeAverageMs !== null}
-						<span class="cell">
-							<span class="label">Compute</span>
-							<span class="value">{msFormat.format(gpu.grassComputeAverageMs)}</span>
-						</span>
-					{/if}
 					<span class="cell wide">
 						<span class="label">Levels</span>
 						<span class="value">

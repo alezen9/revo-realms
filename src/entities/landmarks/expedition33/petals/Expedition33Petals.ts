@@ -44,6 +44,6 @@ export class Expedition33Petals {
     petalUniforms.uShedSeed.value =
       (petalUniforms.uShedSeed.value + SHED_SEED_STEP) % 0x100000000;
     petalUniforms.uDelta.value = delta;
-    this.computeTask.update();
+    this.computeTask.request();
   }
 }

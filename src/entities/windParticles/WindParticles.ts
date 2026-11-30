@@ -59,6 +59,6 @@ export class WindParticles {
     uniforms.uDelta.value = delta;
     this.mesh.position.copy(player.position).setY(0);
     this.mesh.visible = true;
-    this.computeTask.update();
+    this.computeTask.request();
   };
 }

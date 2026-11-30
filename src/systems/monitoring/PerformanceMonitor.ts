@@ -297,16 +297,12 @@ export class PerformanceMonitor {
 
     let gpu: DeviceGpuMetrics | null = null;
     if (accumulator.gpuExecutionCount > 0) {
-      const grassPass = accumulator.passDurations.get("compute:Grass");
-      let grassComputeAverageMs: number | null = null;
-      if (grassPass) grassComputeAverageMs = grassPass.sumMs / grassPass.count;
       gpu = {
         averageMs: accumulator.gpuExecutionSum / accumulator.gpuExecutionCount,
         renderAverageMs:
           accumulator.gpuRenderSum / accumulator.gpuExecutionCount,
         computeAverageMs:
           accumulator.gpuComputeSum / accumulator.gpuExecutionCount,
-        grassComputeAverageMs,
         gapAverageMs: accumulator.gpuGapSum / accumulator.gpuExecutionCount,
         uninstrumentedPassMax: accumulator.gpuUninstrumentedPassMax,
         slowestPasses: this.buildSlowestPasses(accumulator),

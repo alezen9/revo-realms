@@ -32,6 +32,6 @@ export class CampfireFire extends InstancedMesh {
 
   private onComputeUpdate = () => {
     if (!this.isOnScreen) return;
-    this.computeTask.update();
+    this.computeTask.request();
   };
 }

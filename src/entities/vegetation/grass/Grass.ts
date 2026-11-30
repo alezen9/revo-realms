@@ -29,6 +29,7 @@ export class Grass {
   private computeTask: ComputeTask;
   private monitoringReadback?: ReadbackBuffer;
   private drawingBufferSize = new Vector2();
+  private requestedPlayerXZ = new Vector2();
 
   constructor() {
     this.validateRequiredFeatures();
@@ -111,9 +112,12 @@ export class Grass {
       trailStart.set(player.position.x, player.position.z);
     uniforms.uTrailDelta.value += delta;
 
-    if (!this.computeTask.update()) return;
+    this.requestedPlayerXZ.set(player.position.x, player.position.z);
+    this.computeTask.request(this.onComputeUpdated);
+  };
 
-    trailStart.set(player.position.x, player.position.z);
+  private onComputeUpdated = () => {
+    uniforms.uTrailStart.value.copy(this.requestedPlayerXZ);
     uniforms.uTrailDelta.value = 0;
     this.registerMonitoringProvider();
   };

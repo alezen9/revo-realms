@@ -31,6 +31,6 @@ export class Butterflies {
 
   private onEngineUpdate = ({ player }: State) => {
     uniforms.uPlayerPosition.value.copy(player.position);
-    this.computeTask.update();
+    this.computeTask.request();
   };
 }

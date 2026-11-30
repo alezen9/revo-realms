@@ -82,13 +82,14 @@ export class WindStreaks {
     uniforms.uDelta.value = this.elapsedSinceUpdate;
     uniforms.uReset.value = Number(this.isResetPending);
 
-    const didUpdate = this.computeTask.update();
-    if (!didUpdate) return;
+    this.computeTask.request(this.onComputeUpdated);
+  }
 
+  private onComputeUpdated = () => {
     this.elapsedSinceUpdate = 0;
     this.isResetPending = false;
     this.clearReset();
-  }
+  };
 
   private clearReset = () => {
     uniforms.uReset.value = 0;
