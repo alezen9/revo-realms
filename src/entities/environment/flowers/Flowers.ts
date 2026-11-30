@@ -31,13 +31,7 @@ export class Flowers {
 
     const indexCount = FLOWER_INDICES.length;
     const indirectDrawAttribute = new IndirectStorageBufferAttribute(
-      new Uint32Array([
-        indexCount, // indexCount
-        0,
-        0,
-        0,
-        0,
-      ]),
+      new Uint32Array([indexCount, 0, 0, 0, 0]),
       1,
     );
 
@@ -88,7 +82,7 @@ export class Flowers {
     const positions = new Float32Array([
       0,
       0,
-      0, // center
+      0,
 
       -halfWidth,
       halfHeight,
@@ -105,17 +99,9 @@ export class Flowers {
     ]);
 
     const uvs = new Float32Array([
-      0.5,
-      0.5, // center
+      0.5, 0.5,
 
-      0,
-      1,
-      1,
-      1,
-      1,
-      0,
-      0,
-      0,
+      0, 1, 1, 1, 1, 0, 0, 0,
     ]);
 
     geometry.setAttribute("position", new BufferAttribute(positions, 3));

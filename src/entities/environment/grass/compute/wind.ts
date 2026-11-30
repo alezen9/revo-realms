@@ -6,7 +6,6 @@ export const computeAmbientPush = Fn<
   [clumpXZ: Node<"vec2">, gust: Node<"float">],
   Node<"vec2">
 >(([clumpXZ, gust]) => {
-  // fixed world-space waves keep their phase when navigation wind changes direction
   const phase = uniforms.uAmbientPhase;
   const swellPhase = clumpXZ.dot(vec2(0.08, -0.42)).sub(phase);
   const ripplePhase = clumpXZ.dot(vec2(0.26, -0.24)).sub(phase.mul(0.71));

@@ -1,6 +1,7 @@
 import { DoubleSide } from "three";
 import {
   faceDirection,
+  float,
   step,
   texture,
   transformNormalToView,
@@ -26,7 +27,9 @@ export class Expedition33FlagMaterial extends VSMReceiverLambertMaterial {
     const normalView = varying(transformNormalToView(normal));
     this.normalNode = normalView.normalize().mul(faceDirection);
 
-    const designUv = vec2(uv().x, uv().y.oneMinus());
+    const flagUv = uv();
+    const flippedV = float(1).sub(flagUv.y);
+    const designUv = vec2(flagUv.x, flippedV);
     const design = texture(
       assets.resources.expedition33FlagDiffuse,
       designUv,

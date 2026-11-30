@@ -1,6 +1,7 @@
 import { DoubleSide } from "three/webgpu";
 import {
   TWO_PI,
+  float,
   instanceIndex,
   mix,
   positionLocal,
@@ -36,7 +37,8 @@ export class FlowersPetalsMaterial extends WireframeBasicMaterial {
     const age = petal.w;
     const lifeRatio = age.div(getLifetime(instanceIndex));
     const grow = smoothstep(0, GROW_END, lifeRatio);
-    const shrink = smoothstep(SHRINK_START, 1, lifeRatio).oneMinus();
+    const shrinkRamp = smoothstep(SHRINK_START, 1, lifeRatio);
+    const shrink = float(1).sub(shrinkRamp);
 
     const sizeSeed = getPetalSeed(instanceIndex, SEED_STREAMS.size);
     const sizeVariation = mix(0.6, 1.4, sizeSeed.mul(sizeSeed));

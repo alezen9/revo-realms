@@ -4,7 +4,7 @@ import {
   TWO_PI,
   atomicAdd,
   cos,
-  exp,
+  float,
   hash,
   instanceIndex,
   instancedArray,
@@ -112,12 +112,8 @@ export const shedPetalFromFlower = (
   );
   const playerVelocity = petalUniforms.uPlayerVelocity;
   const playerSpeed = playerVelocity.xz.length().max(0.001);
-  const kickSpeed = playerSpeed
-    .div(KICK_SPEED_LIMIT)
-    .negate()
-    .exp()
-    .oneMinus()
-    .mul(KICK_SPEED_LIMIT);
+  const kickSpeedDecay = playerSpeed.div(KICK_SPEED_LIMIT).negate().exp();
+  const kickSpeed = float(1).sub(kickSpeedDecay).mul(KICK_SPEED_LIMIT);
   const kickShare = kickSpeed.div(playerSpeed);
   const crossingShare = petalUniforms.uPlayerStepDistance.div(SHED_RADIUS * 2);
   const touchChance = isTouched
@@ -228,7 +224,8 @@ const updatePetals = Fn<[petals: PetalBuffer, motions: PetalBuffer], void>(
         .mul(windSpeed)
         .add(sway)
         .add(vec3(0, fallSpeed.negate(), 0));
-      const airBlend = exp(delta.mul(-AIR_DRAG)).oneMinus();
+      const airDragDecay = delta.mul(-AIR_DRAG).exp();
+      const airBlend = float(1).sub(airDragDecay);
       const velocity = mix(motion.xyz, targetVelocity, airBlend);
       const position = petal.xyz.add(velocity.mul(delta));
       petal.assign(vec4(position, age.add(delta)));

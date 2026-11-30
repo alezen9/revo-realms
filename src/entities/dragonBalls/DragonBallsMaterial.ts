@@ -27,7 +27,8 @@ export class DragonBallsMaterial extends VSMReceiverLambertMaterial {
     const outward = normalWorld;
     const viewRay = positionWorld.sub(cameraPosition).normalize();
     const facing = outward.dot(viewRay).abs();
-    const border = facing.oneMinus().pow(uniforms.uBorderSharpness);
+    const awayFromFacing = float(1).sub(facing);
+    const border = awayFromFacing.pow(uniforms.uBorderSharpness);
     const tint = uniforms.uTint.mul(uniforms.uTintDiffuseScale);
     const borderColor = uniforms.uBorderColor.mul(uniforms.uBorderDiffuseScale);
     this.colorNode = mix(tint, borderColor, border);

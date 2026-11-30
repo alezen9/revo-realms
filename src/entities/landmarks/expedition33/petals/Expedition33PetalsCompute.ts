@@ -5,7 +5,6 @@ import {
   TWO_PI,
   atomicAdd,
   cos,
-  exp,
   float,
   hash,
   instanceIndex,
@@ -157,9 +156,8 @@ const updatePetals = Fn<[petals: PetalBuffer, motions: PetalBuffer], void>(
         .mul(windSpeed)
         .add(sway)
         .add(vec3(0, fallSpeed.negate(), 0));
-      const airBlend = exp(
-        petalUniforms.uAirDrag.mul(delta).negate(),
-      ).oneMinus();
+      const airDragDecay = petalUniforms.uAirDrag.mul(delta).negate().exp();
+      const airBlend = float(1).sub(airDragDecay);
       const velocity = mix(motion.xyz, targetVelocity, airBlend);
       const position = petal.xyz.add(velocity.mul(delta));
       petal.assign(vec4(position, age.add(delta)));

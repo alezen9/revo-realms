@@ -27,14 +27,14 @@ export class Expedition33PetalsMaterial extends WireframeBasicMaterial {
   constructor(compute: Expedition33PetalsCompute) {
     super();
     this.side = DoubleSide;
-    // discard outside the petal before writing any scene or shadow attachment.
     this.alphaTest = 0.5;
 
     const petal = compute.petals.element(instanceIndex);
     const age = petal.w;
     const lifeRatio = age.div(getLifetime(instanceIndex));
     const fadeIn = smoothstep(0, FADE_IN_END, lifeRatio);
-    const fadeOut = smoothstep(FADE_OUT_START, 1, lifeRatio).oneMinus();
+    const fadeOutRamp = smoothstep(FADE_OUT_START, 1, lifeRatio);
+    const fadeOut = float(1).sub(fadeOutRamp);
 
     const sizeSeed = getPetalSeed(instanceIndex, SEED_STREAMS.size);
     const size = petalUniforms.uSize

@@ -1,4 +1,4 @@
-import { Fn, mix, smoothstep, vec2 } from "three/tsl";
+import { Fn, float, mix, smoothstep, vec2 } from "three/tsl";
 import type { Node } from "three/webgpu";
 
 const BASE_HALF_WIDTH = 0.18;
@@ -11,6 +11,8 @@ export const getPetalMask = Fn<[petalUv: Node<"vec2">], Node<"float">>(
       petalUv.x.sub(0.5).div(halfWidth),
       petalUv.y.sub(0.5).mul(2),
     );
-    return smoothstep(0.85, 1, fromCenter.length()).oneMinus();
+    const distanceFromCenter = fromCenter.length();
+    const edgeFade = smoothstep(0.85, 1, distanceFromCenter);
+    return float(1).sub(edgeFade);
   },
 );

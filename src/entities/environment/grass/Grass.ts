@@ -88,7 +88,6 @@ export class Grass {
   private onEngineUpdate = ({ player, delta }: State) => {
     uniforms.uPlayerPosition.value.copy(player.position);
     uniforms.uRenderCameraPosition.value.copy(stage.renderCamera.position);
-    // inspection keeps the gameplay camera's lod decisions, like its culling.
     const camera = stage.playerCamera;
     graphics.renderer.getDrawingBufferSize(this.drawingBufferSize);
     uniforms.uLodPixelScale.value =
@@ -103,7 +102,6 @@ export class Grass {
       return;
     }
 
-    // world wind updates every fourth frame; interpolate its force at render cadence.
     const windResponse = -Math.expm1(-delta / WIND_RESPONSE_SECONDS);
     uniforms.uDirectionalWind.value
       .multiplyScalar(1 - windResponse)

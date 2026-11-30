@@ -17,7 +17,6 @@ export const debugGrass = (
   folder
     .addBinding(wireframe, "isEnabled", { label: "Wireframe" })
     .on("change", () => {
-      // ignore apparent extra triangles in wireframe due to indirect indexing
       for (const material of materials) material.toggleWireframe();
     });
 

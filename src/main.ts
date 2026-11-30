@@ -30,7 +30,7 @@ const setupSystemsAsync = async () => {
   eventBus.emit("engine-loading-core-progress", 75);
   sound
     .initAsync()
-    .catch((error) => console.error("[setup] Audio init failed.", error)); // bg loading
+    .catch((error) => console.error("[setup] Audio init failed.", error));
   return true;
 };
 
