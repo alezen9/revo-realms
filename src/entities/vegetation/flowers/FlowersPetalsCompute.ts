@@ -9,17 +9,16 @@ import {
   instanceIndex,
   instancedArray,
   mix,
-  sin,
-  smoothstep,
   step,
+  texture,
   uint,
   vec2,
   vec3,
   vec4,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { wind } from "../../../systems";
-import { gameTime } from "../../../systems/time/gameTime";
+import { assets, environment } from "../../../systems";
+import { computeWindFieldUv, computeWindVelocity } from "../../../shaders/wind";
 import { petalConfig, petalUniforms } from "./flowersPetalsConfig";
 
 const {
@@ -38,13 +37,9 @@ const {
   GUST_LIFT,
   GUST_SCATTER,
   CALM_SHED_RATE,
-  CALM_WIND,
-  WIND_SPEED,
   FALL_SPEED,
   SWAY,
   AIR_DRAG,
-  GUST_WAVES_PER_METER,
-  GUST_WAVE_SPEED,
   WORKGROUP_SIZE,
 } = petalConfig;
 
@@ -55,6 +50,7 @@ type ShedSource = {
   terrainHeight: Node<"float">;
   grassScale: Node<"float">;
   species: Node<"float">;
+  windVelocity: Node<"vec2">;
 };
 
 export const SEED_STREAMS = {
@@ -126,19 +122,17 @@ export class FlowersPetalsCompute {
       .mul(kickShare)
       .mul(petalUniforms.uPetalsPerFlower);
 
-    const downwind = playerOffset.xz.dot(wind.uDirection);
-    const gustPhase = downwind
-      .mul(GUST_WAVES_PER_METER)
-      .sub(gameTime.mul(GUST_WAVE_SPEED));
-    const gustWave = smoothstep(0.3, 0.9, sin(gustPhase).mul(0.5).add(0.5));
-    const gustRate = wind.uIntensityDirectional
-      .mul(petalUniforms.uGustShedRate)
+    const windSpeed = source.windVelocity.length();
+    const excessWindSpeed = windSpeed.sub(petalUniforms.uShedWindSpeed).max(0);
+    const windShedRate = excessWindSpeed
+      .mul(excessWindSpeed)
+      .mul(petalUniforms.uWindShedRate)
       .add(CALM_SHED_RATE);
-    const gustChance = gustWave.mul(gustRate).mul(petalUniforms.uDelta);
+    const windChance = windShedRate.mul(petalUniforms.uDelta);
 
     const shedRoll = getPetalSeed(shedIndex, SEED_STREAMS.shedRoll);
 
-    If(shedRoll.lessThan(touchChance.add(gustChance)), () => {
+    If(shedRoll.lessThan(touchChance.add(windChance)), () => {
       const shedCount = this.data3.element(0);
       const slot = atomicAdd(shedCount, 1).mod(uint(COUNT));
       const awayFromPlayer = playerOffset.xz.div(
@@ -197,12 +191,22 @@ export class FlowersPetalsCompute {
     const isFlying = age.lessThan(getLifetime(instanceIndex));
 
     If(isFlying, () => {
-      const windDirection = vec3(wind.uDirection.x, 0, wind.uDirection.y);
+      const windFieldUv = computeWindFieldUv(
+        petal.xz,
+        environment.uWindTravel,
+        environment.uWindFieldSize,
+      );
+      const windSample = texture(assets.resources.noiseAtlas, windFieldUv);
+      const windVelocity = computeWindVelocity(
+        windSample,
+        environment.uWindVelocity,
+        environment.uWindVariation,
+      );
       const windCatchSeed = getPetalSeed(instanceIndex, SEED_STREAMS.windCatch);
-      const windSpeed = wind.uIntensityDirectional
-        .add(CALM_WIND)
-        .mul(WIND_SPEED)
-        .mul(mix(0.7, 1.3, windCatchSeed));
+      const windCatch = mix(0.7, 1.3, windCatchSeed).mul(
+        petalUniforms.uWindCatch,
+      );
+      const carriedVelocity = windVelocity.mul(windCatch);
       const fallSeed = getPetalSeed(instanceIndex, SEED_STREAMS.fall);
       const fallSpeed = mix(0.6, 1.4, fallSeed).mul(FALL_SPEED);
 
@@ -227,10 +231,11 @@ export class FlowersPetalsCompute {
       const swayAmount = mix(0.3, 1.5, swayAmountSeed).mul(SWAY);
       const sway = swayDirection.mul(cos(swayPhase).mul(swayAmount));
 
-      const targetVelocity = windDirection
-        .mul(windSpeed)
-        .add(sway)
-        .add(vec3(0, fallSpeed.negate(), 0));
+      const targetVelocity = vec3(
+        carriedVelocity.x,
+        fallSpeed.negate(),
+        carriedVelocity.y,
+      ).add(sway);
       const airDragDecay = delta.mul(-AIR_DRAG).exp();
       const airBlend = float(1).sub(airDragDecay);
       const velocity = mix(motion.xyz, targetVelocity, airBlend);

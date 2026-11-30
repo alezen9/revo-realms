@@ -45,17 +45,17 @@ export const debugFlowers = (materials: WireframeToggle[]) => {
     max: 3,
     step: 0.01,
   });
-  wind.addBinding(uniforms.uWindAmbientStrength, "value", {
-    label: "Ambient strength",
+  wind.addBinding(uniforms.uWindSwayAmount, "value", {
+    label: "Sway amount",
     min: 0,
-    max: 0.5,
-    step: 0.01,
+    max: 0.2,
+    step: 0.005,
   });
-  wind.addBinding(uniforms.uWindDirectionalStrength, "value", {
-    label: "Directional strength",
+  wind.addBinding(uniforms.uWindDrag, "value", {
+    label: "Drag",
     min: 0,
-    max: 1,
-    step: 0.01,
+    max: 0.03,
+    step: 0.0005,
   });
   wind.addBinding(uniforms.uWindSwaySpeed, "value", {
     label: "Sway speed",
@@ -91,11 +91,23 @@ export const debugFlowers = (materials: WireframeToggle[]) => {
     min: 0,
     max: 5,
   });
-  petals.addBinding(petalUniforms.uGustShedRate, "value", {
-    label: "Gust shed rate",
+  petals.addBinding(petalUniforms.uWindShedRate, "value", {
+    label: "Wind shed rate",
     min: 0,
-    max: 0.5,
-    step: 0.005,
+    max: 0.05,
+    step: 0.0005,
+  });
+  petals.addBinding(petalUniforms.uShedWindSpeed, "value", {
+    label: "Shed wind speed",
+    min: 0,
+    max: 15,
+    step: 0.1,
+  });
+  petals.addBinding(petalUniforms.uWindCatch, "value", {
+    label: "Wind catch",
+    min: 0,
+    max: 1.5,
+    step: 0.01,
   });
   petals.addBinding(petalUniforms.uSize, "value", {
     label: "Size",

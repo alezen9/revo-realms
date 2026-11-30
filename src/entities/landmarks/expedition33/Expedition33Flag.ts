@@ -57,6 +57,7 @@ export class Expedition33Flag {
       (flagBounds.max.y - staffBounds.min.y) * anchorScale;
 
     this.origin.copy(staff.position);
+    uniforms.uOrigin.value.copy(this.origin);
     const staffAxis = UP.clone().applyQuaternion(staff.quaternion);
     uniforms.uStaffAxis.value.copy(staffAxis);
 

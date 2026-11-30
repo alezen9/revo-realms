@@ -14,7 +14,8 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { assets, wind } from "../../systems";
+import { assets, environment, wind } from "../../systems";
+import { computeWindFieldUv, computeWindVelocity } from "../../shaders/wind";
 import { gameTime } from "../../systems/time/gameTime";
 import {
   computeMapUvByPosition,
@@ -31,7 +32,7 @@ const {
   PARTICLE_LIFETIME,
   RESPAWN_DELAY,
   FIELD_SIZE,
-  PARTICLE_SPEED,
+  WIND_SPEED_SCALE,
   WORKGROUP_SIZE,
 } = config;
 
@@ -114,11 +115,21 @@ export class WindParticlesCompute {
       .mul(0.018)
       .add(vec2(gameTime.mul(0.035), gameTime.mul(0.021)));
     const flow = texture(assets.resources.noiseAtlas, flowUv);
-    const forwardVelocity = float(PARTICLE_SPEED)
+    const windFieldUv = computeWindFieldUv(
+      worldPosition.xz,
+      environment.uWindTravel,
+      environment.uWindFieldSize,
+    );
+    const windSample = texture(assets.resources.noiseAtlas, windFieldUv);
+    const windVelocity = computeWindVelocity(
+      windSample,
+      environment.uWindVelocity,
+      environment.uWindVariation,
+    );
+    const forwardResponse = float(WIND_SPEED_SCALE)
       .mul(uniforms.uSpeed)
       .mul(mix(0.78, 1.42, seed))
-      .mul(mix(0.78, 1.22, flow.b))
-      .mul(mix(0.6, 1.15, wind.uIntensityDirectional));
+      .mul(mix(0.78, 1.22, flow.b));
     const sideVelocity = flow.r
       .mul(2)
       .sub(1)
@@ -126,8 +137,8 @@ export class WindParticlesCompute {
       .mul(uniforms.uTurbulence)
       .mul(uniforms.uSpeed)
       .mul(mix(0.4, 1, wind.uIntensityDirectional));
-    const travel = wind.uDirection
-      .mul(forwardVelocity)
+    const travel = windVelocity
+      .mul(forwardResponse)
       .add(sideDirection.mul(sideVelocity))
       .mul(uniforms.uDelta)
       .mul(isAlive);

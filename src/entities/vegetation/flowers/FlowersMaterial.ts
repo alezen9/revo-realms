@@ -15,7 +15,7 @@ import {
   vec4,
 } from "three/tsl";
 import { type Node } from "three/webgpu";
-import { assets, lighting, wind } from "../../../systems";
+import { assets, lighting } from "../../../systems";
 import { gameTime } from "../../../systems/time/gameTime";
 import { uniforms } from "./flowersConfig";
 import {
@@ -35,13 +35,13 @@ export class FlowersMaterial extends WireframeBasicMaterial {
     this.transparent = false;
 
     const flowerIndex = flowersCompute.data2.element(instanceIndex);
-    const gust = flowersCompute.data3.element(instanceIndex);
+    const windVelocity = flowersCompute.data3.element(instanceIndex);
     const rand2 = hash(flowerIndex.add(33.87));
     this.positionNode = getFlowerLocalPosition(
       flowersCompute,
       flowerIndex,
       positionLocal,
-      gust,
+      windVelocity,
     );
 
     const flower = texture(assets.resources.edelweiss, uv());
@@ -81,7 +81,7 @@ const getFlowerLocalPosition = (
   flowersCompute: FlowersCompute,
   flowerIndex: Node<"uint">,
   sourcePosition: Node<"vec3">,
-  gust: Node<"float">,
+  windVelocity: Node<"vec2">,
 ) => {
   const data = flowersCompute.data1.element(flowerIndex);
   const grassScale = getGrassScale(data);
@@ -95,37 +95,34 @@ const getFlowerLocalPosition = (
   const scale = rand1
     .remap(0, 1, uniforms.uMinScale, uniforms.uMaxScale)
     .mul(grassScale);
-  const windDirection = wind.uDirection;
-  const windEvent = wind.uIntensityDirectional;
   const timer = gameTime.mul(uniforms.uWindSwaySpeed);
-  const directionalWave = gust;
   const noiseResponse = mix(0.55, 1.15, noise.g);
   const randomResponse = mix(0.72, 1.05, rand1);
   const responseVariation = noiseResponse.mul(randomResponse);
   const ambientPhase = timer.add(rand1.mul(100)).add(noise.b.mul(12));
-  const ambientVariation = mix(0.45, 1, noise.a);
-  const ambientSway = uniforms.uWindAmbientStrength
-    .mul(ambientVariation)
+  const swayVariation = mix(0.45, 1, noise.a);
+  const swayStrength = uniforms.uWindSwayAmount
+    .mul(swayVariation)
     .mul(grassScale);
-  const directionalSway = uniforms.uWindDirectionalStrength
-    .mul(windEvent)
-    .mul(directionalWave)
+  const windSpeed = windVelocity.length();
+  const leanStrength = windSpeed
+    .mul(uniforms.uWindDrag)
     .mul(responseVariation)
     .mul(grassScale);
-  const sideDirection = vec2(windDirection.y.negate(), windDirection.x);
+  const sideVelocity = vec2(windVelocity.y.negate(), windVelocity.x);
   const sideVariation = mix(0.12, 0.42, rand2);
   const sideSway = sin(ambientPhase.mul(1.35))
-    .mul(ambientSway)
+    .mul(swayStrength)
     .mul(sideVariation);
-  const windLean = windDirection.mul(directionalSway);
-  const forwardSway = sin(ambientPhase).mul(ambientSway);
-  const ambientLean = windDirection
+  const windLean = windVelocity.mul(leanStrength);
+  const forwardSway = sin(ambientPhase).mul(swayStrength);
+  const swayLean = windVelocity
     .mul(forwardSway)
-    .add(sideDirection.mul(sideSway));
+    .add(sideVelocity.mul(sideSway));
   const bobPhase = ambientPhase.mul(1.7).add(rand3.mul(PI2));
   const bobStrength = uniforms.uWindVerticalBobStrength.mul(grassScale);
   const verticalBob = rand2.mul(0.28).add(sin(bobPhase).mul(bobStrength));
-  const lean = ambientLean.add(windLean);
+  const lean = swayLean.add(windLean);
   const swayOffset = vec3(lean.x, verticalBob, lean.y);
   const baseHeight = rand1
     .add(rand2)

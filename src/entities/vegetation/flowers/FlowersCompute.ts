@@ -17,7 +17,8 @@ import {
   vec4,
 } from "three/tsl";
 import type { Node, StorageArrayElementNode } from "three/webgpu";
-import { assets, wind } from "../../../systems";
+import { assets, environment } from "../../../systems";
+import { computeWindFieldUv, computeWindVelocity } from "../../../shaders/wind";
 import {
   packUnit,
   packUnits,
@@ -25,7 +26,6 @@ import {
   unpackUnits,
 } from "../../../shaders/packing";
 import { computeMapUvByPosition, sampleTerrainHeight } from "../terrain";
-import { computeGust } from "../wind";
 import { wrapVegetationOffset } from "../placement";
 import { isVegetationSphereVisible } from "../culling";
 import { config, uniforms } from "./flowersConfig";
@@ -42,8 +42,8 @@ const {
 } = config;
 
 const MAX_FLOWER_RADIUS = 0.8;
-const MAX_AMBIENT_SWAY_FACTOR = 1.42;
-const MAX_DIRECTIONAL_SWAY_FACTOR = 1.21;
+const MAX_SWAY_FACTOR = 1.42;
+const MAX_LEAN_FACTOR = 1.21;
 
 export class FlowersCompute {
   // x -> offset x
@@ -53,8 +53,8 @@ export class FlowersCompute {
   readonly data1 = instancedArray(COUNT, "vec4");
   // visible flower index
   readonly data2 = instancedArray(COUNT, "uint");
-  // visible flower gust
-  readonly data3 = instancedArray(COUNT, "float");
+  // visible flower wind velocity
+  readonly data3 = instancedArray(COUNT, "vec2");
   readonly computeInit;
   readonly computeUpdate;
   readonly computeResetInstanceCount;
@@ -144,14 +144,26 @@ export class FlowersCompute {
       .add(uniforms.uWindVerticalBobStrength.mul(growthBound));
     const halfHeight = baseHeight.add(maxBob).add(flowerRadius).mul(0.5);
     const center = vec3(worldPos.x, yOffset.add(halfHeight), worldPos.z);
-    const maxSway = uniforms.uWindAmbientStrength
-      .mul(MAX_AMBIENT_SWAY_FACTOR)
-      .add(
-        uniforms.uWindDirectionalStrength
-          .mul(wind.uIntensityDirectional)
-          .mul(MAX_DIRECTIONAL_SWAY_FACTOR),
-      )
-      .mul(growthBound);
+    const windFieldUv = computeWindFieldUv(
+      worldPos.xz,
+      environment.uWindTravel,
+      environment.uWindFieldSize,
+    );
+    const windSample = texture(assets.resources.noiseAtlas, windFieldUv);
+    const windVelocity = computeWindVelocity(
+      windSample,
+      environment.uWindVelocity,
+      environment.uWindVariation,
+    ).toVar();
+    const windSpeed = windVelocity.length();
+    const maxLean = windSpeed
+      .mul(windSpeed)
+      .mul(uniforms.uWindDrag)
+      .mul(MAX_LEAN_FACTOR);
+    const maxSwing = windSpeed
+      .mul(uniforms.uWindSwayAmount)
+      .mul(MAX_SWAY_FACTOR);
+    const maxSway = maxLean.add(maxSwing).mul(growthBound);
     const boundsRadius = halfHeight.add(flowerRadius).add(maxSway);
     const isVisible = isVegetationSphereVisible(center, boundsRadius);
 
@@ -183,7 +195,7 @@ export class FlowersCompute {
 
     const drawIndex = atomicAdd(this.visibleCount, 1);
     this.data2.element(drawIndex).assign(instanceIndex);
-    this.data3.element(drawIndex).assign(computeGust(worldPos.xz).clamp());
+    this.data3.element(drawIndex).assign(windVelocity);
     this.petalsCompute.shedFromFlower({
       flowerIndex: instanceIndex,
       playerOffset: wrappedOffset,
@@ -191,6 +203,7 @@ export class FlowersCompute {
       terrainHeight: yOffset,
       grassScale,
       species: speciesIndex,
+      windVelocity,
     });
   };
 

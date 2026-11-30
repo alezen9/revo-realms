@@ -19,8 +19,6 @@ export const petalConfig = {
   GUST_LIFT: 0.8,
   GUST_SCATTER: 1,
   CALM_SHED_RATE: 0.002,
-  CALM_WIND: 0.3,
-  WIND_SPEED: 2.5,
   FALL_SPEED: 1.8,
   SWAY: 0.5,
   SPIN: 3,
@@ -28,8 +26,6 @@ export const petalConfig = {
   GLINT_SHARPNESS: 6,
   MAX_PLAYER_HEIGHT: 0.9,
   MAX_STEP_DISTANCE: 5,
-  GUST_WAVES_PER_METER: 0.16,
-  GUST_WAVE_SPEED: 2,
 };
 
 export const petalUniforms = {
@@ -38,7 +34,9 @@ export const petalUniforms = {
   uPlayerStepDistance: uniform(0),
   uShedSeed: uniform(0, "uint"),
   uPetalsPerFlower: uniform(5),
-  uGustShedRate: uniform(0.5),
+  uWindShedRate: uniform(0.006),
+  uShedWindSpeed: uniform(4),
+  uWindCatch: uniform(0.5),
   uSize: uniform(0.27),
   uGlint: uniform(5),
 };

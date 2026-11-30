@@ -1,6 +1,10 @@
 import { Fn, float, mix, texture, vec2, vec3 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { assets, wind } from "../../../../systems";
+import { assets, environment } from "../../../../systems";
+import {
+  computeWindFieldUv,
+  computeWindVelocity,
+} from "../../../../shaders/wind";
 import { gameTime } from "../../../../systems/time/gameTime";
 import { uniforms } from "./expedition33FlagConfig";
 import { getParticleNormal, type ParticleBuffer } from "./data";
@@ -21,7 +25,17 @@ export const getWindAcceleration = Fn<
 >(([positions, index, coordinates, velocity]) => {
   const widthRatio = coordinates.z;
   const heightRatio = coordinates.w;
-  const windDirection = vec3(wind.uDirection.x, 0, wind.uDirection.y);
+  const windFieldUv = computeWindFieldUv(
+    uniforms.uOrigin.xz,
+    environment.uWindTravel,
+    environment.uWindFieldSize,
+  );
+  const windSample = texture(assets.resources.noiseAtlas, windFieldUv);
+  const windVelocity = computeWindVelocity(
+    windSample,
+    environment.uWindVelocity,
+    environment.uWindVariation,
+  );
 
   const gustTime = gameTime.mul(uniforms.uGustSpeed);
   const gustU = gustTime.sub(widthRatio.mul(GUST_TRAVEL_ACROSS_WIDTH));
@@ -31,10 +45,8 @@ export const getWindAcceleration = Fn<
   const calmGust = float(1).sub(uniforms.uGustStrength);
   const strongGust = float(1).add(uniforms.uGustStrength);
   const gustFactor = mix(calmGust, strongGust, gustNoise);
-  const baseWind = uniforms.uWindStrength.add(wind.uIntensityDirectional);
-  const windSpeed = baseWind.mul(gustFactor).mul(uniforms.uWindSpeed).max(0);
-
-  const relativeWind = windDirection.mul(windSpeed).sub(velocity);
+  const flagWind = windVelocity.mul(gustFactor).mul(uniforms.uWindResponse);
+  const relativeWind = vec3(flagWind.x, 0, flagWind.y).sub(velocity);
   const relativeSpeed = relativeWind.length().max(EPSILON);
   const normal = getParticleNormal(positions, index);
   const facing = normal.dot(relativeWind).div(relativeSpeed);

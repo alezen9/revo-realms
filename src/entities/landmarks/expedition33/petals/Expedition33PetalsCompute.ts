@@ -11,13 +11,18 @@ import {
   instancedArray,
   mix,
   step,
+  texture,
   uint,
   vec3,
   vec4,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { wind } from "../../../../systems";
-import { config, uniforms } from "../flag/expedition33FlagConfig";
+import { assets, environment } from "../../../../systems";
+import {
+  computeWindFieldUv,
+  computeWindVelocity,
+} from "../../../../shaders/wind";
+import { config } from "../flag/expedition33FlagConfig";
 import { petalConfig, petalUniforms } from "./expedition33PetalsConfig";
 import { type Expedition33FlagCompute } from "../flag/Expedition33FlagCompute";
 
@@ -96,7 +101,21 @@ export class Expedition33PetalsCompute {
 
     const column = float(instanceIndex).mod(POINTS_X);
     const isShedBand = step(MIN_SHED_WIDTH_RATIO, column.div(SEGMENTS_X));
-    const shedRate = wind.uIntensityDirectional
+    const windFieldUv = computeWindFieldUv(
+      petalUniforms.uFlagOrigin.xz,
+      environment.uWindTravel,
+      environment.uWindFieldSize,
+    );
+    const windSample = texture(assets.resources.noiseAtlas, windFieldUv);
+    const windVelocity = computeWindVelocity(
+      windSample,
+      environment.uWindVelocity,
+      environment.uWindVariation,
+    );
+    const windSpeed = windVelocity.length();
+    const excessWindSpeed = windSpeed.sub(petalUniforms.uShedWindSpeed).max(0);
+    const shedRate = excessWindSpeed
+      .mul(excessWindSpeed)
       .mul(petalUniforms.uWindShedRate)
       .add(petalUniforms.uCalmShedRate);
     const shedChance = isShedBand.mul(shedRate).mul(petalUniforms.uDelta);
@@ -122,12 +141,22 @@ export class Expedition33PetalsCompute {
     const isFlying = age.lessThan(getLifetime(instanceIndex));
 
     If(isFlying, () => {
-      const windDirection = vec3(wind.uDirection.x, 0, wind.uDirection.y);
+      const windFieldUv = computeWindFieldUv(
+        petal.xz,
+        environment.uWindTravel,
+        environment.uWindFieldSize,
+      );
+      const windSample = texture(assets.resources.noiseAtlas, windFieldUv);
+      const windVelocity = computeWindVelocity(
+        windSample,
+        environment.uWindVelocity,
+        environment.uWindVariation,
+      );
       const windCatchSeed = getPetalSeed(instanceIndex, SEED_STREAMS.windCatch);
-      const windSpeed = uniforms.uWindStrength
-        .add(wind.uIntensityDirectional)
-        .mul(petalUniforms.uWindSpeed)
-        .mul(mix(0.7, 1.3, windCatchSeed));
+      const windCatch = mix(0.7, 1.3, windCatchSeed).mul(
+        petalUniforms.uWindCatch,
+      );
+      const carriedVelocity = windVelocity.mul(windCatch);
       const fallSeed = getPetalSeed(instanceIndex, SEED_STREAMS.fall);
       const fallSpeed = petalUniforms.uFallSpeed.mul(mix(0.6, 1.4, fallSeed));
 
@@ -143,10 +172,11 @@ export class Expedition33PetalsCompute {
       const swayAmount = petalUniforms.uSway.mul(mix(0.3, 1.5, swayAmountSeed));
       const sway = swayDirection.mul(cos(swayPhase).mul(swayAmount));
 
-      const targetVelocity = windDirection
-        .mul(windSpeed)
-        .add(sway)
-        .add(vec3(0, fallSpeed.negate(), 0));
+      const targetVelocity = vec3(
+        carriedVelocity.x,
+        fallSpeed.negate(),
+        carriedVelocity.y,
+      ).add(sway);
       const airDragDecay = petalUniforms.uAirDrag.mul(delta).negate().exp();
       const airBlend = float(1).sub(airDragDecay);
       const velocity = mix(motion.xyz, targetVelocity, airBlend);

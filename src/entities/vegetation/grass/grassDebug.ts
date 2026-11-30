@@ -1,5 +1,4 @@
 import { debugPanel } from "../../../systems";
-import { gustUniforms } from "../wind";
 import { srgbColorTarget } from "../../../systems/debug/tweakpaneColor";
 import type { GrassConfig, GrassUniforms } from "./grassConfig";
 import type { WireframeToggle } from "../../../systems/rendering/WireframeMaterials";
@@ -76,24 +75,6 @@ export const debugGrass = (
     min: 0,
     max: 0.3,
     step: 0.005,
-  });
-  wind.addBinding(gustUniforms.uGustTravelSpeed, "value", {
-    label: "Gust travel speed",
-    min: 0,
-    max: 30,
-    step: 0.1,
-  });
-  wind.addBinding(gustUniforms.uGustSize, "value", {
-    label: "Gust size",
-    min: 1,
-    max: 60,
-    step: 0.5,
-  });
-  wind.addBinding(gustUniforms.uGustContrast, "value", {
-    label: "Gust contrast",
-    min: 0,
-    max: 1,
-    step: 0.01,
   });
 
   const trail = folder.addFolder({ title: "Trail" });

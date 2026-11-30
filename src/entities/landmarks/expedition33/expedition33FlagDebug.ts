@@ -19,15 +19,10 @@ export const debugExpedition33Flag = (materials: WireframeToggle[]) => {
     expanded: false,
   });
   const material = folder.addFolder({ title: "Flag", expanded: false });
-  cloth.addBinding(uniforms.uWindStrength, "value", {
-    label: "Wind strength",
+  cloth.addBinding(uniforms.uWindResponse, "value", {
+    label: "Wind response",
     min: 0,
     max: 2,
-  });
-  cloth.addBinding(uniforms.uWindSpeed, "value", {
-    label: "Wind speed",
-    min: 0,
-    max: 20,
   });
   cloth.addBinding(uniforms.uDrag, "value", {
     label: "Drag",
@@ -87,17 +82,23 @@ export const debugExpedition33Flag = (materials: WireframeToggle[]) => {
   petals.addBinding(petalUniforms.uWindShedRate, "value", {
     label: "Wind shed rate",
     min: 0,
-    max: 0.5,
+    max: 0.02,
+    step: 0.0001,
+  });
+  petals.addBinding(petalUniforms.uShedWindSpeed, "value", {
+    label: "Shed wind speed",
+    min: 0,
+    max: 15,
   });
   petals.addBinding(petalUniforms.uFallSpeed, "value", {
     label: "Fall speed",
     min: 0,
     max: 3,
   });
-  petals.addBinding(petalUniforms.uWindSpeed, "value", {
-    label: "Wind speed",
+  petals.addBinding(petalUniforms.uWindCatch, "value", {
+    label: "Wind catch",
     min: 0,
-    max: 10,
+    max: 1.5,
   });
   petals.addBinding(petalUniforms.uSway, "value", {
     label: "Sway",
