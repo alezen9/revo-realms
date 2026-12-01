@@ -51,7 +51,7 @@ import {
 } from "./VSMContext";
 
 export const VSM_CLUSTER_TRIANGLES = 64;
-const VSM_CLUSTER_VERTICES = VSM_CLUSTER_TRIANGLES * 3;
+export const VSM_CLUSTER_VERTICES = VSM_CLUSTER_TRIANGLES * 3;
 const VSM_CLUSTER_MAX_WORK_ITEMS = 262144;
 const VSM_MASK_SIZE = 256;
 const VSM_MASK_WORDS = (VSM_MASK_SIZE * VSM_MASK_SIZE) / 32;
@@ -72,6 +72,12 @@ type ClusterGeometry = {
   clusterCount: number;
 };
 
+type ClusterLayout = {
+  dataOffset: number;
+  vertexCount: number;
+  triangleCount: number;
+};
+
 type MaskSource = {
   opacityNode: Node<"float">;
   alphaTest: number;
@@ -79,7 +85,8 @@ type MaskSource = {
 
 type ClusterContent = {
   instances: ClusterInstance[];
-  positions: number[];
+  vertices: number[];
+  clusterData: number[];
   clusterBounds: number[];
   instanceClusters: number[];
   maskSources: MaskSource[];
@@ -124,17 +131,40 @@ const hasSameMaskSources = (current: MaskSource[], next: MaskSource[]) => {
   return true;
 };
 
+const appendGeometryVertices = (
+  geometry: BufferGeometry,
+  vertices: number[],
+) => {
+  const position = geometry.getAttribute("position");
+  const uv = geometry.getAttribute("uv");
+  const vertexBase = vertices.length / 4;
+  for (let vertex = 0; vertex < position.count; vertex++) {
+    let packedUv = 0;
+    if (uv) {
+      const u = MathUtils.clamp(uv.getX(vertex), 0, 1);
+      const v = MathUtils.clamp(uv.getY(vertex), 0, 1);
+      const packedU = Math.round(u * UV_LAST_STEP);
+      const packedV = Math.round(v * UV_LAST_STEP);
+      packedUv = packedU + packedV * UV_STEPS;
+    }
+    const x = position.getX(vertex);
+    const y = position.getY(vertex);
+    const z = position.getZ(vertex);
+    vertices.push(x, y, z, packedUv);
+  }
+  return vertexBase;
+};
+
 const appendGeometryClusters = (
   geometry: BufferGeometry,
   range: { start: number; count: number },
-  positions: number[],
-  clusterBounds: number[],
-  clusterTriangles: number[],
-  isDeformed: boolean,
+  vertexBase: number,
+  content: ClusterContent,
+  clusterLayouts: ClusterLayout[],
 ): ClusterGeometry => {
+  const { clusterData, clusterBounds } = content;
   const position = geometry.getAttribute("position");
-  const uv = geometry.getAttribute("uv");
-  const firstCluster = clusterBounds.length / 8;
+  const firstCluster = clusterLayouts.length;
   const meshlets = buildClusterMeshlets(geometry, range);
   const minimum = new Vector3();
   const maximum = new Vector3();
@@ -144,29 +174,26 @@ const appendGeometryClusters = (
       meshlets,
       cluster,
     );
-    const lastTriangleCorner = triangles.length - 3;
+    const dataOffset = clusterData.length;
     minimum.setScalar(Infinity);
     maximum.setScalar(-Infinity);
-    for (let corner = 0; corner < VSM_CLUSTER_VERTICES; corner++) {
-      const isPadding = corner >= triangles.length;
-      let meshletCorner = corner;
-      if (isPadding) meshletCorner = lastTriangleCorner;
-      const vertexIndex = vertices[triangles[meshletCorner]];
+    for (const vertexIndex of vertices) {
+      clusterData.push(vertexBase + vertexIndex);
       vertex.fromBufferAttribute(position, vertexIndex);
-      let packedUv = 0;
-      if (uv) {
-        const u = MathUtils.clamp(uv.getX(vertexIndex), 0, 1);
-        const v = MathUtils.clamp(uv.getY(vertexIndex), 0, 1);
-        const packedU = Math.round(u * UV_LAST_STEP);
-        const packedV = Math.round(v * UV_LAST_STEP);
-        packedUv = packedU + packedV * UV_STEPS;
-      }
-      const positionX = isDeformed ? vertexIndex : vertex.x;
-      positions.push(positionX, vertex.y, vertex.z, packedUv);
       minimum.min(vertex);
       maximum.max(vertex);
     }
-    clusterTriangles.push(triangles.length / 3);
+    for (let corner = 0; corner < triangles.length; corner += 3) {
+      const first = triangles[corner];
+      const second = triangles[corner + 1] << 8;
+      const third = triangles[corner + 2] << 16;
+      clusterData.push(first | second | third);
+    }
+    clusterLayouts.push({
+      dataOffset,
+      vertexCount: vertices.length,
+      triangleCount: triangles.length / 3,
+    });
     clusterBounds.push(
       minimum.x,
       minimum.y,
@@ -182,7 +209,7 @@ const appendGeometryClusters = (
 };
 
 const getInstanceIds = (caster: VSMCaster) => {
-  const { mesh, vertex } = caster;
+  const { mesh } = caster;
   const instanceIds: (number | undefined)[] = [];
   if (mesh instanceof BatchedMesh) {
     for (let id = 0; id < mesh.instanceCount; id++)
@@ -193,10 +220,7 @@ const getInstanceIds = (caster: VSMCaster) => {
     for (let id = 0; id < mesh.count; id++) instanceIds.push(id);
     return instanceIds;
   }
-  let instanceCount = 1;
-  if (vertex) instanceCount = mesh.count;
-  for (let instance = 0; instance < instanceCount; instance++)
-    instanceIds.push(undefined);
+  instanceIds.push(undefined);
   return instanceIds;
 };
 
@@ -205,20 +229,20 @@ const getCapacity = (length: number) =>
 
 const createVec4Node = (attribute: StorageBufferAttribute, count: number) =>
   storage(attribute, "vec4", count);
+const createUintNode = (attribute: StorageBufferAttribute) =>
+  storage(attribute, "uint", attribute.count);
 const createUvec4Node = (attribute: StorageBufferAttribute, count: number) =>
   storage(attribute, "uvec4", count);
 const createWorkItemsNode = (attribute: StorageBufferAttribute) =>
   storage(attribute, "uvec2", VSM_CLUSTER_MAX_WORK_ITEMS);
 const createWorkCounterNode = (attribute: StorageBufferAttribute) =>
   storage(attribute, "uint", 1).toAtomic();
-const createMasksNode = (attribute: StorageBufferAttribute) =>
-  storage(attribute, "uint", attribute.count);
 
 type Vec4Node = ReturnType<typeof createVec4Node>;
 type Uvec4Node = ReturnType<typeof createUvec4Node>;
 type WorkItemsNode = ReturnType<typeof createWorkItemsNode>;
 type WorkCounterNode = ReturnType<typeof createWorkCounterNode>;
-type MasksNode = ReturnType<typeof createMasksNode>;
+type UintNode = ReturnType<typeof createUintNode>;
 
 const transformPosition = (
   matrices: StorageBufferNode<"vec4">,
@@ -241,22 +265,23 @@ const transformPosition = (
 const getDeformedWorldPosition = (
   vertex: VSMCasterVertex,
   meshWorldMatrix: Node<"mat4">,
-  clusterPositions: StorageBufferNode<"vec4">,
   instance: Node<"uint">,
-  clusterVertex: Node<"uint">,
+  vertexIndex: Node<"uint">,
 ) => {
-  const sourceVertex = uint(clusterPositions.element(clusterVertex).x);
   const instanceOffset = instance.mul(vertex.vertexCount);
-  const positionIndex = instanceOffset.add(sourceVertex);
+  const positionIndex = instanceOffset.add(vertexIndex);
   const meshPosition = vertex.positions.element(positionIndex).xyz;
   return meshWorldMatrix.mul(vec4(meshPosition, 1)).xyz;
 };
+
+const getClusterVertexCount = (counts: Node<"uint">) =>
+  counts.shiftRight(8).bitAnd(255);
 
 const computeClusterLightBounds = Fn<
   [
     instanceClusters: Uvec4Node,
     clusterBounds: Vec4Node,
-    positions: Vec4Node,
+    clusterData: UintNode,
     matrices: Vec4Node,
     lightBounds: Vec4Node,
     lightBasis: VSMContext["lightBasis"],
@@ -268,7 +293,7 @@ const computeClusterLightBounds = Fn<
   ([
     instanceClusters,
     clusterBounds,
-    positions,
+    clusterData,
     matrices,
     lightBounds,
     lightBasis,
@@ -278,15 +303,15 @@ const computeClusterLightBounds = Fn<
     const instanceCluster = instanceClusters.element(instanceIndex).toVar();
     const bounds = vec4(1e8, 1e8, -1e8, -1e8).toVar();
     if (vertex && meshWorldMatrix) {
-      const vertexCount = instanceCluster.w.mul(3);
+      const vertexCount = getClusterVertexCount(instanceCluster.w);
       Loop({ start: 0, end: vertexCount, type: "uint" }, ({ i: offset }) => {
-        const clusterVertex = instanceCluster.y.add(offset);
+        const dataIndex = instanceCluster.y.add(offset);
+        const vertexIndex = clusterData.element(dataIndex);
         const world = getDeformedWorldPosition(
           vertex,
           meshWorldMatrix,
-          positions,
           instanceCluster.x,
-          clusterVertex,
+          vertexIndex,
         );
         const light = getLightPosition(world, lightBasis);
         bounds.assign(vec4(bounds.xy.min(light), bounds.zw.max(light)));
@@ -315,7 +340,7 @@ const computeClusterLightBounds = Fn<
 
 const bakeOpacityMask = Fn<
   [
-    masks: MasksNode,
+    masks: UintNode,
     maskBase: Node<"uint">,
     opacityNode: Node<"float">,
     alphaTest: Node<"float">,
@@ -443,9 +468,7 @@ const markClusterPages = Fn<
 });
 
 export class VSMClusterBucket {
-  readonly positionsAttribute: StorageBufferAttribute;
   readonly matricesAttribute: StorageBufferAttribute;
-  readonly instanceClustersAttribute: StorageBufferAttribute;
   readonly workCountAttribute = new StorageBufferAttribute(
     new Uint32Array(1),
     1,
@@ -459,10 +482,23 @@ export class VSMClusterBucket {
   private jobs: VSMJobSource;
   private instances: ClusterInstance[] = [];
   private maskSources: MaskSource[];
-  private positionValues: Float32Array;
+  private maskWordCount: number;
+  // xyz -> rest position in mesh space
+  // w -> uv packed as u + v * UV_STEPS
+  private vertexValues: Float32Array;
+  // opacity masks, then per cluster its vertex indices and its triangles,
+  // each triangle as three local vertex indices packed into bytes
+  private clusterDataValues: Uint32Array;
   private matrixValues: Float32Array;
+  // x -> instance
+  // y -> first cluster data index
+  // z -> geometry cluster, the bounds index
+  // w -> triangle count | vertex count << 8 | mask id << 16
   private instanceClusterValues: Uint32Array;
   private clusterBoundValues: Float32Array;
+  private verticesAttribute: StorageBufferAttribute;
+  private clusterDataAttribute: StorageBufferAttribute;
+  private instanceClustersAttribute: StorageBufferAttribute;
   private clusterBoundsAttribute: StorageBufferAttribute;
   private hasDirtyBounds = true;
   private boundsNode;
@@ -473,9 +509,9 @@ export class VSMClusterBucket {
   private rasterWorkCount;
   private rasterWorkItems;
   private rasterInstanceClusters;
-  private rasterPositions;
+  private rasterVertices;
+  private rasterClusterData;
   private rasterMatrices;
-  private rasterMasks?: StorageBufferNode<"uint">;
   private bakeNodes: ComputeNode[] = [];
   private hasPendingBake = true;
   private instanceMatrix = new Matrix4();
@@ -499,12 +535,13 @@ export class VSMClusterBucket {
     const content = this.collectContent(casters);
     this.maskSources = content.maskSources;
     this.hasMasks = content.maskSources.length > 0;
+    this.maskWordCount = content.maskSources.length * VSM_MASK_WORDS;
     const instanceClusterCapacity = getCapacity(
       content.instanceClusters.length / 4,
     );
-    this.positionValues = new Float32Array(
-      getCapacity(content.positions.length),
-    );
+    const clusterDataLength = this.maskWordCount + content.clusterData.length;
+    this.vertexValues = new Float32Array(getCapacity(content.vertices.length));
+    this.clusterDataValues = new Uint32Array(getCapacity(clusterDataLength));
     this.matrixValues = new Float32Array(
       getCapacity(content.instances.length) * 16,
     );
@@ -512,9 +549,10 @@ export class VSMClusterBucket {
     this.clusterBoundValues = new Float32Array(
       getCapacity(content.clusterBounds.length),
     );
-    this.positionsAttribute = new StorageBufferAttribute(
-      this.positionValues,
-      4,
+    this.verticesAttribute = new StorageBufferAttribute(this.vertexValues, 4);
+    this.clusterDataAttribute = new StorageBufferAttribute(
+      this.clusterDataValues,
+      1,
     );
     this.instanceClustersAttribute = new StorageBufferAttribute(
       this.instanceClusterValues,
@@ -525,7 +563,8 @@ export class VSMClusterBucket {
       this.clusterBoundValues,
       4,
     );
-    this.positionsAttribute.name = `VSM ${kind} cluster positions`;
+    this.verticesAttribute.name = `VSM ${kind} cluster vertices`;
+    this.clusterDataAttribute.name = `VSM ${kind} cluster data`;
     this.instanceClustersAttribute.name = `VSM ${kind} cluster table`;
     this.matricesAttribute.name = `VSM ${kind} caster matrices`;
     this.clusterBoundsAttribute.name = `VSM ${kind} cluster bounds`;
@@ -551,39 +590,30 @@ export class VSMClusterBucket {
       "uvec4",
       this.instanceClustersAttribute.count,
     ).toReadOnly();
-    this.rasterPositions = storage(
-      this.positionsAttribute,
+    this.rasterVertices = storage(
+      this.verticesAttribute,
       "vec4",
-      this.positionsAttribute.count,
+      this.verticesAttribute.count,
+    ).toReadOnly();
+    this.rasterClusterData = createUintNode(
+      this.clusterDataAttribute,
     ).toReadOnly();
     this.rasterMatrices = storage(
       this.matricesAttribute,
       "vec4",
       this.matricesAttribute.count,
     ).toReadOnly();
-    if (this.hasMasks) {
-      const masksAttribute = new StorageBufferAttribute(
-        new Uint32Array(content.maskSources.length * VSM_MASK_WORDS),
-        1,
-      );
-      masksAttribute.name = `VSM ${kind} opacity masks`;
-      this.rasterMasks = storage(
-        masksAttribute,
-        "uint",
-        masksAttribute.count,
-      ).toReadOnly();
-      const masks = createMasksNode(masksAttribute);
-      for (let index = 0; index < content.maskSources.length; index++) {
-        const { opacityNode, alphaTest } = content.maskSources[index];
-        const bakeNode = bakeOpacityMask(
-          masks,
-          uint(index * VSM_MASK_WORDS),
-          opacityNode,
-          float(alphaTest),
-        ).compute(VSM_MASK_WORDS, [64]);
-        bakeNode.name = "VSM opacity mask";
-        this.bakeNodes.push(bakeNode);
-      }
+    const masks = createUintNode(this.clusterDataAttribute);
+    for (let index = 0; index < content.maskSources.length; index++) {
+      const { opacityNode, alphaTest } = content.maskSources[index];
+      const bakeNode = bakeOpacityMask(
+        masks,
+        uint(index * VSM_MASK_WORDS),
+        opacityNode,
+        float(alphaTest),
+      ).compute(VSM_MASK_WORDS, [64]);
+      bakeNode.name = "VSM opacity mask";
+      this.bakeNodes.push(bakeNode);
     }
     const lightBoundsAttribute = new StorageBufferAttribute(
       new Float32Array(instanceClusterCapacity * 4),
@@ -607,7 +637,7 @@ export class VSMClusterBucket {
         this.clusterBoundsAttribute,
         this.clusterBoundsAttribute.count,
       ),
-      createVec4Node(this.positionsAttribute, this.positionsAttribute.count),
+      createUintNode(this.clusterDataAttribute).toReadOnly(),
       createVec4Node(this.matricesAttribute, this.matricesAttribute.count),
       lightBounds,
       lightBasis,
@@ -653,36 +683,41 @@ export class VSMClusterBucket {
     const instanceCluster = this.rasterInstanceClusters
       .element(workItem.y)
       .toVar();
-    let maskId: Node<"uint"> = uint(0);
-    if (this.hasMasks && this.vertex) maskId = uint(1);
-    else if (this.hasMasks) {
-      const columnX = this.rasterMatrices.element(instanceCluster.x.mul(4));
-      maskId = uint(columnX.w);
-    }
+    const counts = instanceCluster.w;
     return {
       slot: job.y,
       level: job.x.div(VSM_PAGES_PER_LEVEL),
       pageCoordinate: job.zw,
-      firstVertex: instanceCluster.y,
-      triangleCount: instanceCluster.w,
       instance: instanceCluster.x,
-      maskId,
+      dataOffset: instanceCluster.y,
+      vertexCount: getClusterVertexCount(counts),
+      triangleCount: counts.bitAnd(255),
+      maskId: counts.shiftRight(16),
     };
   }
 
-  getVertex(entry: VSMRasterEntry, clusterVertex: Node<"uint">) {
+  getClusterVertex(entry: VSMRasterEntry, clusterVertex: Node<"uint">) {
+    const dataIndex = entry.dataOffset.add(clusterVertex);
+    return this.rasterClusterData.element(dataIndex);
+  }
+
+  getTriangle(entry: VSMRasterEntry, triangle: Node<"uint">) {
+    const firstTriangle = entry.dataOffset.add(entry.vertexCount);
+    return this.rasterClusterData.element(firstTriangle.add(triangle));
+  }
+
+  getVertex(entry: VSMRasterEntry, vertexIndex: Node<"uint">) {
     const { vertex, meshWorldMatrix } = this;
     if (vertex && meshWorldMatrix) {
       const world = getDeformedWorldPosition(
         vertex,
         meshWorldMatrix,
-        this.rasterPositions,
         entry.instance,
-        clusterVertex,
+        vertexIndex,
       );
       return vec4(world, this.deformedDepthBias);
     }
-    const local = this.rasterPositions.element(clusterVertex).xyz.toVar();
+    const local = this.rasterVertices.element(vertexIndex).xyz.toVar();
     const translationIndex = entry.instance.mul(4).add(3);
     const depthBias = this.rasterMatrices.element(translationIndex).w;
     const world = transformPosition(this.rasterMatrices, entry.instance, local);
@@ -690,14 +725,14 @@ export class VSMClusterBucket {
   }
 
   getUv(vertexIndex: Node<"uint">) {
-    const packedUv = this.rasterPositions.element(vertexIndex).w;
+    const packedUv = this.rasterVertices.element(vertexIndex).w;
     const v = packedUv.div(UV_STEPS).floor();
     const u = packedUv.sub(v.mul(UV_STEPS));
     return vec2(u, v).div(UV_LAST_STEP);
   }
 
   isMaskSolid(entry: VSMRasterEntry, uv: Node<"vec2">) {
-    if (!this.rasterMasks) return bool(true);
+    if (!this.hasMasks) return bool(true);
     const maskTexel = uv
       .clamp(0, 1)
       .mul(VSM_MASK_SIZE)
@@ -706,7 +741,7 @@ export class VSMClusterBucket {
     const texelIndex = texel.y.mul(VSM_MASK_SIZE).add(texel.x).toVar();
     const maskBase = entry.maskId.sub(1).mul(VSM_MASK_WORDS);
     const wordIndex = maskBase.add(texelIndex.shiftRight(5));
-    const word = this.rasterMasks.element(wordIndex);
+    const word = this.rasterClusterData.element(wordIndex);
     return word.shiftRight(texelIndex.bitAnd(31)).bitAnd(1).notEqual(0);
   }
 
@@ -716,8 +751,10 @@ export class VSMClusterBucket {
       this.maskSources,
       content.maskSources,
     );
+    const clusterDataLength = this.maskWordCount + content.clusterData.length;
     const hasRoom =
-      content.positions.length <= this.positionValues.length &&
+      content.vertices.length <= this.vertexValues.length &&
+      clusterDataLength <= this.clusterDataValues.length &&
       content.instances.length * 16 <= this.matrixValues.length &&
       content.instanceClusters.length <= this.instanceClusterValues.length &&
       content.clusterBounds.length <= this.clusterBoundValues.length;
@@ -736,24 +773,22 @@ export class VSMClusterBucket {
       const [{ mesh, caster }] = this.instances;
       this.bounds.setFromObject(mesh);
       this.deformedDepthBias.value = caster.depthBias;
+      this.hasDirtyBounds = true;
+      return;
     }
     for (let index = 0; index < this.instances.length; index++) {
-      const { mesh, caster, instanceId, maskId } = this.instances[index];
+      const { mesh, caster, instanceId } = this.instances[index];
       mesh.updateWorldMatrix(true, false);
       this.worldMatrix.copy(mesh.matrixWorld);
       const isInstanced =
         mesh instanceof BatchedMesh || mesh instanceof InstancedMesh;
-      const hasInstanceMatrix = isInstanced && instanceId !== undefined;
-      if (hasInstanceMatrix) {
+      if (isInstanced && instanceId !== undefined) {
         mesh.getMatrixAt(instanceId, this.instanceMatrix);
-        if (this.meshWorldMatrix) this.worldMatrix.copy(this.instanceMatrix);
-        else this.worldMatrix.multiply(this.instanceMatrix);
+        this.worldMatrix.multiply(this.instanceMatrix);
       }
       this.matrixValues.set(this.worldMatrix.elements, index * 16);
-      // the w of the x column and of the translation are spare, only xyz is read back
-      this.matrixValues[index * 16 + 3] = maskId;
+      // the translation w is spare, only xyz is read back
       this.matrixValues[index * 16 + 15] = caster.depthBias;
-      if (this.vertex) continue;
       const geometry = mesh.geometry;
       if (!geometry.boundingBox) geometry.computeBoundingBox();
       if (!geometry.boundingBox) continue;
@@ -766,8 +801,8 @@ export class VSMClusterBucket {
   }
 
   collectBoundsNodes(nodes: ComputeNode[]) {
-    if (this.meshWorldMatrix) this.updateMatrices();
-    if (this.hasDirtyBounds || this.vertex) nodes.push(this.boundsNode);
+    if (this.vertex) this.updateMatrices();
+    if (this.hasDirtyBounds) nodes.push(this.boundsNode);
     this.hasDirtyBounds = false;
     if (this.markNode) nodes.push(this.markNode);
   }
@@ -788,12 +823,16 @@ export class VSMClusterBucket {
 
   private writeContent(content: ClusterContent) {
     this.instances = content.instances;
-    this.positionValues.set(content.positions);
+    this.vertexValues.set(content.vertices);
+    this.clusterDataValues.set(content.clusterData, this.maskWordCount);
     this.instanceClusterValues.set(content.instanceClusters);
     this.clusterBoundValues.set(content.clusterBounds);
-    this.positionsAttribute.needsUpdate = true;
+    this.verticesAttribute.needsUpdate = true;
+    this.clusterDataAttribute.needsUpdate = true;
     this.instanceClustersAttribute.needsUpdate = true;
     this.clusterBoundsAttribute.needsUpdate = true;
+    // the upload replaces the gpu baked masks at the start of the data
+    this.hasPendingBake = true;
     const instanceClusterCount = content.instanceClusters.length / 4;
     this.boundsNode.count = instanceClusterCount;
     this.buildNode.count = instanceClusterCount;
@@ -803,14 +842,16 @@ export class VSMClusterBucket {
 
   private collectContent(casters: VSMCaster[]): ClusterContent {
     const geometries = new Map<string, ClusterGeometry>();
+    const vertexBases = new Map<string, number>();
+    const clusterLayouts: ClusterLayout[] = [];
     const content: ClusterContent = {
       instances: [],
-      positions: [],
+      vertices: [],
+      clusterData: [],
       clusterBounds: [],
       instanceClusters: [],
       maskSources: [],
     };
-    const clusterTriangles: number[] = [];
     const range = { start: 0, count: 0 };
     for (const caster of casters) {
       const { mesh, fragment, alphaTest } = caster;
@@ -825,7 +866,8 @@ export class VSMClusterBucket {
           mesh instanceof BatchedMesh && instanceId !== undefined;
         let geometryId = -1;
         if (isBatchInstance) geometryId = mesh.getGeometryIdAt(instanceId);
-        const key = `${mesh.geometry.uuid}:${geometryId}`;
+        const { geometry } = mesh;
+        const key = `${geometry.uuid}:${geometryId}`;
         let clusters = geometries.get(key);
         if (!clusters) {
           if (mesh instanceof BatchedMesh) {
@@ -835,18 +877,22 @@ export class VSMClusterBucket {
             range.start = batchRange.start;
             range.count = batchRange.count;
           } else {
-            const { index } = mesh.geometry;
+            const { index } = geometry;
             range.start = 0;
-            range.count = mesh.geometry.getAttribute("position").count;
+            range.count = geometry.getAttribute("position").count;
             if (index) range.count = index.count;
           }
+          let vertexBase = vertexBases.get(geometry.uuid);
+          if (vertexBase === undefined) {
+            vertexBase = appendGeometryVertices(geometry, content.vertices);
+            vertexBases.set(geometry.uuid, vertexBase);
+          }
           clusters = appendGeometryClusters(
-            mesh.geometry,
+            geometry,
             range,
-            content.positions,
-            content.clusterBounds,
-            clusterTriangles,
-            caster.vertex !== undefined,
+            vertexBase,
+            content,
+            clusterLayouts,
           );
           geometries.set(key, clusters);
         }
@@ -860,15 +906,21 @@ export class VSMClusterBucket {
         });
       }
     }
+    const maskWordCount = content.maskSources.length * VSM_MASK_WORDS;
     for (let index = 0; index < content.instances.length; index++) {
-      const { firstCluster, clusterCount } = content.instances[index];
-      for (let cluster = 0; cluster < clusterCount; cluster++)
+      const { firstCluster, clusterCount, maskId } = content.instances[index];
+      const clusterEnd = firstCluster + clusterCount;
+      for (let cluster = firstCluster; cluster < clusterEnd; cluster++) {
+        const { dataOffset, vertexCount, triangleCount } =
+          clusterLayouts[cluster];
+        const counts = triangleCount | (vertexCount << 8) | (maskId << 16);
         content.instanceClusters.push(
           index,
-          (firstCluster + cluster) * VSM_CLUSTER_VERTICES,
-          firstCluster + cluster,
-          clusterTriangles[firstCluster + cluster],
+          maskWordCount + dataOffset,
+          cluster,
+          counts,
         );
+      }
     }
     return content;
   }

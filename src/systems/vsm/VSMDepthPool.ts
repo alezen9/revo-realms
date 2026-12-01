@@ -22,7 +22,11 @@ import {
   workgroupBarrier,
   workgroupId,
 } from "three/tsl";
-import { VSM_CLUSTER_TRIANGLES, VSMClusterBucket } from "./VSMClusterBucket";
+import {
+  VSM_CLUSTER_TRIANGLES,
+  VSM_CLUSTER_VERTICES,
+  VSMClusterBucket,
+} from "./VSMClusterBucket";
 import {
   VSM_JOB_COUNT,
   type VSMCaster,
@@ -55,9 +59,10 @@ export type VSMRasterEntry = {
   slot: Node<"uint">;
   level: Node<"uint">;
   pageCoordinate: Node<"uvec2">;
-  firstVertex: Node<"uint">;
-  triangleCount: Node<"uint">;
   instance: Node<"uint">;
+  dataOffset: Node<"uint">;
+  vertexCount: Node<"uint">;
+  triangleCount: Node<"uint">;
   maskId: Node<"uint">;
 };
 
@@ -71,21 +76,24 @@ const createDepthNode = (attribute: StorageBufferAttribute, count: number) =>
 const createPageJobsNode = (attribute: StorageBufferAttribute) =>
   storage(attribute, "uvec4", VSM_JOB_COUNT).toReadOnly();
 const createProjectedVertices = () =>
-  workgroupArray("vec3", VSM_CLUSTER_TRIANGLES * 3);
-const createTriangleUvs = () =>
-  workgroupArray("vec2", VSM_CLUSTER_TRIANGLES * 3);
+  workgroupArray("vec3", VSM_CLUSTER_VERTICES);
+const createVertexUvs = () => workgroupArray("vec2", VSM_CLUSTER_VERTICES);
+const createClusterTriangles = () =>
+  workgroupArray("uint", VSM_CLUSTER_TRIANGLES);
 
 type DepthNode = ReturnType<typeof createDepthNode>;
 type PageJobsNode = ReturnType<typeof createPageJobsNode>;
 type ProjectedVertices = ReturnType<typeof createProjectedVertices>;
-type TriangleUvs = ReturnType<typeof createTriangleUvs>;
+type VertexUvs = ReturnType<typeof createVertexUvs>;
+type ClusterTriangles = ReturnType<typeof createClusterTriangles>;
 
 type RasterArgs = [
   source: VSMClusterBucket,
   depth: DepthNode,
   casterFlagBase: Node<"uint">,
   projectedVertices: ProjectedVertices,
-  triangleUvs: TriangleUvs,
+  vertexUvs: VertexUvs,
+  clusterTriangles: ClusterTriangles,
   lightBasis: VSMContext["lightBasis"],
   minimumY: Node<"float">,
   maximumY: Node<"float">,
@@ -145,7 +153,8 @@ const rasterizeClusters = Fn<RasterArgs, void>(
     depth,
     casterFlagBase,
     projectedVertices,
-    triangleUvs,
+    vertexUvs,
+    clusterTriangles,
     lightBasis,
     minimumY,
     maximumY,
@@ -160,16 +169,24 @@ const rasterizeClusters = Fn<RasterArgs, void>(
       },
       ({ i: entryIndex }) => {
         const entry = source.getEntry(entryIndex.toVar());
+        const vertexCount = entry.vertexCount.toVar();
         const triangleCount = entry.triangleCount.toVar();
         const pageSize = getPageSize(entry.level).toVar();
         const pageOrigin = vec2(entry.pageCoordinate)
           .sub(VSM_PAGE_OFFSET)
           .toVar();
         const depthRange = maximumY.sub(minimumY);
-        If(threadIndex.lessThan(triangleCount), () => {
-          Loop({ start: 0, end: 3, type: "uint" }, ({ i: triangleVertex }) => {
-            const vertexSlot = threadIndex.mul(3).add(triangleVertex).toVar();
-            const vertexIndex = entry.firstVertex.add(vertexSlot).toVar();
+        Loop(
+          {
+            start: threadIndex,
+            end: vertexCount,
+            type: "uint",
+            update: VSM_CLUSTER_TRIANGLES,
+          },
+          ({ i: clusterVertex }) => {
+            const vertexIndex = source
+              .getClusterVertex(entry, clusterVertex)
+              .toVar();
             const casterVertex = source.getVertex(entry, vertexIndex).toVar();
             const world = casterVertex.xyz;
             const lightPosition = getLightPosition(world, lightBasis);
@@ -178,28 +195,40 @@ const rasterizeClusters = Fn<RasterArgs, void>(
             const vertexHeight = world.y.sub(casterVertex.w);
             const vertexDepth = maximumY.sub(vertexHeight).div(depthRange);
             projectedVertices
-              .element<"vec3">(vertexSlot)
+              .element<"vec3">(clusterVertex)
               .assign(vec3(texel, vertexDepth));
             if (source.hasMasks)
               If(entry.maskId.notEqual(0), () => {
-                triangleUvs
-                  .element<"vec2">(vertexSlot)
+                vertexUvs
+                  .element<"vec2">(clusterVertex)
                   .assign(source.getUv(vertexIndex));
               });
-          });
+          },
+        );
+        If(threadIndex.lessThan(triangleCount), () => {
+          clusterTriangles
+            .element<"uint">(threadIndex)
+            .assign(source.getTriangle(entry, threadIndex));
         });
         workgroupBarrier();
         const pageBase = entry.slot.mul(PAGE_TEXEL_COUNT).toVar();
         Loop(
           { start: uint(0), end: triangleCount, type: "uint" },
           ({ i: triangleIndex }) => {
-            const vertexBase = triangleIndex.mul(3).toVar();
-            const first = projectedVertices.element<"vec3">(vertexBase).toVar();
+            const corners = clusterTriangles
+              .element<"uint">(triangleIndex)
+              .toVar();
+            const firstCorner = corners.bitAnd(255).toVar();
+            const secondCorner = corners.shiftRight(8).bitAnd(255).toVar();
+            const thirdCorner = corners.shiftRight(16).toVar();
+            const first = projectedVertices
+              .element<"vec3">(firstCorner)
+              .toVar();
             const second = projectedVertices
-              .element<"vec3">(vertexBase.add(1))
+              .element<"vec3">(secondCorner)
               .toVar();
             const third = projectedVertices
-              .element<"vec3">(vertexBase.add(2))
+              .element<"vec3">(thirdCorner)
               .toVar();
             const area = getEdgeValue(first.xy, second.xy, third.xy).toVar();
             const minimum = first.xy.min(second.xy).min(third.xy).sub(0.5);
@@ -255,13 +284,9 @@ const rasterizeClusters = Fn<RasterArgs, void>(
                 if (source.hasMasks) {
                   const isTexelCovered = isInside.toVar();
                   If(entry.maskId.notEqual(0), () => {
-                    const firstUv = triangleUvs.element<"vec2">(vertexBase);
-                    const secondUv = triangleUvs.element<"vec2">(
-                      vertexBase.add(1),
-                    );
-                    const thirdUv = triangleUvs.element<"vec2">(
-                      vertexBase.add(2),
-                    );
+                    const firstUv = vertexUvs.element<"vec2">(firstCorner);
+                    const secondUv = vertexUvs.element<"vec2">(secondCorner);
+                    const thirdUv = vertexUvs.element<"vec2">(thirdCorner);
                     const texelUv = firstUv
                       .mul(firstWeight)
                       .add(secondUv.mul(secondWeight))
@@ -496,7 +521,8 @@ export class VSMDepthPool {
         this.depthNode,
         uint(this.casterFlagBase),
         createProjectedVertices(),
-        createTriangleUvs(),
+        createVertexUvs(),
+        createClusterTriangles(),
         this.context.lightBasis,
         this.minimumY,
         this.maximumY,
