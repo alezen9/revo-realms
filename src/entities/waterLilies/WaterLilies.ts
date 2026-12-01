@@ -4,6 +4,7 @@ import {
   RigidBodyDesc,
 } from "@dimforge/rapier3d";
 import {
+  type BufferGeometry,
   InstancedMesh,
   type Material,
   MathUtils,
@@ -11,7 +12,7 @@ import {
   Quaternion,
   Vector3,
 } from "three";
-import { positionLocal, texture } from "three/tsl";
+import { instanceIndex, texture, vertexIndex } from "three/tsl";
 import { type State } from "../../Game";
 import {
   assets,
@@ -22,15 +23,13 @@ import {
   stage,
 } from "../../systems";
 import { getCollisionGroups } from "../../systems/physics/colliderTypes";
+import type { ComputeTask } from "../../systems/rendering/ComputeTask";
 import { gameTime } from "../../systems/time/gameTime";
 import type { WaterRipples } from "../water/WaterRipples";
 import { config, motion, uniforms } from "./waterLiliesConfig";
 import { debugWaterLilies } from "./waterLiliesDebug";
-import {
-  getLilyPosition,
-  getPadUv,
-  WaterLilyPadsMaterial,
-} from "./WaterLilyPadsMaterial";
+import { getPadUv, WaterLilyPadsMaterial } from "./WaterLilyPadsMaterial";
+import { WaterLiliesCompute } from "./WaterLiliesCompute";
 import { WaterLilyStemsMaterial } from "./WaterLilyStemsMaterial";
 
 const {
@@ -62,6 +61,8 @@ export class WaterLilies {
   private lilies: Lily[] = [];
   private pads: InstancedMesh;
   private stems: InstancedMesh;
+  private compute: WaterLiliesCompute;
+  private computeTask: ComputeTask;
   private padHeight: number;
   private previousPlayerPosition = new Vector3();
   private playerVelocity = new Vector3();
@@ -106,24 +107,42 @@ export class WaterLilies {
     const [firstLily] = this.lilies;
     this.padHeight = firstLily.position.y;
 
-    const rippleHeight = ripples.sampleHeight(positionLocal.xz);
-    const lilyPosition = getLilyPosition(positionLocal, rippleHeight);
-    const padMaterial = new WaterLilyPadsMaterial(lilyPosition);
-    const stemMaterial = new WaterLilyStemsMaterial(lilyPosition);
-    this.pads = this.createLilyMesh("lily-pad", padMaterial);
-    this.stems = this.createLilyMesh("lily-stem", stemMaterial);
+    const { waterLilyModel } = assets.resources;
+    const padGeometry = assets.getMesh("lily-pad", waterLilyModel).geometry;
+    const stemGeometry = assets.getMesh("lily-stem", waterLilyModel).geometry;
+    this.compute = new WaterLiliesCompute(
+      this.lilies.length,
+      padGeometry,
+      stemGeometry,
+      ripples,
+    );
+    const { padVertexCount, stemVertexCount } = this.compute;
+    const padVertex = instanceIndex.mul(padVertexCount).add(vertexIndex);
+    const padPosition = this.compute.data1.element(padVertex).xyz;
+    const stemVertex = instanceIndex.mul(stemVertexCount).add(vertexIndex);
+    const stemPosition = this.compute.data2.element(stemVertex).xyz;
+    const padMaterial = new WaterLilyPadsMaterial(padPosition);
+    const stemMaterial = new WaterLilyStemsMaterial(stemPosition);
+    this.pads = this.createLilyMesh(padGeometry, "lily-pad", padMaterial);
+    this.stems = this.createLilyMesh(stemGeometry, "lily-stem", stemMaterial);
     this.updateLilyMatrices();
+    this.computeTask = graphics.createComputeTask({
+      label: "Water lilies",
+      init: this.compute.computeInit,
+      update: this.compute.computeUpdate,
+    });
+    this.computeTask.init();
 
     const padUv = getPadUv();
     const padOpacity = texture(assets.resources.waterLilyDiffuse, padUv).a;
     graphics.vsmPass.registerCaster(this.pads, {
       type: "dynamic",
-      opacityNode: padOpacity,
-      positionNode: lilyPosition,
+      vertex: { positions: this.compute.data1, vertexCount: padVertexCount },
+      fragment: { opacityNode: padOpacity },
     });
     graphics.vsmPass.registerCaster(this.stems, {
       type: "dynamic",
-      positionNode: lilyPosition,
+      vertex: { positions: this.compute.data2, vertexCount: stemVertexCount },
     });
     this.updateFrogSpots();
 
@@ -160,8 +179,11 @@ export class WaterLilies {
     return body;
   }
 
-  private createLilyMesh(name: string, material: Material) {
-    const { geometry } = assets.getMesh(name, assets.resources.waterLilyModel);
+  private createLilyMesh(
+    geometry: BufferGeometry,
+    name: string,
+    material: Material,
+  ) {
     const mesh = new InstancedMesh(geometry, material, this.lilies.length);
     mesh.name = name;
     mesh.frustumCulled = false;
@@ -191,6 +213,7 @@ export class WaterLilies {
     const hasMoved = this.readMovedLilies();
     if (hasMoved) this.updateLilyMatrices();
     this.updateFrogSpots();
+    this.computeTask.request();
   };
 
   private pushLilies(playerPosition: Vector3, delta: number) {
@@ -245,9 +268,11 @@ export class WaterLilies {
       this.lilyMatrix.compose(position, rotation, scale);
       this.pads.setMatrixAt(instanceId, this.lilyMatrix);
       this.stems.setMatrixAt(instanceId, this.lilyMatrix);
+      this.lilyMatrix.toArray(this.compute.matrices.array, instanceId * 16);
     }
     this.pads.instanceMatrix.needsUpdate = true;
     this.stems.instanceMatrix.needsUpdate = true;
+    this.compute.matrices.needsUpdate = true;
   }
 
   private updateFrogSpots() {

@@ -47,7 +47,7 @@ export class LakePlants {
       mesh.name = name;
       stage.mainScene.add(mesh);
       graphics.vsmPass.registerCaster(mesh, {
-        opacityNode: texture(diffuse).a,
+        fragment: { opacityNode: texture(diffuse).a },
       });
     }
 

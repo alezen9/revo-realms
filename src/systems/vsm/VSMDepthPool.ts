@@ -466,7 +466,7 @@ export class VSMDepthPool {
     for (const caster of this.context.casters) {
       if (caster.type !== this.kind) continue;
       let key = "shared";
-      if (caster.positionNode) key = caster.mesh.uuid;
+      if (caster.vertex) key = caster.mesh.uuid;
       const casters = groups.get(key);
       if (casters) casters.push(caster);
       else groups.set(key, [caster]);

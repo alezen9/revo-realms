@@ -44,12 +44,3 @@ export const getParticleNormal = Fn<
   const cross = down.sub(up).cross(right.sub(left));
   return cross.div(cross.length().max(EPSILON));
 });
-
-export const getParticlePositionAtPlanePosition = Fn<
-  [positions: ParticleBuffer, planePosition: Node<"vec3">],
-  Node<"vec3">
->(([positions, planePosition]) => {
-  const column = planePosition.x.add(0.5).mul(SEGMENTS_X).round();
-  const row = float(0.5).sub(planePosition.y).mul(SEGMENTS_Y).round();
-  return positions.element(getParticleIndex(column, row)).xyz;
-});

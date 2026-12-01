@@ -30,6 +30,7 @@ export class Graphics {
   private debugPanel: DebugPanel;
   private eventBus: EventBus;
   private framePipeline!: FramePipeline;
+  private renderWaterSimulation?: VoidFunction;
   private computeTasks: ComputeTask[] = [];
   private requestedTasks: ComputeTask[] = [];
   private requestedNodes: ComputeNode[] = [];
@@ -116,10 +117,11 @@ export class Graphics {
   }
 
   setWaterSimulation(render: VoidFunction) {
-    this.framePipeline.setWaterSimulation(render);
+    this.renderWaterSimulation = render;
   }
 
   render() {
+    this.renderWaterSimulation?.();
     this.dispatchRequestedComputes();
     this.framePipeline.render();
   }

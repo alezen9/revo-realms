@@ -1,5 +1,4 @@
 import { Box3, Mesh, PlaneGeometry, Sphere, Vector3 } from "three";
-import { positionLocal } from "three/tsl";
 import { type State } from "../../../Game";
 import { assets, eventBus, landmarks, graphics, stage } from "../../../systems";
 import type { ComputeTask } from "../../../systems/rendering/ComputeTask";
@@ -8,13 +7,13 @@ import { UP } from "../../axes";
 import { placeAtAnchor } from "../placeAtAnchor";
 import { config, uniforms } from "./flag/expedition33FlagConfig";
 import { Expedition33FlagCompute } from "./flag/Expedition33FlagCompute";
-import { getParticlePositionAtPlanePosition } from "./flag/data";
 import { createExpedition33FlagCollider } from "./expedition33FlagCollider";
 import { Expedition33FlagMaterial } from "./flag/Expedition33FlagMaterial";
 import { Expedition33Petals } from "./petals/Expedition33Petals";
 import { debugExpedition33Flag } from "./expedition33FlagDebug";
 
 const {
+  COUNT,
   SEGMENTS_X,
   SEGMENTS_Y,
   TETHER_SLACK,
@@ -116,13 +115,9 @@ export class Expedition33Flag {
     const flag = new Mesh(geometry, this.flagMaterial);
     flag.position.copy(this.origin);
 
-    const particlePosition = getParticlePositionAtPlanePosition(
-      this.compute.data1,
-      positionLocal,
-    );
     graphics.vsmPass.registerCaster(flag, {
       type: "dynamic",
-      positionNode: particlePosition,
+      vertex: { positions: this.compute.data1, vertexCount: COUNT },
     });
     return flag;
   }

@@ -12,6 +12,7 @@ import {
   NodeMaterial,
   StorageBufferAttribute,
   type Node,
+  type StorageBufferNode,
   type WebGPURenderer,
 } from "three/webgpu";
 import { storage, uint, uniform } from "three/tsl";
@@ -44,19 +45,28 @@ export const VSM_DYNAMIC_COUNTER_LEVEL_CURSORS =
 export const VSM_DYNAMIC_COUNTER_COUNT =
   VSM_DYNAMIC_COUNTER_LEVEL_CURSORS + VSM_LEVEL_COUNT;
 
+export type VSMCasterVertex = {
+  positions: StorageBufferNode<"vec4">;
+  vertexCount: number;
+};
+
+export type VSMCasterFragment = {
+  opacityNode: Node<"float">;
+};
+
 export type VSMCasterOptions = {
   type?: VSMLayerKind;
   depthBias?: number;
-  opacityNode?: Node<"float">;
-  positionNode?: Node<"vec3">;
+  vertex?: VSMCasterVertex;
+  fragment?: VSMCasterFragment;
 };
 
 export type VSMCaster = {
   mesh: Mesh;
   type: VSMLayerKind;
   depthBias: number;
-  opacityNode?: Node<"float">;
-  positionNode?: Node<"vec3">;
+  vertex?: VSMCasterVertex;
+  fragment?: VSMCasterFragment;
   alphaTest: number;
   worldMatrix: Matrix4;
   worldBounds: Box3;
@@ -325,17 +335,12 @@ export class VSMContext {
   registerCaster(mesh: Mesh, options: VSMCasterOptions = {}) {
     if (this.casterEntries.has(mesh))
       throw new Error(`Shadow caster already registered: ${mesh.name}`);
-    const {
-      type = "static",
-      depthBias = 0,
-      opacityNode,
-      positionNode,
-    } = options;
+    const { type = "static", depthBias = 0, vertex, fragment } = options;
     if (!Number.isFinite(depthBias) || depthBias < 0)
       throw new Error(`Invalid shadow depth bias: ${mesh.name}`);
-    if (positionNode && type !== "dynamic")
+    if (vertex && type !== "dynamic")
       throw new Error(
-        `Shadow position node needs a dynamic caster: ${mesh.name}`,
+        `Shadow vertex positions need a dynamic caster: ${mesh.name}`,
       );
     if (type !== "static" && mesh instanceof BatchedMesh)
       throw new Error(`Batched shadow caster must be static: ${mesh.name}`);
@@ -343,7 +348,7 @@ export class VSMContext {
     const { material } = mesh;
     let alphaTest = 0;
     if (material instanceof NodeMaterial) alphaTest = material.alphaTest;
-    if (opacityNode && alphaTest <= 0)
+    if (fragment && alphaTest <= 0)
       throw new Error(`Shadow opacity needs material alphaTest: ${mesh.name}`);
 
     mesh.updateWorldMatrix(true, false);
@@ -358,8 +363,8 @@ export class VSMContext {
       mesh,
       type,
       depthBias,
-      opacityNode,
-      positionNode,
+      vertex,
+      fragment,
       alphaTest,
       worldMatrix: mesh.matrixWorld.clone(),
       worldBounds,

@@ -20,8 +20,6 @@ import {
   If,
   instanceIndex,
   Loop,
-  positionGeometry,
-  positionLocal,
   storage,
   uint,
   uniform,
@@ -48,6 +46,7 @@ import {
   type VSMCaster,
   type VSMContext,
   type VSMJobSource,
+  type VSMCasterVertex,
   type VSMLayerKind,
 } from "./VSMContext";
 
@@ -131,6 +130,7 @@ const appendGeometryClusters = (
   positions: number[],
   clusterBounds: number[],
   clusterTriangles: number[],
+  isDeformed: boolean,
 ): ClusterGeometry => {
   const position = geometry.getAttribute("position");
   const uv = geometry.getAttribute("uv");
@@ -161,7 +161,8 @@ const appendGeometryClusters = (
         const packedV = Math.round(v * UV_LAST_STEP);
         packedUv = packedU + packedV * UV_STEPS;
       }
-      positions.push(vertex.x, vertex.y, vertex.z, packedUv);
+      const positionX = isDeformed ? vertexIndex : vertex.x;
+      positions.push(positionX, vertex.y, vertex.z, packedUv);
       minimum.min(vertex);
       maximum.max(vertex);
     }
@@ -181,7 +182,7 @@ const appendGeometryClusters = (
 };
 
 const getInstanceIds = (caster: VSMCaster) => {
-  const { mesh, positionNode } = caster;
+  const { mesh, vertex } = caster;
   const instanceIds: (number | undefined)[] = [];
   if (mesh instanceof BatchedMesh) {
     for (let id = 0; id < mesh.instanceCount; id++)
@@ -193,7 +194,7 @@ const getInstanceIds = (caster: VSMCaster) => {
     return instanceIds;
   }
   let instanceCount = 1;
-  if (positionNode) instanceCount = mesh.count;
+  if (vertex) instanceCount = mesh.count;
   for (let instance = 0; instance < instanceCount; instance++)
     instanceIds.push(undefined);
   return instanceIds;
@@ -237,28 +238,18 @@ const transformPosition = (
   return world.xyz;
 };
 
-const getWorldPosition = (
-  matrices: StorageBufferNode<"vec4">,
+const getDeformedWorldPosition = (
+  vertex: VSMCasterVertex,
+  meshWorldMatrix: Node<"mat4">,
+  clusterPositions: StorageBufferNode<"vec4">,
   instance: Node<"uint">,
-  local: Node<"vec3">,
-  positionNode: Node<"vec3"> | undefined,
-  instanceWorldMatrix: Node<"mat4"> | undefined,
+  clusterVertex: Node<"uint">,
 ) => {
-  const inputPosition = instanceWorldMatrix
-    ? transformPosition(matrices, instance, local)
-    : local;
-  let position = inputPosition;
-  if (positionNode)
-    position = positionNode.context({
-      overrideNodes: new Map<Node, () => Node>([
-        [instanceIndex, () => instance],
-        [positionLocal, () => inputPosition],
-        [positionGeometry, () => local],
-      ]),
-    });
-  if (instanceWorldMatrix)
-    return instanceWorldMatrix.mul(vec4(position, 1)).xyz;
-  return transformPosition(matrices, instance, position);
+  const sourceVertex = uint(clusterPositions.element(clusterVertex).x);
+  const instanceOffset = instance.mul(vertex.vertexCount);
+  const positionIndex = instanceOffset.add(sourceVertex);
+  const meshPosition = vertex.positions.element(positionIndex).xyz;
+  return meshWorldMatrix.mul(vec4(meshPosition, 1)).xyz;
 };
 
 const computeClusterLightBounds = Fn<
@@ -269,8 +260,8 @@ const computeClusterLightBounds = Fn<
     matrices: Vec4Node,
     lightBounds: Vec4Node,
     lightBasis: VSMContext["lightBasis"],
-    positionNode: Node<"vec3"> | undefined,
-    instanceWorldMatrix: Node<"mat4"> | undefined,
+    vertex: VSMCasterVertex | undefined,
+    meshWorldMatrix: Node<"mat4"> | undefined,
   ],
   void
 >(
@@ -281,22 +272,21 @@ const computeClusterLightBounds = Fn<
     matrices,
     lightBounds,
     lightBasis,
-    positionNode,
-    instanceWorldMatrix,
+    vertex,
+    meshWorldMatrix,
   ]) => {
     const instanceCluster = instanceClusters.element(instanceIndex).toVar();
     const bounds = vec4(1e8, 1e8, -1e8, -1e8).toVar();
-    if (positionNode) {
+    if (vertex && meshWorldMatrix) {
       const vertexCount = instanceCluster.w.mul(3);
-      Loop({ start: 0, end: vertexCount, type: "uint" }, ({ i: vertex }) => {
-        const positionIndex = instanceCluster.y.add(vertex);
-        const local = positions.element(positionIndex).xyz.toVar();
-        const world = getWorldPosition(
-          matrices,
+      Loop({ start: 0, end: vertexCount, type: "uint" }, ({ i: offset }) => {
+        const clusterVertex = instanceCluster.y.add(offset);
+        const world = getDeformedWorldPosition(
+          vertex,
+          meshWorldMatrix,
+          positions,
           instanceCluster.x,
-          local,
-          positionNode,
-          instanceWorldMatrix,
+          clusterVertex,
         );
         const light = getLightPosition(world, lightBasis);
         bounds.assign(vec4(bounds.xy.min(light), bounds.zw.max(light)));
@@ -315,13 +305,7 @@ const computeClusterLightBounds = Fn<
         corner.shiftRight(2).bitAnd(1),
       );
       const local = size.mul(cornerSide).add(minimum).toVar();
-      const world = getWorldPosition(
-        matrices,
-        instanceCluster.x,
-        local,
-        positionNode,
-        instanceWorldMatrix,
-      );
+      const world = transformPosition(matrices, instanceCluster.x, local);
       const light = getLightPosition(world, lightBasis);
       bounds.assign(vec4(bounds.xy.min(light), bounds.zw.max(light)));
     });
@@ -497,8 +481,9 @@ export class VSMClusterBucket {
   private instanceMatrix = new Matrix4();
   private worldMatrix = new Matrix4();
   private instanceBounds = new Box3();
-  private readonly positionNode?: Node<"vec3">;
-  private readonly instanceWorldMatrix?: Node<"mat4">;
+  private readonly vertex?: VSMCasterVertex;
+  private readonly meshWorldMatrix?: Node<"mat4">;
+  private readonly deformedDepthBias = uniform(0);
 
   constructor(
     context: VSMContext,
@@ -507,11 +492,9 @@ export class VSMClusterBucket {
     kind: VSMLayerKind,
   ) {
     const { lightBasis } = context;
-    const { mesh, positionNode } = casters[0];
-    this.positionNode = positionNode;
-    const isDeformedInstancing = positionNode && mesh instanceof InstancedMesh;
-    if (isDeformedInstancing)
-      this.instanceWorldMatrix = uniform(mesh.matrixWorld);
+    const { mesh, vertex } = casters[0];
+    this.vertex = vertex;
+    if (vertex) this.meshWorldMatrix = uniform(mesh.matrixWorld);
     this.jobs = jobs;
     const content = this.collectContent(casters);
     this.maskSources = content.maskSources;
@@ -628,8 +611,8 @@ export class VSMClusterBucket {
       createVec4Node(this.matricesAttribute, this.matricesAttribute.count),
       lightBounds,
       lightBasis,
-      this.positionNode,
-      this.instanceWorldMatrix,
+      this.vertex,
+      this.meshWorldMatrix,
     ).compute(1, [64]);
     this.resetNode = resetWorkCount(workCounter).compute(1, [1]);
     this.buildNode = collectClusterWork(
@@ -671,7 +654,8 @@ export class VSMClusterBucket {
       .element(workItem.y)
       .toVar();
     let maskId: Node<"uint"> = uint(0);
-    if (this.hasMasks) {
+    if (this.hasMasks && this.vertex) maskId = uint(1);
+    else if (this.hasMasks) {
       const columnX = this.rasterMatrices.element(instanceCluster.x.mul(4));
       maskId = uint(columnX.w);
     }
@@ -686,17 +670,22 @@ export class VSMClusterBucket {
     };
   }
 
-  getVertex(entry: VSMRasterEntry, vertexIndex: Node<"uint">) {
-    const local = this.rasterPositions.element(vertexIndex).xyz.toVar();
+  getVertex(entry: VSMRasterEntry, clusterVertex: Node<"uint">) {
+    const { vertex, meshWorldMatrix } = this;
+    if (vertex && meshWorldMatrix) {
+      const world = getDeformedWorldPosition(
+        vertex,
+        meshWorldMatrix,
+        this.rasterPositions,
+        entry.instance,
+        clusterVertex,
+      );
+      return vec4(world, this.deformedDepthBias);
+    }
+    const local = this.rasterPositions.element(clusterVertex).xyz.toVar();
     const translationIndex = entry.instance.mul(4).add(3);
     const depthBias = this.rasterMatrices.element(translationIndex).w;
-    const world = getWorldPosition(
-      this.rasterMatrices,
-      entry.instance,
-      local,
-      this.positionNode,
-      this.instanceWorldMatrix,
-    );
+    const world = transformPosition(this.rasterMatrices, entry.instance, local);
     return vec4(world, depthBias);
   }
 
@@ -743,7 +732,11 @@ export class VSMClusterBucket {
 
   updateMatrices() {
     this.bounds.makeEmpty();
-    if (this.positionNode) this.bounds.setFromObject(this.instances[0].mesh);
+    if (this.vertex) {
+      const [{ mesh, caster }] = this.instances;
+      this.bounds.setFromObject(mesh);
+      this.deformedDepthBias.value = caster.depthBias;
+    }
     for (let index = 0; index < this.instances.length; index++) {
       const { mesh, caster, instanceId, maskId } = this.instances[index];
       mesh.updateWorldMatrix(true, false);
@@ -753,15 +746,14 @@ export class VSMClusterBucket {
       const hasInstanceMatrix = isInstanced && instanceId !== undefined;
       if (hasInstanceMatrix) {
         mesh.getMatrixAt(instanceId, this.instanceMatrix);
-        if (this.instanceWorldMatrix)
-          this.worldMatrix.copy(this.instanceMatrix);
+        if (this.meshWorldMatrix) this.worldMatrix.copy(this.instanceMatrix);
         else this.worldMatrix.multiply(this.instanceMatrix);
       }
       this.matrixValues.set(this.worldMatrix.elements, index * 16);
       // the w of the x column and of the translation are spare, only xyz is read back
       this.matrixValues[index * 16 + 3] = maskId;
       this.matrixValues[index * 16 + 15] = caster.depthBias;
-      if (this.positionNode) continue;
+      if (this.vertex) continue;
       const geometry = mesh.geometry;
       if (!geometry.boundingBox) geometry.computeBoundingBox();
       if (!geometry.boundingBox) continue;
@@ -774,8 +766,8 @@ export class VSMClusterBucket {
   }
 
   collectBoundsNodes(nodes: ComputeNode[]) {
-    if (this.instanceWorldMatrix) this.updateMatrices();
-    if (this.hasDirtyBounds || this.positionNode) nodes.push(this.boundsNode);
+    if (this.meshWorldMatrix) this.updateMatrices();
+    if (this.hasDirtyBounds || this.vertex) nodes.push(this.boundsNode);
     this.hasDirtyBounds = false;
     if (this.markNode) nodes.push(this.markNode);
   }
@@ -821,9 +813,10 @@ export class VSMClusterBucket {
     const clusterTriangles: number[] = [];
     const range = { start: 0, count: 0 };
     for (const caster of casters) {
-      const { mesh, opacityNode, alphaTest } = caster;
+      const { mesh, fragment, alphaTest } = caster;
       let maskId = 0;
-      if (opacityNode) {
+      if (fragment) {
+        const { opacityNode } = fragment;
         content.maskSources.push({ opacityNode, alphaTest });
         maskId = content.maskSources.length;
       }
@@ -853,6 +846,7 @@ export class VSMClusterBucket {
             content.positions,
             content.clusterBounds,
             clusterTriangles,
+            caster.vertex !== undefined,
           );
           geometries.set(key, clusters);
         }

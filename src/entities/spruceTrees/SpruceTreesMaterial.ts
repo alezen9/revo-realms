@@ -1,22 +1,11 @@
-import {
-  normalMap,
-  positionGeometry,
-  positionLocal,
-  sin,
-  smoothstep,
-  texture,
-  uv,
-  vec2,
-  vec3,
-} from "three/tsl";
-import { assets, environment } from "../../systems";
-import { gameTime } from "../../systems/time/gameTime";
-import { computeWindFieldUv, computeWindVelocity } from "../../shaders/wind";
+import { normalMap, texture, uv } from "three/tsl";
+import type { Node } from "three/webgpu";
+import { assets } from "../../systems";
 import { VSMReceiverLambertMaterial } from "../../systems/vsm/VSMReceiverMaterials";
 import { uniforms } from "./spruceTreesConfig";
 
 export class SpruceTreesCanopyMaterial extends VSMReceiverLambertMaterial {
-  constructor() {
+  constructor(position: Node<"vec3">) {
     super();
     this.forceSinglePass = true;
 
@@ -26,30 +15,7 @@ export class SpruceTreesCanopyMaterial extends VSMReceiverLambertMaterial {
     this.alphaTest = 0.35;
     this.alphaToCoverage = true;
 
-    const distanceFromTrunk = positionGeometry.xz.length();
-    const reach = smoothstep(0.65, 3, distanceFromTrunk);
-    const canopyXZ = positionLocal.xz;
-    const windFieldUv = computeWindFieldUv(
-      canopyXZ,
-      environment.uWindTravel,
-      environment.uWindFieldSize,
-    );
-    const windSample = texture(assets.resources.noiseAtlas, windFieldUv);
-    const windVelocity = computeWindVelocity(
-      windSample,
-      environment.uWindVelocity,
-      environment.uWindVariation,
-    );
-    const windSpeed = windVelocity.length();
-    const lean = windVelocity.mul(windSpeed).mul(uniforms.uCanopyDrag);
-
-    const waveOffset = canopyXZ.dot(vec2(0.11, 0.07));
-    const swayPhase = gameTime.mul(uniforms.uCanopySwaySpeed).sub(waveOffset);
-    const swing = sin(swayPhase).mul(uniforms.uCanopySwayAmount);
-    const sway = windVelocity.mul(swing);
-
-    const canopyPush = lean.add(sway).mul(reach);
-    this.positionNode = positionLocal.add(vec3(canopyPush.x, 0, canopyPush.y));
+    this.positionNode = position;
   }
 }
 

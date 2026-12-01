@@ -39,7 +39,6 @@ export class FramePipeline extends RenderPipeline {
   readonly vsmPass: VSMPass;
   private waterPass: WaterPass;
   private shadowedScene: TextureNode;
-  private renderWaterSimulation?: VoidFunction;
   private hdrPass: TexturePass;
   private dualKawaseBloomPass: DualKawaseBloomPass;
   private acesToneMappingPass: ACESToneMappingPass;
@@ -214,10 +213,6 @@ export class FramePipeline extends RenderPipeline {
     this.debugLegendBinding.hidden = !legend;
   };
 
-  setWaterSimulation(render: VoidFunction) {
-    this.renderWaterSimulation = render;
-  }
-
   async compileAsync() {
     await this.scenePass.compileAsync(this.renderer);
     await this.waterPass.compileAsync(this.renderer);
@@ -237,7 +232,6 @@ export class FramePipeline extends RenderPipeline {
     this.renderer.toneMapping = NoToneMapping;
     this.renderer.outputColorSpace = ColorManagement.workingColorSpace;
     try {
-      this.renderWaterSimulation?.();
       this.chain.render();
     } finally {
       this.renderer.toneMapping = toneMapping;

@@ -1,5 +1,5 @@
 import { InstancedMesh, type Mesh } from "three";
-import { texture } from "three/tsl";
+import { instanceIndex, texture, vertexIndex } from "three/tsl";
 import { assets, eventBus, graphics, stage } from "../../systems";
 import type { ComputeTask } from "../../systems/rendering/ComputeTask";
 import { createSpruceTreesColliders } from "./spruceTreesCollider";
@@ -25,21 +25,22 @@ export class SpruceTrees {
     this.compute = new SpruceTreesCompute(matrices, bark, canopy);
     this.computeTask = graphics.createComputeTask({
       label: "Spruce trees",
-      update: [
-        this.compute.computeResetInstanceCounts,
-        this.compute.computeCull,
-      ],
+      update: this.compute.computeUpdate,
     });
 
     const barkMaterial = new SpruceTreesBarkMaterial();
-    const canopyMaterial = new SpruceTreesCanopyMaterial();
+    const { canopyVertexCount, data1 } = this.compute;
+    const canopyVertex = instanceIndex.mul(canopyVertexCount).add(vertexIndex);
+    const canopyMaterial = new SpruceTreesCanopyMaterial(
+      data1.element(canopyVertex).xyz,
+    );
     const barkMesh = this.createInstancedMesh(bark, barkMaterial, 0);
     const canopyMesh = this.createInstancedMesh(canopy, canopyMaterial, 1);
     stage.mainScene.add(barkMesh, canopyMesh);
     graphics.vsmPass.registerCaster(barkMesh);
     const canopyDiffuse = texture(assets.resources.spruceCanopyDiffuse);
     graphics.vsmPass.registerCaster(canopyMesh, {
-      opacityNode: canopyDiffuse.a,
+      fragment: { opacityNode: canopyDiffuse.a },
     });
 
     createSpruceTreesColliders(collider.matrix, matrices);
