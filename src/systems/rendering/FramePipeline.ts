@@ -23,6 +23,7 @@ import { VSMPass, type VSMDependencies } from "../vsm/VSMPass";
 import { DualKawaseBloomPass } from "./passes/DualKawaseBloomPass";
 import { PostChain } from "./PostChain";
 import { ScenePass } from "./passes/ScenePass";
+import { SurfaceHeightPass } from "./passes/SurfaceHeightPass";
 import { TexturePass } from "./passes/TexturePass";
 import { ACESToneMappingPass } from "./passes/ACESToneMappingPass";
 import { WaterPass } from "./passes/WaterPass";
@@ -33,11 +34,14 @@ const BLOOM_OPTIONS = {
   smoothWidth: 0.04,
   spread: 2,
 };
+const SURFACE_HEIGHT_VIEW = "Surface height";
 
 export class FramePipeline extends RenderPipeline {
   private scenePass: ScenePass;
   readonly vsmPass: VSMPass;
   private waterPass: WaterPass;
+  private surfaceHeightPass: SurfaceHeightPass;
+  private isSurfaceHeightViewed = false;
   private shadowedScene: TextureNode;
   private hdrPass: TexturePass;
   private dualKawaseBloomPass: DualKawaseBloomPass;
@@ -85,6 +89,12 @@ export class FramePipeline extends RenderPipeline {
       vsmDependencies,
     );
     this.waterPass = new WaterPass(renderer, stage.waterScene, camera);
+    this.surfaceHeightPass = new SurfaceHeightPass(
+      renderer,
+      stage.mainScene,
+      stage.waterScene,
+      vsmDependencies.assets.resources.heightmap,
+    );
     this.hdrPass = new TexturePass(renderer, "Scene HDR");
     this.dualKawaseBloomPass = new DualKawaseBloomPass(renderer, BLOOM_OPTIONS);
     this.acesToneMappingPass = new ACESToneMappingPass();
@@ -128,6 +138,10 @@ export class FramePipeline extends RenderPipeline {
         NoToneMapping,
       ),
       ...this.vsmPass.createDebugOutputs(stage.mainScene),
+      [SURFACE_HEIGHT_VIEW]: renderOutput(
+        vec4(this.surfaceHeightPass.sampleDebugView(), 1),
+        NoToneMapping,
+      ),
     };
     this.debugLegends = this.vsmPass.createDebugLegends();
     this.debugLegendBinding = this.addBindings();
@@ -207,6 +221,7 @@ export class FramePipeline extends RenderPipeline {
     const { target } = this.debugView;
     this.outputNode = this.debugOutputs[target] ?? this.debugOutputs.Scene;
     this.vsmPass.setDebugView(target);
+    this.isSurfaceHeightViewed = target === SURFACE_HEIGHT_VIEW;
     this.needsUpdate = true;
     const legend = this.debugLegends[target];
     this.debugLegend.text = legend ?? "";
@@ -232,6 +247,8 @@ export class FramePipeline extends RenderPipeline {
     this.renderer.toneMapping = NoToneMapping;
     this.renderer.outputColorSpace = ColorManagement.workingColorSpace;
     try {
+      if (this.isSurfaceHeightViewed)
+        this.surfaceHeightPass.render(this.stage.renderCamera);
       this.chain.render();
     } finally {
       this.renderer.toneMapping = toneMapping;

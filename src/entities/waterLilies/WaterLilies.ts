@@ -128,10 +128,8 @@ export class WaterLilies {
     this.updateLilyMatrices();
     this.computeTask = graphics.createComputeTask({
       label: "Water lilies",
-      init: this.compute.computeInit,
       update: this.compute.computeUpdate,
     });
-    this.computeTask.init();
 
     const padUv = getPadUv();
     const padOpacity = texture(assets.resources.waterLilyDiffuse, padUv).a;

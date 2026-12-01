@@ -19,12 +19,13 @@ export class WaterLiliesCompute {
   // x -> pad vertex x
   // y -> animated pad vertex height
   // z -> pad vertex z
+  // w -> homogeneous coordinate
   readonly data1;
   // x -> stem vertex x
   // y -> animated stem vertex height
   // z -> stem vertex z
+  // w -> homogeneous coordinate
   readonly data2;
-  readonly computeInit;
   readonly computeUpdate;
   readonly padVertexCount: number;
   readonly stemVertexCount: number;
@@ -66,7 +67,6 @@ export class WaterLiliesCompute {
       this.data2,
     ).compute(stemPositionCount);
     this.computeUpdate = [animatePads, animateStems];
-    this.computeInit = this.computeUpdate;
   }
 
   private animateVertices = ([
@@ -74,14 +74,14 @@ export class WaterLiliesCompute {
     vertexCount,
     animatedPositions,
   ]: [
-    sourcePositions: StorageBufferNode<"vec4">,
+    sourcePositions: StorageBufferNode<"vec3">,
     vertexCount: Node<"uint">,
     animatedPositions: StorageBufferNode<"vec4">,
   ]) => {
     const { matrixColumns, ripples } = this;
     const vertex = instanceIndex.mod(vertexCount);
     const lily = instanceIndex.div(vertexCount);
-    const local = sourcePositions.element(vertex).xyz.toVar();
+    const local = sourcePositions.element(vertex).toVar();
     const matrixOffset = lily.mul(4);
     const columnX = matrixColumns.element(matrixOffset).xyz;
     const columnY = matrixColumns.element(matrixOffset.add(1)).xyz;
@@ -101,12 +101,6 @@ export class WaterLiliesCompute {
 
 const createSourcePositions = (geometry: BufferGeometry) => {
   const position = geometry.getAttribute("position");
-  const values = new Float32Array(position.count * 4);
-  for (let vertex = 0; vertex < position.count; vertex++) {
-    values[vertex * 4] = position.getX(vertex);
-    values[vertex * 4 + 1] = position.getY(vertex);
-    values[vertex * 4 + 2] = position.getZ(vertex);
-  }
-  const attribute = new StorageBufferAttribute(values, 4);
-  return storage(attribute, "vec4", position.count).toReadOnly();
+  const attribute = new StorageBufferAttribute(position.array, 3);
+  return storage(attribute, "vec3", position.count).toReadOnly();
 };

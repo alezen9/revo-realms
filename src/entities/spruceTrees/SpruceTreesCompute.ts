@@ -1,4 +1,4 @@
-import { Box3, BufferAttribute, Sphere, type Mesh } from "three";
+import { Box3, Sphere, type Mesh } from "three";
 import {
   Fn,
   If,
@@ -96,12 +96,6 @@ export class SpruceTreesCompute {
     this.visibleMatricesNode = storage(this.visibleMatrices, "mat4", treeCount);
 
     const position = canopy.geometry.getAttribute("position");
-    if (
-      !(position instanceof BufferAttribute) ||
-      !(position.array instanceof Float32Array) ||
-      position.itemSize !== 3
-    )
-      throw new Error("Spruce canopy needs packed float positions");
     this.canopyVertexCount = position.count;
     this.data1 = instancedArray(treeCount * position.count, "vec4");
     this.data1.value.name = "spruceTrees.canopyPositions";
