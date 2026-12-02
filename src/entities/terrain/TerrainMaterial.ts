@@ -128,7 +128,6 @@ export class TerrainMaterial extends VSMReceiverLambertMaterial {
       .add(gravelColor)
       .add(sandColor)
       .add(mudColor);
-    const groundColor = groundAlbedo.mul(groundAo);
 
     const dirtSlope = dirt.rg.mul(shares.x);
     const gravelSlope = gravel.rg.mul(shares.y);
@@ -141,11 +140,11 @@ export class TerrainMaterial extends VSMReceiverLambertMaterial {
     const packedNormalZ = normalZ.mul(0.5).add(0.5);
     const groundNormal = vec3(packedSlope, packedNormalZ);
 
-    const waterBaseColor = mix(groundColor, waterTint, waterDepthBlend).add(
+    const waterBaseColor = mix(groundAlbedo, waterTint, waterDepthBlend).add(
       sandHighlight,
     );
     const waterColor = waterBaseColor.add(causticsColor);
-    const surfaceColor = mix(groundColor, waterColor, waterMask);
+    const surfaceColor = mix(groundAlbedo, waterColor, waterMask);
     const landNormalScale = mix(
       uniforms.uBareNormalScale,
       uniforms.uGrassNormalScale,

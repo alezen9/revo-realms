@@ -15,7 +15,6 @@ export const GameTime = {
   update(deltaSeconds: number) {
     this.deltaSeconds = deltaSeconds;
     this.timeSeconds += deltaSeconds;
-    gameDeltaTime.value = deltaSeconds;
     gameTime.value = this.timeSeconds;
   },
 };
