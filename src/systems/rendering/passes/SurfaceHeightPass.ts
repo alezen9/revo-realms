@@ -5,26 +5,34 @@ import {
   OrthographicCamera,
   RedFormat,
   RenderTarget,
+  UnsignedByteType,
   Vector2,
   Vector3,
   type DataTexture,
+  type Object3D,
   type PerspectiveCamera,
   type Scene,
 } from "three";
 import {
   float,
+  ivec2,
   mix,
   mrt,
   positionWorld,
   screenSize,
   screenUV,
+  smoothstep,
   texture,
   uniform,
   vec2,
   vec3,
   vec4,
 } from "three/tsl";
-import { MeshBasicNodeMaterial, type WebGPURenderer } from "three/webgpu";
+import {
+  MeshBasicNodeMaterial,
+  type Node,
+  type WebGPURenderer,
+} from "three/webgpu";
 
 const WIDTH = 2048;
 const DEPTH = 1024;
@@ -35,6 +43,10 @@ const SNAP_METERS = 4;
 const YAW_STEP = Math.PI / 12;
 const REFRESH_INTERVAL_MS = 200;
 const DEBUG_VIEW_DEPTH = 20;
+const SHELTER_START_IN_METERS = 0.3;
+const SCENE_LAYER = 0;
+const ACTOR_LAYER = 1;
+const SHELTER_FULL_IN_METERS = 1;
 const DEBUG_FOOTPRINT_COLOR = vec3(1, 0.85, 0.1);
 const FRUSTUM_EDGES = [
   [0, 1],
@@ -60,8 +72,18 @@ export class SurfaceHeightPass {
   private target = new RenderTarget(WIDTH, DEPTH, {
     type: HalfFloatType,
     format: RedFormat,
+    count: 2,
   });
-  private heightOutput = mrt({ surfaceHeight: vec4(positionWorld.y, 0, 0, 1) });
+  private heightOutput = mrt({
+    surfaceHeight: vec4(positionWorld.y, 0, 0, 1),
+    surfaceSplash: vec4(1),
+  });
+  // scene materials read this copy because the live target is their attachment here
+  private exposureTarget = new RenderTarget(WIDTH, DEPTH, {
+    type: HalfFloatType,
+    format: RedFormat,
+    depthBuffer: false,
+  });
   // the lake material discards against the player camera depth
   private lakeMaterial = new MeshBasicNodeMaterial();
   private uCenter = uniform(new Vector2());
@@ -80,6 +102,8 @@ export class SurfaceHeightPass {
   private renderedWindow = new Box2();
   private renderedYawStep = 0;
   private lastRenderTime = -Infinity;
+  private isRequested = false;
+  private actors: Object3D[] = [];
 
   constructor(
     renderer: WebGPURenderer,
@@ -91,13 +115,30 @@ export class SurfaceHeightPass {
     this.mainScene = mainScene;
     this.waterScene = waterScene;
     this.heightmap = heightmap;
-    this.target.texture.name = "surfaceHeight";
+    const [heightTexture, splashTexture] = this.target.textures;
+    heightTexture.name = "surfaceHeight";
+    splashTexture.name = "surfaceSplash";
+    splashTexture.type = UnsignedByteType;
+    renderer.initRenderTarget(this.target);
+    this.exposureTarget.texture.name = "surfaceExposureHeight";
+    renderer.initRenderTarget(this.exposureTarget);
     this.camera.rotation.order = "YXZ";
     this.camera.near = 0;
     this.camera.far = TOP_HEIGHT - BOTTOM_HEIGHT;
   }
 
+  registerActor(actor: Object3D) {
+    actor.traverse((child) => child.layers.enable(ACTOR_LAYER));
+    this.actors.push(actor);
+  }
+
+  request() {
+    this.isRequested = true;
+  }
+
   render(viewCamera: PerspectiveCamera) {
+    if (!this.isRequested) return;
+    this.isRequested = false;
     viewCamera.updateWorldMatrix(true, false);
     const { projectionMatrix, matrixWorldInverse, position } = viewCamera;
     this.uViewHeight.value = position.y;
@@ -119,6 +160,47 @@ export class SurfaceHeightPass {
     this.lastRenderTime = now;
     this.placeCamera(yawStep);
     this.renderScenes();
+  }
+
+  sampleSurface(worldXZ: Node<"vec2">) {
+    const { texel, isInside } = this.locateTexel(worldXZ);
+    const [heightTexture, splashTexture] = this.target.textures;
+    const height = texture(heightTexture).load(texel).r;
+    const splash = texture(splashTexture).load(texel).r;
+    return { height, splash, isInside };
+  }
+
+  sampleSkyExposure(worldPosition: Node<"vec3">) {
+    const { texel, isInside } = this.locateTexel(worldPosition.xz);
+    const exposureTexture = texture(this.exposureTarget.texture);
+    const surfaceHeight = exposureTexture.load(texel).r;
+    const coverAbove = surfaceHeight.sub(worldPosition.y);
+    const shelter = smoothstep(
+      SHELTER_START_IN_METERS,
+      SHELTER_FULL_IN_METERS,
+      coverAbove,
+    );
+    const knownShelter = shelter.mul(float(isInside));
+    return float(1).sub(knownShelter);
+  }
+
+  private locateTexel(worldXZ: Node<"vec2">) {
+    const { uCenter, uRight, uForward, uHalfSize } = this;
+    const offset = worldXZ.sub(uCenter);
+    const across = offset.dot(uRight);
+    const along = offset.dot(uForward);
+    const ndcX = across.div(uHalfSize.x);
+    const ndcY = along.div(uHalfSize.y);
+    const ndc = vec2(ndcX, ndcY);
+    const isInside = ndc.abs().lessThanEqual(vec2(1)).all();
+    const u = ndcX.mul(0.5).add(0.5);
+    const halfNdcY = ndcY.mul(0.5);
+    const v = float(0.5).sub(halfNdcY);
+    const texelPosition = vec2(u, v).mul(vec2(WIDTH, DEPTH));
+    const lastTexel = vec2(WIDTH - 1, DEPTH - 1);
+    const clampedPosition = texelPosition.clamp(vec2(0), lastTexel);
+    const texel = ivec2(clampedPosition);
+    return { texel, isInside };
   }
 
   sampleDebugView() {
@@ -177,8 +259,10 @@ export class SurfaceHeightPass {
     const viewYaw = Math.atan2(-viewDirection.x, -viewDirection.z);
     const yawStep = Math.round(viewYaw / YAW_STEP);
     const yaw = yawStep * YAW_STEP;
-    this.uRight.value.set(Math.cos(yaw), -Math.sin(yaw));
-    this.uForward.value.set(-Math.sin(yaw), -Math.cos(yaw));
+    const cosine = Math.cos(yaw);
+    const sine = Math.sin(yaw);
+    this.uRight.value.set(cosine, -sine);
+    this.uForward.value.set(-sine, -cosine);
 
     const { min, max } = this.heightmap.userData;
     const occluderTop = max + OCCLUDER_HEIGHT_ABOVE_TERRAIN;
@@ -252,15 +336,28 @@ export class SurfaceHeightPass {
     // transparent meshes are effects like wind streaks and fire, not surfaces
     // rain lands on; the lake is the one exception and renders after
     renderer.transparent = false;
+    this.setActorsVisible(false);
     renderer.render(this.mainScene, this.camera);
+    this.setActorsVisible(true);
     renderer.autoClear = false;
     renderer.transparent = true;
     this.waterScene.overrideMaterial = this.lakeMaterial;
     renderer.render(this.waterScene, this.camera);
     this.waterScene.overrideMaterial = null;
+    // moving actors stop rain but never shelter the ground in the copy
+    const [heightTexture] = this.target.textures;
+    renderer.copyTextureToTexture(heightTexture, this.exposureTarget.texture);
+    renderer.transparent = false;
+    this.camera.layers.set(ACTOR_LAYER);
+    renderer.render(this.mainScene, this.camera);
+    this.camera.layers.set(SCENE_LAYER);
     renderer.setRenderTarget(currentRenderTarget);
     renderer.setMRT(currentMRT);
     renderer.autoClear = currentAutoClear;
     renderer.transparent = currentTransparent;
+  }
+
+  private setActorsVisible(isVisible: boolean) {
+    for (const actor of this.actors) actor.visible = isVisible;
   }
 }

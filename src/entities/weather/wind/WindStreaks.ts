@@ -1,7 +1,13 @@
 import { InstancedMesh, PlaneGeometry } from "three/webgpu";
-import { type State } from "../../Game";
-import type { ComputeTask } from "../../systems/rendering/ComputeTask";
-import { eventBus, pipelineWarmup, graphics, stage, wind } from "../../systems";
+import { type State } from "../../../Game";
+import type { ComputeTask } from "../../../systems/rendering/ComputeTask";
+import {
+  eventBus,
+  pipelineWarmup,
+  graphics,
+  stage,
+  wind,
+} from "../../../systems";
 import { config, uniforms } from "./windStreaksConfig";
 import { WindStreaksCompute } from "./WindStreaksCompute";
 import { debugWindStreaks } from "./windStreaksDebug";

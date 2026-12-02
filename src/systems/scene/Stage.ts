@@ -12,6 +12,7 @@ import { type EventBus } from "../events/EventBus";
 export class Stage {
   mainScene = new Scene();
   waterScene = new Scene();
+  precipitationScene = new Scene();
   playerCamera: PerspectiveCamera;
   renderCamera: PerspectiveCamera;
   readonly uFx = uniform(1);
@@ -38,7 +39,7 @@ export class Stage {
   }
 
   get scenes() {
-    return [this.mainScene, this.waterScene];
+    return [this.mainScene, this.waterScene, this.precipitationScene];
   }
 
   syncPlayerCameraUniforms() {

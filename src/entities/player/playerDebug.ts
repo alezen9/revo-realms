@@ -1,5 +1,6 @@
 import type { Collider } from "@dimforge/rapier3d";
-import { debugPanel } from "../../systems";
+import type { Mesh } from "three";
+import { debugPanel, graphics } from "../../systems";
 import {
   playerCameraConfig,
   playerConfig as config,
@@ -7,8 +8,12 @@ import {
 } from "./playerConfig";
 import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
 
+type ShadowSettings = { depthBias: number };
+
 export const debugPlayer = (
   collider: Collider,
+  mesh: Mesh,
+  shadowSettings: ShadowSettings,
   materials: WireframeToggle[],
 ) => {
   const folder = debugPanel.player;
@@ -178,4 +183,14 @@ export const debugPlayer = (
     max: 1,
     step: 0.01,
   });
+  material
+    .addBinding(shadowSettings, "depthBias", {
+      label: "Shadow bias (m)",
+      min: -0.5,
+      max: 0.5,
+      step: 0.005,
+    })
+    .on("change", ({ value }) => {
+      graphics.vsmPass.setCasterDepthBias(mesh, value);
+    });
 };

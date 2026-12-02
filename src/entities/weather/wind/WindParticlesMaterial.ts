@@ -1,8 +1,8 @@
 import { float, hash, instanceIndex, mix, smoothstep, step } from "three/tsl";
-import { wind } from "../../systems";
+import { lighting, wind } from "../../../systems";
 import { config, uniforms } from "./windParticlesConfig";
 import type { WindParticlesCompute } from "./WindParticlesCompute";
-import { WireframeSpriteMaterial } from "../../systems/rendering/WireframeMaterials";
+import { WireframeSpriteMaterial } from "../../../systems/rendering/WireframeMaterials";
 
 const { VARIATION_SEED_OFFSET, PARTICLE_LIFETIME } = config;
 
@@ -45,6 +45,7 @@ export class WindParticlesMaterial extends WireframeSpriteMaterial {
 
     this.positionNode = data.xyz;
     this.scaleNode = particleSize.mul(uniforms.uSize).mul(visibility);
-    this.colorNode = uniforms.uColor.mul(mix(0.48, 0.72, variation));
+    const tone = mix(0.48, 0.72, variation);
+    this.colorNode = uniforms.uColor.mul(tone).mul(lighting.uAmbientShare);
   }
 }

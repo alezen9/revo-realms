@@ -37,7 +37,7 @@ export const config = {
 
 export const uniforms = {
   uPlayerPosition: uniform(new Vector3()),
-  uDiffuseScale: uniform(3),
+  uDiffuseScale: uniform(1),
   uSize: uniform(0.33),
   uSpeed: uniform(3.13),
 };

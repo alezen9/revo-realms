@@ -39,8 +39,8 @@ export const debugFlowers = (materials: WireframeToggle[]) => {
     view: "color",
     color: { type: "float" },
   });
-  color.addBinding(uniforms.uBrightness, "value", {
-    label: "Brightness",
+  color.addBinding(uniforms.uDiffuseScale, "value", {
+    label: "Diffuse scale",
     min: 0,
     max: 3,
     step: 0.01,

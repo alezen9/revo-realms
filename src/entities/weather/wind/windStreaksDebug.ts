@@ -1,6 +1,6 @@
-import { debugPanel } from "../../systems";
+import { debugPanel } from "../../../systems";
 import { uniforms } from "./windStreaksConfig";
-import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
+import type { WireframeToggle } from "../../../systems/rendering/WireframeMaterials";
 
 export const debugWindStreaks = (materials: WireframeToggle[]) => {
   const folder = debugPanel.world.addFolder({

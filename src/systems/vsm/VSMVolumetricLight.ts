@@ -23,6 +23,7 @@ import {
 } from "three/tsl";
 import type { DebugFolder } from "../debug/DebugPanel";
 import type { Lighting } from "../lighting/Lighting";
+import type { CloudShadowPass } from "../rendering/passes/CloudShadowPass";
 import type { VSMContext } from "./VSMContext";
 import { getReceiverLevel } from "./VSMMath";
 import type { VSMSampler } from "./VSMSampler";
@@ -61,6 +62,7 @@ export class VSMVolumetricLight {
   private context: VSMContext;
   private sampler: VSMSampler;
   private lighting: Lighting;
+  private cloudShadow: CloudShadowPass;
   private historyTargets = [createHistoryTarget(), createHistoryTarget()];
   private history: TextureNode;
   private resolved: TextureNode;
@@ -75,12 +77,14 @@ export class VSMVolumetricLight {
     context: VSMContext,
     sampler: VSMSampler,
     lighting: Lighting,
+    cloudShadow: CloudShadowPass,
   ) {
     this.renderer = renderer;
     this.camera = camera;
     this.context = context;
     this.sampler = sampler;
     this.lighting = lighting;
+    this.cloudShadow = cloudShadow;
     const [current, previous] = this.historyTargets;
     this.resolved = texture(current.texture);
     this.history = texture(previous.texture);
@@ -172,19 +176,28 @@ export class VSMVolumetricLight {
     const stepLength = rayLength.div(STEP_COUNT).toVar();
     const jitterPixel = screenCoordinate.xy.add(this.jitterOffset);
     const jitter = interleavedGradientNoise(jitterPixel).toVar();
+    const towardLight = sunDirection.negate();
     const litSum = float(0).toVar();
     Loop(STEP_COUNT, ({ i }) => {
       const stepDistance = float(i).add(jitter).mul(stepLength);
       const stepPosition = cameraPosition.add(rayDirection.mul(stepDistance));
       const level = getReceiverLevel(stepDistance.mul(SEARCH_DISTANCE_SCALE));
-      litSum.addAssign(this.sampler.sampleSunVisibility(stepPosition, level));
+      const sunVisibility = this.sampler.sampleSunVisibility(
+        stepPosition,
+        level,
+      );
+      const cloudLight = this.cloudShadow.sampleLightTransmission(
+        stepPosition,
+        towardLight,
+      );
+      litSum.addAssign(sunVisibility.mul(cloudLight));
     });
     const litFraction = litSum.div(STEP_COUNT);
     const cosTheta = rayDirection.dot(sunDirection.negate());
     const phase = getHenyeyGreenstein(cosTheta, this.anisotropy);
     const opticalDepth = this.density.mul(rayLength);
     const scattering = float(1).sub(exp(opticalDepth.negate()));
-    return this.lighting.uSunRadiance
+    return this.lighting.uDirectLightRadiance
       .mul(phase)
       .mul(scattering)
       .mul(litFraction)

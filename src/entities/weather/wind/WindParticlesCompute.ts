@@ -14,13 +14,14 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { assets, environment, wind } from "../../systems";
-import { computeWindFieldUv, computeWindVelocity } from "../../shaders/wind";
-import { gameTime } from "../../systems/time/gameTime";
+import { assets, environment, wind } from "../../../systems";
+import { computeWindFieldUv, computeWindVelocity } from "../../../shaders/wind";
+import { gameTime } from "../../../systems/time/gameTime";
 import {
   computeMapUvByPosition,
   sampleTerrainHeight,
-} from "../vegetation/terrain";
+} from "../../vegetation/terrain";
+import { uniforms as weatherUniforms, WEATHER_KIND } from "../weatherConfig";
 import { config, uniforms } from "./windParticlesConfig";
 
 const {
@@ -35,6 +36,8 @@ const {
   WIND_SPEED_SCALE,
   WORKGROUP_SIZE,
 } = config;
+
+const LOOSE_GROUND_LIMIT = 0.2;
 
 export class WindParticlesCompute {
   // x -> local offset x
@@ -195,7 +198,12 @@ export class WindParticlesCompute {
         assets.resources.terrainMasks,
         spawnMapUv,
       ).g;
-      const isSpawnValid = step(0.25, spawnGrassMapValue);
+      const isGrassSpawn = step(0.25, spawnGrassMapValue);
+      const isWindy = weatherUniforms.uKind.equal(WEATHER_KIND.wind);
+      const isGroundDry = environment.uWetness.lessThan(LOOSE_GROUND_LIMIT);
+      const isGroundBare = environment.uSnowCover.lessThan(LOOSE_GROUND_LIMIT);
+      const canLift = isWindy.and(isGroundDry).and(isGroundBare);
+      const isSpawnValid = canLift.select(isGrassSpawn, float(0));
       const heightOffset = mix(0.25, uniforms.uHeight.mul(0.85), variation);
       const spawnHeight = terrainHeight.add(heightOffset).mul(isSpawnValid);
       const respawnAge = variation.mul(RESPAWN_DELAY).negate();

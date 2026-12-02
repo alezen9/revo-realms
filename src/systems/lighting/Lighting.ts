@@ -1,242 +1,208 @@
 import {
   Color,
   DirectionalLight,
-  MathUtils,
-  FogExp2,
   HemisphereLight,
+  MathUtils,
   Object3D,
   Vector2,
   Vector3,
 } from "three";
-import { type Stage } from "../scene/Stage";
-import { type DebugPanel } from "../debug/DebugPanel";
-import { type EventBus } from "../events/EventBus";
-import type { Assets } from "../assets/Assets";
-import type { Environment } from "../world/Environment";
-import { type State } from "../../Game";
 import { uniform } from "three/tsl";
-import { srgbColorTarget } from "../debug/tweakpaneColor";
+import type { State } from "../../Game";
+import type { AtmospherePass } from "../atmosphere/AtmospherePass";
+import { config as atmosphereConfig } from "../atmosphere/atmosphereConfig";
+import type { DebugPanel } from "../debug/DebugPanel";
+import type { EventBus } from "../events/EventBus";
+import type { Stage } from "../scene/Stage";
+import type { Environment } from "../world/Environment";
 
-const config = {
-  SUN_DISTANCE: 15,
-  directionalColor: new Color(0.96, 0.58, 0.36).convertSRGBToLinear(),
-  directionalIntensity: 1.25,
-  hemiSkyColor: new Color(0.82, 0.64, 0.53).convertSRGBToLinear(),
-  hemiGroundColor: new Color(0.36, 0.31, 0.19).convertSRGBToLinear(),
-  hemiIntensity: 0.5,
-  fogColor: new Color(0.64, 0.6, 0.48).convertSRGBToLinear(),
-  fogEnabled: true,
-  backgroundEnabled: false,
+const { SUN_ILLUMINANCE, GROUND_ALBEDO, MOON_LIGHT_COLOR } = atmosphereConfig;
+const LIGHT_DISTANCE = 15;
+const MOON_ILLUMINANCE = 0.06;
+const MOON_SKY_ILLUMINANCE = 0.008;
+const HORIZON_LIGHT_FADE = Math.sin(MathUtils.degToRad(2));
+const OVERCAST_DIFFUSE_TRANSMITTANCE = 0.5;
+const CLEAR_MIDDAY_SKY_SHARE = 0.2;
+
+const settings = {
+  sunScale: 1,
+  ambientScale: 1,
 };
 
 export class Lighting {
   private directionalLight: DirectionalLight;
   private hemisphereLight: HemisphereLight;
-  private fog: FogExp2;
   private eventBus: EventBus;
-  private assets: Assets;
-  private stage: Stage;
   private environment: Environment;
+  private atmosphere: AtmospherePass;
+  private sunGroundIrradiance = new Vector3();
+  private clearSkyIrradiance = new Vector3();
+  private overcastGrey = new Vector3();
 
-  sunDirection = new Vector3();
-  sunDirectionXZ = new Vector2();
-  uSunDir = uniform(this.sunDirection);
-  uSunDirXZ = uniform(this.sunDirectionXZ);
-  uSunColor = uniform(config.directionalColor.clone());
-  uSunIntensity = uniform(config.directionalIntensity);
-  uSunRadiance = uniform(
-    config.directionalColor.clone().multiplyScalar(config.directionalIntensity),
+  readonly directLightDirection = new Vector3();
+  private readonly directLightDirectionXZ = new Vector2();
+  readonly uDirectLightDirection = uniform(this.directLightDirection);
+  readonly uDirectLightDirectionXZ = uniform(this.directLightDirectionXZ);
+  readonly uDirectLightColor = uniform(new Color(1, 1, 1));
+  readonly uDirectLightShare = uniform(1);
+  readonly uUnlitLightShare = uniform(1);
+  readonly uDirectLightRadiance = uniform(
+    new Color(SUN_ILLUMINANCE, SUN_ILLUMINANCE, SUN_ILLUMINANCE),
   );
-  uHemiSkyColor = uniform(config.hemiSkyColor.clone());
-  uHemiGroundColor = uniform(config.hemiGroundColor.clone());
-  uHemiIntensity = uniform(config.hemiIntensity);
+  isMoonLight = false;
+  uHemiSkyColor = uniform(new Color());
+  uHemiGroundColor = uniform(new Color());
+  uHemiIntensity = uniform(1);
+  uAmbientShare = uniform(1);
+  readonly uUnlitSurfaceLight = uniform(new Color());
 
   constructor(
     stage: Stage,
     debugPanel: DebugPanel,
     eventBus: EventBus,
-    assets: Assets,
     environment: Environment,
+    atmosphere: AtmospherePass,
   ) {
-    this.assets = assets;
     this.eventBus = eventBus;
-    this.stage = stage;
     this.environment = environment;
+    this.atmosphere = atmosphere;
     this.directionalLight = this.setupDirectionalLighting();
     stage.mainScene.add(this.directionalLight);
 
-    this.hemisphereLight = this.setupHemisphereLight();
+    this.hemisphereLight = new HemisphereLight();
     stage.mainScene.add(this.hemisphereLight);
 
-    this.fog = new FogExp2(config.fogColor, environment.fogDensity);
-    this.syncFog();
-    this.syncSun();
-
-    eventBus.on("engine-camera-change", this.syncFog);
+    this.syncLight();
 
     this.debugLight(debugPanel);
-  }
-
-  get sunColor() {
-    return this.uSunColor.value;
-  }
-
-  private syncFog = () => {
-    const { stage } = this;
-    const isPlayerCamera = stage.renderCamera === stage.playerCamera;
-    const isFogVisible = config.fogEnabled && isPlayerCamera;
-    stage.mainScene.fog = null;
-    if (isFogVisible) stage.mainScene.fog = this.fog;
-  };
-
-  private syncBackground = () => {
-    const { mainScene } = this.stage;
-    mainScene.background = null;
-    if (config.backgroundEnabled)
-      mainScene.background = this.assets.resources.envMapTexture;
-  };
-
-  private syncSun() {
-    const {
-      sunDirection,
-      sunLightTint,
-      skyLightRatio,
-      cloudCover,
-      cloudTransmittance,
-    } = this.environment;
-    this.sunDirection.copy(sunDirection).negate();
-    this.sunDirectionXZ
-      .set(this.sunDirection.x, this.sunDirection.z)
-      .normalize();
-
-    const sunColor = this.uSunColor.value;
-    sunColor.copy(config.directionalColor);
-    sunColor.r *= sunLightTint.x;
-    sunColor.g *= sunLightTint.y;
-    sunColor.b *= sunLightTint.z;
-    this.uSunIntensity.value = config.directionalIntensity;
-    this.uSunRadiance.value
-      .copy(sunColor)
-      .multiplyScalar(config.directionalIntensity);
-    this.directionalLight.color.copy(sunColor);
-    this.directionalLight.intensity = config.directionalIntensity;
-
-    const clearSkyIntensity = config.hemiIntensity * skyLightRatio;
-    const sunLuminance =
-      sunColor.r * 0.2126 + sunColor.g * 0.7152 + sunColor.b * 0.0722;
-    const sunHeight = Math.max(sunDirection.y, 0);
-    const sunOnGround = config.directionalIntensity * sunHeight * sunLuminance;
-    const overcastSkyIntensity =
-      (clearSkyIntensity + sunOnGround) * cloudTransmittance;
-    const hemiIntensity = MathUtils.lerp(
-      clearSkyIntensity,
-      overcastSkyIntensity,
-      cloudCover,
-    );
-    this.uHemiIntensity.value = hemiIntensity;
-    this.hemisphereLight.intensity = hemiIntensity;
-    this.fog.color.copy(config.fogColor).multiplyScalar(skyLightRatio);
-    this.fog.density = this.environment.fogDensity;
-  }
-
-  private setupHemisphereLight() {
-    const hemiLight = new HemisphereLight();
-    hemiLight.color.copy(this.uHemiSkyColor.value);
-    hemiLight.groundColor.copy(this.uHemiGroundColor.value);
-    hemiLight.intensity = this.uHemiIntensity.value;
-    return hemiLight;
-  }
-
-  private setupDirectionalLighting() {
-    const directionalLight = new DirectionalLight();
-    directionalLight.intensity = this.uSunIntensity.value;
-    directionalLight.color.copy(this.uSunColor.value);
-    directionalLight.position
-      .copy(this.environment.sunDirection)
-      .multiplyScalar(config.SUN_DISTANCE);
-
-    directionalLight.target = new Object3D();
-
-    return directionalLight;
-  }
-
-  private onEngineUpdate = ({ player }: State) => {
-    this.syncSun();
-    this.directionalLight.position
-      .copy(player.position)
-      .addScaledVector(this.environment.sunDirection, config.SUN_DISTANCE);
-  };
-
-  private debugLight(debugPanel: DebugPanel) {
-    const sun = debugPanel.lighting.addFolder({
-      title: "Sun",
-      expanded: false,
-    });
-    const hemisphere = debugPanel.lighting.addFolder({
-      title: "Hemisphere",
-      expanded: false,
-    });
-    const fog = debugPanel.lighting.addFolder({
-      title: "Fog",
-      expanded: false,
-    });
-    const background = debugPanel.lighting.addFolder({
-      title: "Background",
-      expanded: false,
-    });
-    sun.addBinding(srgbColorTarget(config.directionalColor), "value", {
-      label: "Color",
-      view: "color",
-      color: { type: "float" },
-    });
-    sun.addBinding(config, "directionalIntensity", {
-      min: 0,
-      max: 5,
-      label: "Intensity",
-    });
-    fog.addBinding(srgbColorTarget(config.fogColor), "value", {
-      label: "Color",
-      view: "color",
-      color: { type: "float" },
-    });
-    fog
-      .addBinding(config, "fogEnabled", {
-        label: "Enabled",
-      })
-      .on("change", this.syncFog);
-    background
-      .addBinding(config, "backgroundEnabled", {
-        label: "Enabled",
-      })
-      .on("change", this.syncBackground);
-
-    hemisphere
-      .addBinding(srgbColorTarget(this.uHemiSkyColor.value), "value", {
-        label: "Sky color",
-        view: "color",
-        color: { type: "float" },
-      })
-      .on("change", () => {
-        this.hemisphereLight.color.copy(this.uHemiSkyColor.value);
-      });
-    hemisphere
-      .addBinding(srgbColorTarget(this.uHemiGroundColor.value), "value", {
-        label: "Ground color",
-        view: "color",
-        color: { type: "float" },
-      })
-      .on("change", () => {
-        this.hemisphereLight.groundColor.copy(this.uHemiGroundColor.value);
-      });
-    hemisphere.addBinding(config, "hemiIntensity", {
-      min: 0,
-      max: 1,
-      label: "Intensity",
-    });
   }
 
   setTarget(target: Object3D) {
     this.directionalLight.target = target;
     this.eventBus.on("engine-render-update", this.onEngineUpdate);
   }
+
+  private onEngineUpdate = ({ player }: State) => {
+    this.syncLight();
+    this.directionalLight.position
+      .copy(player.position)
+      .addScaledVector(this.directLightDirection, -LIGHT_DISTANCE);
+  };
+
+  private syncLight() {
+    const { sunDirection, cloudCover, sunThroughClouds } = this.environment;
+    const { sunTransmittance, skyLight } = this.atmosphere;
+    const nightShare = this.environment.uNightShare.value;
+    this.isMoonLight = sunDirection.y < 0;
+    this.directLightDirection
+      .copy(sunDirection)
+      .multiplyScalar(this.isMoonLight ? 1 : -1);
+    this.directLightDirectionXZ
+      .set(this.directLightDirection.x, this.directLightDirection.z)
+      .normalize();
+
+    const sunIlluminance = SUN_ILLUMINANCE * settings.sunScale;
+    const directColor = this.isMoonLight ? MOON_LIGHT_COLOR : sunTransmittance;
+    const lightColor = this.uDirectLightColor.value;
+    lightColor.setRGB(directColor.x, directColor.y, directColor.z);
+    const horizonFade = MathUtils.smoothstep(
+      Math.abs(sunDirection.y),
+      0,
+      HORIZON_LIGHT_FADE,
+    );
+    const sourceIlluminance = this.isMoonLight
+      ? MOON_ILLUMINANCE
+      : sunIlluminance;
+    const lightIntensity = sourceIlluminance * sunThroughClouds * horizonFade;
+    this.uDirectLightShare.value =
+      horizonFade * (this.isMoonLight ? MOON_ILLUMINANCE / SUN_ILLUMINANCE : 1);
+    this.uDirectLightRadiance.value
+      .copy(lightColor)
+      .multiplyScalar(lightIntensity);
+    this.directionalLight.color.copy(lightColor);
+    this.directionalLight.intensity = lightIntensity;
+
+    const { sunGroundIrradiance, clearSkyIrradiance, overcastGrey } = this;
+    const sunHeight = Math.max(sunDirection.y, 0);
+    sunGroundIrradiance
+      .copy(sunTransmittance)
+      .multiplyScalar(sunIlluminance * sunHeight);
+    clearSkyIrradiance
+      .copy(skyLight.zenithIrradiance)
+      .multiplyScalar(sunIlluminance * settings.ambientScale)
+      .addScaledVector(
+        MOON_LIGHT_COLOR,
+        MOON_SKY_ILLUMINANCE * nightShare * settings.ambientScale,
+      );
+    const moonGroundIlluminance =
+      MOON_ILLUMINANCE * Math.max(-sunDirection.y, 0) * horizonFade;
+    sunGroundIrradiance.addScaledVector(
+      MOON_LIGHT_COLOR,
+      moonGroundIlluminance,
+    );
+    const diffuseLight =
+      computeLuminance(clearSkyIrradiance) +
+      computeLuminance(sunGroundIrradiance);
+    overcastGrey.setScalar(diffuseLight * OVERCAST_DIFFUSE_TRANSMITTANCE);
+    const skyIrradiance = clearSkyIrradiance.lerp(overcastGrey, cloudCover);
+    const hemiSky = this.uHemiSkyColor.value;
+    hemiSky.setRGB(skyIrradiance.x, skyIrradiance.y, skyIrradiance.z);
+    const directGround = sunGroundIrradiance.multiplyScalar(sunThroughClouds);
+    const groundIrradiance = directGround
+      .add(skyIrradiance)
+      .multiplyScalar(GROUND_ALBEDO);
+    const hemiGround = this.uHemiGroundColor.value;
+    hemiGround.setRGB(
+      groundIrradiance.x,
+      groundIrradiance.y,
+      groundIrradiance.z,
+    );
+    this.hemisphereLight.color.copy(hemiSky);
+    this.hemisphereLight.groundColor.copy(hemiGround);
+    this.hemisphereLight.intensity = 1;
+    this.uUnlitSurfaceLight.value
+      .copy(hemiSky)
+      .add(hemiGround)
+      .multiplyScalar(0.5 * this.uHemiIntensity.value)
+      .add(this.uDirectLightRadiance.value);
+    const daylightSky = SUN_ILLUMINANCE * CLEAR_MIDDAY_SKY_SHARE;
+    const ambientShare = computeLuminance(skyIrradiance) / daylightSky;
+    this.uAmbientShare.value = ambientShare;
+    this.uUnlitLightShare.value = MathUtils.lerp(
+      1,
+      MathUtils.clamp(ambientShare + lightIntensity / SUN_ILLUMINANCE, 0, 1),
+      nightShare,
+    );
+  }
+
+  private setupDirectionalLighting() {
+    const directionalLight = new DirectionalLight();
+    directionalLight.position
+      .copy(this.environment.sunDirection)
+      .multiplyScalar(LIGHT_DISTANCE);
+    directionalLight.target = new Object3D();
+    return directionalLight;
+  }
+
+  private debugLight(debugPanel: DebugPanel) {
+    const light = debugPanel.lighting.addFolder({
+      title: "Light",
+      expanded: false,
+    });
+    light.addBinding(settings, "sunScale", {
+      label: "Sun",
+      min: 0,
+      max: 4,
+      step: 0.01,
+    });
+    light.addBinding(settings, "ambientScale", {
+      label: "Ambient",
+      min: 0,
+      max: 4,
+      step: 0.01,
+    });
+  }
 }
+
+const computeLuminance = (color: Vector3) =>
+  color.x * 0.2126 + color.y * 0.7152 + color.z * 0.0722;

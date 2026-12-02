@@ -124,6 +124,7 @@ export class VSMSampler {
     lightSize: uniform(0.02),
     maxSoftness: uniform(4.5),
   };
+  readonly lightSizeScale = uniform(1);
   private context: VSMContext;
   private scene: ScenePass;
   private staticPool: VSMDepthPool;
@@ -503,7 +504,9 @@ export class VSMSampler {
     const averageBlockerHeight = heightSum.div(count.max(1));
     const sunHeight = this.context.sunDirection.y.abs().max(0.25);
     const rayDistance = averageBlockerHeight.div(sunHeight);
-    const penumbraMeters = rayDistance.mul(filter.lightSize);
+    const penumbraMeters = rayDistance
+      .mul(filter.lightSize)
+      .mul(this.lightSizeScale);
     const penumbraTexels = penumbraMeters.div(receiver.texelMeters);
     return penumbraTexels.min(filter.maxSoftness).toVar();
   }

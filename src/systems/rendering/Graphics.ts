@@ -99,6 +99,18 @@ export class Graphics {
     return this.framePipeline.mainSceneDepthNode;
   }
 
+  get surfaceHeight() {
+    return this.framePipeline.surfaceHeightPass;
+  }
+
+  get cloudShadow() {
+    return this.framePipeline.cloudShadowPass;
+  }
+
+  get sky() {
+    return this.framePipeline.skyPass;
+  }
+
   get vsmPass() {
     return this.framePipeline.vsmPass;
   }

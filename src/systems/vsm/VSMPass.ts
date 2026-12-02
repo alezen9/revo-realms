@@ -1,3 +1,4 @@
+import type { AtmospherePass } from "../atmosphere/AtmospherePass";
 import {
   Matrix4,
   NoToneMapping,
@@ -22,9 +23,7 @@ import {
   positionWorld,
   renderOutput,
   screenUV,
-  smoothstep,
   step,
-  texture,
   uint,
   uniform,
   uvec2,
@@ -36,7 +35,8 @@ import type { DebugFolder } from "../debug/DebugPanel";
 import type { ScenePass } from "../rendering/passes/ScenePass";
 import type { Assets } from "../assets/Assets";
 import type { Lighting } from "../lighting/Lighting";
-import { CLOUD_NOISE_MIP_LEVEL, type Environment } from "../world/Environment";
+import type { Environment } from "../world/Environment";
+import type { CloudShadowPass } from "../rendering/passes/CloudShadowPass";
 import type { PerformanceMonitor } from "../monitoring/PerformanceMonitor";
 import {
   VSM_POOL_CAPACITY,
@@ -79,8 +79,7 @@ const CAMERA_FOOTPRINT_COLOR = vec3(1, 0.85, 0.1);
 const SUN_VIEW_DISTANCE = 3000;
 const SUN_VIEW_RANGE = 190;
 const SUN_VIEWS = new Set(["Sun view", "Sun view pages"]);
-const CLOUD_MIN_SUN_HEIGHT = 0.035;
-const CLOUD_EDGE_SOFTNESS = 0.05;
+const MOON_SHADOW_SIZE_SCALE = 2;
 
 const getOutlinedPageColor = (level: Node<"uint">, pageUv: Node<"vec2">) => {
   const levelHue = LEVEL_HUE_STEPS.mul(float(level)).fract();
@@ -98,6 +97,7 @@ const formatLegend = (entries: [color: string, meaning: string][]) => {
 };
 
 export type VSMDependencies = {
+  atmosphere: AtmospherePass;
   lighting: Lighting;
   environment: Environment;
   assets: Assets;
@@ -110,7 +110,7 @@ export class VSMPass {
   private scene: ScenePass;
   private camera: Camera;
   private lighting: Lighting;
-  private environment: Environment;
+  private cloudShadow: CloudShadowPass;
   private assets: Assets;
   private context: VSMContext;
   private pages: VSMPages;
@@ -141,15 +141,16 @@ export class VSMPass {
     scene: ScenePass,
     camera: Camera,
     dependencies: VSMDependencies,
+    cloudShadow: CloudShadowPass,
   ) {
-    const { lighting, environment, assets, performanceMonitor } = dependencies;
+    const { lighting, assets, performanceMonitor } = dependencies;
     this.renderer = renderer;
     this.scene = scene;
     this.camera = camera;
     this.lighting = lighting;
-    this.environment = environment;
     this.assets = assets;
-    this.context = new VSMContext(renderer, lighting.uSunDir);
+    this.cloudShadow = cloudShadow;
+    this.context = new VSMContext(renderer, lighting.uDirectLightDirection);
     this.context.setCamera(camera);
     this.pages = new VSMPages(
       renderer,
@@ -176,6 +177,7 @@ export class VSMPass {
       this.context,
       this.sampler,
       lighting,
+      cloudShadow,
     );
     performanceMonitor.setShadowPageStats(this.pages.stats);
   }
@@ -203,7 +205,10 @@ export class VSMPass {
   }
 
   render() {
-    this.context.beginFrame(this.camera, this.lighting.sunDirection);
+    this.context.beginFrame(this.camera, this.lighting.directLightDirection);
+    this.sampler.lightSizeScale.value = this.lighting.isMoonLight
+      ? MOON_SHADOW_SIZE_SCALE
+      : 1;
     const { min, max } = this.assets.resources.heightmap.userData;
     if (typeof min !== "number" || typeof max !== "number")
       throw new Error("Shadows require terrain height bounds");
@@ -338,26 +343,9 @@ export class VSMPass {
   }
 
   private resolveCloudLight(uv: Node<"vec2">) {
-    const { environment } = this;
     const { worldPosition } = this.sampler.getReceiver(uv);
-    const towardSun = this.lighting.uSunDir.negate();
-    const sunHeight = towardSun.y.max(CLOUD_MIN_SUN_HEIGHT);
-    const heightToClouds = environment.uCloudHeight.sub(worldPosition.y);
-    const distanceToClouds = heightToClouds.div(sunHeight);
-    const cloudOffset = towardSun.xz.mul(distanceToClouds);
-    const cloudXZ = worldPosition.xz.add(cloudOffset);
-    const cloudUv = cloudXZ
-      .sub(environment.uCloudTravel)
-      .div(environment.uCloudFieldSize);
-    const cloudNoise = texture(this.assets.resources.noiseAtlas, cloudUv);
-    const cloudDensity = cloudNoise.level(float(CLOUD_NOISE_MIP_LEVEL)).g;
-    const threshold = environment.uCloudThreshold;
-    const cloudShadow = smoothstep(
-      threshold.sub(CLOUD_EDGE_SOFTNESS),
-      threshold.add(CLOUD_EDGE_SOFTNESS),
-      cloudDensity,
-    );
-    return float(1).sub(cloudShadow);
+    const towardLight = this.lighting.uDirectLightDirection.negate();
+    return this.cloudShadow.sampleLightTransmission(worldPosition, towardLight);
   }
 
   private getDebugPage() {
@@ -455,7 +443,7 @@ export class VSMPass {
     const focus = this.sunViewFocus;
     this.camera.getWorldPosition(focus);
     this.uSunViewFocus.value.copy(focus);
-    camera.position.copy(this.lighting.sunDirection);
+    camera.position.copy(this.lighting.directLightDirection);
     camera.position.multiplyScalar(-SUN_VIEW_DISTANCE);
     camera.position.add(focus);
     camera.lookAt(focus);
@@ -471,7 +459,7 @@ export class VSMPass {
   private makeSunViewOutputs(scene: Scene) {
     const sunViewDepth = positionWorld
       .sub(this.uSunViewFocus)
-      .dot(this.lighting.uSunDir)
+      .dot(this.lighting.uDirectLightDirection)
       .div(SUN_VIEW_RANGE * 2)
       .add(0.5)
       .clamp();

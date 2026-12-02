@@ -31,6 +31,7 @@ export class Player {
   private buoyancy: PlayerBuoyancy;
   private movement: PlayerMovement;
   private deformation: PlayerDeformation;
+  private shadowSettings = { depthBias: -0.085 };
 
   private bodyPosition = new Vector3();
   private angularVelocity = new Vector3();
@@ -44,7 +45,11 @@ export class Player {
     this.mesh = this.createCharacterMesh();
     this.visualRoot = this.createVisualRoot(this.mesh);
     stage.mainScene.add(this.visualRoot);
-    graphics.vsmPass.registerCaster(this.mesh, { type: "dynamic" });
+    graphics.vsmPass.registerCaster(this.mesh, {
+      type: "dynamic",
+      depthBias: this.shadowSettings.depthBias,
+    });
+    graphics.surfaceHeight.registerActor(this.visualRoot);
 
     const { rigidBody, collider } = createPlayerCollider();
     this.rigidBody = rigidBody;
@@ -68,7 +73,7 @@ export class Player {
     eventBus.on("engine-render-update", this.onEngineUpdate);
     eventBus.on("engine-render-update-throttle-64x", this.onFallCheck);
     lighting.setTarget(this.visualRoot);
-    debugPlayer(this.collider, [this.material]);
+    debugPlayer(this.collider, this.mesh, this.shadowSettings, [this.material]);
   }
 
   private createCharacterMesh() {

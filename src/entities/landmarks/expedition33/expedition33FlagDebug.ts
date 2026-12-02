@@ -64,8 +64,8 @@ export const debugExpedition33Flag = (materials: WireframeToggle[]) => {
     min: 0,
     max: 6,
   });
-  material.addBinding(uniforms.uEmissive, "value", {
-    label: "Emissive",
+  material.addBinding(uniforms.uEmissiveScale, "value", {
+    label: "Emissive scale",
     min: 0,
     max: 40,
   });

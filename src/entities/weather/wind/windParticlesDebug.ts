@@ -1,6 +1,6 @@
-import { debugPanel } from "../../systems";
+import { debugPanel } from "../../../systems";
 import { uniforms } from "./windParticlesConfig";
-import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
+import type { WireframeToggle } from "../../../systems/rendering/WireframeMaterials";
 
 export const debugWindParticles = (materials: WireframeToggle[]) => {
   const folder = debugPanel.world.addFolder({

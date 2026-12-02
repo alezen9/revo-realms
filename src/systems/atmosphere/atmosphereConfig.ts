@@ -1,0 +1,38 @@
+import { Vector3 } from "three";
+import { uniform } from "three/tsl";
+
+// earth values from hillaire 2020, table 1, in kilometers
+export const config = {
+  GROUND_RADIUS_IN_KILOMETERS: 6360,
+  TOP_RADIUS_IN_KILOMETERS: 6460,
+  RAYLEIGH_SCATTERING_PER_KILOMETER: new Vector3(5.802e-3, 13.558e-3, 33.1e-3),
+  RAYLEIGH_SCALE_HEIGHT_IN_KILOMETERS: 8,
+  MIE_SCATTERING_PER_KILOMETER: 3.996e-3,
+  MIE_ABSORPTION_PER_KILOMETER: 4.4e-3,
+  MIE_SCALE_HEIGHT_IN_KILOMETERS: 1.2,
+  MIE_ASYMMETRY: 0.8,
+  OZONE_ABSORPTION_PER_KILOMETER: new Vector3(0.65e-3, 1.881e-3, 0.085e-3),
+  OZONE_CENTER_IN_KILOMETERS: 25,
+  OZONE_HALF_WIDTH_IN_KILOMETERS: 15,
+  GROUND_ALBEDO: 0.3,
+  SUN_ILLUMINANCE: 1.4,
+  MOON_LIGHT_COLOR: new Vector3(0.78, 0.83, 0.95),
+  TRANSMITTANCE_WIDTH: 256,
+  TRANSMITTANCE_HEIGHT: 64,
+  TRANSMITTANCE_STEPS: 40,
+  MULTI_SCATTERING_SIZE: 32,
+  MULTI_SCATTERING_STEPS: 20,
+  MULTI_SCATTERING_DIRECTIONS_PER_SIDE: 8,
+  SKY_VIEW_WIDTH: 200,
+  SKY_VIEW_HEIGHT: 100,
+  SKY_VIEW_STEPS: 30,
+  MIN_CAMERA_ALTITUDE_IN_KILOMETERS: 0.001,
+};
+
+export const uniforms = {
+  uSunDirection: uniform(new Vector3(0, 1, 0)),
+  uCameraRadius: uniform(config.GROUND_RADIUS_IN_KILOMETERS),
+  uHazeGrowth: uniform(1),
+  uRayleighScale: uniform(2.4),
+  uMieScale: uniform(7.5),
+};

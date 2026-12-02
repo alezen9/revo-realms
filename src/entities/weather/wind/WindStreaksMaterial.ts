@@ -9,10 +9,10 @@ import {
   uv,
   vec3,
 } from "three/tsl";
-import { wind } from "../../systems";
+import { lighting, wind } from "../../../systems";
 import { config, uniforms } from "./windStreaksConfig";
 import type { WindStreaksCompute } from "./WindStreaksCompute";
-import { WireframeBasicMaterial } from "../../systems/rendering/WireframeMaterials";
+import { WireframeBasicMaterial } from "../../../systems/rendering/WireframeMaterials";
 
 const { SPINE_POINT_COUNT, SEGMENT_COUNT } = config;
 
@@ -76,7 +76,7 @@ export class WindStreaksMaterial extends WireframeBasicMaterial {
 
     this.positionNode = point.xyz.add(sideOffset);
 
-    this.colorNode = uniforms.uColor;
+    this.colorNode = uniforms.uColor.mul(lighting.uAmbientShare);
 
     const edgeFade = float(1).sub(smoothstep(0.08, 0.92, sideSign.abs()));
     const trailFade = float(1).sub(smoothstep(0.1, 1, trailProgress));

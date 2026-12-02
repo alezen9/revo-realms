@@ -11,6 +11,7 @@ import {
   uv,
   vec3,
 } from "three/tsl";
+import { lighting } from "../../../../systems";
 import { WireframeBasicMaterial } from "../../../../systems/rendering/WireframeMaterials";
 import { getPetalMask } from "../../../../shaders/petals";
 import { petalConfig, petalUniforms } from "./expedition33PetalsConfig";
@@ -64,10 +65,11 @@ export class Expedition33PetalsMaterial extends WireframeBasicMaterial {
 
     const whiteSeed = getPetalSeed(instanceIndex, SEED_STREAMS.white);
     const isWhite = step(float(1).sub(petalUniforms.uWhiteShare), whiteSeed);
-    this.colorNode = mix(
+    const petalColor = mix(
       petalUniforms.uBordeaux,
       petalUniforms.uWhite,
       isWhite,
     );
+    this.colorNode = petalColor.mul(lighting.uUnlitSurfaceLight);
   }
 }

@@ -14,6 +14,7 @@ import { Stage } from "./scene/Stage";
 import { GameClock } from "./time/GameClock";
 import { Wind } from "./world/Wind";
 import { Environment } from "./world/Environment";
+import { AtmospherePass } from "./atmosphere/AtmospherePass";
 import { PipelineWarmup } from "./rendering/PipelineWarmup";
 import { DebugPanel } from "./debug/DebugPanel";
 import { PerformanceMonitor } from "./monitoring/PerformanceMonitor";
@@ -44,14 +45,16 @@ const init = () => {
   const frogSpots = new FrogSpots();
   const wind = new Wind(eventBus, landmarks);
   const environment = new Environment(eventBus, wind, debugPanel);
+  const atmosphere = new AtmospherePass(graphics.renderer, environment);
   const lighting = new Lighting(
     stage,
     debugPanel,
     eventBus,
-    assets,
     environment,
+    atmosphere,
   );
   return {
+    atmosphere,
     eventBus,
     frameScheduler,
     lighting,
@@ -75,6 +78,7 @@ const init = () => {
 };
 
 export const {
+  atmosphere,
   eventBus,
   frameScheduler,
   lighting,

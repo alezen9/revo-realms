@@ -29,11 +29,13 @@ export class PlayerMaterial extends VSMReceiverLambertMaterial {
     const baseColor = texture(assets.resources.playerDiffuse, uv())
       .blur(blurAmount)
       .mul(uDiffuseScale);
-    const sunFacing = normalWorld.dot(lighting.uSunDir.negate()).clamp();
+    const sunFacing = normalWorld
+      .dot(lighting.uDirectLightDirection.negate())
+      .clamp();
     const sunTint = mix(
       vec3(1),
-      lighting.uSunColor,
-      sunFacing.mul(uSunTintStrength),
+      lighting.uDirectLightColor,
+      sunFacing.mul(uSunTintStrength).mul(lighting.uDirectLightShare),
     );
     this.colorNode = baseColor.mul(sunTint);
 

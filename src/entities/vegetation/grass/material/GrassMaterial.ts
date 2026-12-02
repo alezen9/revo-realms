@@ -24,8 +24,13 @@ import {
 } from "./shading";
 import { getGrassPositioning } from "./positioning";
 import { WireframeSpriteMaterial } from "../../../../systems/rendering/WireframeMaterials";
+import { environment } from "../../../../systems";
+import { SNOW_ALBEDO } from "../../../weather/weatherConfig";
 
 const { CLUMP_LOCAL_RADIUS } = config;
+const WET_GRASS_DARKENING = 0.8;
+const SNOW_BURY_HEIGHT = 0.5;
+const SNOW_LINE_SOFTNESS = 0.15;
 
 export class GrassMaterial extends WireframeSpriteMaterial {
   constructor(compute: GrassCompute, lod: number) {
@@ -119,7 +124,15 @@ export class GrassMaterial extends WireframeSpriteMaterial {
 
     const detailOcclusion = float(1).sub(occlusionAmount);
 
-    const albedo = getGrassAlbedo(bladeColor, bladeHeight);
+    const { uWetness, uSnowCover } = environment;
+    const wetTone = mix(1, WET_GRASS_DARKENING, uWetness);
+    const wetBladeColor = bladeColor.mul(wetTone);
+    const grassAlbedo = getGrassAlbedo(wetBladeColor, bladeHeight);
+    const snowLine = uSnowCover.mul(SNOW_BURY_HEIGHT);
+    const snowLineStart = snowLine.sub(SNOW_LINE_SOFTNESS);
+    const aboveSnow = smoothstep(snowLineStart, snowLine, bladeHeight);
+    const buried = float(1).sub(aboveSnow).mul(uSnowCover);
+    const albedo = mix(grassAlbedo, SNOW_ALBEDO, buried);
     const shaded = shadeGrassSurface({
       albedo,
       occlusion: detailOcclusion,
@@ -137,6 +150,7 @@ export class GrassMaterial extends WireframeSpriteMaterial {
         1,
       ),
       softShadow: vec4(varying(bladeGrowth)),
+      surfaceSplash: vec4(0),
     });
 
     const lodDebugColor = uniforms.uLodDebugColors.element(lod);

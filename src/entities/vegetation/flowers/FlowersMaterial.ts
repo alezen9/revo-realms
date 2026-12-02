@@ -56,19 +56,14 @@ export class FlowersMaterial extends WireframeBasicMaterial {
       step(2.5, species),
     );
     const tint = speciesColor.mul(mix(0.85, 1.05, rand2));
-    const flowerColor = tint.mul(flower.rgb).mul(uniforms.uBrightness);
-    this.colorNode = flowerColor;
+    const flowerColor = tint.mul(flower.rgb).mul(uniforms.uDiffuseScale);
+    this.colorNode = flowerColor.mul(lighting.uUnlitSurfaceLight);
 
-    const hemiRadiance = lighting.uHemiSkyColor.rgb.add(
-      lighting.uHemiGroundColor.rgb,
-    );
-    const ambientRadiance = hemiRadiance.mul(lighting.uHemiIntensity.mul(0.5));
-    const sunRadiance = lighting.uSunRadiance.rgb;
-    const totalRadiance = sunRadiance.add(ambientRadiance).max(0.0001);
-    const directFraction = sunRadiance.div(totalRadiance);
+    const directSun = flowerColor.mul(lighting.uDirectLightRadiance);
     this.mrtNode = mrt({
-      directSun: vec4(flowerColor.mul(directFraction), 1),
+      directSun: vec4(directSun, 1),
       softShadow: vec4(1),
+      surfaceSplash: vec4(0),
     });
 
     this.opacityNode = flower.a;

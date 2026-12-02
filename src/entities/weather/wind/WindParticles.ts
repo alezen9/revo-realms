@@ -1,7 +1,7 @@
 import { CircleGeometry, InstancedMesh } from "three/webgpu";
-import { type State } from "../../Game";
-import type { ComputeTask } from "../../systems/rendering/ComputeTask";
-import { eventBus, pipelineWarmup, graphics, stage } from "../../systems";
+import { type State } from "../../../Game";
+import type { ComputeTask } from "../../../systems/rendering/ComputeTask";
+import { eventBus, pipelineWarmup, graphics, stage } from "../../../systems";
 import { config, uniforms } from "./windParticlesConfig";
 import { WindParticlesCompute } from "./WindParticlesCompute";
 import { debugWindParticles } from "./windParticlesDebug";

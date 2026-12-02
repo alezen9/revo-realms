@@ -21,7 +21,7 @@ export const uniforms = {
   uColor2: uniform(new Color(0.96, 0.7, 0.06).convertSRGBToLinear()),
   uColor3: uniform(new Color(0.58, 0.36, 0.86).convertSRGBToLinear()),
   uColor4: uniform(new Color(0.35, 0.05, 0.07).convertSRGBToLinear()),
-  uBrightness: uniform(1.75),
+  uDiffuseScale: uniform(1),
   uWindSwayAmount: uniform(0.05),
   uWindDrag: uniform(0.005),
   uWindSwaySpeed: uniform(0.9),

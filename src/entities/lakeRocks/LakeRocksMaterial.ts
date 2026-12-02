@@ -1,27 +1,46 @@
-import { float, mix, mrt, normalWorld, texture, uv, vec4 } from "three/tsl";
-import { assets, lighting } from "../../systems";
+import {
+  float,
+  mix,
+  normalWorld,
+  smoothstep,
+  texture,
+  uv,
+} from "three/tsl";
+import { assets, environment, lighting } from "../../systems";
 import { uniforms } from "./lakeRocksConfig";
-import { WireframeBasicMaterial } from "../../systems/rendering/WireframeMaterials";
+import { VSMReceiverLambertMaterial } from "../../systems/vsm/VSMReceiverMaterials";
+import { SNOW_ALBEDO } from "../weather/weatherConfig";
 
-export class LakeRocksMaterial extends WireframeBasicMaterial {
+const WET_DARKENING = 0.6;
+const SNOW_SLOPE_START = 0.6;
+const SNOW_SLOPE_FULL = 0.9;
+
+export class LakeRocksMaterial extends VSMReceiverLambertMaterial {
   constructor() {
     super();
     const rockUv = uv().mul(uniforms.uUvScale);
     const diffuse = texture(assets.resources.lakeRocksDiffuse, rockUv);
-    const facingSun = normalWorld.dot(lighting.uSunDir.negate()).saturate();
-    const shade = mix(float(1).sub(uniforms.uShadeDepth), 1, facingSun);
-    const rockColor = diffuse.rgb.mul(uniforms.uDiffuseScale).mul(shade);
-    this.colorNode = rockColor;
-
-    const hemiRadiance = lighting.uHemiSkyColor.rgb.add(
-      lighting.uHemiGroundColor.rgb,
+    const facingSun = normalWorld
+      .dot(lighting.uDirectLightDirection.negate())
+      .saturate();
+    const directionalShade = mix(
+      float(1).sub(uniforms.uShadeDepth),
+      1,
+      facingSun,
     );
-    const ambientRadiance = hemiRadiance.mul(lighting.uHemiIntensity.mul(0.5));
-    const sunRadiance = lighting.uSunRadiance.rgb;
-    const totalRadiance = sunRadiance.add(ambientRadiance).max(0.0001);
-    const directFraction = sunRadiance.div(totalRadiance);
-    this.mrtNode = mrt({
-      directSun: vec4(rockColor.mul(directFraction), 1),
-    });
+    const shade = mix(1, directionalShade, lighting.uDirectLightShare);
+    const { uWetness, uSnowCover } = environment;
+    const wetDarkening = mix(1, WET_DARKENING, uWetness);
+    const stoneColor = diffuse.rgb
+      .mul(uniforms.uDiffuseScale)
+      .mul(wetDarkening);
+    const upFacing = smoothstep(
+      SNOW_SLOPE_START,
+      SNOW_SLOPE_FULL,
+      normalWorld.y,
+    );
+    const snow = upFacing.mul(uSnowCover);
+    const coveredColor = mix(stoneColor, SNOW_ALBEDO, snow);
+    this.colorNode = coveredColor.mul(shade);
   }
 }

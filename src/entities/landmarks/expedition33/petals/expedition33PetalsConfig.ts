@@ -32,6 +32,6 @@ export const petalUniforms = {
   uAirDrag: uniform(1.5),
   uSize: uniform(0.21),
   uBordeaux: uniform(new Color(0x6a0d1d)),
-  uWhite: uniform(new Color(1, 1, 1)),
+  uWhite: uniform(new Color(0.9, 0.9, 0.9)),
   uWhiteShare: uniform(1 / 6),
 };

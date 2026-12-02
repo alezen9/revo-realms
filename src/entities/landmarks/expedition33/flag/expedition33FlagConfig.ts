@@ -44,5 +44,5 @@ export const uniforms = {
   uGustStrength: uniform(0.5),
   uGustSpeed: uniform(0.1),
   uDiffuseScale: uniform(5),
-  uEmissive: uniform(3),
+  uEmissiveScale: uniform(0.35),
 };

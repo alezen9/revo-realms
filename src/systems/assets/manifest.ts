@@ -1,6 +1,5 @@
 import {
   CompressedTexture,
-  CubeTexture,
   LinearFilter,
   SRGBColorSpace,
   Texture,
@@ -29,12 +28,6 @@ import reedsPlacementsUrl from "/models/reeds-placements.bin?url";
 import seaweedModelUrl from "/models/seaweed.glb?url";
 import seaweedPlacementsUrl from "/models/seaweed-placements.bin?url";
 import expedition33FlagModelUrl from "/models/expedition-33-flag.glb?url";
-import pxUrl from "/textures/environment/px.webp?url";
-import nxUrl from "/textures/environment/nx.webp?url";
-import pyUrl from "/textures/environment/py.webp?url";
-import nyUrl from "/textures/environment/ny.webp?url";
-import pzUrl from "/textures/environment/pz.webp?url";
-import nzUrl from "/textures/environment/nz.webp?url";
 import terrainMasksUrl from "/textures/new-world/terrain/terrain-masks.ktx2?url"; // R grass density, G grass, B water, A trees
 import terrainFieldsUrl from "/textures/new-world/terrain/terrain-fields.ktx2?url"; // flower species: R white, G yellow, B lilac, A red
 import waterMaskUrl from "/textures/new-world/terrain/water-mask.bin?url";
@@ -83,7 +76,6 @@ import noiseAtlasUrl from "/textures/new-world/noise/noise-atlas.ktx2?url";
 export type ResourceType = {
   texture: Texture;
   gltf: GLTF;
-  cubeTexture: CubeTexture;
   ktx2: CompressedTexture;
   binary: Uint8Array;
 };
@@ -107,13 +99,6 @@ type GLTFResourceRaw = {
   type: "gltf";
 };
 
-type CubeTextureResourceRaw = {
-  name: string;
-  urls: string[];
-  type: "cubeTexture";
-  colorSpace?: string;
-};
-
 type CompressedTextureResourceRaw = Omit<TextureResourceRaw, "type"> & {
   type: "ktx2";
 };
@@ -127,7 +112,6 @@ type BinaryResourceRaw = {
 export type ResourceRaw =
   | TextureResourceRaw
   | GLTFResourceRaw
-  | CubeTextureResourceRaw
   | CompressedTextureResourceRaw
   | BinaryResourceRaw;
 
@@ -167,12 +151,6 @@ export const manifest = [
     url: noiseAtlasUrl,
     type: "ktx2",
     wrap: true,
-  },
-  {
-    name: "envMapTexture",
-    urls: [pxUrl, nxUrl, pyUrl, nyUrl, pzUrl, nzUrl],
-    type: "cubeTexture",
-    colorSpace: SRGBColorSpace,
   },
 
   {

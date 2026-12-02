@@ -35,6 +35,7 @@ export class LakePlantsMaterial extends VSMReceiverLambertMaterial {
       .mul(uniforms.uDiffuseScale);
     this.opacityNode = plant.a;
     this.alphaTest = 0.4;
+    this.surfaceSplashNode = float(0);
     this.normalNode = transformNormalToView(vec3(0, 1, 0));
   }
 }

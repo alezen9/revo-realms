@@ -19,19 +19,24 @@ import type {
 } from "../debug/DebugPanel";
 import type { EventBus } from "../events/EventBus";
 import type { Stage } from "../scene/Stage";
+import type { AtmospherePass } from "../atmosphere/AtmospherePass";
 import { VSMPass, type VSMDependencies } from "../vsm/VSMPass";
 import { DualKawaseBloomPass } from "./passes/DualKawaseBloomPass";
 import { PostChain } from "./PostChain";
+import { PrecipitationPass } from "./passes/PrecipitationPass";
 import { ScenePass } from "./passes/ScenePass";
 import { SurfaceHeightPass } from "./passes/SurfaceHeightPass";
+import { CloudShadowPass } from "./passes/CloudShadowPass";
+import { SkyPass } from "./passes/SkyPass";
 import { TexturePass } from "./passes/TexturePass";
+import { AutoExposure } from "./AutoExposure";
 import { ACESToneMappingPass } from "./passes/ACESToneMappingPass";
 import { WaterPass } from "./passes/WaterPass";
 
 const BLOOM_OPTIONS = {
   strength: 0.8,
   threshold: 1,
-  smoothWidth: 0.04,
+  smoothWidth: 1,
   spread: 2,
 };
 const SURFACE_HEIGHT_VIEW = "Surface height";
@@ -40,10 +45,15 @@ export class FramePipeline extends RenderPipeline {
   private scenePass: ScenePass;
   readonly vsmPass: VSMPass;
   private waterPass: WaterPass;
-  private surfaceHeightPass: SurfaceHeightPass;
+  private precipitationPass: PrecipitationPass;
+  readonly surfaceHeightPass: SurfaceHeightPass;
+  readonly cloudShadowPass: CloudShadowPass;
+  readonly skyPass: SkyPass;
+  private atmosphere: AtmospherePass;
   private isSurfaceHeightViewed = false;
   private shadowedScene: TextureNode;
   private hdrPass: TexturePass;
+  private autoExposure: AutoExposure;
   private dualKawaseBloomPass: DualKawaseBloomPass;
   private acesToneMappingPass: ACESToneMappingPass;
   private chain: PostChain<ReturnType<typeof renderOutput>>;
@@ -69,7 +79,7 @@ export class FramePipeline extends RenderPipeline {
     vsmDependencies: VSMDependencies,
   ) {
     super(renderer);
-    renderer.toneMappingExposure = 2;
+    renderer.toneMappingExposure = 1;
     this.outputColorTransform = false;
     this.stage = stage;
     this.eventBus = eventBus;
@@ -82,13 +92,38 @@ export class FramePipeline extends RenderPipeline {
 
     const camera = this.stage.renderCamera;
     this.scenePass = new ScenePass(renderer, stage.mainScene, camera);
+    this.cloudShadowPass = new CloudShadowPass(
+      renderer,
+      vsmDependencies.environment,
+      vsmDependencies.assets,
+    );
+    this.cloudShadowPass.debugClouds(this.debugPanel.environment);
+    const { atmosphere } = vsmDependencies;
+    this.atmosphere = atmosphere;
+    atmosphere.debugAtmosphere(this.debugPanel.environment);
+    atmosphere.debugAerialPerspective(this.debugPanel.lighting);
+    this.skyPass = new SkyPass(
+      renderer,
+      vsmDependencies.environment,
+      atmosphere,
+      this.cloudShadowPass,
+      vsmDependencies.assets,
+      stage.mainScene,
+    );
+    this.skyPass.debugSky(this.debugPanel.lighting);
     this.vsmPass = new VSMPass(
       renderer,
       this.scenePass,
       camera,
       vsmDependencies,
+      this.cloudShadowPass,
     );
     this.waterPass = new WaterPass(renderer, stage.waterScene, camera);
+    this.precipitationPass = new PrecipitationPass(
+      renderer,
+      stage.precipitationScene,
+      camera,
+    );
     this.surfaceHeightPass = new SurfaceHeightPass(
       renderer,
       stage.mainScene,
@@ -96,6 +131,8 @@ export class FramePipeline extends RenderPipeline {
       vsmDependencies.assets.resources.heightmap,
     );
     this.hdrPass = new TexturePass(renderer, "Scene HDR");
+    this.autoExposure = new AutoExposure(this.hdrPass.texture);
+    const { exposure } = this.autoExposure;
     this.dualKawaseBloomPass = new DualKawaseBloomPass(renderer, BLOOM_OPTIONS);
     this.acesToneMappingPass = new ACESToneMappingPass();
 
@@ -105,13 +142,26 @@ export class FramePipeline extends RenderPipeline {
     this.shadowedScene.value.format = RGBFormat;
     this.shadowedScene.value.type = UnsignedInt101111Type;
     const { volumetricLight } = this.vsmPass;
+    const sceneDepth = this.scenePass.depth.sample(screenUV).r;
     const dryHdr = new NodeMaterial();
-    dryHdr.fragmentNode = volumetricLight.apply(scene.output);
+    const dryOpaque = atmosphere.applySceneAerialPerspective(
+      scene.output,
+      sceneDepth,
+    );
+    const dryScene = volumetricLight.apply(dryOpaque);
+    const dryComposite = this.precipitationPass.apply(dryScene);
+    dryHdr.fragmentNode = exposeScene(dryComposite, exposure);
     let isLakeVisible = false;
 
     this.chain = scene
       .pipe({
-        apply: () => this.waterPass.apply(this.shadowedScene),
+        apply: () =>
+          this.waterPass.apply(
+            atmosphere.applySceneAerialPerspective(
+              this.shadowedScene.sample(screenUV),
+              sceneDepth,
+            ),
+          ),
         render: () => {
           isLakeVisible = this.waterPass.hasVisibleSurface();
           if (!isLakeVisible) return;
@@ -120,8 +170,9 @@ export class FramePipeline extends RenderPipeline {
         },
       })
       .pipe(volumetricLight)
+      .pipe(this.precipitationPass)
       .pipe({
-        apply: (color) => this.hdrPass.apply(color),
+        apply: (color) => this.hdrPass.apply(exposeScene(color, exposure)),
         render: () => this.hdrPass.render(isLakeVisible ? undefined : dryHdr),
       })
       .pipe(this.dualKawaseBloomPass)
@@ -157,6 +208,7 @@ export class FramePipeline extends RenderPipeline {
     this.scenePass.setCamera(camera);
     this.vsmPass.setCamera(camera);
     this.waterPass.setCamera(camera);
+    this.precipitationPass.setCamera(camera);
   };
 
   private onSlowmoChange = (isEnabled: boolean) => {
@@ -165,6 +217,7 @@ export class FramePipeline extends RenderPipeline {
   };
 
   private onEngineUpdate = ({ delta }: { delta: number }) => {
+    this.autoExposure.uDelta.value = delta;
     const { saturation } = this.acesToneMappingPass;
     if (saturation.value === this.saturationTarget) return;
     const t = 1 - Math.exp(-this.saturationLerpSpeed * delta);
@@ -194,11 +247,12 @@ export class FramePipeline extends RenderPipeline {
       },
     );
     this.debugFolder.addBinding(this.renderer, "toneMappingExposure", {
-      label: "Exposure",
+      label: "Exposure bias",
       min: 0,
       max: 10,
       step: 0.01,
     });
+    this.autoExposure.debugExposure(this.debugFolder);
     const bloomFolder = this.debugPanel.rendering.addFolder({
       title: "Bloom",
       expanded: false,
@@ -231,6 +285,7 @@ export class FramePipeline extends RenderPipeline {
   async compileAsync() {
     await this.scenePass.compileAsync(this.renderer);
     await this.waterPass.compileAsync(this.renderer);
+    await this.precipitationPass.compileAsync(this.renderer);
   }
 
   sampleMainSceneColor(uv: Node<"vec2">) {
@@ -247,8 +302,13 @@ export class FramePipeline extends RenderPipeline {
     this.renderer.toneMapping = NoToneMapping;
     this.renderer.outputColorSpace = ColorManagement.workingColorSpace;
     try {
-      if (this.isSurfaceHeightViewed)
-        this.surfaceHeightPass.render(this.stage.renderCamera);
+      if (this.isSurfaceHeightViewed) this.surfaceHeightPass.request();
+      this.surfaceHeightPass.render(this.stage.renderCamera);
+      this.cloudShadowPass.render();
+      this.renderer.compute(this.autoExposure.computeUpdate);
+      const { playerCamera, renderCamera } = this.stage;
+      this.atmosphere.render(renderCamera, renderCamera === playerCamera);
+      this.skyPass.render(renderCamera);
       this.chain.render();
     } finally {
       this.renderer.toneMapping = toneMapping;
@@ -257,3 +317,6 @@ export class FramePipeline extends RenderPipeline {
     super.render();
   }
 }
+
+const exposeScene = (color: Node<"vec4">, exposure: Node<"float">) =>
+  vec4(color.rgb.mul(exposure), color.a);

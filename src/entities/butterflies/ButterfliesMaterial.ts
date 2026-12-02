@@ -14,7 +14,7 @@ import {
   vec3,
 } from "three/tsl";
 import { DoubleSide } from "three/webgpu";
-import { assets } from "../../systems";
+import { assets, lighting } from "../../systems";
 import { WireframeBasicMaterial } from "../../systems/rendering/WireframeMaterials";
 import { config, uniforms } from "./butterfliesConfig";
 import type { ButterfliesCompute } from "./ButterfliesCompute";
@@ -77,7 +77,8 @@ export class ButterfliesMaterial extends WireframeBasicMaterial {
     const shiftedColor = hue(diffuse.rgb, instanceHueShift);
     this.colorNode = shiftedColor
       .mul(instanceBrightness)
-      .mul(uniforms.uDiffuseScale);
+      .mul(uniforms.uDiffuseScale)
+      .mul(lighting.uUnlitSurfaceLight);
     this.opacityNode = diffuse.a;
     this.alphaTest = 0.35;
     this.alphaToCoverage = true;

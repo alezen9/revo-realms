@@ -5,6 +5,7 @@ import { DebugCameraControls } from "./systems/scene/DebugCameraControls";
 import { TOOLING_FLAGS } from "./systems/debug/toolingFlags";
 import {
   assets,
+  atmosphere,
   debugPanel,
   environment,
   eventBus,
@@ -28,6 +29,7 @@ const setupSystemsAsync = async () => {
   eventBus.emit("engine-loading-core-progress", 25);
   await Promise.all([physicsWorld.initAsync(), assets.initAsync(graphics)]);
   graphics.initFramePipeline({
+    atmosphere,
     lighting,
     environment,
     assets,

@@ -11,6 +11,7 @@ const TABS = [
   { key: "rendering", icon: "⭐️", title: "Rendering" },
   { key: "lighting", icon: "💡", title: "Lighting" },
   { key: "world", icon: "🌍", title: "World" },
+  { key: "environment", icon: "🌦️", title: "Environment" },
   { key: "landmarks", icon: "🏛️", title: "Landmarks" },
   { key: "player", icon: "⚽️", title: "Player" },
 ] as const;
@@ -21,6 +22,7 @@ type ChangeHandler<T> = (event: TpChangeEvent<T>) => void;
 export type DebugBinding<T> = {
   hidden: boolean;
   on: (eventName: "change", handler: ChangeHandler<T>) => DebugBinding<T>;
+  refresh: () => void;
 };
 
 export type DebugFolder = {
@@ -35,6 +37,7 @@ export type DebugFolder = {
 class DeadBinding<T> implements DebugBinding<T> {
   hidden = false;
   on = () => this;
+  refresh = () => {};
 }
 
 class DeadFolder implements DebugFolder {
@@ -63,6 +66,10 @@ class PendingBinding<T> implements DebugBinding<T> {
     if (binding) binding.on(eventName, handler);
     else this.handlers.push(handler);
     return this;
+  };
+
+  refresh = () => {
+    if (this.binding) this.binding.refresh();
   };
 
   attach(binding: DebugBinding<T>) {
@@ -112,6 +119,7 @@ export class DebugPanel {
   readonly rendering = createTabFolder();
   readonly lighting = createTabFolder();
   readonly world = createTabFolder();
+  readonly environment = createTabFolder();
   readonly landmarks = createTabFolder();
   readonly player = createTabFolder();
 

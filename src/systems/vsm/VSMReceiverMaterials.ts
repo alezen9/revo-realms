@@ -48,6 +48,7 @@ class DirectSunPhongLightingModel extends PhongLightingModel {
 
 export class VSMReceiverLambertMaterial extends MeshLambertNodeMaterial {
   softShadowNode?: Node<"float">;
+  surfaceSplashNode?: Node<"float">;
   extraDirectSun?: Node<"vec3">;
   declare emissiveNode: Node<"vec3"> | null;
 
@@ -56,9 +57,11 @@ export class VSMReceiverLambertMaterial extends MeshLambertNodeMaterial {
     let sunLight: Node<"vec3"> = lightingModel.directSun;
     if (this.extraDirectSun) sunLight = sunLight.add(this.extraDirectSun);
     const directSun = vec4(sunLight, 1);
-    this.mrtNode = this.softShadowNode
-      ? mrt({ directSun, softShadow: vec4(this.softShadowNode) })
-      : mrt({ directSun });
+    const outputs: Record<string, Node> = { directSun };
+    if (this.softShadowNode) outputs.softShadow = vec4(this.softShadowNode);
+    if (this.surfaceSplashNode)
+      outputs.surfaceSplash = vec4(this.surfaceSplashNode);
+    this.mrtNode = mrt(outputs);
     return lightingModel;
   }
 

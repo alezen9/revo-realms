@@ -77,12 +77,13 @@ export class FlowersPetalsMaterial extends WireframeBasicMaterial {
     const shade = mix(0.8, 1, shadeSeed);
     const towardTipShade = mix(0.85, 1, uv().y);
     const facing = varying(rotate(vec3(0, 0, 1), rotation));
-    const sunFacing = facing.dot(lighting.uSunDir).abs();
+    const sunFacing = facing.dot(lighting.uDirectLightDirection).abs();
     const glint = sunFacing.pow(GLINT_SHARPNESS).mul(petalUniforms.uGlint);
     this.colorNode = speciesColor
       .mul(shade)
       .mul(towardTipShade)
-      .mul(uniforms.uBrightness)
-      .mul(glint.add(1));
+      .mul(uniforms.uDiffuseScale)
+      .mul(glint.add(1))
+      .mul(lighting.uUnlitSurfaceLight);
   }
 }

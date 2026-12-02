@@ -28,10 +28,14 @@ export class TexturePass {
     this.quad.name = name;
   }
 
+  get texture() {
+    return texture(this.renderTarget.texture);
+  }
+
   apply(color: Node<"vec4">) {
     this.material.fragmentNode = color;
     this.material.needsUpdate = true;
-    return texture(this.renderTarget.texture);
+    return this.texture;
   }
 
   render(material = this.material) {

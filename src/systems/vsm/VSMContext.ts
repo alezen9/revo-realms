@@ -336,7 +336,7 @@ export class VSMContext {
     if (this.casterEntries.has(mesh))
       throw new Error(`Shadow caster already registered: ${mesh.name}`);
     const { type = "static", depthBias = 0, vertex, fragment } = options;
-    if (!Number.isFinite(depthBias) || depthBias < 0)
+    if (!Number.isFinite(depthBias))
       throw new Error(`Invalid shadow depth bias: ${mesh.name}`);
     if (vertex && type !== "dynamic")
       throw new Error(
@@ -385,13 +385,13 @@ export class VSMContext {
 
   setCasterDepthBias(mesh: Mesh, depthBias: number) {
     const entry = this.casterEntries.get(mesh);
-    if (!entry || entry.type !== "static")
-      throw new Error(`Static shadow caster not registered: ${mesh.name}`);
-    if (!Number.isFinite(depthBias) || depthBias < 0)
+    if (!entry) throw new Error(`Shadow caster not registered: ${mesh.name}`);
+    if (!Number.isFinite(depthBias))
       throw new Error(`Invalid shadow depth bias: ${mesh.name}`);
     if (entry.depthBias === depthBias) return;
     entry.depthBias = depthBias;
-    this.staticBoundsToRedraw.push(entry.worldBounds.clone());
-    this.versions.static.revision++;
+    if (entry.type === "static")
+      this.staticBoundsToRedraw.push(entry.worldBounds.clone());
+    this.versions[entry.type].revision++;
   }
 }

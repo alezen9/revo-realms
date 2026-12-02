@@ -33,14 +33,14 @@ export class DragonBallsMaterial extends VSMReceiverLambertMaterial {
     const borderColor = uniforms.uBorderColor.mul(uniforms.uBorderDiffuseScale);
     this.colorNode = mix(tint, borderColor, border);
 
-    const toSun = lighting.uSunDir.negate();
+    const toSun = lighting.uDirectLightDirection.negate();
     const halfway = toSun.sub(viewRay).normalize();
     const highlight = outward
       .dot(halfway)
       .saturate()
       .pow(uniforms.uShininess)
       .mul(uniforms.uSpecular);
-    const sunHighlight = lighting.uSunRadiance.mul(highlight);
+    const sunHighlight = lighting.uDirectLightRadiance.mul(highlight);
     this.emissiveNode = sunHighlight;
     this.extraDirectSun = sunHighlight;
 
