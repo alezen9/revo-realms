@@ -8,6 +8,7 @@ import {
   smoothstep,
   sqrt,
   texture,
+  uint,
   uv,
   vec2,
   vec3,
@@ -31,6 +32,7 @@ const {
   CROWN_RIM_START,
   CROWN_RIM_WOBBLE,
   SPLASH_DEPTH_TOLERANCE_IN_METERS,
+  POOL_SIZE,
 } = config;
 const FORWARD = vec3(0, 0, 1);
 const RIM_INNER_SCALE = 1 - CROWN_RIM_WOBBLE;
@@ -43,7 +45,9 @@ export class RainSplashMaterial extends MeshBasicNodeMaterial {
     this.depthTest = false;
     this.side = DoubleSide;
 
-    const splash = compute.data3.element(instanceIndex);
+    const splash = compute.data1.element(
+      uint(POOL_SIZE - 1).sub(instanceIndex),
+    );
     const look = compute.data4.element(instanceIndex);
     const center = splash.xyz;
     const progress = splash.w;

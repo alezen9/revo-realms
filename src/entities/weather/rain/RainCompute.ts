@@ -54,18 +54,10 @@ export class RainCompute {
     new Uint32Array(INDIRECT_ARGS_STRIDE * 2),
     1,
   );
-  // x -> x
-  // y -> height
-  // z -> z
-  // w -> bend progress, 1 above the bend height and 0 at landing
+  // streaks and splashes grow from opposite ends; one drop cannot be both
   readonly data1 = instancedArray(POOL_SIZE, "vec4");
   // drop index of each streak
   readonly data2 = instancedArray(POOL_SIZE, "uint");
-  // x -> landing x
-  // y -> landing height
-  // z -> landing z
-  // w -> splash progress from 0 to 1
-  readonly data3 = instancedArray(POOL_SIZE, "vec4");
   // x -> surface normal x
   // y -> surface normal z
   // z -> size roll
@@ -82,9 +74,8 @@ export class RainCompute {
 
   constructor() {
     this.indirectDrawAttribute.name = "rain.indirectDrawArguments";
-    this.data1.value.name = "rain.streaks";
+    this.data1.value.name = "rain.streaksAndSplashes";
     this.data2.value.name = "rain.streakDropIndices";
-    this.data3.value.name = "rain.splashes";
     this.data4.value.name = "rain.splashLooks";
     this.computeReset = Fn(this.resetCounts)().compute(1, [1]);
     this.computeUpdate = Fn(this.updateDrops)().compute(POOL_SIZE, [
@@ -186,7 +177,7 @@ export class RainCompute {
     const splashSlot = atomicAdd(splashCount, ONE);
     const splash = vec4(landingXZ.x, surface.height, landingXZ.y, progress);
     const splashLook = vec4(normal.x, normal.z, sizeRoll, shapeRoll);
-    this.data3.element(splashSlot).assign(splash);
+    this.data1.element(uint(POOL_SIZE - 1).sub(splashSlot)).assign(splash);
     this.data4.element(splashSlot).assign(splashLook);
   };
 }

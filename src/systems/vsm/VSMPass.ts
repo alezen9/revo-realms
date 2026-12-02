@@ -111,6 +111,7 @@ export class VSMPass {
   private camera: Camera;
   private lighting: Lighting;
   private cloudShadow: CloudShadowPass;
+  private environment: Environment;
   private assets: Assets;
   private context: VSMContext;
   private pages: VSMPages;
@@ -143,11 +144,12 @@ export class VSMPass {
     dependencies: VSMDependencies,
     cloudShadow: CloudShadowPass,
   ) {
-    const { lighting, assets, performanceMonitor } = dependencies;
+    const { lighting, assets, environment, performanceMonitor } = dependencies;
     this.renderer = renderer;
     this.scene = scene;
     this.camera = camera;
     this.lighting = lighting;
+    this.environment = environment;
     this.assets = assets;
     this.cloudShadow = cloudShadow;
     this.context = new VSMContext(renderer, lighting.uDirectLightDirection);
@@ -345,7 +347,11 @@ export class VSMPass {
   private resolveCloudLight(uv: Node<"vec2">) {
     const { worldPosition } = this.sampler.getReceiver(uv);
     const towardLight = this.lighting.uDirectLightDirection.negate();
-    return this.cloudShadow.sampleLightTransmission(worldPosition, towardLight);
+    const transmission = this.cloudShadow.sampleLightTransmission(
+      worldPosition,
+      towardLight,
+    );
+    return mix(float(1), transmission, this.environment.uSunThroughClouds);
   }
 
   private getDebugPage() {

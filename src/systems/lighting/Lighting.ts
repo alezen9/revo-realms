@@ -22,6 +22,7 @@ const MOON_ILLUMINANCE = 0.06;
 const MOON_SKY_ILLUMINANCE = 0.008;
 const HORIZON_LIGHT_FADE = Math.sin(MathUtils.degToRad(2));
 const OVERCAST_DIFFUSE_TRANSMITTANCE = 0.5;
+const OVERCAST_DIRECTIONAL_SHARE = 0.04;
 const CLEAR_MIDDAY_SKY_SHARE = 0.2;
 
 const settings = {
@@ -113,7 +114,12 @@ export class Lighting {
     const sourceIlluminance = this.isMoonLight
       ? MOON_ILLUMINANCE
       : sunIlluminance;
-    const lightIntensity = sourceIlluminance * sunThroughClouds * horizonFade;
+    const directionalShare = MathUtils.lerp(
+      OVERCAST_DIRECTIONAL_SHARE,
+      1,
+      sunThroughClouds,
+    );
+    const lightIntensity = sourceIlluminance * directionalShare * horizonFade;
     this.uDirectLightShare.value =
       horizonFade * (this.isMoonLight ? MOON_ILLUMINANCE / SUN_ILLUMINANCE : 1);
     this.uDirectLightRadiance.value
@@ -147,7 +153,7 @@ export class Lighting {
     const skyIrradiance = clearSkyIrradiance.lerp(overcastGrey, cloudCover);
     const hemiSky = this.uHemiSkyColor.value;
     hemiSky.setRGB(skyIrradiance.x, skyIrradiance.y, skyIrradiance.z);
-    const directGround = sunGroundIrradiance.multiplyScalar(sunThroughClouds);
+    const directGround = sunGroundIrradiance.multiplyScalar(directionalShare);
     const groundIrradiance = directGround
       .add(skyIrradiance)
       .multiplyScalar(GROUND_ALBEDO);

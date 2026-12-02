@@ -213,7 +213,8 @@ export const shadeGrassGround = (input: GrassGroundInput) => {
   const directionalRelief = detailSunFacing.div(surfaceSunFacing).clamp(0, 2);
   const relief = mix(1, directionalRelief, lighting.uDirectLightShare);
 
-  const color = ground.element(GRASS_COLOR).mul(relief);
-  const directSun = ground.element(GRASS_DIRECT_SUN).mul(relief);
+  const unadjustedSun = ground.element(GRASS_DIRECT_SUN);
+  const directSun = unadjustedSun.mul(relief);
+  const color = ground.element(GRASS_COLOR).sub(unadjustedSun).add(directSun);
   return array([color, directSun]);
 };

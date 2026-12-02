@@ -320,7 +320,6 @@ export class TerrainMaterial extends VSMReceiverLambertMaterial {
     const puddleSmoothing = float(1).sub(puddle);
     const normalScale = terrainNormalScale.mul(puddleSmoothing).mul(bareGround);
     this.normalNode = normalMap(groundNormal, normalScale);
-    this.aoNode = groundAo;
     const groundWeight = grassBlend.mul(dryMask);
     const ground = shadeGrassGround({
       albedo: vec3(1).mul(uniforms.uGrassGroundColor),
