@@ -1,5 +1,5 @@
 import type { Collider } from "@dimforge/rapier3d";
-import { debugPanel } from "../../systems";
+import { debugPanel, graphics } from "../../systems";
 import {
   playerCameraConfig,
   playerConfig as config,
@@ -9,6 +9,7 @@ import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials
 
 export const debugPlayer = (
   collider: Collider,
+  shadowSettings: { depthBias: number },
   materials: WireframeToggle[],
 ) => {
   const folder = debugPanel.player;
@@ -160,6 +161,16 @@ export const debugPlayer = (
     step: 0.01,
   });
   const material = folder.addFolder({ title: "Material" });
+  material
+    .addBinding(shadowSettings, "depthBias", {
+      label: "Shadow bias (m)",
+      min: 0,
+      max: 0.5,
+      step: 0.001,
+    })
+    .on("change", ({ value }) =>
+      graphics.vsmPass.setCasterDepthBiasById("player", value),
+    );
   material.addBinding(playerUniforms.uSpinBlurMax, "value", {
     label: "Spin blur max",
     min: 0,

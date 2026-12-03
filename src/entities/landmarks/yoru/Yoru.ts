@@ -7,14 +7,15 @@ import { YoruMaterial } from "./YoruMaterial";
 
 export class Yoru {
   constructor() {
+    const shadowSettings = { depthBias: config.SHADOW_DEPTH_BIAS_METERS };
     const sword = assets.getMesh("yoru", assets.resources.yoruModel);
     placeAtAnchor("yoru", [sword]);
     const material = new YoruMaterial();
     sword.material = material;
     stage.mainScene.add(sword);
-    graphics.vsmPass.registerCaster(sword);
+    graphics.vsmPass.registerCaster(sword, { id: "yoru", ...shadowSettings });
     createSwordCollider(sword, config.BLADE);
     createSwordCollider(sword, config.GUARD);
-    debugYoru([material]);
+    debugYoru(shadowSettings, [material]);
   }
 }

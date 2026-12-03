@@ -1,8 +1,27 @@
-import { Color, FogExp2 } from "three";
+import { Color, FogExp2, Scene } from "three";
+import { densityFogFactor, Fn, reference } from "three/tsl";
+import type { Node } from "three/webgpu";
 import type { DebugFolder } from "../debug/DebugPanel";
 import { srgbColorTarget } from "../debug/tweakpaneColor";
 import type { EventBus } from "../events/EventBus";
 import type { Stage } from "../scene/Stage";
+
+export const fogDirectSun = Fn<[sun: Node<"vec3">], Node<"vec3">>(
+  ([sun], builder) => {
+    const { material } = builder;
+    if (
+      !("fog" in material) ||
+      !material.fog ||
+      !("scene" in builder) ||
+      !(builder.scene instanceof Scene)
+    )
+      return sun;
+    const { fog } = builder.scene;
+    if (!(fog instanceof FogExp2)) return sun;
+    const density = reference("density", "float", fog);
+    return sun.mul(densityFogFactor(density).oneMinus());
+  },
+);
 
 export class SceneFog {
   private readonly fog = new FogExp2(0, 0.007);

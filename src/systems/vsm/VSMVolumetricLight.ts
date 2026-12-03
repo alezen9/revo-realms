@@ -26,9 +26,9 @@ import {
 import type { Atmosphere } from "../atmosphere/Atmosphere";
 import type { DebugFolder } from "../debug/DebugPanel";
 import type { Lighting } from "../lighting/Lighting";
-import type { VSMContext } from "./VSMContext";
-import { getReceiverLevel } from "./VSMMath";
-import type { VSMSampler } from "./VSMSampler";
+import type { VSMClipmap } from "./pages/VSMClipmap";
+import { getReceiverLevel } from "./pages/VSMClipmap";
+import type { VSMSampler } from "./sampling/VSMSampler";
 
 type FloatNode = Node<"float">;
 
@@ -64,7 +64,7 @@ export class VSMVolumetricLight {
   private readonly previousViewProjection = uniform(new Matrix4());
   private renderer: WebGPURenderer;
   private camera: Camera;
-  private context: VSMContext;
+  private clipmap: VSMClipmap;
   private sampler: VSMSampler;
   private lighting: Lighting;
   private atmosphere: Atmosphere;
@@ -79,14 +79,14 @@ export class VSMVolumetricLight {
   constructor(
     renderer: WebGPURenderer,
     camera: Camera,
-    context: VSMContext,
+    clipmap: VSMClipmap,
     sampler: VSMSampler,
     lighting: Lighting,
     atmosphere: Atmosphere,
   ) {
     this.renderer = renderer;
     this.camera = camera;
-    this.context = context;
+    this.clipmap = clipmap;
     this.sampler = sampler;
     this.lighting = lighting;
     this.atmosphere = atmosphere;
@@ -173,7 +173,7 @@ export class VSMVolumetricLight {
     [depth: FloatNode, worldPosition: Node<"vec3">, viewDistance: FloatNode],
     Node<"vec3">
   >(([depth, worldPosition, viewDistance]) => {
-    const { cameraPosition } = this.context;
+    const { cameraPosition } = this.clipmap;
     const rayDirection = worldPosition.sub(cameraPosition).normalize().toVar();
     const isSky = depth.greaterThanEqual(1);
     const surfaceDistance = mix(viewDistance, this.maxDistance, float(isSky));

@@ -1,4 +1,3 @@
-import type { Mesh } from "three";
 import { debugPanel, graphics } from "../../systems";
 import { uniforms } from "./lakeRocksConfig";
 import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
@@ -6,7 +5,7 @@ import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials
 type ShadowSettings = { depthBias: number };
 
 export const debugLakeRocks = (
-  meshes: Mesh[],
+  casterIds: string[],
   shadowSettings: ShadowSettings,
   materials: WireframeToggle[],
 ) => {
@@ -36,10 +35,10 @@ export const debugLakeRocks = (
       label: "Shadow bias (m)",
       min: 0,
       max: 0.5,
-      step: 0.005,
+      step: 0.001,
     })
     .on("change", ({ value }) => {
-      for (const mesh of meshes)
-        graphics.vsmPass.setCasterDepthBias(mesh, value);
+      for (const id of casterIds)
+        graphics.vsmPass.setCasterDepthBiasById(id, value);
     });
 };

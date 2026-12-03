@@ -7,3 +7,5 @@ export const uniforms = {
   uMetalnessScale: uniform(1),
   uRoughnessScale: uniform(1.5),
 };
+
+export const config = { SHADOW_DEPTH_BIAS_METERS: 0 };

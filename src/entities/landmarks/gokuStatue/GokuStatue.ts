@@ -1,3 +1,4 @@
+import { config } from "./gokuStatueConfig";
 import { assets, graphics, landmarks, stage } from "../../../systems";
 import { placeAtAnchor } from "../placeAtAnchor";
 import { createGokuStatueCollider } from "./gokuStatueCollider";
@@ -5,7 +6,7 @@ import { debugGokuStatue } from "./gokuStatueDebug";
 import { GokuStatueMaterial } from "./GokuStatueMaterial";
 
 export class GokuStatue {
-  private shadowSettings = { depthBias: 0 };
+  private shadowSettings = { depthBias: config.SHADOW_DEPTH_BIAS_METERS };
 
   constructor() {
     const { gokuStatueModel } = assets.resources;
@@ -15,7 +16,10 @@ export class GokuStatue {
     const material = new GokuStatueMaterial();
     gokuStatue.material = material;
     stage.mainScene.add(gokuStatue);
-    graphics.vsmPass.registerCaster(gokuStatue, this.shadowSettings);
+    graphics.vsmPass.registerCaster(gokuStatue, {
+      id: "goku-statue",
+      ...this.shadowSettings,
+    });
     createGokuStatueCollider(collider);
 
     landmarks.register({
@@ -24,6 +28,6 @@ export class GokuStatue {
       position: gokuStatue.position,
       arrivalRadius: 20,
     });
-    debugGokuStatue(gokuStatue, this.shadowSettings, [material]);
+    debugGokuStatue(this.shadowSettings, [material]);
   }
 }

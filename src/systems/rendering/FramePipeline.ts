@@ -137,7 +137,7 @@ export class FramePipeline extends RenderPipeline {
         vec4(vec3(this.scenePass.softShadow.sample(screenUV).r), 1),
         NoToneMapping,
       ),
-      ...this.vsmPass.createDebugOutputs(stage.mainScene),
+      ...this.vsmPass.createDebugOutputs(),
     };
     this.debugLegends = this.vsmPass.createDebugLegends();
     this.debugLegendBinding = this.addBindings();
@@ -239,6 +239,7 @@ export class FramePipeline extends RenderPipeline {
   };
 
   async compileAsync() {
+    this.vsmPass.prepare();
     this.atmosphere.renderLuts();
     await this.scenePass.compileAsync(this.renderer);
     await this.waterPass.compileAsync(this.renderer);

@@ -4,6 +4,7 @@ import {
   PhysicalLightingModel,
   type LightingModel,
 } from "three/webgpu";
+import { fogDirectSun } from "./SceneFog";
 import { mrt, vec3, vec4 } from "three/tsl";
 import { toggleWireframe } from "../rendering/WireframeMaterials";
 
@@ -42,7 +43,9 @@ class DirectSunPhysicalLightingModel extends PhysicalLightingModel {
 export class RevoStandardMaterial extends MeshStandardNodeMaterial {
   setupLightingModel() {
     const lightingModel = new DirectSunPhysicalLightingModel();
-    this.mrtNode = mrt({ directSun: vec4(lightingModel.directSun, 1) });
+    this.mrtNode = mrt({
+      directSun: vec4(fogDirectSun(lightingModel.directSun), 1),
+    });
     return lightingModel;
   }
 

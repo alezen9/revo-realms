@@ -5,7 +5,7 @@ import { assets, eventBus, graphics, stage, wind } from "../../systems";
 import type { ComputeTask } from "../../systems/rendering/ComputeTask";
 import { createSpruceTreesColliders } from "./spruceTreesCollider";
 import { SpruceTreesCompute } from "./SpruceTreesCompute";
-import { canopySway, uniforms } from "./spruceTreesConfig";
+import { canopySway, spruceShadowConfig, uniforms } from "./spruceTreesConfig";
 import { debugSpruceTrees } from "./spruceTreesDebug";
 import {
   SpruceTreesBarkMaterial,
@@ -40,16 +40,23 @@ export class SpruceTrees {
     const barkMesh = this.createInstancedMesh(bark, barkMaterial, 0);
     const canopyMesh = this.createInstancedMesh(canopy, canopyMaterial, 1);
     stage.mainScene.add(barkMesh, canopyMesh);
-    graphics.vsmPass.registerCaster(barkMesh);
+    const barkShadow = { depthBias: spruceShadowConfig.barkBiasMeters };
+    const canopyShadow = { depthBias: spruceShadowConfig.canopyBiasMeters };
+    graphics.vsmPass.registerCaster(barkMesh, {
+      id: "spruce-bark",
+      ...barkShadow,
+    });
     const canopyDiffuse = texture(assets.resources.spruceCanopyDiffuse);
     graphics.vsmPass.registerCaster(canopyMesh, {
+      id: "spruce-canopy",
+      ...canopyShadow,
       opacityNode: canopyDiffuse.a,
     });
 
     createSpruceTreesColliders(collider.matrix, matrices);
 
     eventBus.on("engine-render-update", this.onEngineUpdate);
-    debugSpruceTrees([barkMaterial, canopyMaterial]);
+    debugSpruceTrees([barkMaterial, canopyMaterial], barkShadow, canopyShadow);
   }
 
   private createInstancedMesh(

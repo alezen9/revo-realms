@@ -1,4 +1,5 @@
 import {
+  float,
   mix,
   normalMap,
   positionGeometry,
@@ -10,14 +11,13 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
-import { MeshLambertNodeMaterial } from "three/webgpu";
 import { assets } from "../../systems";
 import { toggleWireframe } from "../../systems/rendering/WireframeMaterials";
 import { RevoLambertMaterial } from "../../systems/lighting/RevoLambertMaterial";
 import { computeGust } from "../environment/wind";
 import { uniforms } from "./spruceTreesConfig";
 
-export class SpruceTreesCanopyMaterial extends MeshLambertNodeMaterial {
+export class SpruceTreesCanopyMaterial extends RevoLambertMaterial {
   constructor() {
     super();
     this.forceSinglePass = true;
@@ -50,6 +50,8 @@ export class SpruceTreesCanopyMaterial extends MeshLambertNodeMaterial {
 
     const sway = ambientSway.add(gustSway).mul(reach);
     this.positionNode = positionLocal.add(sway);
+
+    this.softShadowNode = float(1);
   }
 
   toggleWireframe() {

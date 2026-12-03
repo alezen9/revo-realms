@@ -62,7 +62,10 @@ export class DragonBalls {
       placeAtAnchor(ball.name, [ball]);
       ball.updateMatrix();
       stage.mainScene.add(ball);
-      graphics.vsmPass.registerCaster(ball, this.shadowSettings);
+      graphics.vsmPass.registerCaster(ball, {
+        id: ball.name,
+        ...this.shadowSettings,
+      });
       this.balls.push(ball);
     }
     for (let socket = 1; socket <= HEXAGON_SOCKET_COUNT; socket++)
@@ -93,7 +96,7 @@ export class DragonBalls {
 
     eventBus.on("engine-render-update", this.onEngineUpdate);
     debugDragonBalls(
-      this.balls,
+      this.balls.map(({ name }) => name),
       this.shadowSettings,
       this.starSettings,
       this.layStars,

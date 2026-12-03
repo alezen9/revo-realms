@@ -8,6 +8,7 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
+import { fogDirectSun } from "../../../../systems/lighting/SceneFog";
 import { config, uniforms } from "../grassConfig";
 import type { GrassCompute } from "../compute/GrassCompute";
 import {
@@ -133,7 +134,7 @@ export class GrassMaterial extends WireframeSpriteMaterial {
 
     this.mrtNode = mrt({
       directSun: vec4(
-        mix(shadedDirectSun, vec3(0), uniforms.uLodDebugEnabled),
+        fogDirectSun(mix(shadedDirectSun, vec3(0), uniforms.uLodDebugEnabled)),
         1,
       ),
       softShadow: vec4(varying(bladeGrowth)),

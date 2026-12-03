@@ -60,12 +60,19 @@ export class LakeRocks {
     }
     for (const mesh of this.meshes) {
       stage.mainScene.add(mesh);
-      graphics.vsmPass.registerCaster(mesh, this.shadowSettings);
+      graphics.vsmPass.registerCaster(mesh, {
+        id: mesh.name,
+        ...this.shadowSettings,
+      });
     }
 
     createLakeRocksCollider(surfacingRock);
     this.addFrogSpots();
-    debugLakeRocks(this.meshes, this.shadowSettings, [material]);
+    debugLakeRocks(
+      this.meshes.map(({ name }) => name),
+      this.shadowSettings,
+      [material],
+    );
   }
 
   private addFrogSpots() {

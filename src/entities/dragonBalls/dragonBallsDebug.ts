@@ -1,4 +1,3 @@
-import type { Mesh } from "three";
 import { debugPanel, graphics } from "../../systems";
 import { srgbColorTarget } from "../../systems/debug/tweakpaneColor";
 import { uniforms } from "./dragonBallsConfig";
@@ -8,7 +7,7 @@ type ShadowSettings = { depthBias: number };
 type StarSettings = { scale: number };
 
 export const debugDragonBalls = (
-  balls: Mesh[],
+  casterIds: string[],
   shadowSettings: ShadowSettings,
   starSettings: StarSettings,
   onStarScaleChange: () => void,
@@ -97,13 +96,13 @@ export const debugDragonBalls = (
   });
   shadow
     .addBinding(shadowSettings, "depthBias", {
-      label: "Depth bias (m)",
+      label: "Shadow bias (m)",
       min: 0,
       max: 0.5,
-      step: 0.005,
+      step: 0.001,
     })
     .on("change", ({ value }) => {
-      for (const ball of balls)
-        graphics.vsmPass.setCasterDepthBias(ball, value);
+      for (const id of casterIds)
+        graphics.vsmPass.setCasterDepthBiasById(id, value);
     });
 };

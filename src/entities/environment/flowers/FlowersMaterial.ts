@@ -15,6 +15,7 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
+import { fogDirectSun } from "../../../systems/lighting/SceneFog";
 import { type Node } from "three/webgpu";
 import { assets, lighting, wind } from "../../../systems";
 import { gameTime } from "../../../systems/time/gameTime";
@@ -66,7 +67,7 @@ export class FlowersMaterial extends WireframeBasicMaterial {
     const sunLight = flowerColor.mul(lighting.uSunRadiance.rgb.mul(0.65));
     this.colorNode = flowerColor.mul(ambientRadiance).add(sunLight);
     this.mrtNode = mrt({
-      directSun: vec4(sunLight, 1),
+      directSun: vec4(fogDirectSun(sunLight), 1),
       softShadow: vec4(1),
     });
 

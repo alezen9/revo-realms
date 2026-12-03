@@ -5,6 +5,7 @@ import {
   type LightingModel,
   type Node,
 } from "three/webgpu";
+import { fogDirectSun } from "./SceneFog";
 import { mrt, vec3, vec4 } from "three/tsl";
 import { toggleWireframe } from "../rendering/WireframeMaterials";
 
@@ -53,7 +54,7 @@ export class RevoLambertMaterial extends MeshLambertNodeMaterial {
     const lightingModel = new DirectSunPhongLightingModel();
     let sunLight: Node<"vec3"> = lightingModel.directSun;
     if (this.extraDirectSun) sunLight = sunLight.add(this.extraDirectSun);
-    const directSun = vec4(sunLight, 1);
+    const directSun = vec4(fogDirectSun(sunLight), 1);
     this.mrtNode = this.softShadowNode
       ? mrt({ directSun, softShadow: vec4(this.softShadowNode) })
       : mrt({ directSun });

@@ -3,6 +3,8 @@ import { uniform } from "three/tsl";
 
 export const MAX_CANOPY_SWAY = 0.8;
 
+export const spruceShadowConfig = { barkBiasMeters: 0, canopyBiasMeters: 0 };
+
 export const canopySway = {
   speed: 1.35,
   windSpeedup: 1.5,

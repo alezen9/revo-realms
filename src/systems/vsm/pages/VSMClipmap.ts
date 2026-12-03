@@ -1,24 +1,28 @@
-import { Vector3, type Box3 } from "three";
-import type { Node } from "three/webgpu";
+import {
+  Matrix4,
+  Quaternion,
+  Vector2,
+  Vector3,
+  type Box3,
+  type Camera,
+} from "three";
+import type { Node, UniformNode, WebGPURenderer } from "three/webgpu";
 import { ceil, float, Fn, log2, uint, uniform, uvec2, vec2 } from "three/tsl";
+import {
+  VSM_FIRST_LEVEL,
+  VSM_FIRST_PAGE_SIZE,
+  VSM_LEVEL_COUNT,
+  VSM_PAGE_GRID_SIZE,
+  VSM_PAGE_OFFSET,
+  VSM_PAGES_PER_LEVEL,
+} from "../vsmConfig";
 
-export const VSM_PAGE_TEXELS = 64;
-export const VSM_PAGE_GRID_SIZE = 128;
 const VSM_PAGE_WINDOW_HALF = VSM_PAGE_GRID_SIZE / 2;
-export const VSM_PAGES_PER_LEVEL = VSM_PAGE_GRID_SIZE ** 2;
-const VSM_FIRST_LEVEL = 5;
-const VSM_LAST_LEVEL = 11;
-export const VSM_LEVEL_COUNT = VSM_LAST_LEVEL - VSM_FIRST_LEVEL + 1;
-export const VSM_PAGE_COUNT = VSM_PAGES_PER_LEVEL * VSM_LEVEL_COUNT;
-export const VSM_PAGE_OFFSET = 1 << 20;
-const TAG_MASK = 0x3fff;
-const FIRST_PAGE_SIZE = 2 ** (VSM_FIRST_LEVEL + 1) / VSM_PAGE_GRID_SIZE;
-export const VSM_MIN_TEXEL_METERS = FIRST_PAGE_SIZE / VSM_PAGE_TEXELS;
 
-export const vsmResolutionBias = uniform(2);
+export const vsmResolutionBias = uniform(1);
 export const vsmSoftReceiverLevelBias = uniform(4);
 
-type VSMLightBasis = {
+export type VSMLightBasis = {
   x: Node<"vec3">;
   y: Node<"vec3">;
 };
@@ -46,8 +50,6 @@ export const getLightPosition = Fn<
   vec2(worldPosition.dot(lightBasis.x), worldPosition.dot(lightBasis.y)),
 );
 
-export const VSM_SOFT_RECEIVER_THRESHOLD = 0.02;
-
 export const getReceiverLevel = Fn<[viewDistance: Node<"float">], Node<"uint">>(
   ([viewDistance]) => {
     const distanceLevel = ceil(log2(viewDistance.max(0.0001)));
@@ -74,15 +76,7 @@ export const getSoftReceiverLevel = Fn<
 export const getPageSize = Fn<[level: Node<"uint">], Node<"float">>(
   ([level]) => {
     const levelScale = float(uint(1).shiftLeft(level));
-    return levelScale.mul(FIRST_PAGE_SIZE);
-  },
-);
-
-export const getPageTag = Fn<[pageCoordinate: Node<"uvec2">], Node<"uint">>(
-  ([pageCoordinate]) => {
-    const tagX = pageCoordinate.x.bitAnd(TAG_MASK);
-    const tagY = pageCoordinate.y.bitAnd(TAG_MASK).shiftLeft(14);
-    return tagX.bitOr(tagY);
+    return levelScale.mul(VSM_FIRST_PAGE_SIZE);
   },
 );
 
@@ -174,7 +168,7 @@ export const growPageRanges = (
     maximumY = Math.max(maximumY, lightPositionY);
   }
   for (let level = 0; level < VSM_LEVEL_COUNT; level++) {
-    const pageSize = FIRST_PAGE_SIZE * 2 ** level;
+    const pageSize = VSM_FIRST_PAGE_SIZE * 2 ** level;
     const rangeOffset = offset + level * 4;
     const firstPageX = Math.floor(minimumX / pageSize) + VSM_PAGE_OFFSET;
     const firstPageY = Math.floor(minimumY / pageSize) + VSM_PAGE_OFFSET;
@@ -186,3 +180,98 @@ export const growPageRanges = (
     ranges[rangeOffset + 3] = Math.max(ranges[rangeOffset + 3], lastPageY);
   }
 };
+
+const CAMERA_MOVE_EPSILON_SQUARED = 0.002 ** 2;
+const CAMERA_TURN_DOT_THRESHOLD = 1 - Math.cos(0.0005 / 2);
+
+export class VSMClipmap {
+  readonly frame = uniform(0, "uint");
+  readonly pageGeneration = uniform(1, "uint");
+  readonly cameraPosition = uniform(new Vector3());
+  readonly projectionMatrixInverse = uniform(new Matrix4());
+  readonly cameraWorldMatrix = uniform(new Matrix4());
+  readonly lightBasis = {
+    x: uniform(new Vector3(1, 0, 0)),
+    y: uniform(new Vector3(0, 1, 0)),
+  };
+  readonly drawingBufferSize = new Vector2();
+  private hasPageInvalidation = true;
+  private cameraQuaternion = new Quaternion();
+  private previous = {
+    camera: undefined as Camera | undefined,
+    cameraPosition: new Vector3(),
+    cameraQuaternion: new Quaternion(),
+    projectionMatrix: new Matrix4(),
+    drawingBufferSize: new Vector2(),
+    sunDirection: new Vector3(),
+    resolutionBias: -1,
+    softReceiverLevelBias: -1,
+  };
+
+  constructor(
+    private readonly renderer: WebGPURenderer,
+    readonly sunDirection: UniformNode<"vec3", Vector3>,
+  ) {}
+
+  setCamera(camera: Camera) {
+    this.projectionMatrixInverse.value = camera.projectionMatrixInverse;
+    this.cameraWorldMatrix.value = camera.matrixWorld;
+  }
+
+  beginFrame(camera: Camera, shadowDirection: Vector3) {
+    const { previous, cameraPosition, cameraQuaternion, drawingBufferSize } =
+      this;
+    this.renderer.getDrawingBufferSize(drawingBufferSize);
+    camera.getWorldPosition(cameraPosition.value);
+    camera.getWorldQuaternion(cameraQuaternion);
+    const hasCameraMoved =
+      cameraPosition.value.distanceToSquared(previous.cameraPosition) >
+      CAMERA_MOVE_EPSILON_SQUARED;
+    const hasCameraTurned =
+      1 - Math.abs(cameraQuaternion.dot(previous.cameraQuaternion)) >
+      CAMERA_TURN_DOT_THRESHOLD;
+    const hasViewChanged =
+      camera !== previous.camera ||
+      hasCameraMoved ||
+      hasCameraTurned ||
+      !previous.projectionMatrix.equals(camera.projectionMatrix) ||
+      !previous.drawingBufferSize.equals(drawingBufferSize);
+    const hasLevelBiasChanged =
+      previous.resolutionBias !== vsmResolutionBias.value ||
+      previous.softReceiverLevelBias !== vsmSoftReceiverLevelBias.value;
+    const hasSunChanged = !previous.sunDirection.equals(shadowDirection);
+    const hasFrameWrapped = this.frame.value === 0xffffffff;
+
+    previous.camera = camera;
+    if (hasViewChanged) {
+      previous.cameraPosition.copy(cameraPosition.value);
+      previous.cameraQuaternion.copy(cameraQuaternion);
+    }
+    previous.projectionMatrix.copy(camera.projectionMatrix);
+    previous.drawingBufferSize.copy(drawingBufferSize);
+    previous.resolutionBias = vsmResolutionBias.value;
+    previous.softReceiverLevelBias = vsmSoftReceiverLevelBias.value;
+    if (hasSunChanged) {
+      previous.sunDirection.copy(shadowDirection);
+      computeLightBasis(
+        shadowDirection,
+        this.lightBasis.x.value,
+        this.lightBasis.y.value,
+      );
+    }
+    this.frame.value = hasFrameWrapped ? 1 : this.frame.value + 1;
+    if (hasSunChanged || hasFrameWrapped) this.invalidateAllPages();
+    return { hasSunChanged, hasViewChanged, hasLevelBiasChanged };
+  }
+
+  invalidateAllPages() {
+    this.pageGeneration.value = (this.pageGeneration.value + 1) >>> 0 || 1;
+    this.hasPageInvalidation = true;
+  }
+
+  takePageInvalidation() {
+    const hasPageInvalidation = this.hasPageInvalidation;
+    this.hasPageInvalidation = false;
+    return hasPageInvalidation;
+  }
+}

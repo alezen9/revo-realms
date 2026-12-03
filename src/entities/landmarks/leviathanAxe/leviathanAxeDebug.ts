@@ -1,8 +1,11 @@
-import { debugPanel } from "../../../systems";
+import { debugPanel, graphics } from "../../../systems";
 import { uniforms } from "./leviathanAxeConfig";
 import type { WireframeToggle } from "../../../systems/rendering/WireframeMaterials";
 
-export const debugLeviathanAxe = (materials: WireframeToggle[]) => {
+export const debugLeviathanAxe = (
+  shadowSettings: { depthBias: number },
+  materials: WireframeToggle[],
+) => {
   const folder = debugPanel.landmarks.addFolder({
     title: "Leviathan Axe",
     expanded: false,
@@ -13,6 +16,16 @@ export const debugLeviathanAxe = (materials: WireframeToggle[]) => {
     .on("change", () => {
       for (const material of materials) material.toggleWireframe();
     });
+  folder
+    .addBinding(shadowSettings, "depthBias", {
+      label: "Shadow bias (m)",
+      min: 0,
+      max: 0.5,
+      step: 0.001,
+    })
+    .on("change", ({ value }) =>
+      graphics.vsmPass.setCasterDepthBiasById("leviathan-axe", value),
+    );
   folder.addBinding(uniforms.uDiffuseScale, "value", {
     label: "Diffuse scale",
     min: 0,

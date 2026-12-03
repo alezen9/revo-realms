@@ -8,3 +8,5 @@ export const uniforms = {
   uRoughnessScale: uniform(1.5),
   uEmissionScale: uniform(20),
 };
+
+export const config = { SHADOW_DEPTH_BIAS_METERS: 0 };

@@ -46,6 +46,7 @@ export class Atmosphere {
   private readonly clouds: CloudLayer;
   private refreshTimeControl: VoidFunction;
   private lastHour = Number.NaN;
+  private clockEditRevision = 0;
   private hasRenderedStaticLuts = false;
 
   constructor(
@@ -58,7 +59,7 @@ export class Atmosphere {
     this.refreshTimeControl = addAtmosphereTimeBindings(
       debugPanel,
       this.clock,
-      this.syncSun,
+      this.syncSunFromClock,
     );
     this.lighting.setSkyBackground(
       vec4(this.sampleBackground(cameraPosition, positionLocal), 1),
@@ -71,6 +72,16 @@ export class Atmosphere {
     this.clouds.update(delta);
     this.syncSun();
   }
+
+  get clockRevision() {
+    return this.clockEditRevision;
+  }
+
+  private syncSunFromClock = () => {
+    if (this.clock.hour === this.lastHour) return;
+    this.clockEditRevision++;
+    this.syncSun();
+  };
 
   private syncSun = () => {
     const { hour } = this.clock;

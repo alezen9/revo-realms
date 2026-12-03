@@ -1,6 +1,7 @@
 import { uniform } from "three/tsl";
 
 export const config = {
+  SHADOW_DEPTH_BIAS_METERS: 0,
   BLADE: { width: 0.9, thickness: 0.4, height: 7.5 },
   GUARD: { width: 4.02, thickness: 0.2, height: 0.52, base: 5.27 },
 };

@@ -1,8 +1,12 @@
-import { debugPanel } from "../../systems";
+import { debugPanel, graphics } from "../../systems";
 import { canopySway, uniforms } from "./spruceTreesConfig";
 import type { WireframeToggle } from "../../systems/rendering/WireframeMaterials";
 
-export const debugSpruceTrees = (materials: WireframeToggle[]) => {
+export const debugSpruceTrees = (
+  materials: WireframeToggle[],
+  barkShadow: { depthBias: number },
+  canopyShadow: { depthBias: number },
+) => {
   const folder = debugPanel.world.addFolder({
     title: "Spruce trees",
     expanded: false,
@@ -16,6 +20,16 @@ export const debugSpruceTrees = (materials: WireframeToggle[]) => {
   const canopy = folder.addFolder({
     title: "Canopy",
   });
+  canopy
+    .addBinding(canopyShadow, "depthBias", {
+      label: "Shadow bias (m)",
+      min: 0,
+      max: 0.5,
+      step: 0.001,
+    })
+    .on("change", ({ value }) =>
+      graphics.vsmPass.setCasterDepthBiasById("spruce-canopy", value),
+    );
   canopy.addBinding(uniforms.uCanopyDiffuseScale, "value", {
     label: "Diffuse scale",
     min: 0,
@@ -41,6 +55,16 @@ export const debugSpruceTrees = (materials: WireframeToggle[]) => {
     title: "Bark",
   });
 
+  bark
+    .addBinding(barkShadow, "depthBias", {
+      label: "Shadow bias (m)",
+      min: 0,
+      max: 0.5,
+      step: 0.001,
+    })
+    .on("change", ({ value }) =>
+      graphics.vsmPass.setCasterDepthBiasById("spruce-bark", value),
+    );
   bark.addBinding(uniforms.uBarkUvScale, "value", {
     label: "UV scale",
     min: 0,

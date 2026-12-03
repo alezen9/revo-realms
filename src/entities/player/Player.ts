@@ -41,10 +41,15 @@ export class Player {
   private bodyRotation = new Quaternion();
 
   constructor() {
+    const shadowSettings = { depthBias: config.SHADOW_DEPTH_BIAS_METERS };
     this.mesh = this.createCharacterMesh();
     this.visualRoot = this.createVisualRoot(this.mesh);
     stage.mainScene.add(this.visualRoot);
-    graphics.vsmPass.registerCaster(this.mesh, { type: "dynamic" });
+    graphics.vsmPass.registerCaster(this.mesh, {
+      id: "player",
+      type: "dynamic",
+      depthBias: shadowSettings.depthBias,
+    });
 
     const { rigidBody, collider } = createPlayerCollider();
     this.rigidBody = rigidBody;
@@ -68,7 +73,7 @@ export class Player {
     eventBus.on("engine-render-update", this.onEngineUpdate);
     eventBus.on("engine-render-update-throttle-64x", this.onFallCheck);
     lighting.setTarget(this.visualRoot);
-    debugPlayer(this.collider, [this.material]);
+    debugPlayer(this.collider, shadowSettings, [this.material]);
   }
 
   private createCharacterMesh() {

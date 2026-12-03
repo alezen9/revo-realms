@@ -1,4 +1,3 @@
-import type { Mesh } from "three";
 import { debugPanel, graphics } from "../../../systems";
 import { uniforms } from "./gokuStatueConfig";
 import type { WireframeToggle } from "../../../systems/rendering/WireframeMaterials";
@@ -6,7 +5,6 @@ import type { WireframeToggle } from "../../../systems/rendering/WireframeMateri
 type ShadowSettings = { depthBias: number };
 
 export const debugGokuStatue = (
-  gokuStatue: Mesh,
   shadowSettings: ShadowSettings,
   materials: WireframeToggle[],
 ) => {
@@ -37,9 +35,9 @@ export const debugGokuStatue = (
       label: "Shadow bias (m)",
       min: 0,
       max: 0.5,
-      step: 0.005,
+      step: 0.001,
     })
-    .on("change", ({ value }) => {
-      graphics.vsmPass.setCasterDepthBias(gokuStatue, value);
-    });
+    .on("change", ({ value }) =>
+      graphics.vsmPass.setCasterDepthBiasById("goku-statue", value),
+    );
 };

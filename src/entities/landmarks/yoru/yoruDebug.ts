@@ -1,8 +1,12 @@
+import { graphics } from "../../../systems";
 import { swordGraveyardFolder } from "../swordGraveyardDebug";
 import { uniforms } from "./yoruConfig";
 import type { WireframeToggle } from "../../../systems/rendering/WireframeMaterials";
 
-export const debugYoru = (materials: WireframeToggle[]) => {
+export const debugYoru = (
+  shadowSettings: { depthBias: number },
+  materials: WireframeToggle[],
+) => {
   const folder = swordGraveyardFolder.addFolder({
     title: "Yoru",
     expanded: false,
@@ -13,6 +17,16 @@ export const debugYoru = (materials: WireframeToggle[]) => {
     .on("change", () => {
       for (const material of materials) material.toggleWireframe();
     });
+  folder
+    .addBinding(shadowSettings, "depthBias", {
+      label: "Shadow bias (m)",
+      min: 0,
+      max: 0.5,
+      step: 0.001,
+    })
+    .on("change", ({ value }) =>
+      graphics.vsmPass.setCasterDepthBiasById("yoru", value),
+    );
   folder.addBinding(uniforms.uDiffuseScale, "value", {
     label: "Diffuse scale",
     min: 0,

@@ -1,3 +1,4 @@
+import { config } from "./leviathanAxeConfig";
 import { assets, graphics, landmarks, stage } from "../../../systems";
 import { placeAtAnchor } from "../placeAtAnchor";
 import { createLeviathanAxeColliders } from "./leviathanAxeCollider";
@@ -6,6 +7,7 @@ import { LeviathanAxeMaterial } from "./LeviathanAxeMaterial";
 
 export class LeviathanAxe {
   constructor() {
+    const shadowSettings = { depthBias: config.SHADOW_DEPTH_BIAS_METERS };
     const axe = assets.getMesh(
       "leviathan-axe",
       assets.resources.leviathanAxeModel,
@@ -15,7 +17,10 @@ export class LeviathanAxe {
     axe.material = material;
 
     stage.mainScene.add(axe);
-    graphics.vsmPass.registerCaster(axe);
+    graphics.vsmPass.registerCaster(axe, {
+      id: "leviathan-axe",
+      ...shadowSettings,
+    });
     createLeviathanAxeColliders(axe);
 
     landmarks.register({
@@ -24,6 +29,6 @@ export class LeviathanAxe {
       position: axe.position,
       arrivalRadius: 20,
     });
-    debugLeviathanAxe([material]);
+    debugLeviathanAxe(shadowSettings, [material]);
   }
 }
