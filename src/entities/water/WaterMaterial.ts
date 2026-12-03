@@ -3,7 +3,6 @@ import {
   cameraFar,
   cameraNear,
   cameraPosition,
-  cubeTexture,
   Discard,
   dot,
   dFdx,
@@ -30,30 +29,28 @@ import {
 } from "three/tsl";
 import { gameTime } from "../../systems/time/gameTime";
 import { blendRNM } from "../../shaders/normals";
-import { assets, graphics } from "../../systems";
+import { assets, graphics, lighting } from "../../systems";
 import { uniforms } from "./waterConfig";
 import type { WaterRipples } from "./WaterRipples";
 import { WireframeBasicMaterial } from "../../systems/rendering/WireframeMaterials";
 
 export class WaterMaterial extends WireframeBasicMaterial {
-  constructor(surfaceMatrixWorld: Matrix4, ripples: WaterRipples) {
+  constructor(
+    surfaceMatrixWorld: Matrix4,
+    private ripples: WaterRipples,
+  ) {
     super();
     const { uTworld, uBworld, uNworld } = uniforms;
     uTworld.value.set(1, 0, 0).transformDirection(surfaceMatrixWorld);
     uBworld.value.set(0, 0, -1).transformDirection(surfaceMatrixWorld);
     uNworld.value.set(0, 1, 0).transformDirection(surfaceMatrixWorld);
-    this.createMaterial(ripples);
-  }
-
-  private createMaterial(ripples: WaterRipples) {
     this.transparent = true;
     this.blending = NoBlending;
-
-    this.colorNode = Fn(() => this.shade(ripples))();
+    this.colorNode = this.shade();
   }
 
-  private shade(ripples: WaterRipples) {
-    const mainSceneDepth = graphics.mainSceneDepthNode;
+  private shade = Fn(() => {
+    const { atmosphere, mainSceneDepthNode: mainSceneDepth } = graphics;
     const fragLinear = positionView.z.negate();
     const zNdc = mainSceneDepth.sample(screenUV).r;
     const zLinear = perspectiveDepthToViewZ(
@@ -78,15 +75,16 @@ export class WaterMaterial extends WireframeBasicMaterial {
     const tex2 = texture(assets.resources.normVeinWater, nUV2);
     // the blend normalizes its result and is homogeneous in both inputs
     const blendedTsn = blendRNM(tex1.rgb.mul(2).sub(1), tex2.rgb.mul(2).sub(1));
-    const rippleSlope = ripples.sampleSlope(positionWorld.xz);
+    const rippleSlope = this.ripples.sampleSlope(positionWorld.xz);
     const rippleNormal = rippleSlope.mul(uniforms.uRippleShading);
     const ambientSlope = blendedTsn.xy.mul(uniforms.uNormalScale);
     const surface = vec3(ambientSlope.add(rippleNormal), blendedTsn.z);
-    const normal = surface.x
+    const surfaceSlopeWorld = surface.x
       .mul(uniforms.uTworld)
       .add(surface.y.mul(uniforms.uBworld))
-      .add(surface.z.mul(uniforms.uNworld))
-      .normalize();
+      .toVar();
+    const surfaceUpWorld = surface.z.mul(uniforms.uNworld);
+    const normal = surfaceSlopeWorld.add(surfaceUpWorld).normalize();
     const waterDepth = fragmentDepth.div(uniforms.uDepthDistance).clamp();
 
     const distortionStrength = mix(
@@ -136,13 +134,17 @@ export class WaterMaterial extends WireframeBasicMaterial {
       .div(uniforms.uDepthDistance)
       .clamp();
     const safeScreenUv = mix(screenUV, refractedScreenUv, isSafe).clamp();
-    const screenColor = graphics.sampleMainSceneColor(safeScreenUv).rgb;
+    const screenColor = graphics.mainSceneColorNode.sample(safeScreenUv).rgb;
 
     const viewDir = normalize(cameraPosition.sub(positionWorld));
-    const reflectVector = reflect(viewDir.negate(), normal);
-    const reflectedColor = cubeTexture(
-      assets.resources.envMapTexture,
-      reflectVector,
+    const reflectionNormal = surfaceSlopeWorld
+      .mul(uniforms.uReflectionDistortion)
+      .add(surfaceUpWorld)
+      .normalize();
+    const reflectedDirection = reflect(viewDir.negate(), reflectionNormal);
+    const reflectedColor = atmosphere.sampleReflection(
+      positionWorld,
+      reflectedDirection,
     );
 
     const cosTheta = dot(normal, viewDir).clamp();
@@ -160,7 +162,10 @@ export class WaterMaterial extends WireframeBasicMaterial {
     const sigma = uniforms.uAbsorptionRGB.mul(uniforms.uAbsorptionScale);
     const waterThickness = mix(waterDepth, waterDepthRefr, isSafe);
     const transmittance = exp(sigma.negate().mul(waterThickness));
-    const tintColor = uniforms.uInscatterTint.mul(uniforms.uInscatterStrength);
+    const tintColor = uniforms.uInscatterTint.rgb
+      .mul(uniforms.uInscatterStrength)
+      .mul(lighting.uHemiSkyColor.rgb)
+      .mul(lighting.uHemiIntensity);
     const throughWater = mix(tintColor, screenColor, transmittance);
 
     const tsnHighlights = vec3(
@@ -172,7 +177,7 @@ export class WaterMaterial extends WireframeBasicMaterial {
       .add(tsnHighlights.y.mul(uniforms.uBworld))
       .add(tsnHighlights.z.mul(uniforms.uNworld))
       .normalize();
-    const reflectedLight = reflect(uniforms.uSunDir, normalHighlights);
+    const reflectedLight = reflect(lighting.uSunDir, normalHighlights);
     const align = max(dot(reflectedLight, viewDir), 0);
     const spec = pow(align, uniforms.uShininess);
     const fresnelSpecBoost = mix(
@@ -212,6 +217,10 @@ export class WaterMaterial extends WireframeBasicMaterial {
 
     const shadedWater = mix(throughWater, reflectedColor, fresnelWeight);
     const color = mix(screenColor, shadedWater, opacity);
-    return mix(color, uniforms.uSunColor, sunGlint);
-  }
+    const highlights = lighting.uSunRadiance.rgb
+      .mul(uniforms.uHighlightTint.rgb)
+      .mul(sunGlint)
+      .mul(atmosphere.cloudVisibility(positionWorld));
+    return color.add(highlights);
+  });
 }

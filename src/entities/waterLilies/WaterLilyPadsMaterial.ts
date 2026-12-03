@@ -15,13 +15,13 @@ import {
 import type { Node } from "three/webgpu";
 import { assets } from "../../systems";
 import { gameTime } from "../../systems/time/gameTime";
-import { VSMReceiverStandardMaterial } from "../../systems/vsm/VSMReceiverMaterials";
+import { RevoStandardMaterial } from "../../systems/lighting/RevoStandardMaterial";
 import { config, uniforms } from "./waterLiliesConfig";
 
 const { PADS_PER_SIDE, PAD_SEED, SWELL_FREQUENCY, SWELL_SPEED, DIP_RADIUS } =
   config;
 
-export class WaterLilyPadsMaterial extends VSMReceiverStandardMaterial {
+export class WaterLilyPadsMaterial extends RevoStandardMaterial {
   constructor(lilyPosition: Node<"vec3">) {
     super();
     this.side = DoubleSide;

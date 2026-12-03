@@ -213,24 +213,22 @@ export class WaterRipples {
     return step;
   }
 
-  sampleSlope(worldXZ: Node<"vec2">) {
+  sampleSlope = Fn<[worldXZ: Node<"vec2">], Node<"vec2">>(([worldXZ]) => {
     const uv = this.getGridUv(worldXZ);
-    return Fn(() => {
-      const slope = vec2(0).toVar();
-      If(this.hasWaves, () => {
-        const baseLevel = float(0);
-        const rippleSlope = this.output.sample(uv).level(baseLevel).ba;
-        slope.assign(rippleSlope);
-      });
-      return slope;
-    })();
-  }
+    const slope = vec2(0).toVar();
+    If(this.hasWaves, () => {
+      const baseLevel = float(0);
+      const rippleSlope = this.output.sample(uv).level(baseLevel).ba;
+      slope.assign(rippleSlope);
+    });
+    return slope;
+  });
 
-  sampleHeight(worldXZ: Node<"vec2">) {
+  sampleHeight = Fn<[worldXZ: Node<"vec2">], Node<"float">>(([worldXZ]) => {
     const uv = this.getGridUv(worldXZ);
     const baseLevel = float(0);
     return this.output.sample(uv).level(baseLevel).r;
-  }
+  });
 
   trackPlayer(delta: number, isInWater: boolean) {
     this.unsteppedSeconds += delta;
@@ -281,12 +279,12 @@ export class WaterRipples {
     this.previousPlayerPosition.value.copy(uniforms.uPlayerPosition.value);
   };
 
-  private getGridUv(worldXZ: Node<"vec2">) {
+  private getGridUv = Fn<[worldXZ: Node<"vec2">], Node<"vec2">>(([worldXZ]) => {
     const { origin, size } = this.grid;
     const gridOrigin = vec2(origin.x, origin.y);
     const gridSize = vec2(size.x, size.y);
     return worldXZ.sub(gridOrigin).div(gridSize);
-  }
+  });
 
   private runStep() {
     graphics.renderer.compute(this.steps[this.readIndex]);

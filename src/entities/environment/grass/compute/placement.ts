@@ -45,13 +45,16 @@ export const computeClumpRoot = Fn<[playerXZ: Node<"vec2">], Node<"vec2">>(
   },
 );
 
-export const placeClump = (
-  clumpRoots: ClumpRootBuffer,
-  clumpGrowth: ClumpGrowthBuffer,
-  rootXZ: Node<"vec2">,
-  terrainMasks: TextureNode,
-  noiseAtlas: TextureNode,
-) => {
+export const placeClump = Fn<
+  [
+    clumpRoots: ClumpRootBuffer,
+    clumpGrowth: ClumpGrowthBuffer,
+    rootXZ: Node<"vec2">,
+    terrainMasks: TextureNode,
+    noiseAtlas: TextureNode,
+  ],
+  void
+>(([clumpRoots, clumpGrowth, rootXZ, terrainMasks, noiseAtlas]) => {
   const mapUv = computeMapUvByPosition(rootXZ);
   const terrainHeight = sampleTerrainHeight(rootXZ);
   const terrainMask = terrainMasks.sample(mapUv);
@@ -74,4 +77,4 @@ export const placeClump = (
     .element(instanceIndex)
     .assign(vec4(rootXZ, terrainHeight, dryness));
   clumpGrowth.element(instanceIndex).assign(vec2(maskGrowth, lushness));
-};
+}, "void");

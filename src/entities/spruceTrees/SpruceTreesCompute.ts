@@ -81,23 +81,23 @@ export class SpruceTreesCompute {
     this.localCenter = vec4(x, y, z, 1);
     this.localRadius = float(localSphere.radius);
 
-    this.computeResetInstanceCounts = Fn(this.resetInstanceCounts)().compute(
+    this.computeResetInstanceCounts = this.resetInstanceCounts().compute(
       1,
       [1],
     );
-    this.computeCull = Fn(this.cullSpruceTrees)().compute(treeCount);
+    this.computeCull = this.cullSpruceTrees().compute(treeCount);
   }
 
   getDrawArgumentsOffset(draw: number) {
     return draw * DRAW_ARGUMENTS_STRIDE * Uint32Array.BYTES_PER_ELEMENT;
   }
 
-  private resetInstanceCounts = () => {
+  private resetInstanceCounts = Fn(() => {
     atomicStore(this.drawArguments.element(BARK_INSTANCE_COUNT), 0);
     atomicStore(this.drawArguments.element(CANOPY_INSTANCE_COUNT), 0);
-  };
+  });
 
-  private cullSpruceTrees = () => {
+  private cullSpruceTrees = Fn(() => {
     const placement = this.placementMatrices.element(instanceIndex);
     const worldCenter = placement.mul(this.localCenter).xyz;
     const placementScale = placement.mul(vec4(1, 0, 0, 0)).xyz.length();
@@ -118,5 +118,5 @@ export class SpruceTreesCompute {
     const slot = atomicAdd(barkInstanceCount, 1);
     atomicAdd(canopyInstanceCount, 1);
     this.visibleMatricesNode.element(slot).assign(placement);
-  };
+  });
 }

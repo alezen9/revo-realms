@@ -87,47 +87,15 @@ type CounterNode = ReturnType<typeof createCounterNode>;
 type ListsNode = ReturnType<typeof createListsNode>;
 type Uvec4Node = ReturnType<typeof createUvec4Node>;
 
-const loadReceiver = (
-  context: VSMContext,
-  depth: TextureNode,
-  softReceiver: TextureNode,
-  depthSize: Node<"vec2">,
-  pixel: Node<"uvec2">,
-) => {
-  const isInsideX = pixel.x.lessThan(uint(depthSize.x));
-  const isInsideY = pixel.y.lessThan(uint(depthSize.y));
-  const pixelDepth = textureLoad(depth, pixel).level(uint(0)).r;
-  const uv = vec2(pixel).add(0.5).div(depthSize);
-  const viewPosition = getViewPosition(
-    uv,
-    pixelDepth,
-    context.projectionMatrixInverse,
-  );
-  const worldPosition = context.cameraWorldMatrix.mul(
-    vec4(viewPosition, 1),
-  ).xyz;
-  const softness = textureLoad(softReceiver, pixel).level(uint(0)).r;
-  const viewDistance = viewPosition.length();
-  const isSoftReceiver = softness.greaterThan(VSM_SOFT_RECEIVER_THRESHOLD);
-  const softLevel = getSoftReceiverLevel(viewDistance, softness).floor();
-  const level = isSoftReceiver.select(
-    uint(softLevel),
-    getReceiverLevel(viewDistance),
-  );
-  const upperSoftLevel = uint(softLevel.add(1).min(VSM_LEVEL_COUNT - 1));
-  const upperLevel = isSoftReceiver.select(upperSoftLevel, level);
-  const isSurface = pixelDepth.lessThan(1);
-  const isValid = isInsideX.and(isInsideY).and(isSurface);
-  const lightPosition = getLightPosition(worldPosition, context.lightBasis);
-  return { isValid, level, upperLevel, lightPosition };
-};
-
-const requestPages = (
-  context: VSMContext,
-  requestBits: CounterNode,
-  level: Node<"uint">,
-  lightPosition: Node<"vec2">,
-) => {
+const requestPages = Fn<
+  [
+    context: VSMContext,
+    requestBits: CounterNode,
+    level: Node<"uint">,
+    lightPosition: Node<"vec2">,
+  ],
+  void
+>(([context, requestBits, level, lightPosition]) => {
   const { cameraPosition, lightBasis } = context;
   const pageSize = getPageSize(level);
   const filterMargin = pageSize.mul(FILTER_TEXELS / VSM_PAGE_TEXELS);
@@ -158,7 +126,7 @@ const requestPages = (
       });
     },
   );
-};
+}, "void");
 
 const resetRequestBits = Fn<[requestBits: CounterNode], void>(
   ([requestBits]) => {
@@ -177,11 +145,33 @@ const requestVisiblePages = Fn<
   void
 >(([context, requestBits, depth, softReceiver, depthSize]) => {
   const pixel = uvec2(globalId.xy).mul(REQUEST_PIXEL_STRIDE);
-  const receiver = loadReceiver(context, depth, softReceiver, depthSize, pixel);
-  const isValid = receiver.isValid.toVar();
-  const level = receiver.level.toVar();
-  const upperLevel = receiver.upperLevel.toVar();
-  const lightPosition = receiver.lightPosition.toVar();
+  const isInsideX = pixel.x.lessThan(uint(depthSize.x));
+  const isInsideY = pixel.y.lessThan(uint(depthSize.y));
+  const pixelDepth = textureLoad(depth, pixel).level(uint(0)).r;
+  const uv = vec2(pixel).add(0.5).div(depthSize);
+  const viewPosition = getViewPosition(
+    uv,
+    pixelDepth,
+    context.projectionMatrixInverse,
+  );
+  const worldPosition = context.cameraWorldMatrix.mul(
+    vec4(viewPosition, 1),
+  ).xyz;
+  const softness = textureLoad(softReceiver, pixel).level(uint(0)).r;
+  const viewDistance = viewPosition.length();
+  const isSoftReceiver = softness.greaterThan(VSM_SOFT_RECEIVER_THRESHOLD);
+  const softLevel = getSoftReceiverLevel(viewDistance, softness).floor();
+  const level = isSoftReceiver
+    .select(uint(softLevel), getReceiverLevel(viewDistance))
+    .toVar();
+  const upperSoftLevel = uint(softLevel.add(1).min(VSM_LEVEL_COUNT - 1));
+  const upperLevel = isSoftReceiver.select(upperSoftLevel, level).toVar();
+  const isSurface = pixelDepth.lessThan(1);
+  const isValid = isInsideX.and(isInsideY).and(isSurface).toVar();
+  const lightPosition = getLightPosition(
+    worldPosition,
+    context.lightBasis,
+  ).toVar();
   const hasUpperLevel = isValid.and(upperLevel.notEqual(level));
   If(isValid, () => {
     requestPages(context, requestBits, level, lightPosition);

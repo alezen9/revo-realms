@@ -20,7 +20,9 @@ type ChangeHandler<T> = (event: TpChangeEvent<T>) => void;
 
 export type DebugBinding<T> = {
   hidden: boolean;
+  label: string | null | undefined;
   on: (eventName: "change", handler: ChangeHandler<T>) => DebugBinding<T>;
+  refresh: () => void;
 };
 
 export type DebugFolder = {
@@ -34,7 +36,9 @@ export type DebugFolder = {
 
 class DeadBinding<T> implements DebugBinding<T> {
   hidden = false;
+  label: string | null | undefined;
   on = () => this;
+  refresh = () => {};
 }
 
 class DeadFolder implements DebugFolder {
@@ -48,6 +52,7 @@ class PendingBinding<T> implements DebugBinding<T> {
   private handlers: ChangeHandler<T>[] = [];
   private binding?: DebugBinding<T>;
   private isHidden = false;
+  private pendingLabel?: string | null;
 
   get hidden() {
     return this.isHidden;
@@ -56,6 +61,19 @@ class PendingBinding<T> implements DebugBinding<T> {
   set hidden(isHidden: boolean) {
     this.isHidden = isHidden;
     if (this.binding) this.binding.hidden = isHidden;
+  }
+
+  get label() {
+    return this.binding ? this.binding.label : this.pendingLabel;
+  }
+
+  set label(label: string | null | undefined) {
+    this.pendingLabel = label;
+    if (this.binding) this.binding.label = label;
+  }
+
+  refresh() {
+    this.binding?.refresh();
   }
 
   on = (eventName: "change", handler: ChangeHandler<T>) => {
@@ -68,6 +86,7 @@ class PendingBinding<T> implements DebugBinding<T> {
   attach(binding: DebugBinding<T>) {
     this.binding = binding;
     binding.hidden = this.isHidden;
+    if (this.pendingLabel !== undefined) binding.label = this.pendingLabel;
     for (const handler of this.handlers) binding.on("change", handler);
     this.handlers = [];
   }

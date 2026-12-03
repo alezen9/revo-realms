@@ -99,11 +99,11 @@ export class FlowersPetalsCompute {
     this.data1.value.name = "flowersPetals.petals";
     this.data2.value.name = "flowersPetals.motions";
     const workgroup = [WORKGROUP_SIZE];
-    this.computeInit = Fn(this.initPetals)().compute(COUNT, workgroup);
-    this.computeUpdate = Fn(this.updatePetals)().compute(COUNT, workgroup);
+    this.computeInit = this.initPetals().compute(COUNT, workgroup);
+    this.computeUpdate = this.updatePetals().compute(COUNT, workgroup);
   }
 
-  shedFromFlower = (source: ShedSource) => {
+  shedFromFlower = Fn<ShedSource, void>((source) => {
     const { flowerIndex, playerOffset, playerPosition, terrainHeight } = source;
     const shedIndex = flowerIndex.add(petalUniforms.uShedSeed);
 
@@ -179,16 +179,16 @@ export class FlowersPetalsCompute {
       this.data1.element(slot).assign(vec4(position, 0));
       this.data2.element(slot).assign(vec4(kick, source.species));
     });
-  };
+  }, "void");
 
-  private initPetals = () => {
+  private initPetals = Fn(() => {
     this.data1
       .element(instanceIndex)
       .assign(vec4(0, -100, 0, MAX_LIFE_SECONDS));
     this.data2.element(instanceIndex).assign(vec4(0));
-  };
+  });
 
-  private updatePetals = () => {
+  private updatePetals = Fn(() => {
     const petal = this.data1.element(instanceIndex);
     const motion = this.data2.element(instanceIndex);
     const delta = petalUniforms.uDelta;
@@ -238,13 +238,15 @@ export class FlowersPetalsCompute {
       petal.assign(vec4(position, age.add(delta)));
       motion.assign(vec4(velocity, motion.w));
     });
-  };
+  });
 }
 
 type SeedStream = (typeof SEED_STREAMS)[keyof typeof SEED_STREAMS];
 
-export const getPetalSeed = (index: Node<"uint">, stream: SeedStream) =>
-  hash(index.add(stream * COUNT));
+export const getPetalSeed = Fn<
+  [index: Node<"uint">, stream: SeedStream],
+  Node<"float">
+>(([index, stream]) => hash(index.add(uint(stream).mul(COUNT))));
 
 export const getLifetime = Fn<[index: Node<"uint">], Node<"float">>(([index]) =>
   mix(

@@ -11,6 +11,7 @@ import {
   exp,
   float,
   Fn,
+  If,
   interleavedGradientNoise,
   Loop,
   mix,
@@ -19,8 +20,10 @@ import {
   texture,
   uniform,
   vec2,
+  vec3,
   vec4,
 } from "three/tsl";
+import type { Atmosphere } from "../atmosphere/Atmosphere";
 import type { DebugFolder } from "../debug/DebugPanel";
 import type { Lighting } from "../lighting/Lighting";
 import type { VSMContext } from "./VSMContext";
@@ -36,7 +39,10 @@ const JITTER_FRAMES = 64;
 const JITTER_STEP = 5.588238;
 const SEARCH_DISTANCE_SCALE = 4;
 
-const getHenyeyGreenstein = (cosTheta: FloatNode, anisotropy: FloatNode) => {
+const getHenyeyGreenstein = Fn<
+  [cosTheta: FloatNode, anisotropy: FloatNode],
+  FloatNode
+>(([cosTheta, anisotropy]) => {
   const anisotropySquared = anisotropy.mul(anisotropy);
   const numerator = float(1).sub(anisotropySquared);
   const denominatorBase = float(1)
@@ -44,7 +50,7 @@ const getHenyeyGreenstein = (cosTheta: FloatNode, anisotropy: FloatNode) => {
     .sub(anisotropy.mul(cosTheta).mul(2));
   const denominator = denominatorBase.pow(1.5).mul(4 * Math.PI);
   return numerator.div(denominator);
-};
+});
 
 const createHistoryTarget = () =>
   new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
@@ -61,6 +67,7 @@ export class VSMVolumetricLight {
   private context: VSMContext;
   private sampler: VSMSampler;
   private lighting: Lighting;
+  private atmosphere: Atmosphere;
   private historyTargets = [createHistoryTarget(), createHistoryTarget()];
   private history: TextureNode;
   private resolved: TextureNode;
@@ -75,12 +82,14 @@ export class VSMVolumetricLight {
     context: VSMContext,
     sampler: VSMSampler,
     lighting: Lighting,
+    atmosphere: Atmosphere,
   ) {
     this.renderer = renderer;
     this.camera = camera;
     this.context = context;
     this.sampler = sampler;
     this.lighting = lighting;
+    this.atmosphere = atmosphere;
     const [current, previous] = this.historyTargets;
     this.resolved = texture(current.texture);
     this.history = texture(previous.texture);
@@ -95,13 +104,13 @@ export class VSMVolumetricLight {
     this.camera = camera;
   }
 
-  apply(sceneColor: Node<"vec4">) {
+  apply = Fn<[sceneColor: Node<"vec4">], Node<"vec4">>(([sceneColor]) => {
     return sceneColor.add(vec4(this.sample(), 0));
-  }
+  });
 
-  sample() {
+  sample = Fn<[], Node<"vec3">>(() => {
     return this.resolved.sample(screenUV).rgb;
-  }
+  });
 
   render() {
     const { camera } = this;
@@ -164,7 +173,7 @@ export class VSMVolumetricLight {
     [depth: FloatNode, worldPosition: Node<"vec3">, viewDistance: FloatNode],
     Node<"vec3">
   >(([depth, worldPosition, viewDistance]) => {
-    const { cameraPosition, sunDirection } = this.context;
+    const { cameraPosition } = this.context;
     const rayDirection = worldPosition.sub(cameraPosition).normalize().toVar();
     const isSky = depth.greaterThanEqual(1);
     const surfaceDistance = mix(viewDistance, this.maxDistance, float(isSky));
@@ -180,25 +189,31 @@ export class VSMVolumetricLight {
       litSum.addAssign(this.sampler.sampleSunVisibility(stepPosition, level));
     });
     const litFraction = litSum.div(STEP_COUNT);
-    const cosTheta = rayDirection.dot(sunDirection.negate());
+    const cosTheta = rayDirection.dot(this.lighting.uSunDir.negate());
     const phase = getHenyeyGreenstein(cosTheta, this.anisotropy);
     const opticalDepth = this.density.mul(rayLength);
     const scattering = float(1).sub(exp(opticalDepth.negate()));
+    const rayMidpoint = cameraPosition.add(
+      rayDirection.mul(rayLength.mul(0.5)),
+    );
+    const cloudVisibility = this.atmosphere.cloudVisibility(rayMidpoint);
     return this.lighting.uSunRadiance
       .mul(phase)
       .mul(scattering)
       .mul(litFraction)
+      .mul(cloudVisibility)
       .mul(this.intensity);
   });
 
   private computeVolumetricLight = Fn<[], Node<"vec4">>(() => {
     const { depth, worldPosition, viewDistance } =
       this.sampler.getReceiver(screenUV);
-    const inScattering = this.computeInScattering(
-      depth,
-      worldPosition,
-      viewDistance,
-    );
+    const inScattering = vec3(0).toVar();
+    If(this.lighting.uSunIntensity.greaterThan(0), () => {
+      inScattering.assign(
+        this.computeInScattering(depth, worldPosition, viewDistance),
+      );
+    });
     const current = vec4(inScattering, 1);
     const previousClip = this.previousViewProjection.mul(
       vec4(worldPosition, 1),

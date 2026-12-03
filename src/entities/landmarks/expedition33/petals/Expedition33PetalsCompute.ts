@@ -76,20 +76,20 @@ export class Expedition33PetalsCompute {
     this.data1.value.name = "flagPetals.petals";
     this.data2.value.name = "flagPetals.motions";
     const workgroup = [WORKGROUP_SIZE];
-    this.computeInit = Fn(this.initPetals)().compute(COUNT, workgroup);
-    const computeShed = Fn(this.shedPetals)().compute(CLOTH_COUNT, workgroup);
-    const computeFly = Fn(this.updatePetals)().compute(COUNT, workgroup);
+    this.computeInit = this.initPetals().compute(COUNT, workgroup);
+    const computeShed = this.shedPetals().compute(CLOTH_COUNT, workgroup);
+    const computeFly = this.updatePetals().compute(COUNT, workgroup);
     this.computeUpdate = [computeShed, computeFly];
   }
 
-  private initPetals = () => {
+  private initPetals = Fn(() => {
     this.data1
       .element(instanceIndex)
       .assign(vec4(0, -100, 0, MAX_LIFE_SECONDS));
     this.data2.element(instanceIndex).assign(vec4(0));
-  };
+  });
 
-  private shedPetals = () => {
+  private shedPetals = Fn(() => {
     If(petalUniforms.uCanShed.not(), () => {
       Return();
     });
@@ -111,9 +111,9 @@ export class Expedition33PetalsCompute {
       this.data1.element(slot).assign(vec4(position, 0));
       this.data2.element(slot).assign(vec4(0));
     });
-  };
+  });
 
-  private updatePetals = () => {
+  private updatePetals = Fn(() => {
     const petal = this.data1.element(instanceIndex);
     const motion = this.data2.element(instanceIndex);
     const delta = petalUniforms.uDelta;
@@ -154,11 +154,13 @@ export class Expedition33PetalsCompute {
       petal.assign(vec4(position, age.add(delta)));
       motion.assign(vec4(velocity, motion.w));
     });
-  };
+  });
 }
 
-export const getPetalSeed = (index: Node<"uint">, stream: SeedStream) =>
-  hash(index.add(stream * COUNT));
+export const getPetalSeed = Fn<
+  [index: Node<"uint">, stream: SeedStream],
+  Node<"float">
+>(([index, stream]) => hash(index.add(uint(stream).mul(COUNT))));
 
 export const getLifetime = Fn<[index: Node<"uint">], Node<"float">>(([index]) =>
   mix(

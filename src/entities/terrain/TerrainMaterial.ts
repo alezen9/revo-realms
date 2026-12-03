@@ -17,7 +17,7 @@ import {
   vec4,
 } from "three/tsl";
 import { type Node } from "three/webgpu";
-import { VSMReceiverLambertMaterial } from "../../systems/vsm/VSMReceiverMaterials";
+import { RevoLambertMaterial } from "../../systems/lighting/RevoLambertMaterial";
 import {
   GRASS_COLOR,
   GRASS_DIRECT_SUN,
@@ -69,7 +69,7 @@ const computeCausticsColor = Fn<CausticsArgs, Node<"vec3">>(
   },
 );
 
-export class TerrainMaterial extends VSMReceiverLambertMaterial {
+export class TerrainMaterial extends RevoLambertMaterial {
   constructor() {
     super();
     this.createMaterial();

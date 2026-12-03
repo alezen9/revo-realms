@@ -55,14 +55,14 @@ export class Expedition33FlagCompute {
 
   constructor() {
     const workgroup = [WORKGROUP_SIZE];
-    this.computeInit = Fn(this.initParticles)().compute(COUNT, workgroup);
-    this.computeUpdate = Fn(this.simulateSteps)().compute(
+    this.computeInit = this.initParticles().compute(COUNT, workgroup);
+    this.computeUpdate = this.simulateSteps().compute(
       WORKGROUP_SIZE,
       workgroup,
     );
   }
 
-  private initParticles = () => {
+  private initParticles = Fn(() => {
     const coordinates = getGridCoordinates(instanceIndex);
     const windDirection = vec3(wind.uDirection.x, 0, wind.uDirection.y);
     const distanceFromStaff = coordinates.z.mul(uniforms.uFlagWidth);
@@ -71,9 +71,9 @@ export class Expedition33FlagCompute {
     );
     this.data1.element(instanceIndex).assign(vec4(restPosition, 0));
     this.data2.element(instanceIndex).assign(vec4(restPosition, 0));
-  };
+  });
 
-  private simulateSteps = () => {
+  private simulateSteps = Fn(() => {
     Loop({ start: 0, end: uniforms.uStepCount, type: "uint" }, () => {
       Loop(OWNED_SLOTS, ({ i: slot }) => {
         const index = getOwnedParticleIndex(slot);
@@ -91,7 +91,7 @@ export class Expedition33FlagCompute {
       });
       storageBarrier();
     });
-  };
+  });
 
   private integrateVerlet = Fn<[index: Node<"uint">], void>(([index]) => {
     const coordinates = getGridCoordinates(index);

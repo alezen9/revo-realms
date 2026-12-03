@@ -1,5 +1,4 @@
 import {
-  CubeTextureLoader,
   DataTexture,
   Mesh,
   NoColorSpace,
@@ -44,7 +43,6 @@ const hasAllResources = (
 
 export class Assets {
   private textureLoader = new TextureLoader();
-  private cubeTextureLoader = new CubeTextureLoader();
   private dracoLoader = new DRACOLoader();
   private gltfLoader = new GLTFLoader();
   private ktx2Loader = new KTX2Loader();
@@ -103,15 +101,6 @@ export class Assets {
         const file = await this.gltfLoader.loadAsync(resource.url);
         this.loadedResources[resource.name] = file;
         break;
-      case "cubeTexture": {
-        const cubeTexture = await this.cubeTextureLoader.loadAsync(
-          resource.urls,
-        );
-        cubeTexture.name = resource.name;
-        cubeTexture.colorSpace = resource.colorSpace ?? NoColorSpace;
-        this.loadedResources[resource.name] = cubeTexture;
-        break;
-      }
       case "binary": {
         const response = await fetch(resource.url);
         if (!response.ok)

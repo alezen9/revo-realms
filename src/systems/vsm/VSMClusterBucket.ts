@@ -219,11 +219,14 @@ type WorkItemsNode = ReturnType<typeof createWorkItemsNode>;
 type WorkCounterNode = ReturnType<typeof createWorkCounterNode>;
 type MasksNode = ReturnType<typeof createMasksNode>;
 
-const transformPosition = (
-  matrices: StorageBufferNode<"vec4">,
-  instance: Node<"uint">,
-  position: Node<"vec3">,
-) => {
+const transformPosition = Fn<
+  [
+    matrices: StorageBufferNode<"vec4">,
+    instance: Node<"uint">,
+    position: Node<"vec3">,
+  ],
+  Node<"vec3">
+>(([matrices, instance, position]) => {
   const matrixOffset = instance.mul(4);
   const columnX = matrices.element(matrixOffset);
   const columnY = matrices.element(matrixOffset.add(1));
@@ -235,15 +238,18 @@ const transformPosition = (
     .add(columnZ.mul(position.z))
     .add(translation);
   return world.xyz;
-};
+});
 
-const getWorldPosition = (
-  matrices: StorageBufferNode<"vec4">,
-  instance: Node<"uint">,
-  local: Node<"vec3">,
-  positionNode: Node<"vec3"> | undefined,
-  instanceWorldMatrix: Node<"mat4"> | undefined,
-) => {
+const getWorldPosition = Fn<
+  [
+    matrices: StorageBufferNode<"vec4">,
+    instance: Node<"uint">,
+    local: Node<"vec3">,
+    positionNode: Node<"vec3"> | undefined,
+    instanceWorldMatrix: Node<"mat4"> | undefined,
+  ],
+  Node<"vec3">
+>(([matrices, instance, local, positionNode, instanceWorldMatrix]) => {
   const inputPosition = instanceWorldMatrix
     ? transformPosition(matrices, instance, local)
     : local;
@@ -259,7 +265,7 @@ const getWorldPosition = (
   if (instanceWorldMatrix)
     return instanceWorldMatrix.mul(vec4(position, 1)).xyz;
   return transformPosition(matrices, instance, position);
-};
+});
 
 const computeClusterLightBounds = Fn<
   [
@@ -657,11 +663,11 @@ export class VSMClusterBucket {
     this.writeContent(content);
   }
 
-  getEntryCount() {
+  getEntryCount = Fn<[], Node<"uint">>(() => {
     const workCount = this.rasterWorkCount.element(0);
     const isWithinCapacity = workCount.lessThan(VSM_CLUSTER_MAX_WORK_ITEMS);
     return isWithinCapacity.select(workCount, uint(VSM_CLUSTER_MAX_WORK_ITEMS));
-  }
+  });
 
   getEntry(index: Node<"uint">): VSMRasterEntry {
     const workItem = this.rasterWorkItems.element(index).toVar();
@@ -686,7 +692,10 @@ export class VSMClusterBucket {
     };
   }
 
-  getVertex(entry: VSMRasterEntry, vertexIndex: Node<"uint">) {
+  getVertex = Fn<
+    [entry: VSMRasterEntry, vertexIndex: Node<"uint">],
+    Node<"vec4">
+  >(([entry, vertexIndex]) => {
     const local = this.rasterPositions.element(vertexIndex).xyz.toVar();
     const translationIndex = entry.instance.mul(4).add(3);
     const depthBias = this.rasterMatrices.element(translationIndex).w;
@@ -698,28 +707,30 @@ export class VSMClusterBucket {
       this.instanceWorldMatrix,
     );
     return vec4(world, depthBias);
-  }
+  });
 
-  getUv(vertexIndex: Node<"uint">) {
+  getUv = Fn<[vertexIndex: Node<"uint">], Node<"vec2">>(([vertexIndex]) => {
     const packedUv = this.rasterPositions.element(vertexIndex).w;
     const v = packedUv.div(UV_STEPS).floor();
     const u = packedUv.sub(v.mul(UV_STEPS));
     return vec2(u, v).div(UV_LAST_STEP);
-  }
+  });
 
-  isMaskSolid(entry: VSMRasterEntry, uv: Node<"vec2">) {
-    if (!this.rasterMasks) return bool(true);
-    const maskTexel = uv
-      .clamp(0, 1)
-      .mul(VSM_MASK_SIZE)
-      .min(VSM_MASK_SIZE - 1);
-    const texel = uvec2(maskTexel);
-    const texelIndex = texel.y.mul(VSM_MASK_SIZE).add(texel.x).toVar();
-    const maskBase = entry.maskId.sub(1).mul(VSM_MASK_WORDS);
-    const wordIndex = maskBase.add(texelIndex.shiftRight(5));
-    const word = this.rasterMasks.element(wordIndex);
-    return word.shiftRight(texelIndex.bitAnd(31)).bitAnd(1).notEqual(0);
-  }
+  isMaskSolid = Fn<[entry: VSMRasterEntry, uv: Node<"vec2">], Node<"bool">>(
+    ([entry, uv]) => {
+      if (!this.rasterMasks) return bool(true);
+      const maskTexel = uv
+        .clamp(0, 1)
+        .mul(VSM_MASK_SIZE)
+        .min(VSM_MASK_SIZE - 1);
+      const texel = uvec2(maskTexel);
+      const texelIndex = texel.y.mul(VSM_MASK_SIZE).add(texel.x).toVar();
+      const maskBase = entry.maskId.sub(1).mul(VSM_MASK_WORDS);
+      const wordIndex = maskBase.add(texelIndex.shiftRight(5));
+      const word = this.rasterMasks.element(wordIndex);
+      return word.shiftRight(texelIndex.bitAnd(31)).bitAnd(1).notEqual(0);
+    },
+  );
 
   setCasters(casters: VSMCaster[]) {
     const content = this.collectContent(casters);

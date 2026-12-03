@@ -1,9 +1,9 @@
 import { normalMap, texture, uv } from "three/tsl";
 import { assets } from "../../../systems";
-import { VSMReceiverStandardMaterial } from "../../../systems/vsm/VSMReceiverMaterials";
+import { RevoStandardMaterial } from "../../../systems/lighting/RevoStandardMaterial";
 import { uniforms } from "./gokuStatueConfig";
 
-export class GokuStatueMaterial extends VSMReceiverStandardMaterial {
+export class GokuStatueMaterial extends RevoStandardMaterial {
   constructor() {
     super();
 

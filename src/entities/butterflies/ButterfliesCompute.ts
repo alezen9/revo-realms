@@ -77,11 +77,11 @@ export class ButterfliesCompute {
   private readonly data5 = instancedArray(COUNT, "float");
 
   constructor() {
-    this.computeInit = Fn(this.initButterflies)().compute(COUNT);
-    this.computeUpdate = Fn(this.updateButterflies)().compute(COUNT);
+    this.computeInit = this.initButterflies().compute(COUNT);
+    this.computeUpdate = this.updateButterflies().compute(COUNT);
   }
 
-  private initButterflies = () => {
+  private initButterflies = Fn(() => {
     const spawnUv = vec2(0).toVar();
     const hasSpawned = float(0).toVar();
     Loop(SPAWN.attempts, ({ i }) => {
@@ -170,9 +170,9 @@ export class ButterfliesCompute {
     this.data3.element(instanceIndex).assign(data3);
     this.data4.element(instanceIndex).assign(data4);
     this.data5.element(instanceIndex).assign(noiseOriginV);
-  };
+  });
 
-  private updateButterflies = () => {
+  private updateButterflies = Fn(() => {
     const data1 = this.data1.element(instanceIndex);
     const data2 = this.data2.element(instanceIndex);
     const data3 = this.data3.element(instanceIndex);
@@ -287,5 +287,5 @@ export class ButterfliesCompute {
     );
     data2.assign(vec4(nextDirection, bankAngle, sizeVariation));
     data3.w.assign(nextFear);
-  };
+  });
 }

@@ -121,22 +121,16 @@ export class GrassCompute {
     this.terrainMasks = texture(assets.resources.terrainMasks);
     this.noiseAtlas = texture(assets.resources.noiseAtlas);
     const workgroup = [WORKGROUP_SIZE];
-    this.computeInit = Fn(this.initClumps)().compute(CLUMP_COUNT, workgroup);
-    this.computeUpdate = Fn(this.updateClumps)().compute(
+    this.computeInit = this.initClumps().compute(CLUMP_COUNT, workgroup);
+    this.computeUpdate = this.updateClumps().compute(CLUMP_COUNT, workgroup);
+    this.computeCompact = this.compactVisibleBlades().compute(
       CLUMP_COUNT,
       workgroup,
     );
-    this.computeCompact = Fn(this.compactVisibleBlades)().compute(
-      CLUMP_COUNT,
-      workgroup,
-    );
-    this.computeResetInstanceCount = Fn(this.resetInstanceCounts)().compute(
-      1,
-      [1],
-    );
+    this.computeResetInstanceCount = this.resetInstanceCounts().compute(1, [1]);
   }
 
-  private initClumps = () => {
+  private initClumps = Fn(() => {
     const rootXZ = computeClumpRoot(uniforms.uPlayerPosition.xz).toVar();
     placeClump(
       this.data1,
@@ -145,9 +139,9 @@ export class GrassCompute {
       this.terrainMasks,
       this.noiseAtlas,
     );
-  };
+  });
 
-  private updateClumps = () => {
+  private updateClumps = Fn(() => {
     const clumpRoot = this.data1.element(instanceIndex);
     const growth = this.data2.element(instanceIndex);
     const visibility = this.data3.element(instanceIndex);
@@ -317,9 +311,9 @@ export class GrassCompute {
         .bitOr(drawSlotStart.shiftLeft(uint(visibilityLayout.offsetShift)))
         .bitOr(uint(visibilityLayout.activeBit)),
     );
-  };
+  });
 
-  private compactVisibleBlades = () => {
+  private compactVisibleBlades = Fn(() => {
     const highCount = atomicLoad(this.data7.element(INSTANCE_COUNT_INDEX));
     const midCount = atomicLoad(
       this.data7.element(INDIRECT_ARGS_STRIDE + INSTANCE_COUNT_INDEX),
@@ -364,16 +358,16 @@ export class GrassCompute {
         });
       },
     );
-  };
+  });
 
-  private resetInstanceCounts = () => {
+  private resetInstanceCounts = Fn(() => {
     Loop({ start: 0, end: LOD_COUNT, type: "uint" }, ({ i: lodIndex }) => {
       const instanceCountIndex = lodIndex
         .mul(INDIRECT_ARGS_STRIDE)
         .add(INSTANCE_COUNT_INDEX);
       atomicStore(this.data7.element(instanceCountIndex), 0);
     });
-  };
+  });
 }
 
 const getBladeIndex = Fn<[bladeSlot: Node<"uint">], Node<"uint">>(

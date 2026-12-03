@@ -10,10 +10,10 @@ import {
   varying,
   vec3,
 } from "three/tsl";
-import { VSMReceiverLambertMaterial } from "../../systems/vsm/VSMReceiverMaterials";
+import { RevoLambertMaterial } from "../../systems/lighting/RevoLambertMaterial";
 import { uniforms } from "./lakePlantsConfig";
 
-export class LakePlantsMaterial extends VSMReceiverLambertMaterial {
+export class LakePlantsMaterial extends RevoLambertMaterial {
   constructor(diffuse: Texture, tintVariety: number) {
     super();
     this.side = DoubleSide;

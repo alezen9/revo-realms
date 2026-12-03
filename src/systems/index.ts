@@ -41,7 +41,7 @@ const init = () => {
   );
   const landmarks = new Landmarks();
   const frogSpots = new FrogSpots();
-  const lighting = new Lighting(stage, debugPanel, eventBus, assets);
+  const lighting = new Lighting(stage, debugPanel, eventBus);
   const wind = new Wind(eventBus, landmarks);
   return {
     eventBus,

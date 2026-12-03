@@ -22,6 +22,7 @@ import {
   workgroupBarrier,
   workgroupId,
 } from "three/tsl";
+import { realmConfig } from "../../entities/realmConfig";
 import { VSM_CLUSTER_TRIANGLES, VSMClusterBucket } from "./VSMClusterBucket";
 import {
   VSM_JOB_COUNT,
@@ -87,19 +88,19 @@ type RasterArgs = [
   projectedVertices: ProjectedVertices,
   triangleUvs: TriangleUvs,
   lightBasis: VSMContext["lightBasis"],
-  minimumY: Node<"float">,
-  maximumY: Node<"float">,
+  sunDirection: Node<"vec3">,
+  minimumDistance: Node<"float">,
+  maximumDistance: Node<"float">,
 ];
 
-const getEdgeValue = (
-  from: Node<"vec2">,
-  to: Node<"vec2">,
-  point: Node<"vec2">,
-) => {
+const getEdgeValue = Fn<
+  [from: Node<"vec2">, to: Node<"vec2">, point: Node<"vec2">],
+  Node<"float">
+>(([from, to, point]) => {
   const edge = to.sub(from);
   const toPoint = point.sub(from);
   return edge.x.mul(toPoint.y).sub(edge.y.mul(toPoint.x));
-};
+});
 
 const clearPages = Fn<
   [
@@ -147,8 +148,9 @@ const rasterizeClusters = Fn<RasterArgs, void>(
     projectedVertices,
     triangleUvs,
     lightBasis,
-    minimumY,
-    maximumY,
+    sunDirection,
+    minimumDistance,
+    maximumDistance,
   ]) => {
     const threadIndex = localId.x;
     Loop(
@@ -165,7 +167,7 @@ const rasterizeClusters = Fn<RasterArgs, void>(
         const pageOrigin = vec2(entry.pageCoordinate)
           .sub(VSM_PAGE_OFFSET)
           .toVar();
-        const depthRange = maximumY.sub(minimumY);
+        const depthRange = maximumDistance.sub(minimumDistance);
         If(threadIndex.lessThan(triangleCount), () => {
           Loop({ start: 0, end: 3, type: "uint" }, ({ i: triangleVertex }) => {
             const vertexSlot = threadIndex.mul(3).add(triangleVertex).toVar();
@@ -175,8 +177,10 @@ const rasterizeClusters = Fn<RasterArgs, void>(
             const lightPosition = getLightPosition(world, lightBasis);
             const pagePosition = lightPosition.div(pageSize).sub(pageOrigin);
             const texel = pagePosition.mul(VSM_PAGE_TEXELS);
-            const vertexHeight = world.y.sub(casterVertex.w);
-            const vertexDepth = maximumY.sub(vertexHeight).div(depthRange);
+            const vertexDistance = world.dot(sunDirection).add(casterVertex.w);
+            const vertexDepth = vertexDistance
+              .sub(minimumDistance)
+              .div(depthRange);
             projectedVertices
               .element<"vec3">(vertexSlot)
               .assign(vec3(texel, vertexDepth));
@@ -294,8 +298,8 @@ const rasterizeClusters = Fn<RasterArgs, void>(
 );
 
 export class VSMDepthPool {
-  readonly minimumY = uniform(-8);
-  readonly maximumY = uniform(64);
+  readonly minimumDistance = uniform(-8);
+  readonly maximumDistance = uniform(64);
   readonly isReady = uniform(0);
   readonly depthBiasTexels: number;
   private context: VSMContext;
@@ -349,19 +353,40 @@ export class VSMDepthPool {
     if (!hasMatrixChange && !changes.hasSunChanged) return;
 
     if (hasRosterChanged) this.rebuildClusterCasters();
-    let minimumY = terrainBounds.min - 8;
-    let maximumY = terrainBounds.max + 64;
+    const { x, y, z } = this.context.sunDirection.value;
+    const terrainRadius = realmConfig.OUTER_HALF_MAP_SIZE;
+    const horizontalExtent = terrainRadius * (Math.abs(x) + Math.abs(z));
+    const lowerTerrainDistance = (terrainBounds.min - 8) * y;
+    const upperTerrainDistance = (terrainBounds.max + 64) * y;
+    let minimumDistance =
+      Math.min(lowerTerrainDistance, upperTerrainDistance) - horizontalExtent;
+    let maximumDistance =
+      Math.max(lowerTerrainDistance, upperTerrainDistance) + horizontalExtent;
     for (const { bucket } of this.clusterCasters.values()) {
       if (hasMatrixChange) bucket.updateMatrices();
       else bucket.invalidateBounds();
-      minimumY = Math.min(minimumY, bucket.bounds.min.y);
-      maximumY = Math.max(maximumY, bucket.bounds.max.y);
+      const bounds = bucket.bounds;
+      if (bounds.isEmpty()) continue;
+      const { min, max } = bounds;
+      const near =
+        (x >= 0 ? min.x : max.x) * x +
+        (y >= 0 ? min.y : max.y) * y +
+        (z >= 0 ? min.z : max.z) * z;
+      const far =
+        (x >= 0 ? max.x : min.x) * x +
+        (y >= 0 ? max.y : min.y) * y +
+        (z >= 0 ? max.z : min.z) * z;
+      minimumDistance = Math.min(minimumDistance, near);
+      maximumDistance = Math.max(maximumDistance, far);
     }
+    minimumDistance = Math.floor(minimumDistance);
+    // reserve the far endpoint for cleared texels
+    maximumDistance = Math.ceil(maximumDistance) + 1;
     const hasDepthRangeChange =
-      this.minimumY.value !== Math.floor(minimumY) ||
-      this.maximumY.value !== Math.ceil(maximumY);
-    this.minimumY.value = Math.floor(minimumY);
-    this.maximumY.value = Math.ceil(maximumY);
+      this.minimumDistance.value !== minimumDistance ||
+      this.maximumDistance.value !== maximumDistance;
+    this.minimumDistance.value = minimumDistance;
+    this.maximumDistance.value = maximumDistance;
     if (this.kind === "static" && hasDepthRangeChange)
       this.context.invalidateAllPages();
   }
@@ -385,24 +410,27 @@ export class VSMDepthPool {
     this.isReady.value = 1;
   }
 
-  hasCasters(slot: Node<"uint">) {
+  hasCasters = Fn<[slot: Node<"uint">], Node<"bool">>(([slot]) => {
     return this.readDepthNode
       .element(slot.add(this.casterFlagBase))
       .notEqual(0);
-  }
+  });
 
-  loadDepth(slot: Node<"uint">, texel: Node<"uvec2">) {
-    const pageBase = slot.mul(PAGE_TEXEL_COUNT);
-    const depthIndex = pageBase.add(texel.y.mul(VSM_PAGE_TEXELS)).add(texel.x);
-    const storedDepth = float(this.readDepthNode.element(depthIndex));
-    return storedDepth.div(DEPTH_SCALE);
-  }
+  loadDepth = Fn<[slot: Node<"uint">, texel: Node<"uvec2">], Node<"float">>(
+    ([slot, texel]) => {
+      const pageBase = slot.mul(PAGE_TEXEL_COUNT);
+      const depthIndex = pageBase
+        .add(texel.y.mul(VSM_PAGE_TEXELS))
+        .add(texel.x);
+      const storedDepth = float(this.readDepthNode.element(depthIndex));
+      return storedDepth.div(DEPTH_SCALE);
+    },
+  );
 
-  compareDepth(
-    slot: Node<"uint">,
-    pageUv: Node<"vec2">,
-    receiverDepth: Node<"float">,
-  ) {
+  compareDepth = Fn<
+    [slot: Node<"uint">, pageUv: Node<"vec2">, receiverDepth: Node<"float">],
+    Node<"float">
+  >(([slot, pageUv, receiverDepth]) => {
     const position = pageUv.mul(VSM_PAGE_TEXELS).sub(0.5);
     const origin = position.floor();
     const weight = position.sub(origin);
@@ -415,14 +443,17 @@ export class VSMDepthPool {
     const top = mix(topLeft, topRight, weight.x);
     const bottom = mix(bottomLeft, bottomRight, weight.x);
     return mix(top, bottom, weight.y);
-  }
+  });
 
-  compareDepthTent(
-    slot: Node<"uint">,
-    pageUv: Node<"vec2">,
-    receiverDepth: Node<"float">,
-    receiverDepthSlope: Node<"vec2">,
-  ) {
+  compareDepthTent = Fn<
+    [
+      slot: Node<"uint">,
+      pageUv: Node<"vec2">,
+      receiverDepth: Node<"float">,
+      receiverDepthSlope: Node<"vec2">,
+    ],
+    Node<"float">
+  >(([slot, pageUv, receiverDepth, receiverDepthSlope]) => {
     const position = pageUv.mul(VSM_PAGE_TEXELS).sub(1);
     const origin = position.floor();
     const fraction = position.sub(origin);
@@ -450,16 +481,15 @@ export class VSMDepthPool {
       visibility = visibility.add(tapVisibility.mul(tapWeight));
     }
     return visibility;
-  }
+  });
 
-  private getLit(
-    slot: Node<"uint">,
-    texel: Node<"uvec2">,
-    receiverDepth: Node<"float">,
-  ) {
+  private getLit = Fn<
+    [slot: Node<"uint">, texel: Node<"uvec2">, receiverDepth: Node<"float">],
+    Node<"float">
+  >(([slot, texel, receiverDepth]) => {
     const storedDepth = this.loadDepth(slot, texel);
-    return float(receiverDepth.lessThanEqual(storedDepth));
-  }
+    return float(receiverDepth.min(1).lessThanEqual(storedDepth));
+  });
 
   private rebuildClusterCasters() {
     const groups = new Map<string, VSMCaster[]>();
@@ -498,8 +528,9 @@ export class VSMDepthPool {
         createProjectedVertices(),
         createTriangleUvs(),
         this.context.lightBasis,
-        this.minimumY,
-        this.maximumY,
+        this.context.sunDirection,
+        this.minimumDistance,
+        this.maximumDistance,
       ).compute(RASTER_WORKGROUPS * VSM_CLUSTER_TRIANGLES, [
         VSM_CLUSTER_TRIANGLES,
       ]);

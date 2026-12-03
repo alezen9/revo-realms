@@ -12,9 +12,10 @@ import {
   NodeMaterial,
   StorageBufferAttribute,
   type Node,
+  type UniformNode,
   type WebGPURenderer,
 } from "three/webgpu";
-import { storage, uint, uniform } from "three/tsl";
+import { Fn, storage, uint, uniform, uvec4 } from "three/tsl";
 import {
   VSM_LEVEL_COUNT,
   VSM_PAGE_COUNT,
@@ -119,7 +120,7 @@ export class VSMContext {
   readonly cameraPosition = uniform(this.cameraWorldPosition);
   readonly projectionMatrixInverse = uniform(new Matrix4());
   readonly cameraWorldMatrix = uniform(new Matrix4());
-  readonly sunDirection: Node<"vec3">;
+  readonly sunDirection: UniformNode<"vec3", Vector3>;
   readonly lightBasis = {
     x: uniform(new Vector3(1, 0, 0)),
     y: uniform(new Vector3(0, 1, 0)),
@@ -191,7 +192,10 @@ export class VSMContext {
     },
   };
 
-  constructor(renderer: WebGPURenderer, sunDirection: Node<"vec3">) {
+  constructor(
+    renderer: WebGPURenderer,
+    sunDirection: UniformNode<"vec3", Vector3>,
+  ) {
     this.renderer = renderer;
     this.sunDirection = sunDirection;
     this.pageTable.name = "VSM page table";
@@ -300,6 +304,19 @@ export class VSMContext {
   }
 
   resolvePage(pageKey: Node<"uint">, pageTag: Node<"uint">) {
+    const page = this.lookupPage(pageKey, pageTag).toVar();
+    return {
+      slot: page.x,
+      dynamicSlot: page.y,
+      isResident: page.z.notEqual(0),
+      hasDynamic: page.w.notEqual(0),
+    };
+  }
+
+  private lookupPage = Fn<
+    [pageKey: Node<"uint">, pageTag: Node<"uint">],
+    Node<"uvec4">
+  >(([pageKey, pageTag]) => {
     const {
       x: staticSlotPlusOne,
       y: touchedFrame,
@@ -319,8 +336,8 @@ export class VSMContext {
       .and(slotPageTag.equal(pageTag))
       .and(slotGeneration.equal(this.pageGeneration));
     const hasDynamic = isResident.and(touchedFrame.equal(this.frame));
-    return { slot, isResident, hasDynamic, dynamicSlot };
-  }
+    return uvec4(slot, dynamicSlot, uint(isResident), uint(hasDynamic));
+  });
 
   registerCaster(mesh: Mesh, options: VSMCasterOptions = {}) {
     if (this.casterEntries.has(mesh))

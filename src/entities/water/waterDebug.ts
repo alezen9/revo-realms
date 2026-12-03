@@ -93,8 +93,8 @@ export const debugWater = (materials: WireframeToggle[]) => {
   highlights.addBinding(uniforms.uHighlightFresnelInfluence, "value", {
     label: "Highlight fresnel influence",
   });
-  highlights.addBinding(uniforms.uSunColor, "value", {
-    label: "Sun color",
+  highlights.addBinding(uniforms.uHighlightTint, "value", {
+    label: "Highlight tint",
     view: "color",
     color: { type: "float" },
   });
@@ -112,6 +112,12 @@ export const debugWater = (materials: WireframeToggle[]) => {
   });
   reflectionsAndRefraction.addBinding(uniforms.uRefractionStrength, "value", {
     label: "Refraction strength",
+  });
+  reflectionsAndRefraction.addBinding(uniforms.uReflectionDistortion, "value", {
+    label: "Reflection distortion",
+    min: 0,
+    max: 4,
+    step: 0.05,
   });
   reflectionsAndRefraction.addBinding(uniforms.uFresnelScale, "value", {
     label: "Fresnel scale",

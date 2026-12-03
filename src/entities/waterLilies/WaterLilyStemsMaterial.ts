@@ -1,10 +1,10 @@
 import { DoubleSide } from "three";
 import { transformNormalToView, vec3 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { VSMReceiverLambertMaterial } from "../../systems/vsm/VSMReceiverMaterials";
+import { RevoLambertMaterial } from "../../systems/lighting/RevoLambertMaterial";
 import { uniforms } from "./waterLiliesConfig";
 
-export class WaterLilyStemsMaterial extends VSMReceiverLambertMaterial {
+export class WaterLilyStemsMaterial extends RevoLambertMaterial {
   constructor(lilyPosition: Node<"vec3">) {
     super();
     this.side = DoubleSide;

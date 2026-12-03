@@ -1,12 +1,8 @@
-import {
-  type ComputeNode,
-  type Node,
-  WebGPUBackend,
-  WebGPURenderer,
-} from "three/webgpu";
+import { type ComputeNode, WebGPUBackend, WebGPURenderer } from "three/webgpu";
 import { MeshoptClusterizer } from "meshoptimizer/clusterizer";
 import { FramePipeline } from "./FramePipeline";
 import type { VSMDependencies } from "../vsm/VSMPass";
+import type { Atmosphere } from "../atmosphere/Atmosphere";
 import { type DebugPanel } from "../debug/DebugPanel";
 import { type EventBus } from "../events/EventBus";
 import type { Stage } from "../scene/Stage";
@@ -77,18 +73,19 @@ export class Graphics {
     return this.renderer.backend instanceof WebGPUBackend;
   }
 
-  initFramePipeline(vsmDependencies: VSMDependencies) {
+  initFramePipeline(vsmDependencies: VSMDependencies, atmosphere: Atmosphere) {
     this.framePipeline = new FramePipeline(
       this.renderer,
       this.stage,
       this.eventBus,
       this.debugPanel,
       vsmDependencies,
+      atmosphere,
     );
   }
 
-  sampleMainSceneColor(uv: Node<"vec2">) {
-    return this.framePipeline.sampleMainSceneColor(uv);
+  get mainSceneColorNode() {
+    return this.framePipeline.mainSceneColorNode;
   }
 
   get mainSceneDepthNode() {
@@ -97,6 +94,10 @@ export class Graphics {
 
   get vsmPass() {
     return this.framePipeline.vsmPass;
+  }
+
+  get atmosphere() {
+    return this.framePipeline.atmosphere;
   }
 
   compileScenesOnceAsync() {

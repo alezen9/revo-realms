@@ -14,8 +14,11 @@ import type {
   WebGPURenderer,
 } from "three/webgpu";
 import {
+  bool,
   float,
+  Fn,
   getViewPosition,
+  If,
   mix,
   mrt,
   pass,
@@ -33,6 +36,7 @@ import {
 import type { DebugFolder } from "../debug/DebugPanel";
 import type { ScenePass } from "../rendering/passes/ScenePass";
 import type { Assets } from "../assets/Assets";
+import type { Atmosphere } from "../atmosphere/Atmosphere";
 import type { Lighting } from "../lighting/Lighting";
 import type { PerformanceMonitor } from "../monitoring/PerformanceMonitor";
 import {
@@ -44,6 +48,7 @@ import { VSMDepthPool } from "./VSMDepthPool";
 import { VSMDynamicLayer } from "./VSMDynamicLayer";
 import { VSMVolumetricLight } from "./VSMVolumetricLight";
 import {
+  VSM_MIN_TEXEL_METERS,
   VSM_PAGE_TEXELS,
   getLightPosition,
   getPageCoordinate,
@@ -76,15 +81,28 @@ const CAMERA_FOOTPRINT_COLOR = vec3(1, 0.85, 0.1);
 const SUN_VIEW_DISTANCE = 3000;
 const SUN_VIEW_RANGE = 190;
 const SUN_VIEWS = new Set(["Sun view", "Sun view pages"]);
+const SHADOW_DEBUG_VIEWS = new Set([
+  "Pages",
+  "Page heat",
+  "Shadow",
+  "Static depth",
+  "Dynamic depth",
+  ...SUN_VIEWS,
+]);
+const SHADOW_DIRECTION_THRESHOLD_SQUARED =
+  ((VSM_MIN_TEXEL_METERS * 0.5) / 8) ** 2;
 
-const getOutlinedPageColor = (level: Node<"uint">, pageUv: Node<"vec2">) => {
+const getOutlinedPageColor = Fn<
+  [level: Node<"uint">, pageUv: Node<"vec2">],
+  Node<"vec3">
+>(([level, pageUv]) => {
   const levelHue = LEVEL_HUE_STEPS.mul(float(level)).fract();
   const pageColor = levelHue.mul(0.6).add(0.3);
   const edgeOffset = pageUv.min(float(1).sub(pageUv));
   const edgeDistance = edgeOffset.x.min(edgeOffset.y);
   const edgeHighlight = step(edgeDistance, 0.025).mul(0.7);
   return mix(pageColor, PAGE_EDGE_COLOR, edgeHighlight);
-};
+});
 
 const formatLegend = (entries: [color: string, meaning: string][]) => {
   const lines: string[] = [];
@@ -105,14 +123,18 @@ export class VSMPass {
   private camera: Camera;
   private lighting: Lighting;
   private assets: Assets;
+  private atmosphere: Atmosphere;
   private context: VSMContext;
   private pages: VSMPages;
   private staticCache: VSMDepthPool;
   private dynamicLayer: VSMDynamicLayer;
   private sampler: VSMSampler;
+  private uShadowDirection = uniform(new Vector3());
   private uShadowIntensity = uniform(0.8);
   private terrainBounds = { min: 0, max: 0 };
   private computeNodes: ComputeNode[] = [];
+  private hasSkippedFrame = false;
+  private isShadowDebugActive = false;
   private sunView = { size: 60 };
   private isSunViewActive = false;
   private sunViewCamera = new OrthographicCamera(
@@ -134,6 +156,7 @@ export class VSMPass {
     scene: ScenePass,
     camera: Camera,
     dependencies: VSMDependencies,
+    atmosphere: Atmosphere,
   ) {
     const { lighting, assets, performanceMonitor } = dependencies;
     this.renderer = renderer;
@@ -141,7 +164,9 @@ export class VSMPass {
     this.camera = camera;
     this.lighting = lighting;
     this.assets = assets;
-    this.context = new VSMContext(renderer, lighting.uSunDir);
+    this.atmosphere = atmosphere;
+    this.uShadowDirection.value.copy(lighting.sunDirection);
+    this.context = new VSMContext(renderer, this.uShadowDirection);
     this.context.setCamera(camera);
     this.pages = new VSMPages(
       renderer,
@@ -168,6 +193,7 @@ export class VSMPass {
       this.context,
       this.sampler,
       lighting,
+      atmosphere,
     );
     performanceMonitor.setShadowPageStats(this.pages.stats);
   }
@@ -190,12 +216,30 @@ export class VSMPass {
     this.context.setCasterDepthBias(mesh, depthBias);
   }
 
-  apply(sceneColor: TextureNode) {
+  apply = Fn<[sceneColor: TextureNode], Node<"vec4">>(([sceneColor]) => {
     return this.resolveShadows(sceneColor.sample(screenUV), screenUV);
-  }
+  });
 
   render() {
-    this.context.beginFrame(this.camera, this.lighting.sunDirection);
+    const { sunDirection, uSunIntensity } = this.lighting;
+    if (uSunIntensity.value <= 0 && !this.isShadowDebugActive) {
+      this.hasSkippedFrame = true;
+      return;
+    }
+
+    const shadowDirection = this.uShadowDirection.value;
+    if (
+      shadowDirection.distanceToSquared(sunDirection) >=
+      SHADOW_DIRECTION_THRESHOLD_SQUARED
+    )
+      shadowDirection.copy(sunDirection);
+    const { context } = this;
+    context.beginFrame(this.camera, shadowDirection);
+    if (this.hasSkippedFrame) {
+      if (!context.changes.hasSunChanged) context.invalidateAllPages();
+      context.changes.shouldRequestPages = true;
+      this.hasSkippedFrame = false;
+    }
     const { min, max } = this.assets.resources.heightmap.userData;
     if (typeof min !== "number" || typeof max !== "number")
       throw new Error("Shadows require terrain height bounds");
@@ -214,6 +258,7 @@ export class VSMPass {
   }
 
   setDebugView(view: string) {
+    this.isShadowDebugActive = SHADOW_DEBUG_VIEWS.has(view);
     this.isSunViewActive = SUN_VIEWS.has(view);
   }
 
@@ -299,14 +344,17 @@ export class VSMPass {
 
   createDebugOutputs(scene: Scene) {
     return {
-      Pages: this.makePageOutput(),
-      "Page heat": this.makePageHeatOutput(),
-      Shadow: renderOutput(
-        vec4(vec3(this.sampler.resolveVisibility(screenUV)), 1),
+      Pages: renderOutput(this.makePageOutput(), NoToneMapping),
+      "Page heat": renderOutput(this.makePageHeatOutput(), NoToneMapping),
+      Shadow: renderOutput(this.makeShadowOutput(), NoToneMapping),
+      "Static depth": renderOutput(
+        this.makeDepthOutput(this.staticCache, bool(false)),
         NoToneMapping,
       ),
-      "Static depth": this.makeDepthOutput(this.staticCache, false),
-      "Dynamic depth": this.makeDepthOutput(this.dynamicLayer.pool, true),
+      "Dynamic depth": renderOutput(
+        this.makeDepthOutput(this.dynamicLayer.pool, bool(true)),
+        NoToneMapping,
+      ),
       "Volumetric light": renderOutput(
         vec4(this.volumetricLight.sample(), 1),
         NoToneMapping,
@@ -315,40 +363,83 @@ export class VSMPass {
     };
   }
 
-  private resolveShadows(sceneColor: Node<"vec4">, uv: Node<"vec2">) {
-    const visibility = this.sampler.resolveVisibility(uv);
-    const directSun = this.scene.directSun.sample(uv).rgb;
-    const shadowVisibility = mix(float(1), visibility, this.uShadowIntensity);
-    const sunOcclusion = float(1).sub(shadowVisibility);
-    const occludedSun = directSun.mul(sunOcclusion);
-    return sceneColor.sub(vec4(occludedSun, 0)).max(0);
-  }
+  private makeShadowOutput = Fn(() => {
+    const { depth, worldPosition, viewDistance } =
+      this.sampler.getReceiver(screenUV);
+    const visibility = this.sampler.resolveVisibility(
+      screenUV,
+      depth,
+      worldPosition,
+      viewDistance,
+    );
+    return vec4(vec3(visibility), 1);
+  });
 
-  private getDebugPage() {
+  private resolveShadows = Fn<
+    [sceneColor: Node<"vec4">, uv: Node<"vec2">],
+    Node<"vec4">
+  >(([sceneColor, uv]) => {
+    const result = sceneColor.toVar();
+    If(this.lighting.uSunIntensity.greaterThan(0), () => {
+      const { depth, worldPosition, viewDistance } =
+        this.sampler.getReceiver(uv);
+      const receiverDepth = depth.toVar();
+      const receiverPosition = worldPosition.toVar();
+      const visibility = this.sampler.resolveVisibility(
+        uv,
+        receiverDepth,
+        receiverPosition,
+        viewDistance,
+      );
+      const directSun = this.scene.directSun.sample(uv).rgb.toVar();
+      If(receiverDepth.lessThan(1), () => {
+        const cloudVisibility =
+          this.atmosphere.cloudVisibility(receiverPosition);
+        const shadowVisibility = mix(
+          float(1),
+          visibility,
+          this.uShadowIntensity,
+        );
+        const sunOcclusion = float(1).sub(
+          shadowVisibility.mul(cloudVisibility),
+        );
+        const occludedSun = directSun.mul(sunOcclusion);
+        result.assign(sceneColor.sub(vec4(occludedSun, 0)).max(0));
+      });
+    });
+    return result;
+  });
+
+  private getDebugPage = Fn(() => {
     const { depth, worldPosition, viewDistance } =
       this.sampler.getReceiver(screenUV);
     const softness = this.sampler.getSoftness(screenUV);
     const isSoftReceiver = softness.greaterThan(VSM_SOFT_RECEIVER_THRESHOLD);
     const softLevel = getSoftReceiverLevel(viewDistance, softness).floor();
     const receiverLevel = float(getReceiverLevel(viewDistance));
-    const level = uint(mix(receiverLevel, softLevel, float(isSoftReceiver)));
+    const level = mix(receiverLevel, softLevel, float(isSoftReceiver));
     const pagePosition = getLightPosition(
       worldPosition,
       this.context.lightBasis,
-    ).div(getPageSize(level));
-    const pageCoordinate = getPageCoordinate(pagePosition);
-    return {
-      depth,
-      level,
-      pagePosition,
-      pageKey: getPageKey(level, pageCoordinate),
-      pageTag: getPageTag(pageCoordinate),
-    };
-  }
+    ).div(getPageSize(uint(level)));
+    return vec4(pagePosition, level, depth);
+  });
 
-  private makePageOutput() {
-    const { depth, level, pagePosition, pageKey, pageTag } =
-      this.getDebugPage();
+  private getDebugPageAddress = Fn<
+    [pagePosition: Node<"vec2">, level: Node<"uint">],
+    Node<"uvec2">
+  >(([pagePosition, level]) => {
+    const pageCoordinate = getPageCoordinate(pagePosition);
+    return uvec2(getPageKey(level, pageCoordinate), getPageTag(pageCoordinate));
+  });
+
+  private makePageOutput = Fn(() => {
+    const { xy: pagePosition, z: pageLevel, w: depth } = this.getDebugPage();
+    const level = uint(pageLevel);
+    const { x: pageKey, y: pageTag } = this.getDebugPageAddress(
+      pagePosition,
+      level,
+    );
     const { isResident } = this.context.resolvePage(pageKey, pageTag);
     const outlinedPageColor = getOutlinedPageColor(level, pagePosition.fract());
     const isSky = depth.greaterThanEqual(1);
@@ -358,25 +449,38 @@ export class VSMPass {
       float(isResident),
     );
     const color = mix(residentColor, SKY_COLOR, float(isSky));
-    return renderOutput(vec4(color, 1), NoToneMapping);
-  }
+    return vec4(color, 1);
+  });
 
-  private makeDepthOutput(layer: VSMDepthPool, isDynamic: boolean) {
-    const { depth, pagePosition, pageKey, pageTag } = this.getDebugPage();
+  private makeDepthOutput = Fn<
+    [layer: VSMDepthPool, isDynamic: Node<"bool">],
+    Node<"vec4">
+  >(([layer, isDynamic]) => {
+    const { xy: pagePosition, z: level, w: depth } = this.getDebugPage();
+    const { x: pageKey, y: pageTag } = this.getDebugPageAddress(
+      pagePosition,
+      uint(level),
+    );
     const { slot, dynamicSlot, isResident, hasDynamic } =
       this.context.resolvePage(pageKey, pageTag);
     const pageTexelPosition = pagePosition.fract().mul(VSM_PAGE_TEXELS);
     const texel = uvec2(
       pageTexelPosition.floor().clamp(0, VSM_PAGE_TEXELS - 1),
     );
-    let layerSlot = slot;
-    let hasPage = isResident;
-    if (isDynamic) {
-      layerSlot = dynamicSlot;
-      hasPage = hasDynamic;
-    }
+    const layerSlot = isDynamic.select(dynamicSlot, slot);
+    const hasPage = isDynamic.select(hasDynamic, isResident);
     const layerDepth = layer.loadDepth(layerSlot, texel);
-    const visualDepth = layerDepth.sub(0.65).mul(5).clamp();
+    const layerDistance = layerDepth
+      .mul(layer.maximumDistance.sub(layer.minimumDistance))
+      .add(layer.minimumDistance);
+    const focusDistance = this.context.cameraPosition.dot(
+      this.context.sunDirection,
+    );
+    const visualDepth = layerDistance
+      .sub(focusDistance)
+      .div(SUN_VIEW_RANGE * 2)
+      .add(0.5)
+      .clamp();
     const isSky = depth.greaterThanEqual(1);
     const pageColor = mix(
       MISSING_PAGE_COLOR,
@@ -384,11 +488,15 @@ export class VSMPass {
       float(hasPage),
     );
     const color = mix(pageColor, SKY_COLOR, float(isSky));
-    return renderOutput(vec4(color, 1), NoToneMapping);
-  }
+    return vec4(color, 1);
+  });
 
-  private makePageHeatOutput() {
-    const { depth, pageKey, pageTag } = this.getDebugPage();
+  private makePageHeatOutput = Fn(() => {
+    const { xy: pagePosition, z: level, w: depth } = this.getDebugPage();
+    const { x: pageKey, y: pageTag } = this.getDebugPageAddress(
+      pagePosition,
+      uint(level),
+    );
     const { frame, slotRenderFramesNode } = this.context;
     const { slot, isResident } = this.context.resolvePage(pageKey, pageTag);
     const age = frame.sub(slotRenderFramesNode.element(slot));
@@ -403,8 +511,8 @@ export class VSMPass {
     const isSky = depth.greaterThanEqual(1);
     const residentColor = mix(MISSING_HEAT_COLOR, heatColor, float(isResident));
     const color = mix(residentColor, SKY_COLOR, float(isSky));
-    return renderOutput(vec4(color, 1), NoToneMapping);
-  }
+    return vec4(color, 1);
+  });
 
   private updateSunView() {
     const { width, height } = this.renderer.domElement;
@@ -419,7 +527,7 @@ export class VSMPass {
     const focus = this.sunViewFocus;
     this.camera.getWorldPosition(focus);
     this.uSunViewFocus.value.copy(focus);
-    camera.position.copy(this.lighting.sunDirection);
+    camera.position.copy(this.uShadowDirection.value);
     camera.position.multiplyScalar(-SUN_VIEW_DISTANCE);
     camera.position.add(focus);
     camera.lookAt(focus);
@@ -435,7 +543,7 @@ export class VSMPass {
   private makeSunViewOutputs(scene: Scene) {
     const sunViewDepth = positionWorld
       .sub(this.uSunViewFocus)
-      .dot(this.lighting.uSunDir)
+      .dot(this.uShadowDirection)
       .div(SUN_VIEW_RANGE * 2)
       .add(0.5)
       .clamp();
@@ -453,7 +561,7 @@ export class VSMPass {
     const sunSurfaceWorld = this.uSunViewCameraWorld.mul(
       vec4(sunViewSurface, 1),
     ).xyz;
-    const requestedPages = this.getRequestedPageColor(sunSurfaceWorld);
+    const requestedPages = this.getRequestedPageColor(sunSurfaceWorld).toVar();
     const mainClip = this.uMainViewProjection.mul(vec4(sunSurfaceWorld, 1));
     const mainNdc = mainClip.xy.div(mainClip.w);
     const mainUv = vec2(
@@ -470,12 +578,12 @@ export class VSMPass {
     const isSeenByCamera = isInsideMainView.and(
       mainSurfaceWorld.distance(sunSurfaceWorld).lessThan(footprintTolerance),
     );
-    const pageCoverage = requestedPages.coverage.mul(sunView.a);
+    const pageCoverage = requestedPages.a.mul(sunView.a);
     const footprintCoverage = float(isSeenByCamera).mul(sunView.a);
     const sunViewBase = mix(vec3(1), sunView.rgb, sunView.a);
     const sunViewWithPages = mix(
       sunViewBase,
-      requestedPages.color,
+      requestedPages.rgb,
       pageCoverage.mul(0.6),
     );
     const sunViewWithFootprint = mix(
@@ -492,7 +600,10 @@ export class VSMPass {
     };
   }
 
-  private getRequestedPageColor(worldPosition: Node<"vec3">) {
+  private getRequestedPageColor = Fn<
+    [worldPosition: Node<"vec3">],
+    Node<"vec4">
+  >(([worldPosition]) => {
     const { cameraPosition, lightBasis } = this.context;
     const requestBits = this.pages.createRequestReadNode();
     const lightPosition = getLightPosition(worldPosition, lightBasis);
@@ -513,6 +624,6 @@ export class VSMPass {
       color = mix(color, pageColor, isRequested);
       coverage = coverage.max(isRequested);
     }
-    return { color, coverage };
-  }
+    return vec4(color, coverage);
+  });
 }

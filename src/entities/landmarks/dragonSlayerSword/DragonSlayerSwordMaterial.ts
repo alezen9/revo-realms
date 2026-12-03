@@ -1,9 +1,9 @@
 import { normalMap, texture, uv } from "three/tsl";
 import { assets } from "../../../systems";
-import { VSMReceiverStandardMaterial } from "../../../systems/vsm/VSMReceiverMaterials";
+import { RevoStandardMaterial } from "../../../systems/lighting/RevoStandardMaterial";
 import { uniforms } from "./dragonSlayerSwordConfig";
 
-export class DragonSlayerSwordMaterial extends VSMReceiverStandardMaterial {
+export class DragonSlayerSwordMaterial extends RevoStandardMaterial {
   constructor() {
     super();
     const diffuse = texture(assets.resources.dragonSlayerSwordDiffuse, uv());

@@ -1,9 +1,7 @@
 import {
   DirectionalLight,
   MeshLambertNodeMaterial,
-  MeshStandardNodeMaterial,
   PhongLightingModel,
-  PhysicalLightingModel,
   type LightingModel,
   type Node,
 } from "three/webgpu";
@@ -46,7 +44,7 @@ class DirectSunPhongLightingModel extends PhongLightingModel {
   }
 }
 
-export class VSMReceiverLambertMaterial extends MeshLambertNodeMaterial {
+export class RevoLambertMaterial extends MeshLambertNodeMaterial {
   softShadowNode?: Node<"float">;
   extraDirectSun?: Node<"vec3">;
   declare emissiveNode: Node<"vec3"> | null;
@@ -59,42 +57,6 @@ export class VSMReceiverLambertMaterial extends MeshLambertNodeMaterial {
     this.mrtNode = this.softShadowNode
       ? mrt({ directSun, softShadow: vec4(this.softShadowNode) })
       : mrt({ directSun });
-    return lightingModel;
-  }
-
-  toggleWireframe() {
-    toggleWireframe(this);
-  }
-}
-
-class DirectSunPhysicalLightingModel extends PhysicalLightingModel {
-  readonly directSun = vec3().toVar("directSun");
-
-  direct(lightData: DirectLight, builder: LightingBuilder) {
-    const { lightNode, reflectedLight } = lightData;
-    if (
-      !("light" in lightNode) ||
-      !(lightNode.light instanceof DirectionalLight)
-    ) {
-      super.direct(lightData, builder);
-      return;
-    }
-
-    const diffuseBefore = vec3(reflectedLight.directDiffuse).toVar();
-    const specularBefore = vec3(reflectedLight.directSpecular).toVar();
-    super.direct(lightData, builder);
-    const diffuseGain = vec3(reflectedLight.directDiffuse).sub(diffuseBefore);
-    const specularGain = vec3(reflectedLight.directSpecular).sub(
-      specularBefore,
-    );
-    this.directSun.addAssign(diffuseGain.add(specularGain));
-  }
-}
-
-export class VSMReceiverStandardMaterial extends MeshStandardNodeMaterial {
-  setupLightingModel() {
-    const lightingModel = new DirectSunPhysicalLightingModel();
-    this.mrtNode = mrt({ directSun: vec4(lightingModel.directSun, 1) });
     return lightingModel;
   }
 

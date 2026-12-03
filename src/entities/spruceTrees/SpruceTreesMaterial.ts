@@ -13,7 +13,7 @@ import {
 import { MeshLambertNodeMaterial } from "three/webgpu";
 import { assets } from "../../systems";
 import { toggleWireframe } from "../../systems/rendering/WireframeMaterials";
-import { VSMReceiverLambertMaterial } from "../../systems/vsm/VSMReceiverMaterials";
+import { RevoLambertMaterial } from "../../systems/lighting/RevoLambertMaterial";
 import { computeGust } from "../environment/wind";
 import { uniforms } from "./spruceTreesConfig";
 
@@ -57,7 +57,7 @@ export class SpruceTreesCanopyMaterial extends MeshLambertNodeMaterial {
   }
 }
 
-export class SpruceTreesBarkMaterial extends VSMReceiverLambertMaterial {
+export class SpruceTreesBarkMaterial extends RevoLambertMaterial {
   constructor() {
     super();
     this.forceSinglePass = true;

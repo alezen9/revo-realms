@@ -8,7 +8,6 @@ import {
   NodeMaterial,
   RenderPipeline,
   WebGPURenderer,
-  type Node,
   type TextureNode,
 } from "three/webgpu";
 import { renderOutput, screenUV, vec3, vec4 } from "three/tsl";
@@ -26,6 +25,7 @@ import { ScenePass } from "./passes/ScenePass";
 import { TexturePass } from "./passes/TexturePass";
 import { ACESToneMappingPass } from "./passes/ACESToneMappingPass";
 import { WaterPass } from "./passes/WaterPass";
+import type { Atmosphere } from "../atmosphere/Atmosphere";
 
 const BLOOM_OPTIONS = {
   strength: 0.8,
@@ -64,6 +64,7 @@ export class FramePipeline extends RenderPipeline {
     eventBus: EventBus,
     debugPanel: DebugPanel,
     vsmDependencies: VSMDependencies,
+    readonly atmosphere: Atmosphere,
   ) {
     super(renderer);
     renderer.toneMappingExposure = 2;
@@ -84,6 +85,7 @@ export class FramePipeline extends RenderPipeline {
       this.scenePass,
       camera,
       vsmDependencies,
+      atmosphere,
     );
     this.waterPass = new WaterPass(renderer, stage.waterScene, camera);
     this.hdrPass = new TexturePass(renderer, "Scene HDR");
@@ -152,6 +154,7 @@ export class FramePipeline extends RenderPipeline {
   };
 
   private onEngineUpdate = ({ delta }: { delta: number }) => {
+    this.atmosphere.update(delta);
     const { saturation } = this.acesToneMappingPass;
     if (saturation.value === this.saturationTarget) return;
     const t = 1 - Math.exp(-this.saturationLerpSpeed * delta);
@@ -219,12 +222,13 @@ export class FramePipeline extends RenderPipeline {
   }
 
   async compileAsync() {
+    this.atmosphere.renderLuts();
     await this.scenePass.compileAsync(this.renderer);
     await this.waterPass.compileAsync(this.renderer);
   }
 
-  sampleMainSceneColor(uv: Node<"vec2">) {
-    return this.shadowedScene.sample(uv);
+  get mainSceneColorNode() {
+    return this.shadowedScene;
   }
 
   get mainSceneDepthNode() {
@@ -237,6 +241,7 @@ export class FramePipeline extends RenderPipeline {
     this.renderer.toneMapping = NoToneMapping;
     this.renderer.outputColorSpace = ColorManagement.workingColorSpace;
     try {
+      this.atmosphere.renderLuts();
       this.renderWaterSimulation?.();
       this.chain.render();
     } finally {

@@ -5,6 +5,7 @@ import {
   floor,
   hue,
   instanceIndex,
+  mrt,
   positionGeometry,
   sin,
   texture,
@@ -12,9 +13,10 @@ import {
   varying,
   vec2,
   vec3,
+  vec4,
 } from "three/tsl";
 import { DoubleSide } from "three/webgpu";
-import { assets } from "../../systems";
+import { assets, lighting } from "../../systems";
 import { WireframeBasicMaterial } from "../../systems/rendering/WireframeMaterials";
 import { config, uniforms } from "./butterfliesConfig";
 import type { ButterfliesCompute } from "./ButterfliesCompute";
@@ -75,9 +77,16 @@ export class ButterfliesMaterial extends WireframeBasicMaterial {
     const instanceBrightness = varying(brightness);
     const diffuse = texture(assets.resources.butterfliesDiffuse, atlasUv);
     const shiftedColor = hue(diffuse.rgb, instanceHueShift);
-    this.colorNode = shiftedColor
+    const butterflyColor = shiftedColor
       .mul(instanceBrightness)
       .mul(uniforms.uDiffuseScale);
+    const hemiRadiance = lighting.uHemiSkyColor.rgb.add(
+      lighting.uHemiGroundColor.rgb,
+    );
+    const ambientRadiance = hemiRadiance.mul(lighting.uHemiIntensity.mul(0.5));
+    const sunLight = butterflyColor.mul(lighting.uSunRadiance.rgb.mul(0.65));
+    this.colorNode = butterflyColor.mul(ambientRadiance).add(sunLight);
+    this.mrtNode = mrt({ directSun: vec4(sunLight, 1) });
     this.opacityNode = diffuse.a;
     this.alphaTest = 0.35;
     this.alphaToCoverage = true;

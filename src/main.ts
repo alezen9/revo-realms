@@ -3,6 +3,7 @@ import { Game } from "./Game";
 import { mountUi } from "./ui/mountUi";
 import { DebugCameraControls } from "./systems/scene/DebugCameraControls";
 import { TOOLING_FLAGS } from "./systems/debug/toolingFlags";
+import { Atmosphere } from "./systems/atmosphere/Atmosphere";
 import {
   assets,
   debugPanel,
@@ -26,7 +27,16 @@ const setupSystemsAsync = async () => {
   await performanceMonitor.initAsync();
   eventBus.emit("engine-loading-core-progress", 25);
   await Promise.all([physicsWorld.initAsync(), assets.initAsync(graphics)]);
-  graphics.initFramePipeline({ lighting, assets, performanceMonitor });
+  const atmosphere = new Atmosphere(
+    graphics.renderer,
+    assets.resources.noiseAtlas,
+    lighting,
+    debugPanel,
+  );
+  graphics.initFramePipeline(
+    { lighting, assets, performanceMonitor },
+    atmosphere,
+  );
   eventBus.emit("engine-loading-core-progress", 75);
   sound
     .initAsync()

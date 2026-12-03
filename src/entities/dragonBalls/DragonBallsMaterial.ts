@@ -13,7 +13,7 @@ import {
 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import { lighting } from "../../systems";
-import { VSMReceiverLambertMaterial } from "../../systems/vsm/VSMReceiverMaterials";
+import { RevoLambertMaterial } from "../../systems/lighting/RevoLambertMaterial";
 import { config, uniforms } from "./dragonBallsConfig";
 
 type FloatNode = Node<"float">;
@@ -21,7 +21,7 @@ type Vec3Node = Node<"vec3">;
 
 const { BALL_COUNT, SHARD_MAX_DELAY, SHARD_SPREAD, STAR_STAGGER } = config;
 
-export class DragonBallsMaterial extends VSMReceiverLambertMaterial {
+export class DragonBallsMaterial extends RevoLambertMaterial {
   constructor() {
     super();
     const outward = normalWorld;
@@ -51,7 +51,7 @@ export class DragonBallsMaterial extends VSMReceiverLambertMaterial {
   }
 }
 
-export class DragonBallStarsMaterial extends VSMReceiverLambertMaterial {
+export class DragonBallStarsMaterial extends RevoLambertMaterial {
   constructor() {
     super();
     this.colorNode = uniforms.uStarColor.mul(uniforms.uStarDiffuseScale);

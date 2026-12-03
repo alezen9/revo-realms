@@ -1,9 +1,9 @@
 import { color, normalMap, texture, uv } from "three/tsl";
 import { assets } from "../../../systems";
-import { VSMReceiverStandardMaterial } from "../../../systems/vsm/VSMReceiverMaterials";
+import { RevoStandardMaterial } from "../../../systems/lighting/RevoStandardMaterial";
 import { uniforms } from "./leviathanAxeConfig";
 
-export class LeviathanAxeMaterial extends VSMReceiverStandardMaterial {
+export class LeviathanAxeMaterial extends RevoStandardMaterial {
   constructor() {
     super();
 

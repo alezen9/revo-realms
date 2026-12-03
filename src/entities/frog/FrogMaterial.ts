@@ -1,10 +1,10 @@
 import { DoubleSide } from "three";
 import { normalMap, texture, uv } from "three/tsl";
 import { assets } from "../../systems";
-import { VSMReceiverStandardMaterial } from "../../systems/vsm/VSMReceiverMaterials";
+import { RevoStandardMaterial } from "../../systems/lighting/RevoStandardMaterial";
 import { uniforms } from "./frogsConfig";
 
-export class FrogMaterial extends VSMReceiverStandardMaterial {
+export class FrogMaterial extends RevoStandardMaterial {
   constructor() {
     super();
     const { frogDiffuse, frogNormal } = assets.resources;

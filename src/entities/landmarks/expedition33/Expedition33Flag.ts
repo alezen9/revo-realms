@@ -3,7 +3,7 @@ import { positionLocal } from "three/tsl";
 import { type State } from "../../../Game";
 import { assets, eventBus, landmarks, graphics, stage } from "../../../systems";
 import type { ComputeTask } from "../../../systems/rendering/ComputeTask";
-import { VSMReceiverStandardMaterial } from "../../../systems/vsm/VSMReceiverMaterials";
+import { RevoStandardMaterial } from "../../../systems/lighting/RevoStandardMaterial";
 import { UP } from "../../axes";
 import { placeAtAnchor } from "../placeAtAnchor";
 import { config, uniforms } from "./flag/expedition33FlagConfig";
@@ -26,7 +26,7 @@ const {
 export class Expedition33Flag {
   private compute = new Expedition33FlagCompute();
   private flagMaterial = new Expedition33FlagMaterial(this.compute);
-  private staffMaterial = new VSMReceiverStandardMaterial({
+  private staffMaterial = new RevoStandardMaterial({
     color: 0x8a8f98,
     metalness: 0.9,
     roughness: 0.35,

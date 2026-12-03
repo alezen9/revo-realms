@@ -224,8 +224,9 @@ const upsample = Fn<UpsampleArgs, Vec4Node>(
   },
 );
 
-const getSourceTexelSize = (sourceScale: number, targetScale: number) =>
-  vec2(targetScale / sourceScale).div(screenSize);
+const getSourceTexelSize = Fn<[scale: Node<"float">], Node<"vec2">>(([scale]) =>
+  vec2(scale).div(screenSize),
+);
 
 export class DualKawaseBloomPass {
   readonly strength: FloatUniform;
@@ -259,7 +260,7 @@ export class DualKawaseBloomPass {
   }
 
   apply(input: TextureNode) {
-    const prefilterTexelSize = getSourceTexelSize(1, PREFILTER_SCALE);
+    const prefilterTexelSize = getSourceTexelSize(PREFILTER_SCALE);
     const prefiltered = this.prefilterPass.apply(
       prefilter(
         input,
@@ -271,16 +272,14 @@ export class DualKawaseBloomPass {
     );
 
     const downsampleTexelSize = getSourceTexelSize(
-      PREFILTER_SCALE,
-      DOWNSAMPLE_SCALE,
+      DOWNSAMPLE_SCALE / PREFILTER_SCALE,
     );
     const downsampled = this.downsamplePass.apply(
       downsample(prefiltered, screenUV, downsampleTexelSize),
     );
 
     const upsampleTexelSize = getSourceTexelSize(
-      DOWNSAMPLE_SCALE,
-      PREFILTER_SCALE,
+      PREFILTER_SCALE / DOWNSAMPLE_SCALE,
     );
     const wideGlow = upsample(
       downsampled,

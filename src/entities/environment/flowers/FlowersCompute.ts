@@ -68,16 +68,13 @@ export class FlowersCompute {
     this.visibleCount = visibleCount;
     this.petalsCompute = petalsCompute;
     const workgroup = [WORKGROUP_SIZE];
-    this.computeInit = Fn(this.initFlowers)().compute(COUNT, workgroup);
-    this.computeUpdate = Fn(this.updateFlowers)().compute(COUNT, workgroup);
+    this.computeInit = this.initFlowers().compute(COUNT, workgroup);
+    this.computeUpdate = this.updateFlowers().compute(COUNT, workgroup);
     this.computeUpdate.name = "Flowers";
-    this.computeResetInstanceCount = Fn(this.resetVisibleCount)().compute(
-      1,
-      [1],
-    );
+    this.computeResetInstanceCount = this.resetVisibleCount().compute(1, [1]);
   }
 
-  private initFlowers = () => {
+  private initFlowers = Fn(() => {
     const data = this.data1.element(instanceIndex);
 
     const row = floor(float(instanceIndex).div(FLOWERS_PER_SIDE));
@@ -106,9 +103,9 @@ export class FlowersCompute {
 
     data.x = offsetX.add(noiseX);
     data.y = offsetZ.add(noiseZ);
-  };
+  });
 
-  private updateFlowers = () => {
+  private updateFlowers = Fn(() => {
     const data = this.data1.element(instanceIndex);
     const offset = wrapEnvironmentOffset(
       vec2(data.x, data.y),
@@ -192,11 +189,11 @@ export class FlowersCompute {
       grassScale,
       species: speciesIndex,
     });
-  };
+  });
 
-  private resetVisibleCount = () => {
+  private resetVisibleCount = Fn(() => {
     atomicStore(this.visibleCount, 0);
-  };
+  });
 }
 
 type FlowerData = Node<"vec4">;

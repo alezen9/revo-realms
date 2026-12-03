@@ -8,10 +8,10 @@ import {
   vec3,
 } from "three/tsl";
 import { assets, lighting } from "../../systems";
-import { VSMReceiverLambertMaterial } from "../../systems/vsm/VSMReceiverMaterials";
+import { RevoLambertMaterial } from "../../systems/lighting/RevoLambertMaterial";
 import { playerConfig as config, playerUniforms } from "./playerConfig";
 
-export class PlayerMaterial extends VSMReceiverLambertMaterial {
+export class PlayerMaterial extends RevoLambertMaterial {
   constructor() {
     super();
     this.createMaterial();

@@ -31,12 +31,6 @@ export const debugLakeRocks = (
     max: 8,
     step: 0.05,
   });
-  folder.addBinding(uniforms.uShadeDepth, "value", {
-    label: "Shade depth",
-    min: 0,
-    max: 1,
-    step: 0.01,
-  });
   folder
     .addBinding(shadowSettings, "depthBias", {
       label: "Shadow bias (m)",

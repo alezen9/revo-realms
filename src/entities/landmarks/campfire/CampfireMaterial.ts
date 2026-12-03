@@ -1,8 +1,8 @@
 import { normalMap, texture, uv } from "three/tsl";
 import { assets } from "../../../systems";
-import { VSMReceiverStandardMaterial } from "../../../systems/vsm/VSMReceiverMaterials";
+import { RevoStandardMaterial } from "../../../systems/lighting/RevoStandardMaterial";
 
-export class CampfireMaterial extends VSMReceiverStandardMaterial {
+export class CampfireMaterial extends RevoStandardMaterial {
   constructor() {
     super();
     const diffuse = texture(assets.resources.campfireDiffuse, uv());

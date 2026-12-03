@@ -45,9 +45,9 @@ type FloatNode = Node<"float">;
 type Vec2Node = Node<"vec2">;
 
 type Receiver = {
-  worldY: FloatNode;
+  lightDistance: FloatNode;
   texelMeters: FloatNode;
-  heightPerPage: Vec2Node;
+  distancePerPage: Vec2Node;
 };
 
 type PageLookup = {
@@ -79,44 +79,57 @@ const GOLDEN_ANGLE = 2.399963;
 const SURFACE_SPLIT_RATIO = 0.01;
 const MIN_DETERMINANT = 1e-12;
 
-const getReceiverSlope = (lightPosition: Vec2Node, worldHeight: FloatNode) => {
+const getReceiverSlope = Fn<
+  [lightPosition: Vec2Node, lightDistance: FloatNode],
+  Vec2Node
+>(([lightPosition, lightDistance]) => {
   const lightDx = dFdx(lightPosition);
   const lightDy = dFdy(lightPosition);
-  const heightDx = dFdx(worldHeight);
-  const heightDy = dFdy(worldHeight);
+  const distanceDx = dFdx(lightDistance);
+  const distanceDy = dFdy(lightDistance);
   const determinant = lightDx.x.mul(lightDy.y).sub(lightDx.y.mul(lightDy.x));
   const determinantSize = determinant.abs();
-  const safeDeterminant = determinantSize
-    .max(MIN_DETERMINANT)
-    .mul(determinant.sign());
-  const slopeX = heightDx.mul(lightDy.y).sub(heightDy.mul(lightDx.y));
-  const slopeY = lightDx.x.mul(heightDy).sub(lightDy.x.mul(heightDx));
+  const divisor = determinantSize.max(MIN_DETERMINANT);
+  const safeDeterminant = determinant
+    .greaterThanEqual(0)
+    .select(divisor, divisor.negate());
+  const slopeX = distanceDx.mul(lightDy.y).sub(distanceDy.mul(lightDx.y));
+  const slopeY = lightDx.x.mul(distanceDy).sub(lightDy.x.mul(distanceDx));
   const slope = vec2(slopeX, slopeY).div(safeDeterminant);
   const slopeLength = slope.length().max(MAX_RECEIVER_SLOPE);
   const slopeScale = float(MAX_RECEIVER_SLOPE).div(slopeLength);
   const clampedSlope = slope.mul(slopeScale);
   const hasSlope = determinantSize.greaterThan(MIN_DETERMINANT);
   return hasSlope.select(clampedSlope, vec2(0));
-};
+});
 
-const getPointVisibility = (
-  pool: VSMDepthPool,
-  slot: Node<"uint">,
-  texel: Node<"uvec2">,
-  worldY: FloatNode,
-) => {
-  const depthRange = pool.maximumY.sub(pool.minimumY);
-  const pointDepth = pool.maximumY.sub(worldY).div(depthRange);
+const getPointVisibility = Fn<
+  [
+    pool: VSMDepthPool,
+    slot: Node<"uint">,
+    texel: Node<"uvec2">,
+    lightDistance: FloatNode,
+  ],
+  FloatNode
+>(([pool, slot, texel, lightDistance]) => {
+  const depthRange = pool.maximumDistance.sub(pool.minimumDistance);
+  const pointDepth = lightDistance
+    .sub(pool.minimumDistance)
+    .div(depthRange)
+    .min(1);
   const storedDepth = pool.loadDepth(slot, texel);
   return float(pointDepth.lessThanEqual(storedDepth));
-};
+});
 
-const getDitheredSoftLevel = (viewDistance: FloatNode, softness: FloatNode) => {
+const getDitheredSoftLevel = Fn<
+  [viewDistance: FloatNode, softness: FloatNode],
+  Node<"uint">
+>(([viewDistance, softness]) => {
   const softLevel = getSoftReceiverLevel(viewDistance, softness);
   const noise = interleavedGradientNoise(screenCoordinate.xy);
   const ditheredLevel = softLevel.add(noise).floor();
   return uint(ditheredLevel.min(VSM_LEVEL_COUNT - 1));
-};
+});
 
 export class VSMSampler {
   readonly filter = {
@@ -140,10 +153,15 @@ export class VSMSampler {
     this.dynamicPool = dynamicPool;
   }
 
-  resolveVisibility = Fn<[uv: Vec2Node], FloatNode>(([uv]) => {
-    const { depth, worldPosition, viewDistance } = this.getReceiver(uv);
-    const receiverDepth = depth.toVar();
-    const receiverWorldPosition = worldPosition.toVar();
+  resolveVisibility = Fn<
+    [
+      uv: Vec2Node,
+      depth: FloatNode,
+      worldPosition: Node<"vec3">,
+      viewDistance: FloatNode,
+    ],
+    FloatNode
+  >(([uv, depth, worldPosition, viewDistance]) => {
     const receiverViewDistance = viewDistance.toVar();
     const softness = this.getSoftness(uv).toVar();
     const visibility = float(1).toVar();
@@ -151,18 +169,21 @@ export class VSMSampler {
       visibility.assign(this.resolveSoftSurfaces(uv, softness));
     }).Else(() => {
       const shadow = this.computeVisibility(
-        receiverWorldPosition,
-        receiverDepth,
+        worldPosition,
+        depth,
         receiverViewDistance,
         getReceiverLevel(receiverViewDistance),
-        false,
+        { isSoftReceiver: false },
       );
-      visibility.assign(shadow.visibility);
+      visibility.assign(shadow.x);
     });
     return visibility;
   });
 
-  private resolveSoftSurfaces(uv: Vec2Node, softness: FloatNode) {
+  private resolveSoftSurfaces = Fn<
+    [uv: Vec2Node, softness: FloatNode],
+    Node<"float">
+  >(([uv, softness]) => {
     const pixel = uvec2(uv.mul(screenSize).floor()).toVar();
     const depths: FloatNode[] = [];
     for (let sampleIndex = 0; sampleIndex < SCENE_PASS_SAMPLES; sampleIndex++) {
@@ -179,48 +200,51 @@ export class VSMSampler {
     }
     const nearDepth = nearestDepth.toVar();
     const farDepth = farthestDepth.toVar();
-    const near = this.getReceiverAtDepth(uv, nearDepth);
-    const far = this.getReceiverAtDepth(uv, farDepth);
-    const nearWorldPosition = near.worldPosition.toVar();
-    const nearViewDistance = near.viewDistance.toVar();
-    const farWorldPosition = far.worldPosition.toVar();
-    const farViewDistance = far.viewDistance.toVar();
+    const near = this.reconstructReceiver(uv, nearDepth).toVar();
+    const far = this.reconstructReceiver(uv, farDepth).toVar();
+    const nearViewDistance = near.w;
+    const farViewDistance = far.w;
     const middleDepth = nearDepth.add(farDepth).mul(0.5);
     let farCount: FloatNode = float(0);
     for (const depth of depths)
       farCount = farCount.add(float(depth.greaterThan(middleDepth)));
     const farCoverage = farCount.div(SCENE_PASS_SAMPLES).toVar();
     const nearShadow = this.computeVisibility(
-      nearWorldPosition,
+      near.xyz,
       nearDepth,
       nearViewDistance,
       getDitheredSoftLevel(nearViewDistance, softness),
-      true,
-    );
-    const visibility = nearShadow.visibility.toVar();
+      { isSoftReceiver: true },
+    ).toVar();
+    const visibility = nearShadow.x.toVar();
     const surfaceGap = farViewDistance.sub(nearViewDistance);
     const hasFarSurface = surfaceGap.greaterThan(
       nearViewDistance.mul(SURFACE_SPLIT_RATIO),
     );
-    const needsFarSurface = hasFarSurface.and(nearShadow.hasCasters);
+    const needsFarSurface = hasFarSurface.and(nearShadow.y.greaterThan(0));
     If(needsFarSurface, () => {
       const farShadow = this.computeVisibility(
-        farWorldPosition,
+        far.xyz,
         farDepth,
         farViewDistance,
         getDitheredSoftLevel(farViewDistance, softness),
-        true,
+        { isSoftReceiver: true },
       );
-      visibility.assign(mix(visibility, farShadow.visibility, farCoverage));
+      visibility.assign(mix(visibility, farShadow.x, farCoverage));
     });
     return visibility;
-  }
+  });
 
   getReceiver(uv: Vec2Node) {
-    return this.getReceiverAtDepth(uv, this.scene.depth.sample(uv).r);
+    const depth = this.scene.depth.sample(uv).r.toVar();
+    const receiver = this.reconstructReceiver(uv, depth).toVar();
+    return { depth, worldPosition: receiver.xyz, viewDistance: receiver.w };
   }
 
-  private getReceiverAtDepth(uv: Vec2Node, depth: FloatNode) {
+  private reconstructReceiver = Fn<
+    [uv: Vec2Node, depth: FloatNode],
+    Node<"vec4">
+  >(([uv, depth]) => {
     const viewPosition = getViewPosition(
       uv,
       depth,
@@ -229,18 +253,22 @@ export class VSMSampler {
     const worldPosition = this.context.cameraWorldMatrix.mul(
       vec4(viewPosition, 1),
     ).xyz;
-    return { depth, worldPosition, viewDistance: viewPosition.length() };
-  }
+    return vec4(worldPosition, viewPosition.length());
+  });
 
-  getSoftness(uv: Vec2Node) {
+  getSoftness = Fn<[uv: Vec2Node], Node<"float">>(([uv]) => {
     return this.scene.softShadow.sample(uv).r;
-  }
+  });
 
-  sampleSunVisibility(worldPosition: Node<"vec3">, level: Node<"uint">) {
+  sampleSunVisibility = Fn<
+    [worldPosition: Node<"vec3">, level: Node<"uint">],
+    Node<"float">
+  >(([worldPosition, level]) => {
     const lightPosition = getLightPosition(
       worldPosition,
       this.context.lightBasis,
     ).toVar();
+    const lightDistance = worldPosition.dot(this.context.sunDirection).toVar();
     const visibility = float(1).toVar();
     Loop(
       { start: level, end: uint(VSM_LEVEL_COUNT), type: "uint" },
@@ -256,7 +284,7 @@ export class VSMSampler {
               this.staticPool,
               page.slot,
               texel,
-              worldPosition.y,
+              lightDistance,
             ),
           );
           If(page.hasDynamic, () => {
@@ -265,7 +293,7 @@ export class VSMSampler {
                 this.dynamicPool,
                 page.dynamicSlot,
                 texel,
-                worldPosition.y,
+                lightDistance,
               ),
             );
           });
@@ -274,15 +302,19 @@ export class VSMSampler {
       },
     );
     return visibility;
-  }
+  });
 
-  private computeVisibility(
-    worldPosition: Node<"vec3">,
-    sceneDepth: FloatNode,
-    viewDistance: FloatNode,
-    receiverLevel: Node<"uint">,
-    isSoftReceiver: boolean,
-  ) {
+  private computeVisibility = Fn<
+    [
+      worldPosition: Node<"vec3">,
+      sceneDepth: FloatNode,
+      viewDistance: FloatNode,
+      receiverLevel: Node<"uint">,
+      options: { isSoftReceiver: boolean },
+    ],
+    Vec2Node
+  >(([worldPosition, sceneDepth, viewDistance, receiverLevel, options]) => {
+    const { isSoftReceiver } = options;
     const { sunDirection } = this.context;
     const level = receiverLevel.toVar();
     const pageSize = getPageSize(level).toVar();
@@ -291,21 +323,21 @@ export class VSMSampler {
       this.context.lightBasis,
     ).toVar();
     const pagePosition = lightPosition.div(pageSize).toVar();
-    let heightPerPage: Vec2Node = vec2(0);
+    const lightDistance = worldPosition.dot(sunDirection).toVar();
+    let distancePerPage: Vec2Node = vec2(0);
     if (!isSoftReceiver)
-      heightPerPage = getReceiverSlope(lightPosition, worldPosition.y).mul(
+      distancePerPage = getReceiverSlope(lightPosition, lightDistance).mul(
         pageSize,
       );
     const receiverPageSize = getPageSize(getReceiverLevel(viewDistance));
     const receiver = {
-      worldY: worldPosition.y.toVar(),
+      lightDistance,
       texelMeters: receiverPageSize.div(VSM_PAGE_TEXELS).toVar(),
-      heightPerPage: heightPerPage.toVar(),
+      distancePerPage: distancePerPage.toVar(),
     };
     const isShadowReady = this.staticPool.isReady.greaterThan(0);
     const isSurface = sceneDepth.lessThan(1);
-    const isSunUp = sunDirection.y.lessThan(-0.25);
-    const isInside = isShadowReady.and(isSurface).and(isSunUp);
+    const isInside = isShadowReady.and(isSurface);
     const visibility = float(1).toVar();
     const hasCasters = bool(false).toVar();
     If(isInside, () => {
@@ -342,9 +374,9 @@ export class VSMSampler {
               level,
               centerPage,
               receiver,
-            );
-            visibilitySum.addAssign(tap.visibility);
-            weight.addAssign(tap.weight);
+            ).toVar();
+            visibilitySum.addAssign(tap.x);
+            weight.addAssign(tap.y);
           }
         });
       } else {
@@ -380,9 +412,9 @@ export class VSMSampler {
               level,
               centerPage,
               receiver,
-            );
-            visibilitySum.addAssign(tap.visibility);
-            weight.addAssign(tap.weight);
+            ).toVar();
+            visibilitySum.addAssign(tap.x);
+            weight.addAssign(tap.y);
           }
         });
       }
@@ -390,8 +422,8 @@ export class VSMSampler {
         visibility.assign(visibilitySum.div(weight));
       });
     });
-    return { visibility, hasCasters };
-  }
+    return vec2(visibility, float(hasCasters));
+  });
 
   private lookupPage(
     pageCoordinate: Node<"uvec2">,
@@ -405,29 +437,47 @@ export class VSMSampler {
     const isResident = page.isResident.toVar();
     const hasDynamic = page.hasDynamic.toVar();
     const dynamicSlot = page.dynamicSlot.toVar();
-    const hasStaticCasters = this.staticPool.hasCasters(slot);
-    const hasDynamicCasters = hasDynamic.and(
-      this.dynamicPool.hasCasters(dynamicSlot),
-    );
-    const isMissing = isResident.not();
-    const hasCasters = isMissing.or(hasStaticCasters).or(hasDynamicCasters);
     return {
       coordinate: pageCoordinate.toVar(),
       slot,
       isResident,
       hasDynamic,
       dynamicSlot,
-      hasCasters,
+      hasCasters: this.hasPageCasters(
+        slot,
+        dynamicSlot,
+        isResident,
+        hasDynamic,
+      ),
     };
   }
 
-  private sampleTap(
-    pagePosition: Vec2Node,
-    pageOffset: Vec2Node,
-    level: Node<"uint">,
-    centerPage: PageLookup,
-    receiver: Receiver,
-  ) {
+  private hasPageCasters = Fn<
+    [
+      slot: Node<"uint">,
+      dynamicSlot: Node<"uint">,
+      isResident: Node<"bool">,
+      hasDynamic: Node<"bool">,
+    ],
+    Node<"bool">
+  >(([slot, dynamicSlot, isResident, hasDynamic]) => {
+    const hasStaticCasters = this.staticPool.hasCasters(slot);
+    const hasDynamicCasters = hasDynamic.and(
+      this.dynamicPool.hasCasters(dynamicSlot),
+    );
+    return isResident.not().or(hasStaticCasters).or(hasDynamicCasters);
+  });
+
+  private sampleTap = Fn<
+    [
+      pagePosition: Vec2Node,
+      pageOffset: Vec2Node,
+      level: Node<"uint">,
+      centerPage: PageLookup,
+      receiver: Receiver,
+    ],
+    Vec2Node
+  >(([pagePosition, pageOffset, level, centerPage, receiver]) => {
     const halfTexel = 0.5 / VSM_PAGE_TEXELS;
     const tapPosition = pagePosition.add(pageOffset).toVar();
     const pageCoordinate = getPageCoordinate(tapPosition).toVar();
@@ -467,16 +517,15 @@ export class VSMSampler {
       );
     });
     const weight = float(isResident);
-    return { visibility: visibility.mul(weight), weight };
-  }
+    return vec2(visibility.mul(weight), weight);
+  });
 
-  private computePenumbraTexels(
-    pagePosition: Vec2Node,
-    centerPage: PageLookup,
-    receiver: Receiver,
-  ) {
+  private computePenumbraTexels = Fn<
+    [pagePosition: Vec2Node, centerPage: PageLookup, receiver: Receiver],
+    FloatNode
+  >(([pagePosition, centerPage, receiver]) => {
     const pageUv = pagePosition.fract();
-    const heightSum = float(0).toVar();
+    const distanceSum = float(0).toVar();
     const count = float(0).toVar();
     If(centerPage.isResident, () => {
       const blockers = this.searchBlockers(
@@ -484,9 +533,9 @@ export class VSMSampler {
         centerPage.slot,
         pageUv,
         receiver,
-      );
-      heightSum.addAssign(blockers.heightSum);
-      count.addAssign(blockers.count);
+      ).toVar();
+      distanceSum.addAssign(blockers.x);
+      count.addAssign(blockers.y);
     });
     If(centerPage.hasDynamic, () => {
       const blockers = this.searchBlockers(
@@ -494,69 +543,74 @@ export class VSMSampler {
         centerPage.dynamicSlot,
         pageUv,
         receiver,
-      );
-      heightSum.addAssign(blockers.heightSum);
-      count.addAssign(blockers.count);
+      ).toVar();
+      distanceSum.addAssign(blockers.x);
+      count.addAssign(blockers.y);
     });
     const { filter } = this;
-    const averageBlockerHeight = heightSum.div(count.max(1));
-    const sunHeight = this.context.sunDirection.y.abs().max(0.25);
-    const rayDistance = averageBlockerHeight.div(sunHeight);
+    const rayDistance = distanceSum.div(count.max(1));
     const penumbraMeters = rayDistance.mul(filter.lightSize);
     const penumbraTexels = penumbraMeters.div(receiver.texelMeters);
     return penumbraTexels.min(filter.maxSoftness).toVar();
-  }
+  });
 
-  private searchBlockers(
-    layer: VSMDepthPool,
-    slot: Node<"uint">,
-    pageUv: Vec2Node,
-    receiver: Receiver,
-  ) {
-    const minimumHeight = this.getReceiverBias(layer, receiver).mul(2);
-    const depthRange = layer.maximumY.sub(layer.minimumY);
-    let heightSum: FloatNode = float(0);
+  private searchBlockers = Fn<
+    [
+      layer: VSMDepthPool,
+      slot: Node<"uint">,
+      pageUv: Vec2Node,
+      receiver: Receiver,
+    ],
+    Vec2Node
+  >(([layer, slot, pageUv, receiver]) => {
+    const minimumBlockerDistance = this.getReceiverBias(layer, receiver).mul(2);
+    const depthRange = layer.maximumDistance.sub(layer.minimumDistance);
+    let distanceSum: FloatNode = float(0);
     let count: FloatNode = float(0);
     for (const direction of BLOCKER_DIRECTIONS) {
       const texelOffset = direction.mul(this.filter.maxSoftness);
       const texelPosition = pageUv.mul(VSM_PAGE_TEXELS).add(texelOffset);
       const texel = uvec2(texelPosition.clamp(0, VSM_PAGE_TEXELS - 1));
       const depth = layer.loadDepth(slot, texel);
-      const casterHeight = layer.maximumY.sub(depth.mul(depthRange));
+      const casterDistance = depth.mul(depthRange).add(layer.minimumDistance);
       const pageOffset = texelOffset.div(VSM_PAGE_TEXELS);
-      const receiverHeight = this.getReceiverHeight(receiver, pageOffset);
-      const blockerHeight = casterHeight.sub(receiverHeight);
-      const isBlocker = float(blockerHeight.greaterThan(minimumHeight));
-      heightSum = heightSum.add(blockerHeight.mul(isBlocker));
+      const receiverDistance = this.getReceiverDistance(receiver, pageOffset);
+      const blockerDistance = receiverDistance.sub(casterDistance);
+      const isBlocker = float(
+        depth
+          .lessThan(1)
+          .and(blockerDistance.greaterThan(minimumBlockerDistance)),
+      );
+      distanceSum = distanceSum.add(blockerDistance.mul(isBlocker));
       count = count.add(isBlocker);
     }
-    return { heightSum, count };
-  }
+    return vec2(distanceSum, count);
+  });
 
-  private sampleDepth(
-    layer: VSMDepthPool,
-    slot: Node<"uint">,
-    pageUv: Vec2Node,
-    pageOffset: Vec2Node,
-    receiver: Receiver,
-  ) {
-    const receiverHeight = this.getReceiverHeight(receiver, pageOffset);
+  private sampleDepth = Fn<
+    [
+      layer: VSMDepthPool,
+      slot: Node<"uint">,
+      pageUv: Vec2Node,
+      pageOffset: Vec2Node,
+      receiver: Receiver,
+    ],
+    FloatNode
+  >(([layer, slot, pageUv, pageOffset, receiver]) => {
+    const receiverDistance = this.getReceiverDistance(receiver, pageOffset);
     const receiverBias = this.getReceiverBias(layer, receiver);
-    const depthRange = layer.maximumY.sub(layer.minimumY);
-    const biasedHeight = receiverHeight.add(receiverBias);
-    const receiverDepth = layer.maximumY.sub(biasedHeight).div(depthRange);
-    const isAboveMinimum = receiver.worldY.greaterThanEqual(layer.minimumY);
-    const isBelowMaximum = receiver.worldY.lessThanEqual(layer.maximumY);
-    const isInRange = isAboveMinimum.and(isBelowMaximum);
-    const layerVisibility = layer.compareDepth(slot, pageUv, receiverDepth);
-    return isInRange.select(layerVisibility, float(1));
-  }
+    const depthRange = layer.maximumDistance.sub(layer.minimumDistance);
+    const biasedDistance = receiverDistance.sub(receiverBias);
+    const receiverDepth = biasedDistance
+      .sub(layer.minimumDistance)
+      .div(depthRange);
+    return layer.compareDepth(slot, pageUv, receiverDepth);
+  });
 
-  private sampleTent(
-    pagePosition: Vec2Node,
-    centerPage: PageLookup,
-    receiver: Receiver,
-  ) {
+  private sampleTent = Fn<
+    [pagePosition: Vec2Node, centerPage: PageLookup, receiver: Receiver],
+    FloatNode
+  >(([pagePosition, centerPage, receiver]) => {
     const pageUv = pagePosition.fract().toVar();
     const visibility = this.sampleLayerTent(
       this.staticPool,
@@ -575,38 +629,40 @@ export class VSMSampler {
       );
     });
     return visibility;
-  }
+  });
 
-  private sampleLayerTent(
-    pool: VSMDepthPool,
-    slot: Node<"uint">,
-    pageUv: Vec2Node,
-    receiver: Receiver,
-  ) {
+  private sampleLayerTent = Fn<
+    [
+      pool: VSMDepthPool,
+      slot: Node<"uint">,
+      pageUv: Vec2Node,
+      receiver: Receiver,
+    ],
+    FloatNode
+  >(([pool, slot, pageUv, receiver]) => {
     const receiverBias = this.getReceiverBias(pool, receiver);
-    const depthRange = pool.maximumY.sub(pool.minimumY);
-    const biasedHeight = receiver.worldY.add(receiverBias);
-    const receiverDepth = pool.maximumY.sub(biasedHeight).div(depthRange);
-    const depthSlope = receiver.heightPerPage.negate().div(depthRange);
-    const isAboveMinimum = receiver.worldY.greaterThanEqual(pool.minimumY);
-    const isBelowMaximum = receiver.worldY.lessThanEqual(pool.maximumY);
-    const isInRange = isAboveMinimum.and(isBelowMaximum);
-    const layerVisibility = pool.compareDepthTent(
-      slot,
-      pageUv,
-      receiverDepth,
-      depthSlope,
-    );
-    return isInRange.select(layerVisibility, float(1));
-  }
+    const depthRange = pool.maximumDistance.sub(pool.minimumDistance);
+    const biasedDistance = receiver.lightDistance.sub(receiverBias);
+    const receiverDepth = biasedDistance
+      .sub(pool.minimumDistance)
+      .div(depthRange);
+    const depthSlope = receiver.distancePerPage.div(depthRange);
+    return pool.compareDepthTent(slot, pageUv, receiverDepth, depthSlope);
+  });
 
-  private getReceiverHeight(receiver: Receiver, pageOffset: Vec2Node) {
-    return receiver.worldY.add(receiver.heightPerPage.dot(pageOffset));
-  }
+  private getReceiverDistance = Fn<
+    [receiver: Receiver, pageOffset: Vec2Node],
+    FloatNode
+  >(([receiver, pageOffset]) => {
+    return receiver.lightDistance.add(receiver.distancePerPage.dot(pageOffset));
+  });
 
-  private getReceiverBias(layer: VSMDepthPool, receiver: Receiver) {
+  private getReceiverBias = Fn<
+    [layer: VSMDepthPool, receiver: Receiver],
+    FloatNode
+  >(([layer, receiver]) => {
     const texelBias = receiver.texelMeters.mul(layer.depthBiasTexels);
-    const slopeBias = receiver.heightPerPage.length().div(VSM_PAGE_TEXELS);
+    const slopeBias = receiver.distancePerPage.length().div(VSM_PAGE_TEXELS);
     return texelBias.add(slopeBias);
-  }
+  });
 }

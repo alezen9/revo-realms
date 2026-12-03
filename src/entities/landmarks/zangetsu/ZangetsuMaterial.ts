@@ -1,9 +1,9 @@
 import { normalMap, texture, uv } from "three/tsl";
 import { assets } from "../../../systems";
-import { VSMReceiverStandardMaterial } from "../../../systems/vsm/VSMReceiverMaterials";
+import { RevoStandardMaterial } from "../../../systems/lighting/RevoStandardMaterial";
 import { uniforms } from "./zangetsuConfig";
 
-export class ZangetsuMaterial extends VSMReceiverStandardMaterial {
+export class ZangetsuMaterial extends RevoStandardMaterial {
   constructor() {
     super();
     const diffuse = texture(assets.resources.zangetsuDiffuse, uv());

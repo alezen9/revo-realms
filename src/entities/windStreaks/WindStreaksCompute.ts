@@ -57,12 +57,12 @@ export class WindStreaksCompute {
   constructor() {
     this.data1.value.name = "windStreaks.streaks";
     this.data2.value.name = "windStreaks.spinePoints";
-    this.computeUpdate = Fn(this.updateStreaks)().compute(STREAK_COUNT, [
+    this.computeUpdate = this.updateStreaks().compute(STREAK_COUNT, [
       STREAK_WORKGROUP_SIZE,
     ]);
   }
 
-  private updateStreaks = () => {
+  private updateStreaks = Fn(() => {
     const streakIndex = float(instanceIndex);
     const seed = hash(streakIndex);
     const variation = streakIndex.mul(HEIGHT_SEQUENCE_STEP).fract();
@@ -110,7 +110,7 @@ export class WindStreaksCompute {
         .element(baseIndex.add(float(i)))
         .assign(vec4(position, visibility));
     });
-  };
+  });
 }
 
 const getWindSide = Fn(() =>

@@ -50,17 +50,14 @@ export class WindParticlesCompute {
     const maxTerrainHeight = Math.ceil(assets.resources.heightmap.userData.max);
     this.maxTerrainHeight = float(maxTerrainHeight);
     const workgroup = [WORKGROUP_SIZE];
-    this.computeInit = Fn(this.initParticles)().compute(
-      PARTICLE_COUNT,
-      workgroup,
-    );
-    this.computeUpdate = Fn(this.updateParticles)().compute(
+    this.computeInit = this.initParticles().compute(PARTICLE_COUNT, workgroup);
+    this.computeUpdate = this.updateParticles().compute(
       PARTICLE_COUNT,
       workgroup,
     );
   }
 
-  private initParticles = () => {
+  private initParticles = Fn(() => {
     const data = this.data1.element(instanceIndex);
     const particleIndex = float(instanceIndex);
     const row = floor(particleIndex.div(PARTICLES_PER_SIDE));
@@ -84,9 +81,9 @@ export class WindParticlesCompute {
     const age = seed.mul(PARTICLE_LIFETIME + RESPAWN_DELAY).sub(RESPAWN_DELAY);
 
     data.assign(vec4(offsetX, spawnHeight, offsetZ, age));
-  };
+  });
 
-  private updateParticles = () => {
+  private updateParticles = Fn(() => {
     const data = this.data1.element(instanceIndex);
     const particleIndex = float(instanceIndex);
     const seed = hash(particleIndex);
@@ -193,5 +190,5 @@ export class WindParticlesCompute {
         vec4(spawnPosition.x, spawnHeight, spawnPosition.y, respawnAge),
       );
     });
-  };
+  });
 }

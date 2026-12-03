@@ -1,12 +1,13 @@
 import { type Camera, Frustum, Matrix4, Mesh, type Scene } from "three";
 import {
+  type Node,
   NodeFrame,
   type PassNode,
   type Renderer,
   type TextureNode,
   type WebGPURenderer,
 } from "three/webgpu";
-import { mix, pass, screenUV, texture, vec4 } from "three/tsl";
+import { Fn, mix, pass, screenUV, texture, vec4 } from "three/tsl";
 
 export class WaterPass {
   private passNode: PassNode;
@@ -51,10 +52,10 @@ export class WaterPass {
     );
   }
 
-  apply(sceneColor: TextureNode) {
+  apply = Fn<[sceneColor: TextureNode], Node<"vec4">>(([sceneColor]) => {
     const water = this.water.sample(screenUV);
     return mix(sceneColor.sample(screenUV), vec4(water.rgb, 1), water.a);
-  }
+  });
 
   compileAsync(renderer: Renderer) {
     return this.passNode.compileAsync(renderer);

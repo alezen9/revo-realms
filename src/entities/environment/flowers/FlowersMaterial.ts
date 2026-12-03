@@ -1,5 +1,6 @@
 import {
   float,
+  Fn,
   hash,
   instanceIndex,
   mix,
@@ -36,16 +37,17 @@ export class FlowersMaterial extends WireframeBasicMaterial {
 
     const flowerIndex = flowersCompute.data2.element(instanceIndex);
     const gust = flowersCompute.data3.element(instanceIndex);
+    const data = flowersCompute.data1.element(flowerIndex);
     const rand2 = hash(flowerIndex.add(33.87));
     this.positionNode = getFlowerLocalPosition(
-      flowersCompute,
+      data,
       flowerIndex,
       positionLocal,
       gust,
     );
 
     const flower = texture(assets.resources.edelweiss, uv());
-    const species = getSpecies(flowersCompute.data1.element(flowerIndex));
+    const species = getSpecies(data);
     const speciesColor = mix(
       mix(
         mix(uniforms.uColor1, uniforms.uColor2, step(0.5, species)),
@@ -57,17 +59,14 @@ export class FlowersMaterial extends WireframeBasicMaterial {
     );
     const tint = speciesColor.mul(mix(0.85, 1.05, rand2));
     const flowerColor = tint.mul(flower.rgb).mul(uniforms.uBrightness);
-    this.colorNode = flowerColor;
-
     const hemiRadiance = lighting.uHemiSkyColor.rgb.add(
       lighting.uHemiGroundColor.rgb,
     );
     const ambientRadiance = hemiRadiance.mul(lighting.uHemiIntensity.mul(0.5));
-    const sunRadiance = lighting.uSunRadiance.rgb;
-    const totalRadiance = sunRadiance.add(ambientRadiance).max(0.0001);
-    const directFraction = sunRadiance.div(totalRadiance);
+    const sunLight = flowerColor.mul(lighting.uSunRadiance.rgb.mul(0.65));
+    this.colorNode = flowerColor.mul(ambientRadiance).add(sunLight);
     this.mrtNode = mrt({
-      directSun: vec4(flowerColor.mul(directFraction), 1),
+      directSun: vec4(sunLight, 1),
       softShadow: vec4(1),
     });
 
@@ -77,13 +76,15 @@ export class FlowersMaterial extends WireframeBasicMaterial {
   }
 }
 
-const getFlowerLocalPosition = (
-  flowersCompute: FlowersCompute,
-  flowerIndex: Node<"uint">,
-  sourcePosition: Node<"vec3">,
-  gust: Node<"float">,
-) => {
-  const data = flowersCompute.data1.element(flowerIndex);
+const getFlowerLocalPosition = Fn<
+  [
+    data: Node<"vec4">,
+    flowerIndex: Node<"uint">,
+    sourcePosition: Node<"vec3">,
+    gust: Node<"float">,
+  ],
+  Node<"vec3">
+>(([data, flowerIndex, sourcePosition, gust]) => {
   const grassScale = getGrassScale(data);
   const noise = getNoise(data);
   const x = data.x;
@@ -135,4 +136,4 @@ const getFlowerLocalPosition = (
     .mul(grassScale);
   const flowerBase = vec3(x, y.add(baseHeight), z);
   return sourcePosition.mul(scale).add(flowerBase).add(swayOffset);
-};
+});

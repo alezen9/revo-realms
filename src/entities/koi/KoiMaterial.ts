@@ -8,12 +8,12 @@ import {
   uv,
   vec3,
 } from "three/tsl";
-import { VSMReceiverLambertMaterial } from "../../systems/vsm/VSMReceiverMaterials";
+import { RevoLambertMaterial } from "../../systems/lighting/RevoLambertMaterial";
 import { config, uniforms } from "./koiConfig";
 
 const { CRUISE_SWING, BODY_WAVE } = config;
 
-export class KoiMaterial extends VSMReceiverLambertMaterial {
+export class KoiMaterial extends RevoLambertMaterial {
   readonly uSwimPhase = uniform(0);
   readonly uSwing = uniform(CRUISE_SWING);
   readonly uCurvature = uniform(0);

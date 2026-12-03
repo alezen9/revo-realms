@@ -30,17 +30,17 @@ export class CampfireFireCompute {
   readonly computeUpdate;
 
   constructor() {
-    this.computeInit = Fn(this.initSparks)().compute(COUNT);
-    this.computeUpdate = Fn(this.updateParticles)().compute(COUNT);
+    this.computeInit = this.initSparks().compute(COUNT);
+    this.computeUpdate = this.updateParticles().compute(COUNT);
   }
 
-  private initSparks = () => {
+  private initSparks = Fn(() => {
     const sparkRoll = hash(instanceIndex.add(12345));
     const isSpark = step(1 - SPARK_SHARE, sparkRoll);
     this.data2.element(instanceIndex).assign(isSpark);
-  };
+  });
 
-  private updateParticles = () => {
+  private updateParticles = Fn(() => {
     const isSpark = this.data2.element(instanceIndex);
 
     const randomSeed = hash(instanceIndex);
@@ -89,5 +89,5 @@ export class CampfireFireCompute {
     const alpha = fadeIn.mul(fadeOut);
 
     this.data1.element(instanceIndex).assign(vec4(x, y, z, alpha));
-  };
+  });
 }
