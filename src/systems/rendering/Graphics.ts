@@ -8,6 +8,7 @@ import { type EventBus } from "../events/EventBus";
 import type { Stage } from "../scene/Stage";
 import { ComputeTask } from "./ComputeTask";
 import type { Sizes } from "../../Game";
+import type { Rain } from "../../entities/rain/Rain";
 
 type CreateComputeTaskOptions = {
   label: string;
@@ -92,6 +93,10 @@ export class Graphics {
     return this.framePipeline.mainSceneDepthNode;
   }
 
+  get mainSceneWaterNode() {
+    return this.framePipeline.mainSceneWaterNode;
+  }
+
   get vsmPass() {
     return this.framePipeline.vsmPass;
   }
@@ -113,6 +118,10 @@ export class Graphics {
 
   setWaterSimulation(render: VoidFunction) {
     this.framePipeline.setWaterSimulation(render);
+  }
+
+  setRain(rain: Rain) {
+    this.framePipeline.setRain(rain);
   }
 
   render() {

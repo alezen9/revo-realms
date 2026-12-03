@@ -1,0 +1,186 @@
+import { DoubleSide, Vector2 } from "three";
+import { NodeMaterial, type TextureNode } from "three/webgpu";
+import {
+  attribute,
+  cameraFar,
+  cameraNear,
+  cameraPosition,
+  Discard,
+  float,
+  Fn,
+  If,
+  mix,
+  perspectiveDepthToViewZ,
+  positionGeometry,
+  positionView,
+  positionWorld,
+  screenSize,
+  screenUV,
+  smoothstep,
+  texture,
+  uniform,
+  uv,
+  varyingProperty,
+  vec3,
+  vec4,
+} from "three/tsl";
+import { assets, lighting } from "../../systems";
+import {
+  computeMapUvByPosition,
+  sampleTerrainHeight,
+} from "../environment/terrain";
+
+const FIELD_RADIUS = 24;
+const FALL_HEIGHT = 18;
+
+export const createRainUniforms = () => ({
+  uElapsed: uniform(0),
+  uBend: uniform(new Vector2()),
+  uHasWater: uniform(false),
+});
+
+export class RainMaterial extends NodeMaterial {
+  private fade = varyingProperty("float");
+  private water = varyingProperty("float");
+
+  constructor(
+    private uniforms: ReturnType<typeof createRainUniforms>,
+    private sceneDepth: TextureNode,
+    private waterCoverage: TextureNode,
+    private waterHeight: number,
+    private isImpact: boolean,
+  ) {
+    super();
+    this.transparent = true;
+    this.depthWrite = false;
+    this.depthTest = false;
+    this.side = DoubleSide;
+    this.forceSinglePass = true;
+    this.toneMapped = false;
+
+    this.positionNode = this.position();
+
+    this.fragmentNode = this.shade();
+  }
+
+  private position = Fn(() => {
+    const seed = attribute<"vec4">("rainSeed");
+    const lengthSeed = attribute<"float">("rainLength");
+    const { uElapsed, uBend } = this.uniforms;
+    const diameter = 2 * FIELD_RADIUS;
+    const cameraXZ = cameraPosition.xz;
+    const relative = seed.xy
+      .mul(diameter)
+      .sub(cameraXZ)
+      .add(FIELD_RADIUS)
+      .div(diameter)
+      .fract()
+      .mul(diameter)
+      .sub(FIELD_RADIUS)
+      .toVar();
+    const landingXZ = cameraXZ.add(relative).toVar();
+    const mapUv = computeMapUvByPosition(landingXZ);
+    const groundHeight = sampleTerrainHeight(landingXZ).toVar();
+    const waterMask = texture(assets.resources.terrainMasks, mapUv).level(
+      float(0),
+    ).b;
+    const isWater = waterMask
+      .greaterThan(0.5)
+      .and(groundHeight.lessThan(this.waterHeight));
+    const landingY = isWater.select(this.waterHeight, groundHeight);
+    const distanceFade = float(1).sub(
+      smoothstep(15, FIELD_RADIUS, relative.length()),
+    );
+    const speed = mix(5.5, 10.5, seed.w).toVar();
+    const phase = uElapsed
+      .mul(speed)
+      .div(FALL_HEIGHT)
+      .add(seed.z)
+      .fract()
+      .toVar();
+    const style = mix(0.65, 1, lengthSeed);
+    this.fade.assign(distanceFade.mul(style));
+
+    if (this.isImpact) {
+      const age = phase.mul(FALL_HEIGHT).div(speed);
+      const lifetime = isWater.select(0.38, 0.18);
+      const progress = age.div(lifetime).clamp().toVar();
+      const radius = mix(0.035, isWater.select(0.22, 0.11), progress);
+      const xz = landingXZ.add(positionGeometry.xy.mul(radius.mul(2)));
+      const lift = isWater.select(0.02, 0.04);
+      this.water.assign(isWater.select(1, 0));
+      this.fade.mulAssign(
+        smoothstep(0, 0.1, progress).mul(
+          float(1).sub(smoothstep(0.12, 1, progress)),
+        ),
+      );
+      return vec3(xz.x, landingY.add(lift), xz.y);
+    }
+
+    const height = float(1).sub(phase).mul(FALL_HEIGHT);
+    const xz = landingXZ.sub(uBend.mul(height));
+    const head = vec3(xz.x, landingY.add(height), xz.y).toVar();
+    const up = vec3(uBend.x.negate(), 1, uBend.y.negate()).normalize();
+    const toCamera = cameraPosition.sub(head).toVar();
+    const side = up.cross(toCamera).toVar();
+    const sideAxis = side.div(side.length().max(0.0001));
+    const distance = toCamera.length().toVar();
+    const width = mix(0.012, 0.026, lengthSeed).mul(distance.div(11).min(1));
+    const quadWidth = width.max(distance.div(screenSize.y).mul(1.7)).toVar();
+    const length = mix(0.16, 0.56, lengthSeed)
+      .mul(mix(0.88, 1.12, seed.w))
+      .mul(distance.div(21).min(1));
+    const respawnFade = smoothstep(0, 0.08, phase);
+    const nearFade = smoothstep(0.35, 1.75, distance);
+    this.fade.mulAssign(respawnFade.mul(nearFade).mul(width.div(quadWidth)));
+    return head
+      .add(sideAxis.mul(positionGeometry.x.mul(quadWidth)))
+      .add(up.mul(positionGeometry.y.add(0.5).mul(length)));
+  });
+
+  private shade = Fn(() => {
+    const coords = uv();
+    const alpha = this.fade.mul(0.66).toVar();
+
+    if (this.isImpact) {
+      const radius = coords.sub(0.5).length().mul(2);
+      const ring = float(1).sub(
+        smoothstep(0.035, 0.24, radius.sub(0.72).abs()),
+      );
+      alpha.mulAssign(ring.mul(mix(0.32, 0.68, this.water)));
+    } else {
+      const across = coords.x.mul(2).sub(1).abs();
+      const taper = mix(1, 0.28, coords.y);
+      const edge = float(1).sub(smoothstep(0.05, taper, across));
+      const tail = float(1).sub(smoothstep(0.08, 1, coords.y));
+      alpha.mulAssign(edge.mul(tail).mul(smoothstep(0, 0.12, coords.y)));
+    }
+
+    Discard(alpha.lessThan(0.001));
+    const opaqueDepth = perspectiveDepthToViewZ(
+      this.sceneDepth.sample(screenUV).r,
+      cameraNear,
+      cameraFar,
+    ).negate();
+    const gap = opaqueDepth.add(positionView.z);
+    const depthFade = this.isImpact
+      ? smoothstep(-0.02, 0.06, gap)
+      : smoothstep(0, 0.13, gap);
+    alpha.mulAssign(depthFade);
+
+    const isAcrossWater = cameraPosition.y
+      .sub(this.waterHeight)
+      .mul(positionWorld.y.sub(this.waterHeight))
+      .lessThan(0);
+    If(this.uniforms.uHasWater.and(isAcrossWater), () => {
+      alpha.mulAssign(
+        float(1).sub(this.waterCoverage.sample(screenUV).level(float(0)).a),
+      );
+    });
+
+    const sky = lighting.uHemiSkyColor.rgb.mul(lighting.uHemiIntensity);
+    const sun = lighting.uSunRadiance.rgb;
+    const color = sky.mul(1.65).add(sun.mul(0.32));
+    return vec4(color, alpha);
+  });
+}

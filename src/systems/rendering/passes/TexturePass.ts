@@ -34,7 +34,7 @@ export class TexturePass {
     return texture(this.renderTarget.texture);
   }
 
-  render(material = this.material) {
+  render(material = this.material, overlay?: VoidFunction) {
     this.quad.material = material;
     this.renderer.getDrawingBufferSize(this.drawingBufferSize);
     const width = Math.max(
@@ -49,7 +49,19 @@ export class TexturePass {
     this.size.set(width, height);
     const previousRenderTarget = this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(this.renderTarget);
-    this.quad.render(this.renderer);
-    this.renderer.setRenderTarget(previousRenderTarget);
+    try {
+      this.quad.render(this.renderer);
+      if (overlay) {
+        const { autoClear } = this.renderer;
+        this.renderer.autoClear = false;
+        try {
+          overlay();
+        } finally {
+          this.renderer.autoClear = autoClear;
+        }
+      }
+    } finally {
+      this.renderer.setRenderTarget(previousRenderTarget);
+    }
   }
 }

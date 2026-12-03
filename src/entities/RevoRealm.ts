@@ -16,6 +16,8 @@ import { Lake } from "./lake/Lake";
 import { DragonBalls } from "./dragonBalls/DragonBalls";
 import { Campfire } from "./landmarks/campfire/Campfire";
 import { FootballPitch } from "./landmarks/footballPitch/FootballPitch";
+import { Rain } from "./rain/Rain";
+import { graphics } from "../systems";
 
 export class RevoRealm {
   constructor() {
@@ -34,7 +36,13 @@ export class RevoRealm {
     new DragonBalls();
     new GokuStatue();
     new Expedition33Flag();
-    new Lake();
+    const lake = new Lake();
+    const rain = new Rain(
+      graphics.mainSceneDepthNode,
+      graphics.mainSceneWaterNode,
+      lake.surfaceHeight,
+    );
+    graphics.setRain(rain);
     new Campfire();
     new FootballPitch();
   }

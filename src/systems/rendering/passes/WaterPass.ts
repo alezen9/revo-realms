@@ -10,8 +10,8 @@ import {
 import { Fn, mix, pass, screenUV, texture, vec4 } from "three/tsl";
 
 export class WaterPass {
+  readonly output: TextureNode;
   private passNode: PassNode;
-  private water: TextureNode;
   private frame = new NodeFrame();
   private frustum = new Frustum();
   private projectionView = new Matrix4();
@@ -23,7 +23,7 @@ export class WaterPass {
   ) {
     this.passNode = pass(scene, camera, { samples: 0, depthBuffer: false });
     this.passNode.name = "Water";
-    this.water = texture(this.passNode.getTexture("output"));
+    this.output = texture(this.passNode.getTexture("output"));
     this.frame.renderer = renderer;
   }
 
@@ -53,7 +53,7 @@ export class WaterPass {
   }
 
   apply = Fn<[sceneColor: TextureNode], Node<"vec4">>(([sceneColor]) => {
-    const water = this.water.sample(screenUV);
+    const water = this.output.sample(screenUV);
     return mix(sceneColor.sample(screenUV), vec4(water.rgb, 1), water.a);
   });
 

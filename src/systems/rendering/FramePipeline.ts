@@ -26,6 +26,7 @@ import { TexturePass } from "./passes/TexturePass";
 import { ACESToneMappingPass } from "./passes/ACESToneMappingPass";
 import { WaterPass } from "./passes/WaterPass";
 import type { Atmosphere } from "../atmosphere/Atmosphere";
+import type { Rain } from "../../entities/rain/Rain";
 
 const BLOOM_OPTIONS = {
   strength: 0.8,
@@ -40,6 +41,7 @@ export class FramePipeline extends RenderPipeline {
   private waterPass: WaterPass;
   private shadowedScene: TextureNode;
   private renderWaterSimulation?: VoidFunction;
+  private rain?: Rain;
   private hdrPass: TexturePass;
   private dualKawaseBloomPass: DualKawaseBloomPass;
   private acesToneMappingPass: ACESToneMappingPass;
@@ -115,7 +117,12 @@ export class FramePipeline extends RenderPipeline {
       .pipe(volumetricLight)
       .pipe({
         apply: (color) => this.hdrPass.apply(color),
-        render: () => this.hdrPass.render(isLakeVisible ? undefined : dryHdr),
+        render: () => {
+          const material = isLakeVisible ? undefined : dryHdr;
+          if (!this.rain?.isVisible) return this.hdrPass.render(material);
+          this.rain.setWaterVisible(isLakeVisible);
+          this.hdrPass.render(material, this.renderRain);
+        },
       })
       .pipe(this.dualKawaseBloomPass)
       .pipe(this.acesToneMappingPass);
@@ -155,6 +162,7 @@ export class FramePipeline extends RenderPipeline {
 
   private onEngineUpdate = ({ delta }: { delta: number }) => {
     this.atmosphere.update(delta);
+    this.rain?.update(delta);
     const { saturation } = this.acesToneMappingPass;
     if (saturation.value === this.saturationTarget) return;
     const t = 1 - Math.exp(-this.saturationLerpSpeed * delta);
@@ -221,6 +229,15 @@ export class FramePipeline extends RenderPipeline {
     this.renderWaterSimulation = render;
   }
 
+  setRain(rain: Rain) {
+    this.rain = rain;
+  }
+
+  private renderRain = () => {
+    if (!this.rain) return;
+    this.renderer.render(this.rain.scene, this.stage.renderCamera);
+  };
+
   async compileAsync() {
     this.atmosphere.renderLuts();
     await this.scenePass.compileAsync(this.renderer);
@@ -233,6 +250,10 @@ export class FramePipeline extends RenderPipeline {
 
   get mainSceneDepthNode() {
     return this.scenePass.depth;
+  }
+
+  get mainSceneWaterNode() {
+    return this.waterPass.output;
   }
 
   render() {
