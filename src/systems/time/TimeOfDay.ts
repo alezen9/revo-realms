@@ -2,7 +2,7 @@ export const HOURS_PER_DAY = 24;
 const SECONDS_PER_HOUR = 60;
 
 export class TimeOfDay {
-  private currentHour = 6 + 27 / 60;
+  private currentHour = 6 + 10 / 60;
   isRunning = false;
 
   get hour() {

@@ -22,7 +22,7 @@ export class Lighting {
     sunTint: new Color(0xffffff),
     skyTint: new Color(0xffffff),
     groundTint: new Color(0xffffff),
-    isBackgroundEnabled: true,
+    isBackgroundEnabled: false,
   };
   private skyBackground: Node | null = null;
 
