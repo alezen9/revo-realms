@@ -1,8 +1,16 @@
 <script lang="ts">
 	import { onMount } from "svelte"
 	import Button from "./Button.svelte"
-	import { sound, eventBus, gameClock } from "../../systems"
+	import type { EventBus } from "../../app/EventBus"
+	import type { GameClock } from "../../app/GameClock"
+	import type { Sound } from "../../audio/Sound"
 	import CreditsDialog from "./CreditsDialog.svelte"
+
+	const { eventBus, gameClock, sound }: {
+		eventBus: EventBus
+		gameClock: GameClock
+		sound: Sound
+	} = $props()
 
 	let isAudioActive = $state(false)
 	let isAudioReady = $state(false)

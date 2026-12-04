@@ -1,0 +1,164 @@
+import { GpuResources } from "../../../rendering/gpu/GpuResources";
+import type { Assets } from "../../../assets/Assets";
+import type { Graphics } from "../../../rendering/Graphics";
+import type { Wind } from "../../Wind";
+import type { Stage } from "../../../rendering/scene/Stage";
+import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
+import type { Physics } from "../../../physics/Physics";
+import { InstancedMesh, MathUtils, type Mesh } from "three";
+
+import { SpruceTreeColliders } from "./SpruceTreeColliders";
+import { SpruceTreesCompute } from "./SpruceTreesCompute";
+import { canopySway, spruceShadowConfig, uniforms } from "./spruceTreesConfig";
+import { debugSpruceTrees } from "./spruceTreesDebug";
+import {
+  SpruceTreesBarkMaterial,
+  SpruceTreesCanopyMaterial,
+} from "./SpruceTreesMaterial";
+
+const WIND_RESPONSE = 8;
+const barkShadow = { depthBias: spruceShadowConfig.barkBiasMeters };
+const canopyShadow = { depthBias: spruceShadowConfig.canopyBiasMeters };
+
+type SpruceTreesDependencies = {
+  assets: Assets;
+  graphics: Graphics;
+  wind: Wind;
+  stage: Stage;
+  debugPanel: DebugPanel;
+  physicsWorld: Physics;
+};
+
+export class SpruceTrees {
+  private readonly disposers: VoidFunction[] = [];
+
+  readonly colliders: SpruceTreeColliders;
+  private compute: SpruceTreesCompute;
+
+  private readonly wind: Wind;
+
+  constructor({
+    assets,
+    graphics,
+    wind,
+    stage,
+    debugPanel,
+    physicsWorld,
+  }: SpruceTreesDependencies) {
+    this.wind = wind;
+
+    const { spruceModel } = assets.resources;
+    const { sprucePlacements } = assets.resources;
+    const canopy = assets.getMesh("spruce-canopy", spruceModel);
+    const bark = assets.getMesh("spruce-bark", spruceModel);
+    const collider = assets.getObject("spruce-capsule-collider", spruceModel);
+    const { buffer, byteOffset, byteLength } = sprucePlacements;
+    const matrices = new Float32Array(buffer, byteOffset, byteLength / 4);
+
+    this.compute = new SpruceTreesCompute(stage, matrices, bark, canopy);
+    const computeTask = graphics.createComputeTask({
+      label: "Spruce trees",
+      resources: new GpuResources(
+        this.compute.placements,
+        this.compute.visibleMatrices,
+        this.compute.drawArgumentsAttribute,
+      ),
+      update: [
+        this.compute.computeResetInstanceCounts,
+        this.compute.computeCull,
+      ],
+    });
+
+    this.disposers.push(
+      graphics.scheduleComputeTask(computeTask, { phase: "visibility" }),
+    );
+
+    const barkMaterial = new SpruceTreesBarkMaterial(
+      graphics.atmosphere,
+      assets.resources.spruceBarkDiffuse,
+      assets.resources.spruceBarkNormal,
+    );
+    const canopyMaterial = new SpruceTreesCanopyMaterial(
+      graphics.atmosphere,
+      assets.resources.spruceCanopyDiffuse,
+    );
+    const barkMesh = this.createInstancedMesh(bark, barkMaterial, 0);
+    const canopyMesh = this.createInstancedMesh(canopy, canopyMaterial, 1);
+    this.disposers.push(barkMesh.dispose.bind(barkMesh));
+    this.disposers.push(canopyMesh.dispose.bind(canopyMesh));
+    this.disposers.push(barkMaterial.dispose.bind(barkMaterial));
+    stage.mainScene.add(barkMesh);
+    this.disposers.push(barkMesh.removeFromParent.bind(barkMesh));
+    this.disposers.push(
+      graphics.registerMesh(barkMesh, {
+        id: "spruce-bark",
+        placements: this.compute.placements,
+        ...barkShadow,
+      }),
+    );
+    this.disposers.push(canopyMaterial.dispose.bind(canopyMaterial));
+    stage.mainScene.add(canopyMesh);
+    this.disposers.push(canopyMesh.removeFromParent.bind(canopyMesh));
+    this.disposers.push(
+      graphics.registerMesh(canopyMesh, {
+        id: "spruce-canopy",
+        placements: this.compute.placements,
+        castsShadow: true,
+        ...canopyShadow,
+        opacityNode: canopyMaterial.shadowOpacity,
+      }),
+    );
+
+    this.colliders = new SpruceTreeColliders(
+      physicsWorld,
+      collider.matrix,
+      matrices,
+    );
+    this.disposers.push(this.colliders.dispose);
+
+    const folder = debugSpruceTrees(
+      graphics,
+      debugPanel,
+      barkShadow,
+      canopyShadow,
+    );
+    this.disposers.push(folder.dispose.bind(folder));
+  }
+
+  dispose() {
+    for (const dispose of this.disposers.reverse()) dispose();
+    this.disposers.length = 0;
+  }
+
+  private createInstancedMesh(
+    part: Mesh,
+    material: SpruceTreesBarkMaterial | SpruceTreesCanopyMaterial,
+    draw: number,
+  ) {
+    const { geometry } = part;
+    const mesh = new InstancedMesh(geometry, material, 0);
+    mesh.instanceMatrix = this.compute.visibleMatrices;
+    mesh.count = this.compute.visibleMatrices.count;
+    mesh.frustumCulled = false;
+    const drawArgumentsOffset = this.compute.getDrawArgumentsOffset(draw);
+    geometry.setIndirect(
+      this.compute.drawArgumentsAttribute,
+      drawArgumentsOffset,
+    );
+    return mesh;
+  }
+
+  update = (delta: number) => {
+    const { value: canopyWind } = uniforms.uCanopyWind;
+    const { value: direction } = this.wind.uDirection;
+    const { value: intensity } = this.wind.uIntensityDirectional;
+    const targetX = direction.x * intensity;
+    const targetZ = direction.y * intensity;
+    const windX = MathUtils.damp(canopyWind.x, targetX, WIND_RESPONSE, delta);
+    const windZ = MathUtils.damp(canopyWind.y, targetZ, WIND_RESPONSE, delta);
+    canopyWind.set(windX, windZ);
+
+    const windSpeedup = 1 + intensity * canopySway.windSpeedup;
+    uniforms.uCanopySwayPhase.value += canopySway.speed * windSpeedup * delta;
+  };
+}

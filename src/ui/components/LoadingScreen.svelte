@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onMount } from "svelte"
 	import { fade } from "svelte/transition"
-	import { eventBus } from "../../systems"
-	import type { LoadingFailure } from "../../systems/events/EventBus"
+	import type { EventBus, LoadingFailure } from "../../app/EventBus"
+
+	const { eventBus }: { eventBus: EventBus } = $props()
 
 	let progress = $state(0)
 	let failure = $state<LoadingFailure | null>(null)

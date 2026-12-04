@@ -1,9 +1,12 @@
 <script lang="ts">
 	import { onMount } from "svelte"
-	import { eventBus } from "../../systems"
-	import { realmConfig } from "../../entities/realmConfig"
+	import { MathUtils } from "three"
+	import type { EventBus } from "../../app/EventBus"
+	import { realmConfig } from "../../world/realmConfig"
 	import compassUrl from "/textures/hud/compass.webp?url"
 	import arrowUrl from "/textures/hud/compassArrow.webp?url"
+
+	const { eventBus }: { eventBus: EventBus } = $props()
 
 	let opacity = $state(0)
 	let arrowYaw = $state(0)
@@ -12,22 +15,22 @@
 
 	const unwrapAngle = (prev: number, next: number) => {
 		const diff = next - prev
-		return prev + (((diff + Math.PI) % (2 * Math.PI)) - Math.PI)
+		return prev + MathUtils.euclideanModulo(diff + Math.PI, 2 * Math.PI) - Math.PI
 	}
 
 	onMount(() => {
 		let relativeAngle = 0
 
-		const unsubscribe = eventBus.on("engine-render-update-throttle-16x", ({ player }) => {
-			const isFarX = Math.abs(player.position.x) > distanceThreshold
-			const isFarZ = Math.abs(player.position.z) > distanceThreshold
+		const unsubscribe = eventBus.on("game-player-pose", (x, z, yaw) => {
+			const isFarX = Math.abs(x) > distanceThreshold
+			const isFarZ = Math.abs(z) > distanceThreshold
 			const isFar = isFarX || isFarZ
 
 			opacity = isFar ? 0.65 : 0
 			if (!isFar) return
 
-			const angleToCenter = Math.atan2(-player.position.x, -player.position.z)
-			relativeAngle = unwrapAngle(relativeAngle, angleToCenter - player.yaw)
+			const angleToCenter = Math.atan2(-x, -z)
+			relativeAngle = unwrapAngle(relativeAngle, angleToCenter - yaw)
 			arrowYaw = -relativeAngle
 		})
 

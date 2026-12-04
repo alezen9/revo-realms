@@ -7,23 +7,32 @@
 	import WindIcon from "./components/WindIcon.svelte"
 	import RadialMenu from "./components/RadialMenu.svelte"
 	import WipBadge from "./components/WipBadge.svelte"
+	import type { EventBus } from "../app/EventBus"
+	import type { GameClock } from "../app/GameClock"
+	import type { Landmarks } from "../world/Landmarks"
+	import type { Sound } from "../audio/Sound"
+	import type { Wind } from "../world/Wind"
 
-	const openInDev = true
+	type Props = {
+		eventBus: EventBus
+		gameClock: GameClock
+		landmarks: Landmarks
+		sound: Sound
+		wind: Wind
+	}
 
-	const IS_LOADING_SCREEN_ENABLED = import.meta.env.PROD || openInDev
+	const { eventBus, gameClock, landmarks, sound, wind }: Props = $props()
 </script>
 
 <div class="ui-root">
-	<Toggles />
-	<MonitoringPanel />
+	<Toggles {eventBus} {gameClock} {sound} />
+	<MonitoringPanel {eventBus} />
 	<WipBadge />
-	<Compass />
+	<Compass {eventBus} />
 	<KeyboardHints />
-	{#if IS_LOADING_SCREEN_ENABLED}
-		<LoadingScreen />
-	{/if}
-	<WindIcon />
-	<RadialMenu />
+	<LoadingScreen {eventBus} />
+	<WindIcon {eventBus} />
+	<RadialMenu {eventBus} {gameClock} {landmarks} {wind} />
 </div>
 
 <style>

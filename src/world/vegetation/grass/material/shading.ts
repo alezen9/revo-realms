@@ -1,0 +1,234 @@
+import {
+  Fn,
+  array,
+  cameraPosition,
+  float,
+  mix,
+  saturate,
+  smoothstep,
+  vec2,
+  vec3,
+  vec4,
+} from "three/tsl";
+import type { ArrayNode, Node } from "three/webgpu";
+import type { Atmosphere } from "../../../../rendering/atmosphere/Atmosphere";
+import { uniforms } from "../grassConfig";
+
+type GrassNormalInput = {
+  clumpRadial: Node<"vec2">;
+  height: Node<"float">;
+  widthCoordinate: Node<"float">;
+  viewSide: Node<"vec3">;
+};
+
+type GrassGroundInput = {
+  albedo: Node<"vec3">;
+  normal: Node<"vec3">;
+  geometryNormal: Node<"vec3">;
+  worldPosition: Node<"vec3">;
+};
+
+type GrassLightInput = {
+  normal: Node<"vec3">;
+  viewDirection: Node<"vec3">;
+  viewDirectionXZ: Node<"vec2">;
+  signedNdotL: Node<"float">;
+};
+
+type GrassSurfaceInput = {
+  albedo: Node<"vec3">;
+  occlusion: Node<"float">;
+  height: Node<"float">;
+  diffuseSunResponse: Node<"float">;
+  sunRelief: Node<"float">;
+  lightAngles: Node<"vec4">;
+};
+
+const GROUND_HEIGHT = 0.7;
+const GROUND_WIDTH_SAMPLES = [-1, 0, 1];
+export const GRASS_COLOR = 0;
+export const GRASS_DIRECT_SUN = 1;
+
+export const getGrassViewSide = Fn<
+  [viewDirectionXZ: Node<"vec2">],
+  Node<"vec3">
+>(([viewDirectionXZ]) =>
+  vec3(viewDirectionXZ.y, 0, viewDirectionXZ.x.negate()),
+);
+
+export const getGrassNormal = Fn<GrassNormalInput, Node<"vec3">>((input) => {
+  const { clumpRadial, height, widthCoordinate, viewSide } = input;
+  const tuftRadial = clumpRadial.mul(uniforms.uTuftRoundness);
+  const tuftNormal = vec3(tuftRadial.x, height.add(0.5), tuftRadial.y);
+  const widthBend = widthCoordinate.mul(uniforms.uWidthRoundness);
+  const widthNormal = viewSide.mul(widthBend);
+  return tuftNormal.normalize().add(widthNormal).normalize();
+});
+
+export const getGrassColor = Fn<[positionNoise: Node<"float">], Node<"vec3">>(
+  ([positionNoise]) => {
+    const colorVariation = mix(
+      1,
+      positionNoise,
+      uniforms.uColorVariationStrength,
+    );
+
+    const greenColor = mix(
+      uniforms.uBaseColorDark,
+      uniforms.uBaseColor,
+      colorVariation,
+    );
+
+    const rustMask = positionNoise
+      .mul(float(1).sub(positionNoise))
+      .mul(4)
+      .mul(uniforms.uRustVariationStrength);
+
+    const warmMask = positionNoise
+      .sub(0.6)
+      .mul(2.5)
+      .clamp()
+      .mul(uniforms.uWarmVariationStrength);
+
+    return mix(
+      mix(greenColor, uniforms.uRustColor, rustMask),
+      uniforms.uWarmColor,
+      warmMask,
+    );
+  },
+);
+
+export const getGrassAlbedo = Fn<
+  [color: Node<"vec3">, height: Node<"float">],
+  Node<"vec3">
+>(([color, height]) =>
+  mix(
+    color,
+    uniforms.uTipColor,
+    smoothstep(0.25, 1, height).mul(uniforms.uColorMixFactor),
+  ),
+);
+
+export const getGrassDiffuseSunResponse = Fn<
+  [signedNdotL: Node<"float">],
+  Node<"float">
+>(([signedNdotL]) =>
+  mix(0.35, 1, mix(0.65, signedNdotL.abs(), uniforms.uDiffuseContrast)),
+);
+
+export class GrassLighting {
+  constructor(private readonly atmosphere: Atmosphere) {}
+
+  readonly lightAngles = Fn<GrassLightInput, Node<"vec4">>((input) => {
+    const { normal, viewDirection, viewDirectionXZ, signedNdotL } = input;
+    const skyFacing = normal.y.mul(0.5).add(0.5);
+    const viewFacing = normal.dot(viewDirection).abs().clamp();
+    const grazing = float(1).sub(viewFacing);
+    const backlight = saturate(signedNdotL.negate());
+    const viewSunDot = viewDirectionXZ.dot(
+      this.atmosphere.sunDirectionXZ.negate(),
+    );
+    const viewSunAlignment = viewSunDot.mul(0.5).add(0.5).clamp();
+
+    return vec4(skyFacing, grazing, backlight, viewSunAlignment);
+  });
+
+  readonly shadeSurface = Fn<GrassSurfaceInput, ArrayNode<"vec3">>((input) => {
+    const {
+      albedo,
+      occlusion,
+      height,
+      diffuseSunResponse,
+      sunRelief,
+      lightAngles,
+    } = input;
+    const {
+      x: skyFacing,
+      y: grazing,
+      z: backlight,
+      w: viewSunAlignment,
+    } = lightAngles;
+
+    const detailStrength = smoothstep(0.1, 0.9, height);
+
+    const sheenAlignment = mix(0.25, 1, viewSunAlignment);
+    const sheenStrength = grazing
+      .mul(grazing)
+      .mul(sheenAlignment)
+      .mul(uniforms.uHighlightStrength)
+      .mul(detailStrength);
+    const { atmosphere } = this;
+    const { sunRadiance, sunColor, sunIntensity } = atmosphere;
+    const sheen = sunRadiance.mul(sheenStrength);
+
+    const transmittedColor = mix(albedo, sunColor, 0.55);
+    const backlightResponse = mix(0.35, 1, backlight);
+    const transmittedStrength = viewSunAlignment
+      .mul(backlightResponse)
+      .mul(uniforms.uBacklightStrength)
+      .mul(sunIntensity.min(1))
+      .mul(detailStrength);
+    const transmitted = transmittedColor.mul(transmittedStrength);
+
+    const litAlbedo = albedo.mul(occlusion);
+    const ambient = atmosphere
+      .ambientLight(skyFacing)
+      .mul(uniforms.uLightExposure);
+    const sunLight = sunRadiance
+      .mul(diffuseSunResponse)
+      .mul(uniforms.uLightExposure);
+    const directSun = litAlbedo
+      .mul(sunLight)
+      .add(sheen)
+      .add(transmitted)
+      .mul(sunRelief);
+    const color = litAlbedo.mul(ambient).add(directSun);
+    return array([color, directSun]);
+  });
+
+  readonly shadeGround = Fn<GrassGroundInput, ArrayNode<"vec3">>((input) => {
+    const { albedo, normal, geometryNormal, worldPosition } = input;
+    const height = float(GROUND_HEIGHT);
+    const viewOffset = cameraPosition.sub(worldPosition);
+    const viewDirection = viewOffset.normalize();
+    const viewDirectionXZ = viewOffset.xz.normalize();
+    const viewSide = getGrassViewSide(viewDirectionXZ);
+
+    let diffuseSunResponse: Node<"float"> = float(0);
+    let lightAngles: Node<"vec4"> = vec4(0);
+    for (const widthCoordinate of GROUND_WIDTH_SAMPLES) {
+      const grassNormal = getGrassNormal({
+        clumpRadial: vec2(0),
+        height,
+        widthCoordinate: float(widthCoordinate),
+        viewSide,
+      });
+      const signedNdotL = grassNormal.dot(this.atmosphere.sunDirection);
+      const angles = this.lightAngles({
+        normal: grassNormal,
+        viewDirection,
+        viewDirectionXZ,
+        signedNdotL,
+      });
+      diffuseSunResponse = diffuseSunResponse.add(
+        getGrassDiffuseSunResponse(signedNdotL),
+      );
+      lightAngles = lightAngles.add(angles);
+    }
+    const sampleWeight = 1 / GROUND_WIDTH_SAMPLES.length;
+
+    const { sunDirection } = this.atmosphere;
+    const detailSunFacing = normal.dot(sunDirection).max(0);
+    const surfaceSunFacing = geometryNormal.dot(sunDirection).max(0.05);
+    const sunRelief = detailSunFacing.div(surfaceSunFacing).clamp(0, 2);
+
+    return this.shadeSurface({
+      albedo,
+      occlusion: float(1),
+      height,
+      diffuseSunResponse: diffuseSunResponse.mul(sampleWeight),
+      sunRelief,
+      lightAngles: lightAngles.mul(sampleWeight),
+    });
+  });
+}

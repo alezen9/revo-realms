@@ -1,12 +1,9 @@
 <script lang="ts">
 	import { onMount } from "svelte"
-	import {
-		eventBus,
-		landmarks,
-		gameClock,
-		wind,
-	} from "../../systems"
-	import type { Landmark, LandmarkIconId } from "../../systems/world/Landmarks"
+	import type { EventBus } from "../../app/EventBus"
+	import type { GameClock } from "../../app/GameClock"
+	import type { Landmark, LandmarkIconId, Landmarks } from "../../world/Landmarks"
+	import type { Wind } from "../../world/Wind"
 	import IconAxe from "./icons/IconAxe.svelte"
 	import IconDragonBall from "./icons/IconDragonBall.svelte"
 	import IconFire from "./icons/IconFire.svelte"
@@ -14,6 +11,13 @@
 	import IconFootball from "./icons/IconFootball.svelte"
 	import IconSword from "./icons/IconSword.svelte"
 	import IconWater from "./icons/IconWater.svelte"
+
+	const { eventBus, gameClock, landmarks, wind }: {
+		eventBus: EventBus
+		gameClock: GameClock
+		landmarks: Landmarks
+		wind: Wind
+	} = $props()
 
 	let isVisible = $state(false)
 	let menuLandmarks = $state<Landmark[]>([])
