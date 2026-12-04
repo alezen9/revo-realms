@@ -4,7 +4,6 @@ import {
   hash,
   instanceIndex,
   mix,
-  mrt,
   PI2,
   positionLocal,
   sin,
@@ -13,9 +12,8 @@ import {
   uv,
   vec2,
   vec3,
-  vec4,
 } from "three/tsl";
-import { fogDirectSun } from "../../../systems/atmosphere/SceneFog";
+import { createShadowOutputs } from "../../../systems/rendering/materials/shadowOutputs";
 import { type Node } from "three/webgpu";
 import { assets, graphics, wind } from "../../../systems";
 import { gameTime } from "../../../systems/time/gameTime";
@@ -60,20 +58,11 @@ export class FlowersMaterial extends WireframeBasicMaterial {
     );
     const tint = speciesColor.mul(mix(0.85, 1.05, rand2));
     const flowerColor = tint.mul(flower.rgb).mul(uniforms.uBrightness);
-    const {
-      skyAmbientColor,
-      groundAmbientColor,
-      ambientIntensity,
-      sunRadiance,
-    } = graphics.atmosphere;
-    const hemiRadiance = skyAmbientColor.rgb.add(groundAmbientColor.rgb);
-    const ambientRadiance = hemiRadiance.mul(ambientIntensity.mul(0.5));
-    const sunLight = flowerColor.mul(sunRadiance.rgb.mul(0.65));
+    const { atmosphere } = graphics;
+    const ambientRadiance = atmosphere.ambientLight(0.5);
+    const sunLight = flowerColor.mul(atmosphere.sunRadiance.rgb.mul(0.65));
     this.colorNode = flowerColor.mul(ambientRadiance).add(sunLight);
-    this.mrtNode = mrt({
-      directSun: vec4(fogDirectSun(sunLight), 1),
-      softShadow: vec4(1),
-    });
+    this.mrtNode = createShadowOutputs(sunLight, float(1));
 
     this.opacityNode = flower.a;
     this.alphaTest = 0.15;

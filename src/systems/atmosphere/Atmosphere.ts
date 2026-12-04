@@ -63,10 +63,10 @@ export class Atmosphere {
   readonly sunColor = uniform(new Color());
   readonly sunIntensity = uniform(0);
   readonly sunRadiance = uniform(new Color());
-  readonly skyAmbientColor = uniform(new Color());
-  readonly groundAmbientColor = uniform(new Color());
-  readonly ambientIntensity = uniform(0);
 
+  private readonly skyAmbientColor = uniform(new Color());
+  private readonly groundAmbientColor = uniform(new Color());
+  private readonly ambientIntensity = uniform(0);
   private readonly clock = new TimeOfDay();
   private readonly lightingState = createLightingState();
   private readonly horizonFogColor = uniform(this.lightingState.fogColor);
@@ -161,6 +161,10 @@ export class Atmosphere {
     return this.exposureSettings.current;
   }
 
+  isSunLight(light: unknown) {
+    return light === this.sunlight;
+  }
+
   private syncSunFromClock = () => {
     if (this.clock.hour === this.lastHour) return;
     this.clockEditRevision++;
@@ -227,6 +231,13 @@ export class Atmosphere {
 
     this.skyView.render(this.renderer);
   }
+
+  readonly ambientLight = Fn<[skyWeight: Node<"float">], Node<"vec3">>(
+    ([skyWeight]) =>
+      mix(this.groundAmbientColor.rgb, this.skyAmbientColor.rgb, skyWeight).mul(
+        this.ambientIntensity,
+      ),
+  );
 
   cloudVisibility = Fn<[position: Node<"vec3">], Node<"float">>(([position]) =>
     this.clouds.visibility(position, this.sunDirection),

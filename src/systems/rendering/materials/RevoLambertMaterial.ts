@@ -1,13 +1,13 @@
 import {
-  DirectionalLight,
   MeshLambertNodeMaterial,
   PhongLightingModel,
   type LightingModel,
   type Node,
 } from "three/webgpu";
-import { fogDirectSun } from "../../atmosphere/SceneFog";
-import { mrt, vec3, vec4 } from "three/tsl";
+import { vec3 } from "three/tsl";
+import { graphics } from "../..";
 import { toggleWireframe } from "../WireframeMaterials";
+import { createShadowOutputs } from "./shadowOutputs";
 
 type LightingBuilder = Parameters<LightingModel["start"]>[0];
 type DirectLight = Parameters<LightingModel["direct"]>[0] & {
@@ -28,7 +28,7 @@ class DirectSunPhongLightingModel extends PhongLightingModel {
     const { lightNode, reflectedLight } = lightData;
     if (
       !("light" in lightNode) ||
-      !(lightNode.light instanceof DirectionalLight)
+      !graphics.atmosphere.isSunLight(lightNode.light)
     ) {
       super.direct(lightData, builder);
       return;
@@ -47,17 +47,15 @@ class DirectSunPhongLightingModel extends PhongLightingModel {
 
 export class RevoLambertMaterial extends MeshLambertNodeMaterial {
   softShadowNode?: Node<"float">;
-  extraDirectSun?: Node<"vec3">;
+  extraDirectSunNode?: Node<"vec3">;
   declare emissiveNode: Node<"vec3"> | null;
 
   setupLightingModel() {
     const lightingModel = new DirectSunPhongLightingModel();
     let sunLight: Node<"vec3"> = lightingModel.directSun;
-    if (this.extraDirectSun) sunLight = sunLight.add(this.extraDirectSun);
-    const directSun = vec4(fogDirectSun(sunLight), 1);
-    this.mrtNode = this.softShadowNode
-      ? mrt({ directSun, softShadow: vec4(this.softShadowNode) })
-      : mrt({ directSun });
+    if (this.extraDirectSunNode)
+      sunLight = sunLight.add(this.extraDirectSunNode);
+    this.mrtNode = createShadowOutputs(sunLight, this.softShadowNode);
     return lightingModel;
   }
 

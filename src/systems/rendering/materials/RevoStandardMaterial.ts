@@ -1,12 +1,13 @@
 import {
-  DirectionalLight,
   MeshStandardNodeMaterial,
   PhysicalLightingModel,
   type LightingModel,
+  type Node,
 } from "three/webgpu";
-import { fogDirectSun } from "../../atmosphere/SceneFog";
-import { mrt, vec3, vec4 } from "three/tsl";
+import { vec3 } from "three/tsl";
+import { graphics } from "../..";
 import { toggleWireframe } from "../WireframeMaterials";
+import { createShadowOutputs } from "./shadowOutputs";
 
 type LightingBuilder = Parameters<LightingModel["start"]>[0];
 type DirectLight = Parameters<LightingModel["direct"]>[0] & {
@@ -23,7 +24,7 @@ class DirectSunPhysicalLightingModel extends PhysicalLightingModel {
     const { lightNode, reflectedLight } = lightData;
     if (
       !("light" in lightNode) ||
-      !(lightNode.light instanceof DirectionalLight)
+      !graphics.atmosphere.isSunLight(lightNode.light)
     ) {
       super.direct(lightData, builder);
       return;
@@ -41,11 +42,15 @@ class DirectSunPhysicalLightingModel extends PhysicalLightingModel {
 }
 
 export class RevoStandardMaterial extends MeshStandardNodeMaterial {
+  softShadowNode?: Node<"float">;
+  extraDirectSunNode?: Node<"vec3">;
+
   setupLightingModel() {
     const lightingModel = new DirectSunPhysicalLightingModel();
-    this.mrtNode = mrt({
-      directSun: vec4(fogDirectSun(lightingModel.directSun), 1),
-    });
+    let sunLight: Node<"vec3"> = lightingModel.directSun;
+    if (this.extraDirectSunNode)
+      sunLight = sunLight.add(this.extraDirectSunNode);
+    this.mrtNode = createShadowOutputs(sunLight, this.softShadowNode);
     return lightingModel;
   }
 

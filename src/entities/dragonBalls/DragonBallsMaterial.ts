@@ -42,7 +42,7 @@ export class DragonBallsMaterial extends RevoLambertMaterial {
       .mul(uniforms.uSpecular);
     const sunHighlight = sunRadiance.mul(highlight);
     this.emissiveNode = sunHighlight;
-    this.extraDirectSun = sunHighlight;
+    this.extraDirectSunNode = sunHighlight;
 
     this.softShadowNode = uniforms.uShadowSoftness;
 

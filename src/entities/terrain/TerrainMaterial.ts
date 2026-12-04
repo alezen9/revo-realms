@@ -169,6 +169,8 @@ export class TerrainMaterial extends RevoLambertMaterial {
     this.colorNode = surfaceColor.mul(surfaceWeight);
 
     this.emissiveNode = ground.element(GRASS_COLOR).mul(groundWeight);
-    this.extraDirectSun = ground.element(GRASS_DIRECT_SUN).mul(groundWeight);
+    this.extraDirectSunNode = ground
+      .element(GRASS_DIRECT_SUN)
+      .mul(groundWeight);
   }
 }

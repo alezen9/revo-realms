@@ -2,13 +2,11 @@ import {
   cameraPosition,
   float,
   mix,
-  mrt,
   smoothstep,
   varying,
   vec3,
-  vec4,
 } from "three/tsl";
-import { fogDirectSun } from "../../../../systems/atmosphere/SceneFog";
+import { createShadowOutputs } from "../../../../systems/rendering/materials/shadowOutputs";
 import { config, uniforms } from "../grassConfig";
 import type { GrassCompute } from "../compute/GrassCompute";
 import {
@@ -16,9 +14,9 @@ import {
   GRASS_DIRECT_SUN,
   getGrassAlbedo,
   getGrassColor,
+  getGrassDiffuseSunResponse,
   getGrassLightAngles,
   getGrassNormal,
-  getGrassSceneLight,
   getGrassSunFacing,
   getGrassViewSide,
   shadeGrassSurface,
@@ -99,7 +97,7 @@ export class GrassMaterial extends WireframeSpriteMaterial {
       viewDirectionXZ,
       signedNdotL,
     });
-    const sceneLight = getGrassSceneLight(signedNdotL, lightAngles.x);
+    const diffuseSunResponse = getGrassDiffuseSunResponse(signedNdotL);
 
     const bladeColor = variedColor.mul(faceExposure).mul(bladeTone);
     const bladeGrowth = scaleY.div(uniforms.uBladeMaxScale).clamp();
@@ -125,20 +123,18 @@ export class GrassMaterial extends WireframeSpriteMaterial {
       albedo,
       occlusion: detailOcclusion,
       height: bladeHeight,
-      sceneLight,
+      diffuseSunResponse,
+      sunRelief: float(1),
       lightAngles,
     });
 
     const shadedColor = varying(shaded.element(GRASS_COLOR));
     const shadedDirectSun = varying(shaded.element(GRASS_DIRECT_SUN));
 
-    this.mrtNode = mrt({
-      directSun: vec4(
-        fogDirectSun(mix(shadedDirectSun, vec3(0), uniforms.uLodDebugEnabled)),
-        1,
-      ),
-      softShadow: vec4(varying(bladeGrowth)),
-    });
+    this.mrtNode = createShadowOutputs(
+      mix(shadedDirectSun, vec3(0), uniforms.uLodDebugEnabled),
+      varying(bladeGrowth),
+    );
 
     const lodDebugColor = uniforms.uLodDebugColors.element(lod);
 

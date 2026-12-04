@@ -164,8 +164,7 @@ export class WaterMaterial extends WireframeBasicMaterial {
     const transmittance = exp(sigma.negate().mul(waterThickness));
     const tintColor = uniforms.uInscatterTint.rgb
       .mul(uniforms.uInscatterStrength)
-      .mul(atmosphere.skyAmbientColor.rgb)
-      .mul(atmosphere.ambientIntensity);
+      .mul(atmosphere.ambientLight(1));
     const throughWater = mix(tintColor, screenColor, transmittance);
 
     const tsnHighlights = vec3(
