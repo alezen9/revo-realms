@@ -1,5 +1,5 @@
 export const VSM_PAGE_TEXELS = 64;
-export const VSM_PAGE_GRID_SIZE = 128;
+export const VSM_PAGE_GRID_SIZE = 64;
 export const VSM_FIRST_LEVEL = 4;
 const VSM_LAST_LEVEL = 10;
 export const VSM_LEVEL_COUNT = VSM_LAST_LEVEL - VSM_FIRST_LEVEL + 1;
@@ -9,6 +9,6 @@ export const VSM_FIRST_PAGE_SIZE =
   2 ** (VSM_FIRST_LEVEL + 1) / VSM_PAGE_GRID_SIZE;
 export const VSM_MIN_TEXEL_METERS = VSM_FIRST_PAGE_SIZE / VSM_PAGE_TEXELS;
 export const VSM_PAGE_OFFSET = 1 << 20;
-export const VSM_POOL_CAPACITY = 1024;
-export const VSM_DYNAMIC_CAPACITY = 256;
+export const VSM_POOL_CAPACITY = 512;
+export const VSM_DYNAMIC_CAPACITY = 128;
 export const VSM_SOFT_RECEIVER_THRESHOLD = 0.02;

@@ -216,8 +216,8 @@ export class Atmosphere {
 
   private syncLighting(direction: Vector3) {
     const { lightingState, sunlight, hemisphere } = this;
-    sampleLighting(direction.y, lightingState);
-    this.baselineExposureStops = getExposureStops(lightingState);
+    const daylight = sampleLighting(direction.y, lightingState);
+    this.baselineExposureStops = getExposureStops(lightingState, daylight);
     const {
       sunColor,
       sunIntensity,
