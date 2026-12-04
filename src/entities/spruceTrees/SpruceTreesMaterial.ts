@@ -13,7 +13,7 @@ import {
 } from "three/tsl";
 import { assets } from "../../systems";
 import { toggleWireframe } from "../../systems/rendering/WireframeMaterials";
-import { RevoLambertMaterial } from "../../systems/lighting/RevoLambertMaterial";
+import { RevoLambertMaterial } from "../../systems/rendering/materials/RevoLambertMaterial";
 import { computeGust } from "../environment/wind";
 import { uniforms } from "./spruceTreesConfig";
 
@@ -69,5 +69,7 @@ export class SpruceTreesBarkMaterial extends RevoLambertMaterial {
 
     const normal = texture(assets.resources.spruceBarkNormal, barkUv);
     this.normalNode = normalMap(normal, uniforms.uBarkNormalScale);
+
+    this.softShadowNode = float(1);
   }
 }

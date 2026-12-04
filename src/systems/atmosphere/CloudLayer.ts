@@ -7,6 +7,7 @@ import {
   smoothstep,
   texture,
   uniform,
+  vec2,
   vec3,
   vec4,
 } from "three/tsl";
@@ -17,28 +18,35 @@ const CLOUD_HEIGHT = 170;
 const CURVATURE = 1 / 20000;
 const COVERAGE_SCALE = 1 / 265;
 const DETAIL_SCALE = 1 / 100;
+const MACRO_SCALE = 1 / 920;
+const MACRO_ANGLE = (31 * Math.PI) / 180;
+const MACRO_COS = Math.cos(MACRO_ANGLE);
+const MACRO_SIN = Math.sin(MACRO_ANGLE);
+const MACRO_LOD_OFFSET = Math.log2(MACRO_SCALE / COVERAGE_SCALE);
+const WIND_Z_RATIO = 0.31;
 
 export class CloudLayer {
   readonly parameters = { coverage: 0.43, speed: 4 };
   private readonly coverage = uniform(this.parameters.coverage);
   private readonly drift = uniform(new Vector2());
   private readonly detailDrift = uniform(new Vector2(0.13, 0.29));
+  private readonly macroDrift = uniform(new Vector2());
   private readonly noise;
 
   constructor(noiseAtlas: Texture, debugPanel: DebugPanel) {
     this.noise = texture(noiseAtlas);
-    const folder = debugPanel.lighting.addFolder({
+    const folder = debugPanel.atmosphere.addFolder({
       title: "Clouds",
       expanded: false,
     });
     folder.addBinding(this.parameters, "coverage", {
-      label: "Coverage",
+      label: "Cloud cover",
       min: 0,
       max: 1,
       step: 0.01,
     });
     folder.addBinding(this.parameters, "speed", {
-      label: "Drift speed",
+      label: "Cloud speed",
       min: 0,
       max: 12,
       step: 0.1,
@@ -48,16 +56,22 @@ export class CloudLayer {
   update(delta: number) {
     const { coverage, speed } = this.parameters;
     this.coverage.value = coverage;
-    const displacement = speed * delta;
+    const windX = speed * delta;
+    const windZ = windX * WIND_Z_RATIO;
     const drift = this.drift.value;
     const detail = this.detailDrift.value;
+    const macro = this.macroDrift.value;
     drift.set(
-      (drift.x + displacement * COVERAGE_SCALE) % 1,
-      (drift.y + displacement * COVERAGE_SCALE * 0.31) % 1,
+      (drift.x + windX * COVERAGE_SCALE) % 1,
+      (drift.y + windZ * COVERAGE_SCALE) % 1,
     );
     detail.set(
-      (detail.x + displacement * DETAIL_SCALE * 0.82) % 1,
-      (detail.y + displacement * DETAIL_SCALE * 0.38) % 1,
+      (detail.x + windX * DETAIL_SCALE) % 1,
+      (detail.y + windZ * DETAIL_SCALE) % 1,
+    );
+    macro.set(
+      (macro.x + (windX * MACRO_COS - windZ * MACRO_SIN) * MACRO_SCALE) % 1,
+      (macro.y + (windX * MACRO_SIN + windZ * MACRO_COS) * MACRO_SCALE) % 1,
     );
   }
 
@@ -81,13 +95,26 @@ export class CloudLayer {
 
   private broadDensity = Fn<
     [position: Node<"vec2">, lod: Node<"float">],
-    Node<"vec4">
+    Node<"vec3">
   >(([position, lod]) => {
-    const uv = position.mul(COVERAGE_SCALE).sub(this.drift);
-    return this.noise.sample(uv).level(lod);
+    const rotated = vec2(
+      position.x.mul(MACRO_COS).sub(position.y.mul(MACRO_SIN)),
+      position.x.mul(MACRO_SIN).add(position.y.mul(MACRO_COS)),
+    );
+    const macroUv = rotated.mul(MACRO_SCALE).sub(this.macroDrift);
+    const variation = this.noise
+      .sample(macroUv)
+      .level(lod.add(MACRO_LOD_OFFSET).max(0))
+      .rg.sub(0.5)
+      .toVar();
+    const warped = position.add(variation.mul(140));
+    const uv = warped.mul(COVERAGE_SCALE).sub(this.drift);
+    const broad = this.noise.sample(uv).level(lod).rg;
+    const threshold = float(0.79)
+      .sub(this.coverage.mul(0.65))
+      .add(variation.x.mul(0.2));
+    return vec3(broad, threshold);
   });
-
-  private threshold = Fn(() => float(0.79).sub(this.coverage.mul(0.65)));
 
   readonly sample = Fn<
     [
@@ -116,20 +143,16 @@ export class CloudLayer {
           .sub(this.detailDrift)
           .add(warp);
         const detail = this.noise.sample(detailUv).level(lod).g;
-        const body = broad.g
-          .mul(0.82)
-          .add(detail.mul(0.18))
-          .sub(this.threshold());
+        const body = broad.g.mul(0.82).add(detail.mul(0.18)).sub(broad.z);
         const density = smoothstep(-0.035, 0.2, body);
         const horizonFade = smoothstep(0.015, 0.12, direction.y);
         const alpha = density.mul(0.94).mul(horizonFade);
 
-        const sunlight = this.broadDensity(point.add(sun.xz.mul(24)), lod).g;
-        const lightPath = smoothstep(
-          -0.055,
-          0.24,
-          sunlight.sub(this.threshold()),
-        );
+        const sunlight = this.broadDensity(
+          point.add(sun.xz.mul(24)),
+          lod,
+        ).toVar();
+        const lightPath = smoothstep(-0.055, 0.24, sunlight.g.sub(sunlight.z));
         const shading = float(1)
           .sub(lightPath.mul(0.65))
           .mul(float(1).sub(density.mul(0.23)));
@@ -167,8 +190,8 @@ export class CloudLayer {
         const projection = position.xz.add(sun.xz.mul(distance));
         const distanceFade = smoothstep(700, 1900, distance).toVar();
         const lod = mix(2.5, 4.25, distanceFade);
-        const broad = this.broadDensity(projection, lod).g;
-        const density = smoothstep(-0.04, 0.27, broad.sub(this.threshold()));
+        const broad = this.broadDensity(projection, lod).toVar();
+        const density = smoothstep(-0.04, 0.27, broad.g.sub(broad.z));
         const strength = mix(0.62, 0.12, distanceFade);
         visibility.subAssign(density.mul(strength));
       },

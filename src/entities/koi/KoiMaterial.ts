@@ -8,7 +8,7 @@ import {
   uv,
   vec3,
 } from "three/tsl";
-import { RevoLambertMaterial } from "../../systems/lighting/RevoLambertMaterial";
+import { RevoLambertMaterial } from "../../systems/rendering/materials/RevoLambertMaterial";
 import { config, uniforms } from "./koiConfig";
 
 const { CRUISE_SWING, BODY_WAVE } = config;

@@ -1,7 +1,7 @@
 import { DoubleSide } from "three";
 import { normalMap, texture, uv } from "three/tsl";
 import { assets } from "../../systems";
-import { RevoStandardMaterial } from "../../systems/lighting/RevoStandardMaterial";
+import { RevoStandardMaterial } from "../../systems/rendering/materials/RevoStandardMaterial";
 import { uniforms } from "./frogsConfig";
 
 export class FrogMaterial extends RevoStandardMaterial {

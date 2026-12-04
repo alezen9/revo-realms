@@ -1,4 +1,5 @@
-import { Color, MathUtils } from "three";
+import { Color, MathUtils, Vector3 } from "three";
+import { computeSolarDirections } from "./SolarOrbit";
 
 const NIGHT_SKY = new Color(0.019, 0.029, 0.058);
 const TWILIGHT_SKY = new Color(0.27, 0.19, 0.27);
@@ -10,6 +11,7 @@ const NIGHT_FOG = new Color(0.009, 0.016, 0.034);
 const TWILIGHT_FOG = new Color(0.42, 0.265, 0.2);
 const DAY_FOG = new Color(0.44, 0.57, 0.72);
 const MAX_SUN_INTENSITY = 1.4;
+const EXPOSURE_REFERENCE_HOUR = 6 + 10 / 60;
 
 export const createLightingState = () => ({
   sunColor: new Color(),
@@ -52,4 +54,37 @@ export const sampleLighting = (sunHeight: number, state: LightingState) => {
     .copy(NIGHT_FOG)
     .lerp(TWILIGHT_FOG, twilight)
     .lerp(DAY_FOG, daylight);
+};
+
+const getLuminance = ({ r, g, b }: Color) =>
+  r * 0.2126 + g * 0.7152 + b * 0.0722;
+
+const getLightingBrightness = ({
+  skyColor,
+  groundColor,
+  ambientIntensity,
+  sunColor,
+  sunIntensity,
+}: LightingState) => {
+  const ambient =
+    getLuminance(skyColor) * 0.75 + getLuminance(groundColor) * 0.25;
+  const direct = getLuminance(sunColor) * sunIntensity;
+  return ambient * ambientIntensity + direct * 0.25;
+};
+
+const getExposureReferenceBrightness = () => {
+  const sunDirection = new Vector3();
+  computeSolarDirections(EXPOSURE_REFERENCE_HOUR, sunDirection, new Vector3());
+  const state = createLightingState();
+  sampleLighting(sunDirection.y, state);
+  return getLightingBrightness(state);
+};
+
+const EXPOSURE_REFERENCE_BRIGHTNESS = getExposureReferenceBrightness();
+
+export const getExposureStops = (state: LightingState) => {
+  const relativeBrightness =
+    getLightingBrightness(state) / EXPOSURE_REFERENCE_BRIGHTNESS;
+  const exposure = MathUtils.clamp(2 / Math.sqrt(relativeBrightness), 0.75, 3);
+  return Math.log2(exposure);
 };

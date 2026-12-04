@@ -17,7 +17,7 @@ import {
   vec4,
 } from "three/tsl";
 import { type Node } from "three/webgpu";
-import { RevoLambertMaterial } from "../../systems/lighting/RevoLambertMaterial";
+import { RevoLambertMaterial } from "../../systems/rendering/materials/RevoLambertMaterial";
 import {
   GRASS_COLOR,
   GRASS_DIRECT_SUN,

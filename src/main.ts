@@ -9,7 +9,6 @@ import {
   debugPanel,
   eventBus,
   graphics,
-  lighting,
   performanceMonitor,
   physicsWorld,
   pipelineWarmup,
@@ -30,13 +29,11 @@ const setupSystemsAsync = async () => {
   const atmosphere = new Atmosphere(
     graphics.renderer,
     assets.resources.noiseAtlas,
-    lighting,
+    stage,
     debugPanel,
+    eventBus,
   );
-  graphics.initFramePipeline(
-    { lighting, assets, performanceMonitor },
-    atmosphere,
-  );
+  graphics.initFramePipeline({ assets, performanceMonitor }, atmosphere);
   eventBus.emit("engine-loading-core-progress", 75);
   sound
     .initAsync()

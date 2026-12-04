@@ -24,7 +24,7 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { assets, lighting } from "../../systems";
+import { assets, graphics } from "../../systems";
 import {
   computeMapUvByPosition,
   sampleTerrainHeight,
@@ -178,8 +178,10 @@ export class RainMaterial extends NodeMaterial {
       );
     });
 
-    const sky = lighting.uHemiSkyColor.rgb.mul(lighting.uHemiIntensity);
-    const sun = lighting.uSunRadiance.rgb;
+    const { skyAmbientColor, ambientIntensity, sunRadiance } =
+      graphics.atmosphere;
+    const sky = skyAmbientColor.rgb.mul(ambientIntensity);
+    const sun = sunRadiance.rgb;
     const color = sky.mul(1.65).add(sun.mul(0.32));
     return vec4(color, alpha);
   });

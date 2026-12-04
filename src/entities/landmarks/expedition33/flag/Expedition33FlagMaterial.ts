@@ -10,7 +10,7 @@ import {
   vec2,
   vertexIndex,
 } from "three/tsl";
-import { RevoLambertMaterial } from "../../../../systems/lighting/RevoLambertMaterial";
+import { RevoLambertMaterial } from "../../../../systems/rendering/materials/RevoLambertMaterial";
 import { assets } from "../../../../systems";
 import { uniforms } from "./expedition33FlagConfig";
 import { type Expedition33FlagCompute } from "./Expedition33FlagCompute";

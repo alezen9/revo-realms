@@ -15,9 +15,9 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { fogDirectSun } from "../../../systems/lighting/SceneFog";
+import { fogDirectSun } from "../../../systems/atmosphere/SceneFog";
 import { type Node } from "three/webgpu";
-import { assets, lighting, wind } from "../../../systems";
+import { assets, graphics, wind } from "../../../systems";
 import { gameTime } from "../../../systems/time/gameTime";
 import { uniforms } from "./flowersConfig";
 import {
@@ -60,11 +60,15 @@ export class FlowersMaterial extends WireframeBasicMaterial {
     );
     const tint = speciesColor.mul(mix(0.85, 1.05, rand2));
     const flowerColor = tint.mul(flower.rgb).mul(uniforms.uBrightness);
-    const hemiRadiance = lighting.uHemiSkyColor.rgb.add(
-      lighting.uHemiGroundColor.rgb,
-    );
-    const ambientRadiance = hemiRadiance.mul(lighting.uHemiIntensity.mul(0.5));
-    const sunLight = flowerColor.mul(lighting.uSunRadiance.rgb.mul(0.65));
+    const {
+      skyAmbientColor,
+      groundAmbientColor,
+      ambientIntensity,
+      sunRadiance,
+    } = graphics.atmosphere;
+    const hemiRadiance = skyAmbientColor.rgb.add(groundAmbientColor.rgb);
+    const ambientRadiance = hemiRadiance.mul(ambientIntensity.mul(0.5));
+    const sunLight = flowerColor.mul(sunRadiance.rgb.mul(0.65));
     this.colorNode = flowerColor.mul(ambientRadiance).add(sunLight);
     this.mrtNode = mrt({
       directSun: vec4(fogDirectSun(sunLight), 1),

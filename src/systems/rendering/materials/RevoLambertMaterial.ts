@@ -5,9 +5,9 @@ import {
   type LightingModel,
   type Node,
 } from "three/webgpu";
-import { fogDirectSun } from "./SceneFog";
+import { fogDirectSun } from "../../atmosphere/SceneFog";
 import { mrt, vec3, vec4 } from "three/tsl";
-import { toggleWireframe } from "../rendering/WireframeMaterials";
+import { toggleWireframe } from "../WireframeMaterials";
 
 type LightingBuilder = Parameters<LightingModel["start"]>[0];
 type DirectLight = Parameters<LightingModel["direct"]>[0] & {

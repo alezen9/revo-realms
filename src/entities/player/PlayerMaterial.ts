@@ -7,8 +7,8 @@ import {
   uv,
   vec3,
 } from "three/tsl";
-import { assets, lighting } from "../../systems";
-import { RevoLambertMaterial } from "../../systems/lighting/RevoLambertMaterial";
+import { assets, graphics } from "../../systems";
+import { RevoLambertMaterial } from "../../systems/rendering/materials/RevoLambertMaterial";
 import { playerConfig as config, playerUniforms } from "./playerConfig";
 
 export class PlayerMaterial extends RevoLambertMaterial {
@@ -29,12 +29,9 @@ export class PlayerMaterial extends RevoLambertMaterial {
     const baseColor = texture(assets.resources.playerDiffuse, uv())
       .blur(blurAmount)
       .mul(uDiffuseScale);
-    const sunFacing = normalWorld.dot(lighting.uSunDir.negate()).clamp();
-    const sunTint = mix(
-      vec3(1),
-      lighting.uSunColor,
-      sunFacing.mul(uSunTintStrength),
-    );
+    const { sunDirection, sunColor } = graphics.atmosphere;
+    const sunFacing = normalWorld.dot(sunDirection).clamp();
+    const sunTint = mix(vec3(1), sunColor, sunFacing.mul(uSunTintStrength));
     this.colorNode = baseColor.mul(sunTint);
 
     const normal = texture(assets.resources.playerNormal, uv()).blur(

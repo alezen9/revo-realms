@@ -1,7 +1,11 @@
 import type { Node } from "three/webgpu";
 import {
+  atomicLoad,
   atomicMin,
+  atomicOr,
   atomicStore,
+  Break,
+  countTrailingZeros,
   Fn,
   If,
   localId,
@@ -37,8 +41,12 @@ import {
 
 const createProjectedVertices = () =>
   workgroupArray("vec3", VSM_CLUSTER_VERTICES);
+const TRIANGLES_PER_MASK = 32;
+const TRIANGLE_MASK_COUNT = Math.ceil(
+  VSM_CLUSTER_TRIANGLES / TRIANGLES_PER_MASK,
+);
 const createLargeTriangles = () =>
-  workgroupArray("uint", VSM_CLUSTER_TRIANGLES);
+  workgroupArray("uint", TRIANGLE_MASK_COUNT).toAtomic();
 const createTriangleUvs = () => workgroupArray("vec2", VSM_CLUSTER_VERTICES);
 const COOPERATIVE_TEXEL_COUNT = 48;
 
@@ -123,8 +131,13 @@ const rasterizeTriangle = Fn<
     const hasTexels = isOnPage.and(hasColumns).and(hasRows);
     const texelCount = hasTexels.select(width.mul(height), uint(0));
     const isLarge = texelCount.greaterThan(COOPERATIVE_TEXEL_COUNT);
-    if (isSingleLanePass)
-      largeTriangles.element<"uint">(triangleIndex).assign(uint(isLarge));
+    if (isSingleLanePass) {
+      If(isLarge, () => {
+        const mask = triangleIndex.div(TRIANGLES_PER_MASK);
+        const bit = uint(1).shiftLeft(triangleIndex.mod(TRIANGLES_PER_MASK));
+        atomicOr(largeTriangles.element<"uint">(mask), bit);
+      });
+    }
     const rasterCount = isSingleLanePass
       ? isLarge.select(uint(0), texelCount)
       : texelCount;
@@ -215,6 +228,9 @@ const rasterizeClusters = Fn<RasterArgs, void>(
           .sub(VSM_PAGE_OFFSET)
           .toVar();
         const depthRange = maximumDistance.sub(minimumDistance);
+        If(threadIndex.lessThan(TRIANGLE_MASK_COUNT), () => {
+          atomicStore(largeTriangles.element<"uint">(threadIndex), 0);
+        });
         Loop(
           {
             start: threadIndex,
@@ -267,19 +283,22 @@ const rasterizeClusters = Fn<RasterArgs, void>(
           });
         });
         workgroupBarrier();
-        Loop(
-          { start: 0, end: triangleCount, type: "uint" },
-          ({ i: triangleIndex }) => {
-            If(
-              largeTriangles.element<"uint">(triangleIndex).greaterThan(0),
-              () => {
-                rasterizeTriangle(raster, triangleIndex, threadIndex, {
-                  isSingleLanePass: false,
-                });
-              },
-            );
-          },
-        );
+        Loop(TRIANGLE_MASK_COUNT, ({ i }) => {
+          const mask = uint(i);
+          const bits = atomicLoad(largeTriangles.element<"uint">(mask)).toVar();
+          Loop(() => {
+            If(bits.equal(0), () => {
+              Break();
+            });
+            const bitIndex = uint(0).toVar();
+            bitIndex.assign(countTrailingZeros(bits));
+            const triangleIndex = mask.mul(TRIANGLES_PER_MASK).add(bitIndex);
+            rasterizeTriangle(raster, triangleIndex, threadIndex, {
+              isSingleLanePass: false,
+            });
+            bits.assign(bits.bitAnd(bits.sub(1)));
+          });
+        });
         workgroupBarrier();
       },
     );

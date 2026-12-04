@@ -31,7 +31,7 @@ class TimeDial {
     this.sync = sync;
     this.minute = Math.floor(clock.hour * MINUTES_PER_HOUR);
     this.setPoint();
-    const folder = debugPanel.lighting.addFolder({
+    const folder = debugPanel.atmosphere.addFolder({
       title: "Time of day",
       expanded: false,
     });
@@ -91,3 +91,27 @@ export const addAtmosphereTimeBindings = (
   TOOLING_FLAGS.debug
     ? new TimeDial(debugPanel, clock, sync).refresh
     : ignoreRefresh;
+
+export const addAtmosphereExposureBindings = (
+  debugPanel: DebugPanel,
+  exposure: { compensation: number; current: number },
+  onChange: VoidFunction,
+) => {
+  if (!TOOLING_FLAGS.debug) return;
+  const folder = debugPanel.atmosphere.addFolder({
+    title: "Exposure",
+    expanded: false,
+  });
+  folder
+    .addBinding(exposure, "compensation", {
+      label: "Exposure compensation",
+      min: -1,
+      max: 1,
+      step: 0.05,
+    })
+    .on("change", onChange);
+  folder.addBinding(exposure, "current", {
+    label: "Current exposure",
+    readonly: true,
+  });
+};

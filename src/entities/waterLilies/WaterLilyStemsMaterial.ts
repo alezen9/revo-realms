@@ -1,7 +1,7 @@
 import { DoubleSide } from "three";
 import { transformNormalToView, vec3 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { RevoLambertMaterial } from "../../systems/lighting/RevoLambertMaterial";
+import { RevoLambertMaterial } from "../../systems/rendering/materials/RevoLambertMaterial";
 import { uniforms } from "./waterLiliesConfig";
 
 export class WaterLilyStemsMaterial extends RevoLambertMaterial {

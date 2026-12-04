@@ -8,7 +8,7 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { fogDirectSun } from "../../../../systems/lighting/SceneFog";
+import { fogDirectSun } from "../../../../systems/atmosphere/SceneFog";
 import { config, uniforms } from "../grassConfig";
 import type { GrassCompute } from "../compute/GrassCompute";
 import {

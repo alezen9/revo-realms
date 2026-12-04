@@ -3,7 +3,7 @@ import { positionLocal } from "three/tsl";
 import { type State } from "../../../Game";
 import { assets, eventBus, landmarks, graphics, stage } from "../../../systems";
 import type { ComputeTask } from "../../../systems/rendering/ComputeTask";
-import { RevoStandardMaterial } from "../../../systems/lighting/RevoStandardMaterial";
+import { RevoStandardMaterial } from "../../../systems/rendering/materials/RevoStandardMaterial";
 import { UP } from "../../axes";
 import { placeAtAnchor } from "../placeAtAnchor";
 import { config, uniforms } from "./flag/expedition33FlagConfig";

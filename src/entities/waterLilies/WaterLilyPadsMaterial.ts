@@ -15,7 +15,7 @@ import {
 import type { Node } from "three/webgpu";
 import { assets } from "../../systems";
 import { gameTime } from "../../systems/time/gameTime";
-import { RevoStandardMaterial } from "../../systems/lighting/RevoStandardMaterial";
+import { RevoStandardMaterial } from "../../systems/rendering/materials/RevoStandardMaterial";
 import { config, uniforms } from "./waterLiliesConfig";
 
 const { PADS_PER_SIDE, PAD_SEED, SWELL_FREQUENCY, SWELL_SPEED, DIP_RADIUS } =

@@ -12,7 +12,7 @@ import {
   varying,
   vec3,
 } from "three/tsl";
-import { lighting } from "../../../systems";
+import { graphics } from "../../../systems";
 import { uniforms } from "./flowersConfig";
 import { petalConfig, petalUniforms } from "./flowersPetalsConfig";
 import {
@@ -77,7 +77,8 @@ export class FlowersPetalsMaterial extends WireframeBasicMaterial {
     const shade = mix(0.8, 1, shadeSeed);
     const towardTipShade = mix(0.85, 1, uv().y);
     const facing = varying(rotate(vec3(0, 0, 1), rotation));
-    const sunFacing = facing.dot(lighting.uSunDir).abs();
+    const { sunDirection } = graphics.atmosphere;
+    const sunFacing = facing.dot(sunDirection).abs();
     const glint = sunFacing.pow(GLINT_SHARPNESS).mul(petalUniforms.uGlint);
     this.colorNode = speciesColor
       .mul(shade)

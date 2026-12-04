@@ -10,5 +10,5 @@ export const VSM_FIRST_PAGE_SIZE =
 export const VSM_MIN_TEXEL_METERS = VSM_FIRST_PAGE_SIZE / VSM_PAGE_TEXELS;
 export const VSM_PAGE_OFFSET = 1 << 20;
 export const VSM_POOL_CAPACITY = 1024;
-export const VSM_DYNAMIC_CAPACITY = 128;
+export const VSM_DYNAMIC_CAPACITY = 256;
 export const VSM_SOFT_RECEIVER_THRESHOLD = 0.02;

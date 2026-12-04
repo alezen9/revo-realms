@@ -10,7 +10,7 @@ import {
   varying,
   vec3,
 } from "three/tsl";
-import { RevoLambertMaterial } from "../../systems/lighting/RevoLambertMaterial";
+import { RevoLambertMaterial } from "../../systems/rendering/materials/RevoLambertMaterial";
 import { uniforms } from "./lakePlantsConfig";
 
 export class LakePlantsMaterial extends RevoLambertMaterial {

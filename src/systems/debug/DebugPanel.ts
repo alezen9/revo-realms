@@ -9,7 +9,7 @@ import { TOOLING_FLAGS } from "./toolingFlags";
 const TABS = [
   { key: "engine", icon: "⚙️", title: "Engine" },
   { key: "rendering", icon: "⭐️", title: "Rendering" },
-  { key: "lighting", icon: "💡", title: "Lighting" },
+  { key: "atmosphere", icon: "☁️", title: "Atmosphere" },
   { key: "world", icon: "🌍", title: "World" },
   { key: "landmarks", icon: "🏛️", title: "Landmarks" },
   { key: "player", icon: "⚽️", title: "Player" },
@@ -129,7 +129,7 @@ class PendingFolder implements DebugFolder {
 export class DebugPanel {
   readonly engine = createTabFolder();
   readonly rendering = createTabFolder();
-  readonly lighting = createTabFolder();
+  readonly atmosphere = createTabFolder();
   readonly world = createTabFolder();
   readonly landmarks = createTabFolder();
   readonly player = createTabFolder();

@@ -11,7 +11,7 @@ import {
   vec4,
 } from "three/tsl";
 import type { ArrayNode, Node } from "three/webgpu";
-import { lighting } from "../../../../systems";
+import { graphics } from "../../../../systems";
 import { uniforms } from "../grassConfig";
 
 type GrassNormalInput = {
@@ -110,14 +110,15 @@ export const getGrassAlbedo = Fn<
 
 const getGrassSkyLight = Fn<[skyFacing: Node<"float">], Node<"vec3">>(
   ([skyFacing]) => {
-    const { uHemiGroundColor, uHemiSkyColor, uHemiIntensity } = lighting;
-    const skyColor = mix(uHemiGroundColor, uHemiSkyColor, skyFacing);
-    return skyColor.mul(uHemiIntensity).mul(uniforms.uLightExposure);
+    const { groundAmbientColor, skyAmbientColor, ambientIntensity } =
+      graphics.atmosphere;
+    const skyColor = mix(groundAmbientColor, skyAmbientColor, skyFacing);
+    return skyColor.mul(ambientIntensity).mul(uniforms.uLightExposure);
   },
 );
 
 export const getGrassSunFacing = Fn<[normal: Node<"vec3">], Node<"float">>(
-  ([normal]) => normal.dot(lighting.uSunDir.negate()),
+  ([normal]) => normal.dot(graphics.atmosphere.sunDirection),
 );
 
 export const getGrassSceneLight = Fn<
@@ -126,7 +127,7 @@ export const getGrassSceneLight = Fn<
 >(([signedNdotL, skyFacing]) => {
   const diffuseFacing = mix(0.65, signedNdotL.abs(), uniforms.uDiffuseContrast);
   const diffuseLight = mix(0.35, 1, diffuseFacing);
-  const sunLight = lighting.uSunRadiance
+  const sunLight = graphics.atmosphere.sunRadiance
     .mul(diffuseLight)
     .mul(uniforms.uLightExposure);
   return getGrassSkyLight(skyFacing).add(sunLight);
@@ -139,7 +140,9 @@ export const getGrassLightAngles = Fn<GrassLightInput, Node<"vec4">>(
     const viewFacing = normal.dot(viewDirection).abs().clamp();
     const grazing = float(1).sub(viewFacing);
     const backlight = saturate(signedNdotL.negate());
-    const viewSunDot = viewDirectionXZ.dot(lighting.uSunDirXZ);
+    const viewSunDot = viewDirectionXZ.dot(
+      graphics.atmosphere.sunDirectionXZ.negate(),
+    );
     const viewSunAlignment = viewSunDot.mul(0.5).add(0.5).clamp();
 
     return vec4(skyFacing, grazing, backlight, viewSunAlignment);
@@ -164,13 +167,15 @@ export const shadeGrassSurface = Fn<GrassSurfaceInput, ArrayNode<"vec3">>(
       .mul(sheenAlignment)
       .mul(uniforms.uHighlightStrength)
       .mul(detailStrength);
-    const sheen = lighting.uSunRadiance.mul(sheenStrength);
+    const { sunRadiance, sunColor, sunIntensity } = graphics.atmosphere;
+    const sheen = sunRadiance.mul(sheenStrength);
 
-    const transmittedColor = mix(albedo, lighting.uSunColor, 0.55);
+    const transmittedColor = mix(albedo, sunColor, 0.55);
     const backlightResponse = mix(0.35, 1, backlight);
     const transmittedStrength = viewSunAlignment
       .mul(backlightResponse)
       .mul(uniforms.uBacklightStrength)
+      .mul(sunIntensity.min(1))
       .mul(detailStrength);
     const transmitted = transmittedColor.mul(transmittedStrength);
 
@@ -221,7 +226,7 @@ export const shadeGrassGround = Fn<GrassGroundInput, ArrayNode<"vec3">>(
       lightAngles: lightAngles.mul(sampleWeight),
     });
 
-    const sunDirection = lighting.uSunDir.negate();
+    const { sunDirection } = graphics.atmosphere;
     const detailSunFacing = normal.dot(sunDirection).max(0);
     const surfaceSunFacing = geometryNormal.dot(sunDirection).max(0.05);
     const relief = detailSunFacing.div(surfaceSunFacing).clamp(0, 2);

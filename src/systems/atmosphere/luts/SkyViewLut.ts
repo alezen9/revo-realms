@@ -13,6 +13,7 @@ import type { Node, WebGPURenderer } from "three/webgpu";
 import { AtmosphereLutTarget } from "./AtmosphereLutTarget";
 import {
   altitudeAlongPath,
+  groundHorizon,
   GROUND_RADIUS,
   miePhase,
   OBSERVER_ALTITUDE,
@@ -67,8 +68,9 @@ class SkyViewTile {
       .mul(vec2(WIDTH, HEIGHT))
       .sub(0.5)
       .div(vec2(WIDTH - 1, HEIGHT - 1));
-    const signedHeight = uv.y.mul(2).sub(1);
-    const viewY = signedHeight.mul(signedHeight.abs());
+    const observerHeight = float(OBSERVER_ALTITUDE);
+    const horizon = groundHorizon(observerHeight);
+    const viewY = mix(horizon, float(1), uv.y.mul(uv.y));
     const skyAzimuth = uv.x.mul(Math.PI);
     const sunY = this.solarElevation.sin();
     const viewX = float(1)
@@ -80,7 +82,6 @@ class SkyViewTile {
       .mul(this.solarElevation.cos())
       .add(viewY.mul(sunY))
       .clamp(-1, 1);
-    const observerHeight = float(OBSERVER_ALTITUDE);
     const path = pathDistance(observerHeight, viewY);
     const phaseR = rayleighPhase(viewSunDot);
     const phaseM = miePhase(viewSunDot);
@@ -164,8 +165,12 @@ export class SkyViewLut {
       .dot(sunDirection.xz)
       .div(horizontalScale)
       .clamp(-1, 1);
-    const viewY = direction.y.clamp(-1, 1);
-    const viewShare = viewY.abs().sqrt().mul(viewY.sign()).mul(0.5).add(0.5);
+    const horizon = groundHorizon(float(OBSERVER_ALTITUDE));
+    const viewShare = direction.y
+      .sub(horizon)
+      .div(float(1).sub(horizon))
+      .clamp()
+      .sqrt();
     const uv = vec2(azimuthCosine.acos().div(Math.PI), viewShare)
       .mul(vec2(WIDTH - 1, HEIGHT - 1))
       .add(0.5)

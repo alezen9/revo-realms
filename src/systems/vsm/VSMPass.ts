@@ -9,7 +9,6 @@ import { Fn, If, float, mix, screenUV, uniform, vec4 } from "three/tsl";
 import type { Assets } from "../assets/Assets";
 import type { Atmosphere } from "../atmosphere/Atmosphere";
 import type { DebugFolder } from "../debug/DebugPanel";
-import type { Lighting } from "../lighting/Lighting";
 import type { PerformanceMonitor } from "../monitoring/PerformanceMonitor";
 import type { ScenePass } from "../rendering/passes/ScenePass";
 import { VSMCasters, type VSMCasterOptions } from "./casters/VSMCasters";
@@ -31,20 +30,19 @@ const SUN_DIRECTION_THRESHOLD_SQUARED =
   (VSM_MIN_TEXEL_METERS / SUN_REPROJECTION_DISTANCE_METERS) ** 2;
 
 export type VSMDependencies = {
-  lighting: Lighting;
   assets: Assets;
   performanceMonitor: PerformanceMonitor;
 };
 
 export class VSMPass {
   readonly volumetricLight: VSMVolumetricLight;
-  private readonly lighting: Lighting;
   private readonly assets: Assets;
   private readonly clipmap: VSMClipmap;
   private readonly pages: VSMPages;
   private readonly sampler: VSMSampler;
   private readonly casters = new VSMCasters();
   private readonly rasterizer: VSMRasterizer;
+  private readonly sunRayDirection = new Vector3();
   private readonly shadowDirection = uniform(new Vector3());
   private readonly shadowIntensity = uniform(0.8);
   private readonly maxSoftness = uniform(4.5);
@@ -61,10 +59,9 @@ export class VSMPass {
     dependencies: VSMDependencies,
     private readonly atmosphere: Atmosphere,
   ) {
-    const { lighting, assets, performanceMonitor } = dependencies;
-    this.lighting = lighting;
+    const { assets, performanceMonitor } = dependencies;
     this.assets = assets;
-    this.shadowDirection.value.copy(lighting.sunDirection);
+    this.shadowDirection.value.copy(atmosphere.sunDirection.value).negate();
     this.clipmap = new VSMClipmap(renderer, this.shadowDirection);
     this.clipmap.setCamera(camera);
     this.pages = new VSMPages(renderer, this.clipmap, {
@@ -86,7 +83,6 @@ export class VSMPass {
       camera,
       this.clipmap,
       this.sampler,
-      lighting,
       atmosphere,
     );
     performanceMonitor.setShadowPageStats(this.pages.stats);
@@ -119,8 +115,8 @@ export class VSMPass {
   });
 
   render() {
-    const { sunDirection, uSunIntensity } = this.lighting;
-    if (uSunIntensity.value <= 0 && !this.isShadowDebugActive) {
+    const { sunDirection, sunIntensity } = this.atmosphere;
+    if (sunIntensity.value <= 0 && !this.isShadowDebugActive) {
       this.hasSkippedFrame = true;
       return;
     }
@@ -129,13 +125,16 @@ export class VSMPass {
     const hasClockChanged = clockRevision !== this.lastClockRevision;
     this.lastClockRevision = clockRevision;
     const shadowDirection = this.shadowDirection.value;
-    const directionChange = shadowDirection.distanceToSquared(sunDirection);
+    const sunRayDirection = this.sunRayDirection
+      .copy(sunDirection.value)
+      .negate();
+    const directionChange = shadowDirection.distanceToSquared(sunRayDirection);
     if (
       hasClockChanged ||
       this.hasSkippedFrame ||
       directionChange >= SUN_DIRECTION_THRESHOLD_SQUARED
     )
-      shadowDirection.copy(sunDirection);
+      shadowDirection.copy(sunRayDirection);
 
     const { clipmap, pages, rasterizer, computeNodes } = this;
     const { hasSunChanged, hasViewChanged, hasLevelBiasChanged } =
@@ -222,7 +221,7 @@ export class VSMPass {
     Node<"vec4">
   >(([sceneColor, uv]) => {
     const result = sceneColor.toVar();
-    If(this.lighting.uSunIntensity.greaterThan(0), () => {
+    If(this.atmosphere.sunIntensity.greaterThan(0), () => {
       const { depth, worldPosition, viewDistance } =
         this.sampler.getReceiver(uv);
       const visibility = this.sampler.resolveVisibility(

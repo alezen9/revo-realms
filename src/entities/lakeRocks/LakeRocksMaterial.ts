@@ -1,6 +1,6 @@
 import { texture, uv } from "three/tsl";
 import { assets } from "../../systems";
-import { RevoLambertMaterial } from "../../systems/lighting/RevoLambertMaterial";
+import { RevoLambertMaterial } from "../../systems/rendering/materials/RevoLambertMaterial";
 import { uniforms } from "./lakeRocksConfig";
 
 export class LakeRocksMaterial extends RevoLambertMaterial {

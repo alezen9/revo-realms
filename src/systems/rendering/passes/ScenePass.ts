@@ -24,7 +24,10 @@ export class ScenePass {
   private frame = new NodeFrame();
 
   constructor(renderer: WebGPURenderer, scene: Scene, camera: Camera) {
-    this.passNode = pass(scene, camera, { samples: SCENE_PASS_SAMPLES });
+    this.passNode = pass(scene, camera, {
+      samples: SCENE_PASS_SAMPLES,
+      storeMultisampledColorBuffer: false,
+    });
     this.passNode.name = "Main scene";
     this.passNode.setMRT(
       mrt({ output, directSun: vec4(0), softShadow: vec4(0) }),

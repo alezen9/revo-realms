@@ -5,7 +5,6 @@ import {
   assets,
   eventBus,
   graphics,
-  lighting,
   physicsScheduler,
   stage,
 } from "../../systems";
@@ -72,7 +71,6 @@ export class Player {
     eventBus.on("engine-after-physics", this.onAfterPhysics);
     eventBus.on("engine-render-update", this.onEngineUpdate);
     eventBus.on("engine-render-update-throttle-64x", this.onFallCheck);
-    lighting.setTarget(this.visualRoot);
     debugPlayer(this.collider, shadowSettings, [this.material]);
   }
 

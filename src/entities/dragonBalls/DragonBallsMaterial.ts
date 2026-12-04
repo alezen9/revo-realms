@@ -12,8 +12,8 @@ import {
   vec3,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { lighting } from "../../systems";
-import { RevoLambertMaterial } from "../../systems/lighting/RevoLambertMaterial";
+import { graphics } from "../../systems";
+import { RevoLambertMaterial } from "../../systems/rendering/materials/RevoLambertMaterial";
 import { config, uniforms } from "./dragonBallsConfig";
 
 type FloatNode = Node<"float">;
@@ -33,14 +33,14 @@ export class DragonBallsMaterial extends RevoLambertMaterial {
     const borderColor = uniforms.uBorderColor.mul(uniforms.uBorderDiffuseScale);
     this.colorNode = mix(tint, borderColor, border);
 
-    const toSun = lighting.uSunDir.negate();
-    const halfway = toSun.sub(viewRay).normalize();
+    const { sunDirection, sunRadiance } = graphics.atmosphere;
+    const halfway = sunDirection.sub(viewRay).normalize();
     const highlight = outward
       .dot(halfway)
       .saturate()
       .pow(uniforms.uShininess)
       .mul(uniforms.uSpecular);
-    const sunHighlight = lighting.uSunRadiance.mul(highlight);
+    const sunHighlight = sunRadiance.mul(highlight);
     this.emissiveNode = sunHighlight;
     this.extraDirectSun = sunHighlight;
 

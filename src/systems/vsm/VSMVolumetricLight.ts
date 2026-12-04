@@ -24,8 +24,6 @@ import {
   vec4,
 } from "three/tsl";
 import type { Atmosphere } from "../atmosphere/Atmosphere";
-import type { DebugFolder } from "../debug/DebugPanel";
-import type { Lighting } from "../lighting/Lighting";
 import type { VSMClipmap } from "./pages/VSMClipmap";
 import { getReceiverLevel } from "./pages/VSMClipmap";
 import type { VSMSampler } from "./sampling/VSMSampler";
@@ -62,11 +60,11 @@ export class VSMVolumetricLight {
   private readonly maxDistance = uniform(80);
   private readonly jitterOffset = uniform(0);
   private readonly previousViewProjection = uniform(new Matrix4());
+  private readonly historyWeight = uniform(0);
   private renderer: WebGPURenderer;
   private camera: Camera;
   private clipmap: VSMClipmap;
   private sampler: VSMSampler;
-  private lighting: Lighting;
   private atmosphere: Atmosphere;
   private historyTargets = [createHistoryTarget(), createHistoryTarget()];
   private history: TextureNode;
@@ -75,20 +73,19 @@ export class VSMVolumetricLight {
   private drawingBufferSize = new Vector2();
   private viewProjection = new Matrix4();
   private frame = 0;
+  private historyClockRevision = -1;
 
   constructor(
     renderer: WebGPURenderer,
     camera: Camera,
     clipmap: VSMClipmap,
     sampler: VSMSampler,
-    lighting: Lighting,
     atmosphere: Atmosphere,
   ) {
     this.renderer = renderer;
     this.camera = camera;
     this.clipmap = clipmap;
     this.sampler = sampler;
-    this.lighting = lighting;
     this.atmosphere = atmosphere;
     const [current, previous] = this.historyTargets;
     this.resolved = texture(current.texture);
@@ -132,6 +129,12 @@ export class VSMVolumetricLight {
       1,
       Math.floor(this.drawingBufferSize.y * RESOLUTION_SCALE),
     );
+    const { clockRevision } = this.atmosphere;
+    const hasValidHistory =
+      this.historyClockRevision === clockRevision &&
+      previous.width === width &&
+      previous.height === height;
+    this.historyWeight.value = hasValidHistory ? HISTORY_WEIGHT : 0;
     current.setSize(width, height);
     this.history.value = previous.texture;
     const previousRenderTarget = this.renderer.getRenderTarget();
@@ -140,33 +143,7 @@ export class VSMVolumetricLight {
     this.renderer.setRenderTarget(previousRenderTarget);
     this.resolved.value = current.texture;
     this.historyTargets.reverse();
-  }
-
-  addBindings(folder: DebugFolder) {
-    folder.addBinding(this.intensity, "value", {
-      label: "Intensity",
-      min: 0,
-      max: 10,
-      step: 0.1,
-    });
-    folder.addBinding(this.density, "value", {
-      label: "Density",
-      min: 0,
-      max: 0.1,
-      step: 0.001,
-    });
-    folder.addBinding(this.anisotropy, "value", {
-      label: "Anisotropy",
-      min: 0,
-      max: 0.95,
-      step: 0.01,
-    });
-    folder.addBinding(this.maxDistance, "value", {
-      label: "Max distance",
-      min: 10,
-      max: 200,
-      step: 1,
-    });
+    this.historyClockRevision = clockRevision;
   }
 
   private computeInScattering = Fn<
@@ -181,27 +158,36 @@ export class VSMVolumetricLight {
     const stepLength = rayLength.div(STEP_COUNT).toVar();
     const jitterPixel = screenCoordinate.xy.add(this.jitterOffset);
     const jitter = interleavedGradientNoise(jitterPixel).toVar();
-    const litSum = float(0).toVar();
+    const stepTransmittance = exp(
+      this.density.mul(stepLength).negate(),
+    ).toVar();
+    const stepScattering = float(1).sub(stepTransmittance).toVar();
+    const transmittance = float(1).toVar();
+    const scattering = float(0).toVar();
     Loop(STEP_COUNT, ({ i }) => {
       const stepDistance = float(i).add(jitter).mul(stepLength);
-      const stepPosition = cameraPosition.add(rayDirection.mul(stepDistance));
+      const stepPosition = cameraPosition
+        .add(rayDirection.mul(stepDistance))
+        .toVar();
       const level = getReceiverLevel(stepDistance.mul(SEARCH_DISTANCE_SCALE));
-      litSum.addAssign(this.sampler.sampleSunVisibility(stepPosition, level));
+      const terrainVisibility = this.sampler.sampleSunVisibility(
+        stepPosition,
+        level,
+      );
+      const cloudVisibility = this.atmosphere.cloudVisibility(stepPosition);
+      scattering.addAssign(
+        transmittance
+          .mul(stepScattering)
+          .mul(terrainVisibility)
+          .mul(cloudVisibility),
+      );
+      transmittance.mulAssign(stepTransmittance);
     });
-    const litFraction = litSum.div(STEP_COUNT);
-    const cosTheta = rayDirection.dot(this.lighting.uSunDir.negate());
+    const cosTheta = rayDirection.dot(this.atmosphere.sunDirection);
     const phase = getHenyeyGreenstein(cosTheta, this.anisotropy);
-    const opticalDepth = this.density.mul(rayLength);
-    const scattering = float(1).sub(exp(opticalDepth.negate()));
-    const rayMidpoint = cameraPosition.add(
-      rayDirection.mul(rayLength.mul(0.5)),
-    );
-    const cloudVisibility = this.atmosphere.cloudVisibility(rayMidpoint);
-    return this.lighting.uSunRadiance
+    return this.atmosphere.sunRadiance
       .mul(phase)
       .mul(scattering)
-      .mul(litFraction)
-      .mul(cloudVisibility)
       .mul(this.intensity);
   });
 
@@ -209,12 +195,12 @@ export class VSMVolumetricLight {
     const { depth, worldPosition, viewDistance } =
       this.sampler.getReceiver(screenUV);
     const inScattering = vec3(0).toVar();
-    If(this.lighting.uSunIntensity.greaterThan(0), () => {
+    If(this.atmosphere.sunIntensity.greaterThan(0), () => {
       inScattering.assign(
         this.computeInScattering(depth, worldPosition, viewDistance),
       );
     });
-    const current = vec4(inScattering, 1);
+    const current = vec4(inScattering, 1).toVar();
     const previousClip = this.previousViewProjection.mul(
       vec4(worldPosition, 1),
     );
@@ -228,8 +214,14 @@ export class VSMVolumetricLight {
     const isOnScreen = uvMinimum
       .greaterThanEqual(0)
       .and(uvMaximum.lessThanEqual(1));
-    const history = this.history.sample(previousUv);
-    const historyWeight = float(isOnScreen).mul(HISTORY_WEIGHT);
-    return mix(current, history, historyWeight);
+    const canSampleHistory = this.historyWeight
+      .greaterThan(0)
+      .and(previousClip.w.greaterThan(0))
+      .and(isOnScreen);
+    If(canSampleHistory, () => {
+      const history = this.history.sample(previousUv).level(float(0));
+      current.assign(mix(current, history, this.historyWeight));
+    });
+    return current;
   });
 }

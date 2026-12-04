@@ -29,7 +29,7 @@ import {
 } from "three/tsl";
 import { gameTime } from "../../systems/time/gameTime";
 import { blendRNM } from "../../shaders/normals";
-import { assets, graphics, lighting } from "../../systems";
+import { assets, graphics } from "../../systems";
 import { uniforms } from "./waterConfig";
 import type { WaterRipples } from "./WaterRipples";
 import { WireframeBasicMaterial } from "../../systems/rendering/WireframeMaterials";
@@ -164,8 +164,8 @@ export class WaterMaterial extends WireframeBasicMaterial {
     const transmittance = exp(sigma.negate().mul(waterThickness));
     const tintColor = uniforms.uInscatterTint.rgb
       .mul(uniforms.uInscatterStrength)
-      .mul(lighting.uHemiSkyColor.rgb)
-      .mul(lighting.uHemiIntensity);
+      .mul(atmosphere.skyAmbientColor.rgb)
+      .mul(atmosphere.ambientIntensity);
     const throughWater = mix(tintColor, screenColor, transmittance);
 
     const tsnHighlights = vec3(
@@ -177,7 +177,10 @@ export class WaterMaterial extends WireframeBasicMaterial {
       .add(tsnHighlights.y.mul(uniforms.uBworld))
       .add(tsnHighlights.z.mul(uniforms.uNworld))
       .normalize();
-    const reflectedLight = reflect(lighting.uSunDir, normalHighlights);
+    const reflectedLight = reflect(
+      atmosphere.sunDirection.negate(),
+      normalHighlights,
+    );
     const align = max(dot(reflectedLight, viewDir), 0);
     const spec = pow(align, uniforms.uShininess);
     const fresnelSpecBoost = mix(
@@ -217,7 +220,7 @@ export class WaterMaterial extends WireframeBasicMaterial {
 
     const shadedWater = mix(throughWater, reflectedColor, fresnelWeight);
     const color = mix(screenColor, shadedWater, opacity);
-    const highlights = lighting.uSunRadiance.rgb
+    const highlights = atmosphere.sunRadiance.rgb
       .mul(uniforms.uHighlightTint.rgb)
       .mul(sunGlint)
       .mul(atmosphere.cloudVisibility(positionWorld));

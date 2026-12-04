@@ -15,9 +15,9 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { fogDirectSun } from "../../systems/lighting/SceneFog";
+import { fogDirectSun } from "../../systems/atmosphere/SceneFog";
 import { DoubleSide } from "three/webgpu";
-import { assets, lighting } from "../../systems";
+import { assets, graphics } from "../../systems";
 import { WireframeBasicMaterial } from "../../systems/rendering/WireframeMaterials";
 import { config, uniforms } from "./butterfliesConfig";
 import type { ButterfliesCompute } from "./ButterfliesCompute";
@@ -81,11 +81,15 @@ export class ButterfliesMaterial extends WireframeBasicMaterial {
     const butterflyColor = shiftedColor
       .mul(instanceBrightness)
       .mul(uniforms.uDiffuseScale);
-    const hemiRadiance = lighting.uHemiSkyColor.rgb.add(
-      lighting.uHemiGroundColor.rgb,
-    );
-    const ambientRadiance = hemiRadiance.mul(lighting.uHemiIntensity.mul(0.5));
-    const sunLight = butterflyColor.mul(lighting.uSunRadiance.rgb.mul(0.65));
+    const {
+      skyAmbientColor,
+      groundAmbientColor,
+      ambientIntensity,
+      sunRadiance,
+    } = graphics.atmosphere;
+    const hemiRadiance = skyAmbientColor.rgb.add(groundAmbientColor.rgb);
+    const ambientRadiance = hemiRadiance.mul(ambientIntensity.mul(0.5));
+    const sunLight = butterflyColor.mul(sunRadiance.rgb.mul(0.65));
     this.colorNode = butterflyColor.mul(ambientRadiance).add(sunLight);
     this.mrtNode = mrt({ directSun: vec4(fogDirectSun(sunLight), 1) });
     this.opacityNode = diffuse.a;

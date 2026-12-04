@@ -31,7 +31,7 @@ import type { Rain } from "../../entities/rain/Rain";
 const BLOOM_OPTIONS = {
   strength: 0.8,
   threshold: 1,
-  smoothWidth: 0.04,
+  smoothWidth: 1,
   spread: 2,
 };
 
@@ -69,7 +69,7 @@ export class FramePipeline extends RenderPipeline {
     readonly atmosphere: Atmosphere,
   ) {
     super(renderer);
-    renderer.toneMappingExposure = 2;
+    renderer.toneMappingExposure = atmosphere.exposure;
     this.outputColorTransform = false;
     this.stage = stage;
     this.eventBus = eventBus;
@@ -191,12 +191,6 @@ export class FramePipeline extends RenderPipeline {
         rows,
       },
     );
-    this.debugFolder.addBinding(this.renderer, "toneMappingExposure", {
-      label: "Exposure",
-      min: 0,
-      max: 10,
-      step: 0.01,
-    });
     const bloomFolder = this.debugPanel.rendering.addFolder({
       title: "Bloom",
       expanded: false,
@@ -207,11 +201,6 @@ export class FramePipeline extends RenderPipeline {
       expanded: false,
     });
     this.vsmPass.addBindings(shadowsFolder);
-    const volumetricLightFolder = this.debugPanel.rendering.addFolder({
-      title: "Volumetric light",
-      expanded: false,
-    });
-    this.vsmPass.volumetricLight.addBindings(volumetricLightFolder);
     return legendBinding;
   }
 
@@ -258,6 +247,7 @@ export class FramePipeline extends RenderPipeline {
   }
 
   render() {
+    this.renderer.toneMappingExposure = this.atmosphere.exposure;
     const toneMapping = this.renderer.toneMapping;
     const outputColorSpace = this.renderer.outputColorSpace;
     this.renderer.toneMapping = NoToneMapping;
