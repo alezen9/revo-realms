@@ -1,6 +1,5 @@
 import type { Stage } from "../../../rendering/scene/Stage";
 import type { Assets } from "../../../assets/Assets";
-import type { Graphics } from "../../../rendering/Graphics";
 import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
 import type { Physics } from "../../../physics/Physics";
 
@@ -9,12 +8,13 @@ import { createDragonSlayerSwordCollider } from "./dragonSlayerSwordCollider";
 import { config } from "./dragonSlayerSwordConfig";
 import { debugDragonSlayerSword } from "./dragonSlayerSwordDebug";
 import { DragonSlayerSwordMaterial } from "./DragonSlayerSwordMaterial";
+import { atmosphere } from "../../../rendering/atmosphere/Atmosphere";
+import { vsmCasters } from "../../../rendering/vsm/casters/VSMCasters";
 
 const shadowSettings = { depthBias: config.SHADOW_DEPTH_BIAS_METERS };
 
 type DragonSlayerSwordDependencies = {
   assets: Assets;
-  graphics: Graphics;
   stage: Stage;
   debugPanel: DebugPanel;
   physicsWorld: Physics;
@@ -25,7 +25,6 @@ export class DragonSlayerSword {
 
   constructor({
     assets,
-    graphics,
     stage,
     debugPanel,
     physicsWorld,
@@ -41,7 +40,7 @@ export class DragonSlayerSword {
       .clone(false);
     placeAtAnchor(assets, "dragon-slayer", [sword]);
     const material = new DragonSlayerSwordMaterial(
-      graphics.atmosphere,
+      atmosphere,
       dragonSlayerSwordDiffuse,
       dragonSlayerSwordNormal,
       dragonSlayerSwordARM,
@@ -51,7 +50,10 @@ export class DragonSlayerSword {
     stage.mainScene.add(sword);
     this.disposers.push(sword.removeFromParent.bind(sword));
     this.disposers.push(
-      graphics.registerMesh(sword, { id: "dragon-slayer", ...shadowSettings }),
+      vsmCasters.registerMesh(sword, {
+        id: "dragon-slayer",
+        ...shadowSettings,
+      }),
     );
     const physicsCollider = createDragonSlayerSwordCollider(
       physicsWorld,
@@ -60,7 +62,7 @@ export class DragonSlayerSword {
     this.disposers.push(
       physicsWorld.removeCollider.bind(physicsWorld, physicsCollider),
     );
-    const folder = debugDragonSlayerSword(graphics, debugPanel, shadowSettings);
+    const folder = debugDragonSlayerSword(debugPanel, shadowSettings);
     this.disposers.push(folder.dispose.bind(folder));
   }
 

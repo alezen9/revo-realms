@@ -26,13 +26,13 @@ import { Campfire } from "./landmarks/campfire/Campfire";
 import { getAnchorPosition } from "./landmarks/placeAtAnchor";
 import type { Player } from "./player/Player";
 import type { Assets } from "../assets/Assets";
-import type { Graphics } from "../rendering/Graphics";
 import type { Stage } from "../rendering/scene/Stage";
 import type { Landmarks } from "./Landmarks";
+import { atmosphere } from "../rendering/atmosphere/Atmosphere";
+import { framePipeline } from "../rendering/FramePipeline";
 
 type RealmDependencies = {
   assets: Assets;
-  graphics: Graphics;
   wind: Wind;
   stage: Stage;
   debugPanel: DebugPanel;
@@ -58,7 +58,6 @@ export class Realm {
   constructor(
     {
       assets,
-      graphics,
       wind,
       stage,
       debugPanel,
@@ -69,11 +68,10 @@ export class Realm {
     }: RealmDependencies,
     initialPosition: Vector3,
   ) {
-    this.flowers = new Flowers({ assets, graphics, wind, stage, debugPanel });
-    this.butterflies = new Butterflies(assets, graphics, stage, debugPanel);
+    this.flowers = new Flowers({ assets, wind, stage, debugPanel });
+    this.butterflies = new Butterflies(assets, stage, debugPanel);
     this.windParticles = new WindParticles({
       assets,
-      graphics,
       wind,
       stage,
       debugPanel,
@@ -81,17 +79,15 @@ export class Realm {
     });
     this.windStreaks = new WindStreaks({
       assets,
-      graphics,
       wind,
       stage,
       debugPanel,
       eventBus,
       pipelineWarmup,
     });
-    this.dragonBalls = new DragonBalls(assets, graphics, stage, debugPanel);
+    this.dragonBalls = new DragonBalls(assets, stage, debugPanel);
     this.spruce = new SpruceTrees({
       assets,
-      graphics,
       wind,
       stage,
       debugPanel,
@@ -100,7 +96,6 @@ export class Realm {
     this.spruce.colliders.update(initialPosition);
     this.lake = new Lake({
       assets,
-      graphics,
       stage,
       debugPanel,
       physicsWorld,
@@ -108,29 +103,29 @@ export class Realm {
       landmarks,
     });
 
-    const grassLighting = new GrassLighting(graphics.atmosphere);
+    const grassLighting = new GrassLighting(atmosphere);
     this.terrain = new Terrain(
       {
         assets,
         stage,
         debugPanel,
         physicsWorld,
-        atmosphere: graphics.atmosphere,
+        atmosphere: atmosphere,
       },
       grassLighting,
     );
     this.grass = new Grass(
-      { assets, graphics, wind, stage, debugPanel },
+      { assets, wind, stage, debugPanel },
       initialPosition,
       grassLighting,
     );
     const rain = new Rain(
-      { assets, graphics, wind, debugPanel },
-      graphics.mainSceneDepthNode,
-      graphics.mainSceneWaterNode,
+      { assets, wind, debugPanel },
+      framePipeline.mainSceneDepthNode,
+      framePipeline.mainSceneWaterNode,
       this.lake.surfaceHeight,
     );
-    graphics.setRain(rain);
+    framePipeline.setRain(rain);
     new FootballPitch(landmarks);
     const campfire = getAnchorPosition(assets, "campfire");
     const ironReach = getAnchorPosition(assets, "dragon-slayer");
@@ -163,7 +158,6 @@ export class Realm {
 
     const landmarkDependencies = {
       assets,
-      graphics,
       stage,
       debugPanel,
       physicsWorld,

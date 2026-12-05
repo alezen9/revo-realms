@@ -1,8 +1,8 @@
 import { Frustum, Matrix4, Mesh } from "three";
 import { NodeFrame, type PassNode, type TextureNode } from "three/webgpu";
 import { pass, texture } from "three/tsl";
-import { graphics } from "../Graphics";
 import { stage } from "../scene/Stage";
+import { renderDevice } from "../RenderDevice";
 
 export class WaterPass {
   readonly output: TextureNode;
@@ -18,7 +18,7 @@ export class WaterPass {
     });
     this.passNode.name = "Water";
     this.output = texture(this.passNode.getTexture("output"));
-    this.frame.renderer = graphics.renderer;
+    this.frame.renderer = renderDevice.renderer;
   }
 
   hasVisibleSurface() {
@@ -42,7 +42,7 @@ export class WaterPass {
   }
 
   warmup() {
-    return this.passNode.compileAsync(graphics.renderer);
+    return this.passNode.compileAsync(renderDevice.renderer);
   }
 
   render() {

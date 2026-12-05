@@ -9,7 +9,6 @@ import { eventBus } from "./EventBus";
 import { input } from "./Input";
 import { performanceMonitor } from "../tooling/monitoring/PerformanceMonitor";
 import { physics } from "../physics/Physics";
-import { graphics } from "../rendering/Graphics";
 import { pipelineWarmup } from "../rendering/PipelineWarmup";
 import { debugCamera } from "../tooling/debug/DebugCameraControls";
 import { stage } from "../rendering/scene/Stage";
@@ -19,6 +18,8 @@ import { physicsScheduler } from "../physics/PhysicsScheduler";
 import { landmarks } from "../world/Landmarks";
 import { wind } from "../world/Wind";
 import { mountUi } from "../ui/mountUi";
+import { framePipeline } from "../rendering/FramePipeline";
+import { renderDevice } from "../rendering/RenderDevice";
 
 export const startGame = async () => {
   const unmountUi = mountUi({ eventBus, gameClock, landmarks, wind });
@@ -37,7 +38,8 @@ export const startGame = async () => {
     gameClock.dispose();
     wind.dispose();
     input.dispose();
-    graphics.dispose();
+    framePipeline.dispose();
+    renderDevice.dispose();
     assets.dispose();
     debugPanel.dispose();
     physics.dispose();
@@ -47,9 +49,9 @@ export const startGame = async () => {
 
   try {
     eventBus.emit("engine-loading-core-progress", 0);
-    await graphics.init();
+    await renderDevice.init();
     if (isDisposed) return;
-    if (!graphics.hasWebGpuBackend) {
+    if (!renderDevice.hasWebGpuBackend) {
       console.error("[main] Startup failed.", "WebGPU is required");
       eventBus.emit("engine-loading-failed", {
         headline: "WebGPU is required",
@@ -68,13 +70,12 @@ export const startGame = async () => {
     }
 
     atmosphere.init();
-    graphics.initFramePipeline();
+    framePipeline.init();
     eventBus.emit("engine-loading-core-progress", 75);
 
     const player = new Player({
       assets,
       stage,
-      graphics,
       physicsWorld: physics,
       input,
       debugPanel,
@@ -82,7 +83,6 @@ export const startGame = async () => {
     realm = new Realm(
       {
         assets,
-        graphics,
         wind,
         stage,
         debugPanel,
@@ -99,7 +99,6 @@ export const startGame = async () => {
       performanceMonitor,
       physicsWorld: physics,
       physicsScheduler,
-      graphics,
       eventBus,
       gameClock,
       frameScheduler,

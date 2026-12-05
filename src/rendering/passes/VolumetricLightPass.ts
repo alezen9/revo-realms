@@ -16,11 +16,11 @@ import {
 } from "three/tsl";
 import { atmosphere } from "../atmosphere/Atmosphere";
 import { assets } from "../../assets/Assets";
-import { graphics } from "../Graphics";
 import { stage } from "../scene/Stage";
 import { getReceiverLevel } from "../vsm/pages/VSMClipmap";
 import type { VSMPass } from "../vsm/VSMPass";
 import { TexturePass } from "./TexturePass";
+import { renderDevice } from "../RenderDevice";
 
 const RESOLUTION_SCALE = 0.125;
 const STEP_COUNT = 4;
@@ -76,7 +76,7 @@ export class VolumetricLightPass {
     this.light.render();
     const { x, y } = this.light.size;
     this.history.setSize(x, y);
-    graphics.renderer.copyTextureToTexture(
+    renderDevice.renderer.copyTextureToTexture(
       this.output.value,
       this.history.texture,
     );

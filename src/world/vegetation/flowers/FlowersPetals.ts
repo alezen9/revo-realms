@@ -1,4 +1,3 @@
-import type { Graphics } from "../../../rendering/Graphics";
 import type { Wind } from "../../Wind";
 import type { Stage } from "../../../rendering/scene/Stage";
 import { InstancedMesh, PlaneGeometry, Vector3 } from "three";
@@ -6,6 +5,8 @@ import { InstancedMesh, PlaneGeometry, Vector3 } from "three";
 import { petalConfig, petalUniforms } from "./flowersPetalsConfig";
 import { FlowersPetalsCompute } from "./FlowersPetalsCompute";
 import { FlowersPetalsMaterial } from "./FlowersPetalsMaterial";
+import { computePass } from "../../../rendering/passes/ComputePass";
+import { createComputeTask } from "../../../rendering/gpu/ComputeTask";
 
 const { COUNT, MAX_STEP_DISTANCE } = petalConfig;
 const SHED_SEED_STEP = 0x9e3779b1;
@@ -18,16 +19,16 @@ export class FlowersPetals {
   private previousPlayerPosition = new Vector3();
   private hasPreviousPosition = false;
 
-  constructor(graphics: Graphics, wind: Wind, stage: Stage) {
+  constructor(wind: Wind, stage: Stage) {
     this.compute = new FlowersPetalsCompute(wind);
-    this.material = new FlowersPetalsMaterial(graphics, this.compute);
+    this.material = new FlowersPetalsMaterial(this.compute);
 
-    const computeTask = graphics.createComputeTask({
+    const computeTask = createComputeTask({
       label: "Flowers petals",
       init: this.compute.computeInit,
       update: this.compute.computeUpdate,
     });
-    graphics.scheduleComputeTask(computeTask, {
+    computePass.add(computeTask, {
       phase: "simulation",
       shouldUpdate: this.consumeUpdate,
     });

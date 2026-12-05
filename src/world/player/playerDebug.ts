@@ -1,4 +1,3 @@
-import type { Graphics } from "../../rendering/Graphics";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import type { Collider } from "@dimforge/rapier3d";
 
@@ -7,9 +6,9 @@ import {
   playerConfig as config,
   playerUniforms,
 } from "./playerConfig";
+import { vsmCasters } from "../../rendering/vsm/casters/VSMCasters";
 
 export const debugPlayer = (
-  graphics: Graphics,
   debugPanel: DebugPanel,
   collider: Collider,
   shadowSettings: { depthBias: number },
@@ -165,7 +164,7 @@ export const debugPlayer = (
       step: 0.001,
     })
     .on("change", ({ value }) =>
-      graphics.vsmPass.setCasterDepthBiasById("player", value),
+      vsmCasters.setCasterDepthBiasById("player", value),
     );
   material.addBinding(playerUniforms.uSpinBlurMax, "value", {
     label: "Spin blur max",

@@ -1,12 +1,11 @@
-import type { Graphics } from "../../rendering/Graphics";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 
 import { uniforms } from "./lakeRocksConfig";
+import { vsmCasters } from "../../rendering/vsm/casters/VSMCasters";
 
 type ShadowSettings = { depthBias: number };
 
 export const debugLakeRocks = (
-  graphics: Graphics,
   debugPanel: DebugPanel,
   casterIds: string[],
   shadowSettings: ShadowSettings,
@@ -34,8 +33,7 @@ export const debugLakeRocks = (
       step: 0.001,
     })
     .on("change", ({ value }) => {
-      for (const id of casterIds)
-        graphics.vsmPass.setCasterDepthBiasById(id, value);
+      for (const id of casterIds) vsmCasters.setCasterDepthBiasById(id, value);
     });
   return folder;
 };

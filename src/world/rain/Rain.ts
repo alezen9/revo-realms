@@ -1,5 +1,4 @@
 import type { Assets } from "../../assets/Assets";
-import type { Graphics } from "../../rendering/Graphics";
 import type { Wind } from "../Wind";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import {
@@ -25,7 +24,6 @@ const approach = (value: number, target: number, step: number) =>
 
 type RainDependencies = {
   assets: Assets;
-  graphics: Graphics;
   wind: Wind;
   debugPanel: DebugPanel;
 };
@@ -42,7 +40,7 @@ export class Rain {
   private readonly wind: Wind;
 
   constructor(
-    { assets, graphics, wind, debugPanel }: RainDependencies,
+    { assets, wind, debugPanel }: RainDependencies,
     sceneDepth: TextureNode,
     waterCoverage: TextureNode,
     waterHeight: number,
@@ -69,7 +67,6 @@ export class Rain {
       lengthSeeds,
       new RainMaterial(
         assets,
-        graphics,
         this.uniforms,
         sceneDepth,
         waterCoverage,
@@ -83,7 +80,6 @@ export class Rain {
       lengthSeeds,
       new RainMaterial(
         assets,
-        graphics,
         this.uniforms,
         sceneDepth,
         waterCoverage,

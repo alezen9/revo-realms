@@ -1,13 +1,12 @@
-import { Vector3, type Mesh } from "three";
+import { Vector3 } from "three";
 import type { ComputeNode, Node, TextureNode } from "three/webgpu";
 import { Fn, If, float, mix, screenUV, uniform, vec4 } from "three/tsl";
 import { atmosphere } from "../atmosphere/Atmosphere";
 import { assets } from "../../assets/Assets";
-import { graphics } from "../Graphics";
 import { stage } from "../scene/Stage";
 import type { DebugFolder } from "../../tooling/debug/DebugPanel";
 import type { MainScenePass } from "../passes/MainScenePass";
-import { VSMCasters, type VSMCasterOptions } from "./casters/VSMCasters";
+import { vsmCasters } from "./casters/VSMCasters";
 import { VSMClipmap } from "./pages/VSMClipmap";
 import { VSMPages } from "./pages/VSMPages";
 import { VSMRasterizer } from "./raster/VSMRasterizer";
@@ -19,6 +18,7 @@ import {
   createShadowDebugOutputs,
   isShadowDebugView,
 } from "./vsmDebug";
+import { renderDevice } from "../RenderDevice";
 
 const SUN_REPROJECTION_DISTANCE_METERS = 8;
 const SUN_DIRECTION_THRESHOLD_SQUARED =
@@ -28,7 +28,6 @@ export class VSMPass {
   readonly clipmap: VSMClipmap;
   private readonly pages: VSMPages;
   readonly sampler: VSMSampler;
-  private readonly casters = new VSMCasters();
   private readonly rasterizer: VSMRasterizer;
   private readonly sunRayDirection = new Vector3();
   private readonly shadowDirection = uniform(new Vector3());
@@ -43,7 +42,7 @@ export class VSMPass {
   private readonly terrainBounds = assets.resources.heightfield.shadowBounds;
 
   constructor(private readonly mainScenePass: MainScenePass) {
-    const { renderer } = graphics;
+    const { renderer } = renderDevice;
     this.shadowDirection.value.copy(atmosphere.sunDirection.value).negate();
     this.clipmap = new VSMClipmap(renderer, this.shadowDirection);
     this.clipmap.setCamera(this.camera);
@@ -52,7 +51,7 @@ export class VSMPass {
       softReceiver: mainScenePass.softShadow.value,
       filterRadiusTexels: this.maxSoftness,
     });
-    this.rasterizer = new VSMRasterizer(this.casters, this.pages, this.clipmap);
+    this.rasterizer = new VSMRasterizer(vsmCasters, this.pages, this.clipmap);
     this.sampler = new VSMSampler(
       this.clipmap,
       this.pages,
@@ -65,18 +64,6 @@ export class VSMPass {
 
   get stats() {
     return this.pages.stats;
-  }
-
-  registerCaster(mesh: Mesh, options?: VSMCasterOptions) {
-    this.casters.registerCaster(mesh, options);
-  }
-
-  unregisterCaster(mesh: Mesh) {
-    this.casters.unregisterCaster(mesh);
-  }
-
-  setCasterDepthBiasById(id: string, depthBias: number) {
-    this.casters.setCasterDepthBiasById(id, depthBias);
   }
 
   warmup() {
@@ -158,7 +145,7 @@ export class VSMPass {
     rasterizer.collectDynamicBoundsNodes(computeNodes);
     pages.collectDynamicJobsNodes(computeNodes);
     rasterizer.collectDynamicRasterNodes(computeNodes);
-    graphics.renderer.compute(computeNodes);
+    renderDevice.renderer.compute(computeNodes);
   }
 
   setDebugView(view: string) {

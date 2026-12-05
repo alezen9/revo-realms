@@ -1,5 +1,4 @@
 import type { Assets } from "../../assets/Assets";
-import type { Graphics } from "../../rendering/Graphics";
 import type { Stage } from "../../rendering/scene/Stage";
 import type { BodyPose } from "../../physics/BodyPoses";
 import type { Physics } from "../../physics/Physics";
@@ -29,6 +28,7 @@ import { isWaterAt } from "../water/waterMask";
 import type { WaterRipples } from "../water/WaterRipples";
 import type { FrogMaterial } from "./FrogMaterial";
 import { config, motion } from "./frogsConfig";
+import { vsmCasters } from "../../rendering/vsm/casters/VSMCasters";
 
 const {
   JUMP_CLIP,
@@ -47,7 +47,6 @@ type FrogState = "hidden" | "sitting" | "leaping";
 
 type FrogDependencies = {
   assets: Assets;
-  graphics: Graphics;
   stage: Stage;
   physicsWorld: Physics;
   frogSpots: FrogSpots;
@@ -77,19 +76,17 @@ export class Frog {
   private downwardRay = new Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
 
   private readonly assets: Assets;
-  private readonly graphics: Graphics;
   private readonly physicsWorld: Physics;
   private readonly frogSpots: FrogSpots;
 
   constructor(
-    { assets, graphics, stage, physicsWorld, frogSpots }: FrogDependencies,
+    { assets, stage, physicsWorld, frogSpots }: FrogDependencies,
     { size, maxLeap }: FrogTraits,
     material: FrogMaterial,
     shadowGeometry: SphereGeometry,
     water: Water,
   ) {
     this.assets = assets;
-    this.graphics = graphics;
     this.physicsWorld = physicsWorld;
     this.frogSpots = frogSpots;
 
@@ -156,7 +153,7 @@ export class Frog {
     body.setEnabled(true);
     this.pose.reset();
     idle.play();
-    this.graphics.vsmPass.registerCaster(shadow, { type: "dynamic" });
+    vsmCasters.registerCaster(shadow, { type: "dynamic" });
   }
 
   leapTo(spotId: number) {
@@ -285,7 +282,7 @@ export class Frog {
   }
 
   dispose() {
-    if (!this.isHidden) this.graphics.vsmPass.unregisterCaster(this.shadow);
+    if (!this.isHidden) vsmCasters.unregisterCaster(this.shadow);
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.mixer.getRoot());
     this.root.removeFromParent();
@@ -301,7 +298,7 @@ export class Frog {
     root.visible = false;
     jump.stop();
     body.setEnabled(false);
-    this.graphics.vsmPass.unregisterCaster(shadow);
+    vsmCasters.unregisterCaster(shadow);
   }
 
   private findGroundHeight(x: number, z: number) {

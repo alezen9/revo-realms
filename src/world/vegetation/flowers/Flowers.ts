@@ -1,5 +1,4 @@
 import type { Assets } from "../../../assets/Assets";
-import type { Graphics } from "../../../rendering/Graphics";
 import type { Wind } from "../../Wind";
 import type { Stage } from "../../../rendering/scene/Stage";
 import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
@@ -12,12 +11,16 @@ import {
   Vector3,
 } from "three/webgpu";
 
-import type { ComputeTask } from "../../../rendering/gpu/ComputeTask";
+import {
+  type ComputeTask,
+  createComputeTask,
+} from "../../../rendering/gpu/ComputeTask";
 import { config, uniforms } from "./flowersConfig";
 import { FlowersCompute } from "./FlowersCompute";
 import { FlowersMaterial } from "./FlowersMaterial";
 import { debugFlowers } from "./flowersDebug";
 import { FlowersPetals } from "./FlowersPetals";
+import { computePass } from "../../../rendering/passes/ComputePass";
 
 const { COUNT } = config;
 
@@ -25,7 +28,6 @@ const FLOWER_INDICES = new Uint8Array([0, 2, 1, 0, 3, 2, 0, 4, 3, 0, 1, 4]);
 
 type FlowersDependencies = {
   assets: Assets;
-  graphics: Graphics;
   wind: Wind;
   stage: Stage;
   debugPanel: DebugPanel;
@@ -36,14 +38,8 @@ export class Flowers {
   private computeTask: ComputeTask;
   private petals;
 
-  constructor({
-    assets,
-    graphics,
-    wind,
-    stage,
-    debugPanel,
-  }: FlowersDependencies) {
-    this.petals = new FlowersPetals(graphics, wind, stage);
+  constructor({ assets, wind, stage, debugPanel }: FlowersDependencies) {
+    this.petals = new FlowersPetals(wind, stage);
 
     const geometry = this.createGeometry();
     geometry.rotateX(-Math.PI / 2);
@@ -71,17 +67,12 @@ export class Flowers {
       atomicCounter,
       this.petals.compute,
     );
-    const material = new FlowersMaterial(
-      assets,
-      graphics,
-      wind,
-      flowersCompute,
-    );
+    const material = new FlowersMaterial(assets, wind, flowersCompute);
     const mesh = new Mesh(geometry, material);
 
     this.mesh = mesh;
     stage.mainScene.add(this.mesh);
-    this.computeTask = graphics.createComputeTask({
+    this.computeTask = createComputeTask({
       label: "Flowers",
       init: flowersCompute.computeInit,
       update: [
@@ -90,7 +81,7 @@ export class Flowers {
       ],
     });
 
-    graphics.scheduleComputeTask(this.computeTask, {
+    computePass.add(this.computeTask, {
       phase: "simulation",
       afterUpdate: this.finishUpdate,
     });

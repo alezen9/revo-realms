@@ -7,7 +7,7 @@ import {
   type TextureNode,
 } from "three/webgpu";
 import { texture } from "three/tsl";
-import { graphics } from "../Graphics";
+import { renderDevice } from "../RenderDevice";
 
 type TexturePassOptions = {
   scale?: number;
@@ -42,7 +42,7 @@ export class TexturePass {
   }
 
   render() {
-    const { renderer } = graphics;
+    const { renderer } = renderDevice;
     renderer.getDrawingBufferSize(this.drawingBufferSize);
     const width = Math.floor(this.drawingBufferSize.x * this.scale);
     const height = Math.floor(this.drawingBufferSize.y * this.scale);

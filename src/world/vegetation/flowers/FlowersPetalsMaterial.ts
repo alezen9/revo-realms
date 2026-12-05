@@ -1,4 +1,3 @@
-import type { Graphics } from "../../../rendering/Graphics";
 import { MeshBasicNodeMaterial, DoubleSide } from "three/webgpu";
 import {
   TWO_PI,
@@ -23,11 +22,12 @@ import {
   type FlowersPetalsCompute,
 } from "./FlowersPetalsCompute";
 import { getPetalMask } from "../../../shaders/petals";
+import { atmosphere } from "../../../rendering/atmosphere/Atmosphere";
 
 const { GROW_END, SHRINK_START, SPIN, GLINT_SHARPNESS } = petalConfig;
 
 export class FlowersPetalsMaterial extends MeshBasicNodeMaterial {
-  constructor(graphics: Graphics, compute: FlowersPetalsCompute) {
+  constructor(compute: FlowersPetalsCompute) {
     super();
     this.side = DoubleSide;
     this.alphaTest = 0.5;
@@ -77,7 +77,7 @@ export class FlowersPetalsMaterial extends MeshBasicNodeMaterial {
     const shade = mix(0.8, 1, shadeSeed);
     const towardTipShade = mix(0.85, 1, uv().y);
     const facing = varying(rotate(vec3(0, 0, 1), rotation));
-    const { sunDirection } = graphics.atmosphere;
+    const { sunDirection } = atmosphere;
     const sunFacing = facing.dot(sunDirection).abs();
     const glint = sunFacing.pow(GLINT_SHARPNESS).mul(petalUniforms.uGlint);
     this.colorNode = speciesColor

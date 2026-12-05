@@ -11,10 +11,10 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { graphics } from "../Graphics";
 import { eventBus } from "../../app/EventBus";
 import type { CompositePass } from "./CompositePass";
 import type { BloomPass } from "./BloomPass";
+import { renderDevice } from "../RenderDevice";
 
 const LUMINANCE_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);
 const SATURATION_LERP_SPEED = 14;
@@ -67,7 +67,7 @@ export class OutputPass {
   }
 
   show(color: Node<"vec4">) {
-    const { outputColorSpace } = graphics.renderer;
+    const { outputColorSpace } = renderDevice.renderer;
     this.material.fragmentNode = renderOutput(
       color,
       NoToneMapping,
@@ -77,7 +77,7 @@ export class OutputPass {
   }
 
   render() {
-    this.quad.render(graphics.renderer);
+    this.quad.render(renderDevice.renderer);
   }
 
   dispose() {

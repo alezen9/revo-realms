@@ -1,22 +1,18 @@
 import type { Stage } from "../../rendering/scene/Stage";
 import type { Assets } from "../../assets/Assets";
-import type { Graphics } from "../../rendering/Graphics";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import { InstancedMesh, Matrix4 } from "three";
 import { texture } from "three/tsl";
 
 import { debugLakePlants } from "./lakePlantsDebug";
 import { LakePlantsMaterial } from "./LakePlantsMaterial";
+import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
+import { vsmCasters } from "../../rendering/vsm/casters/VSMCasters";
 
 export class LakePlants {
   private readonly disposers: VoidFunction[] = [];
 
-  constructor(
-    assets: Assets,
-    graphics: Graphics,
-    stage: Stage,
-    debugPanel: DebugPanel,
-  ) {
+  constructor(assets: Assets, stage: Stage, debugPanel: DebugPanel) {
     const {
       reedsModel,
       reedsPlacements,
@@ -49,11 +45,7 @@ export class LakePlants {
       const { buffer, byteOffset, byteLength } = placements;
       const matrices = new Float32Array(buffer, byteOffset, byteLength / 4);
 
-      const material = new LakePlantsMaterial(
-        graphics.atmosphere,
-        diffuse,
-        tintVariety,
-      );
+      const material = new LakePlantsMaterial(atmosphere, diffuse, tintVariety);
       const mesh = new InstancedMesh(geometry, material, matrices.length / 16);
       for (let index = 0; index < mesh.count; index++)
         mesh.setMatrixAt(index, matrix.fromArray(matrices, index * 16));
@@ -63,7 +55,7 @@ export class LakePlants {
       stage.mainScene.add(mesh);
       this.disposers.push(mesh.removeFromParent.bind(mesh));
       this.disposers.push(
-        graphics.registerMesh(mesh, {
+        vsmCasters.registerMesh(mesh, {
           id: name,
           castsShadow: true,
           opacityNode: texture(diffuse).a,

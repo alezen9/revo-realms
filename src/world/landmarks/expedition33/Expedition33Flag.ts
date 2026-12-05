@@ -1,5 +1,4 @@
 import type { Assets } from "../../../assets/Assets";
-import type { Graphics } from "../../../rendering/Graphics";
 import type { Wind } from "../../Wind";
 import type { Stage } from "../../../rendering/scene/Stage";
 import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
@@ -7,7 +6,10 @@ import type { Physics } from "../../../physics/Physics";
 import { Box3, Mesh, PlaneGeometry, Sphere, Vector3 } from "three";
 import { positionLocal } from "three/tsl";
 
-import type { ComputeTask } from "../../../rendering/gpu/ComputeTask";
+import {
+  type ComputeTask,
+  createComputeTask,
+} from "../../../rendering/gpu/ComputeTask";
 import { RevoStandardMaterial } from "../../../rendering/materials/RevoStandardMaterial";
 import { UP } from "../../axes";
 import { placeAtAnchor } from "../placeAtAnchor";
@@ -18,6 +20,9 @@ import { createExpedition33FlagCollider } from "./expedition33FlagCollider";
 import { Expedition33FlagMaterial } from "./flag/Expedition33FlagMaterial";
 import { Expedition33Petals } from "./petals/Expedition33Petals";
 import { debugExpedition33Flag } from "./expedition33FlagDebug";
+import { atmosphere } from "../../../rendering/atmosphere/Atmosphere";
+import { computePass } from "../../../rendering/passes/ComputePass";
+import { vsmCasters } from "../../../rendering/vsm/casters/VSMCasters";
 
 const {
   SEGMENTS_X,
@@ -30,7 +35,6 @@ const {
 
 type Expedition33FlagDependencies = {
   assets: Assets;
-  graphics: Graphics;
   wind: Wind;
   stage: Stage;
   debugPanel: DebugPanel;
@@ -52,14 +56,13 @@ export class Expedition33Flag {
 
   constructor({
     assets,
-    graphics,
     wind,
     stage,
     debugPanel,
     physicsWorld,
   }: Expedition33FlagDependencies) {
     this.compute = new Expedition33FlagCompute(assets, wind);
-    const staffMaterial = new RevoStandardMaterial(graphics.atmosphere, {
+    const staffMaterial = new RevoStandardMaterial(atmosphere, {
       color: 0x8a8f98,
       metalness: 0.9,
       roughness: 0.35,
@@ -94,7 +97,7 @@ export class Expedition33Flag {
     stage.mainScene.add(staff);
     this.disposers.push(staff.removeFromParent.bind(staff));
     this.disposers.push(
-      graphics.registerMesh(staff, { id: "expedition-33-staff" }),
+      vsmCasters.registerMesh(staff, { id: "expedition-33-staff" }),
     );
     const physicsCollider = createExpedition33FlagCollider(
       physicsWorld,
@@ -107,7 +110,7 @@ export class Expedition33Flag {
       physicsWorld.removeCollider.bind(physicsWorld, physicsCollider),
     );
 
-    this.computeTask = graphics.createComputeTask({
+    this.computeTask = createComputeTask({
       label: "Expedition33",
       init: this.compute.computeInit,
       update: this.compute.computeUpdate,
@@ -116,19 +119,18 @@ export class Expedition33Flag {
     });
     const { particlePositions } = this.computeTask.outputs;
     this.flagMaterial = new Expedition33FlagMaterial(
-      graphics.atmosphere,
+      atmosphere,
       particlePositions,
       expedition33FlagDiffuse,
     );
-    this.createFlag(graphics, stage);
+    this.createFlag(stage);
     this.disposers.push(
-      graphics.scheduleComputeTask(this.computeTask, {
+      computePass.add(this.computeTask, {
         phase: "simulation",
         shouldUpdate: this.consumePendingStep,
       }),
     );
     this.petals = new Expedition33Petals(
-      graphics,
       wind,
       stage,
       this.compute,
@@ -144,7 +146,7 @@ export class Expedition33Flag {
     this.disposers.length = 0;
   }
 
-  private createFlag(graphics: Graphics, stage: Stage) {
+  private createFlag(stage: Stage) {
     const geometry = new PlaneGeometry(1, 1, SEGMENTS_X, SEGMENTS_Y);
     const attachTop = uniforms.uAttachTop.value;
     const reach = uniforms.uFlagWidth.value * TETHER_SLACK;
@@ -170,7 +172,7 @@ export class Expedition33Flag {
     stage.mainScene.add(flag);
     this.disposers.push(flag.removeFromParent.bind(flag));
     this.disposers.push(
-      graphics.registerMesh(flag, {
+      vsmCasters.registerMesh(flag, {
         id: "expedition-33-flag",
         castsShadow: true,
         type: "dynamic",

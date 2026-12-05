@@ -5,7 +5,6 @@ import type { Assets } from "../../assets/Assets";
 import type { Input } from "../../app/Input";
 import type { Physics } from "../../physics/Physics";
 import type { BodyPose } from "../../physics/BodyPoses";
-import type { Graphics } from "../../rendering/Graphics";
 import type { Stage } from "../../rendering/scene/Stage";
 import { PlayerBuoyancy } from "./PlayerBuoyancy";
 import { PlayerCamera } from "./PlayerCamera";
@@ -15,6 +14,7 @@ import { debugPlayer } from "./playerDebug";
 import { PlayerDeformation } from "./PlayerDeformation";
 import { PlayerMaterial } from "./PlayerMaterial";
 import { PlayerMovement } from "./PlayerMovement";
+import { vsmCasters } from "../../rendering/vsm/casters/VSMCasters";
 
 const ZERO_VELOCITY = { x: 0, y: 0, z: 0 };
 const IDENTITY_ROTATION = new Quaternion();
@@ -22,7 +22,6 @@ const IDENTITY_ROTATION = new Quaternion();
 type PlayerDependencies = {
   assets: Assets;
   stage: Stage;
-  graphics: Graphics;
   physicsWorld: Physics;
   input: Input;
   debugPanel: DebugPanel;
@@ -49,19 +48,18 @@ export class Player {
   constructor({
     assets,
     stage,
-    graphics,
     physicsWorld,
     input,
     debugPanel,
   }: PlayerDependencies) {
-    this.material = new PlayerMaterial(assets, graphics);
+    this.material = new PlayerMaterial(assets);
 
     const shadowSettings = { depthBias: config.SHADOW_DEPTH_BIAS_METERS };
     this.camera = new PlayerCamera(stage.playerCamera);
     this.mesh = this.createCharacterMesh(assets);
     this.visualRoot = this.createVisualRoot(this.mesh);
     stage.mainScene.add(this.visualRoot);
-    graphics.vsmPass.registerCaster(this.mesh, {
+    vsmCasters.registerCaster(this.mesh, {
       id: "player",
       type: "dynamic",
       depthBias: shadowSettings.depthBias,
@@ -85,7 +83,7 @@ export class Player {
       physicsWorld,
       input,
     );
-    debugPlayer(graphics, debugPanel, this.collider, shadowSettings);
+    debugPlayer(debugPanel, this.collider, shadowSettings);
   }
 
   private createCharacterMesh(assets: Assets) {

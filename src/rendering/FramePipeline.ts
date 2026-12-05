@@ -1,10 +1,10 @@
 import { ColorManagement, NoToneMapping } from "three";
 import { debugPanel } from "../tooling/debug/DebugPanel";
 import { TOOLING_FLAGS } from "../tooling/debug/toolingFlags";
-import { graphics } from "./Graphics";
+import { renderDevice } from "./RenderDevice";
 import { atmosphere } from "./atmosphere/Atmosphere";
 import { VSMPass } from "./vsm/VSMPass";
-import type { ComputePass } from "./passes/ComputePass";
+import { computePass } from "./passes/ComputePass";
 import { MainScenePass } from "./passes/MainScenePass";
 import { SceneColorPass } from "./passes/SceneColorPass";
 import { WaterPass } from "./passes/WaterPass";
@@ -34,18 +34,18 @@ type PipelinePass = {
 };
 
 export class FramePipeline {
-  readonly vsmPass: VSMPass;
-  private readonly mainScenePass: MainScenePass;
-  private readonly sceneColorPass: SceneColorPass;
-  private readonly waterPass: WaterPass;
-  private readonly outputPass: OutputPass;
-  private readonly passes: PipelinePass[];
+  vsmPass!: VSMPass;
+  private mainScenePass!: MainScenePass;
+  private sceneColorPass!: SceneColorPass;
+  private waterPass!: WaterPass;
+  private outputPass!: OutputPass;
+  private passes: PipelinePass[] = [];
   private readonly slots = new Map<PassSlot, PipelinePass>();
   private rain?: Rain;
   private isLakeVisible = false;
 
-  constructor(computePass: ComputePass) {
-    graphics.renderer.toneMappingExposure = atmosphere.exposure;
+  init() {
+    renderDevice.renderer.toneMappingExposure = atmosphere.exposure;
 
     const mainScenePass = new MainScenePass();
     const vsmPass = new VSMPass(mainScenePass);
@@ -151,7 +151,7 @@ export class FramePipeline {
   }
 
   render() {
-    const { renderer } = graphics;
+    const { renderer } = renderDevice;
     const { toneMapping, outputColorSpace } = renderer;
     renderer.toneMappingExposure = atmosphere.exposure;
     renderer.toneMapping = NoToneMapping;
@@ -172,3 +172,5 @@ export class FramePipeline {
     atmosphere.dispose();
   }
 }
+
+export const framePipeline = new FramePipeline();

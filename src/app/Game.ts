@@ -8,7 +8,7 @@ import type { DebugPanel } from "../tooling/debug/DebugPanel";
 import type { EventBus } from "./EventBus";
 import type { PerformanceMonitor } from "../tooling/monitoring/PerformanceMonitor";
 import type { Physics } from "../physics/Physics";
-import { type Graphics, rendererConfig } from "../rendering/Graphics";
+import { rendererConfig } from "../rendering/RenderDevice";
 import type { PhysicsDebug } from "../tooling/debug/PhysicsDebug";
 import type { DebugCameraControls } from "../tooling/debug/DebugCameraControls";
 import type { Stage } from "../rendering/scene/Stage";
@@ -16,6 +16,8 @@ import type { FrameScheduler } from "./FrameScheduler";
 import type { GameClock } from "./GameClock";
 import type { PhysicsScheduler } from "../physics/PhysicsScheduler";
 import type { Wind } from "../world/Wind";
+import { framePipeline } from "../rendering/FramePipeline";
+import { renderDevice } from "../rendering/RenderDevice";
 
 export type Sizes = {
   width: number;
@@ -29,7 +31,6 @@ type GameDependencies = {
   performanceMonitor: PerformanceMonitor;
   physicsWorld: Physics;
   physicsScheduler: PhysicsScheduler;
-  graphics: Graphics;
   eventBus: EventBus;
   gameClock: GameClock;
   frameScheduler: FrameScheduler;
@@ -57,7 +58,7 @@ export class Game {
   }
 
   private debugGame() {
-    const { debugPanel, frameScheduler, graphics } = this.dependencies;
+    const { debugPanel, frameScheduler } = this.dependencies;
     const folder = debugPanel.engine.addFolder({
       title: "Performance",
       expanded: false,
@@ -85,7 +86,7 @@ export class Game {
         max: 1,
         step: 0.05,
       })
-      .on("change", () => graphics.applyResolution());
+      .on("change", () => renderDevice.applyResolution());
   }
 
   private getSizes(): Sizes {
@@ -117,7 +118,6 @@ export class Game {
       physicsWorld,
       performanceMonitor,
       frameScheduler,
-      graphics,
       eventBus,
       debugCamera,
       physicsDebug,
@@ -163,8 +163,8 @@ export class Game {
     updateEnvironmentWind(delta, wind.uDirection.value);
     realm.update(delta, player, physicsScheduler.alpha);
     this.publishPlayerPose();
-    graphics.update(delta);
-    graphics.render();
+    framePipeline.update(delta);
+    framePipeline.render();
 
     if (!this.hasRenderedFirstFrame) {
       this.hasRenderedFirstFrame = true;
@@ -181,15 +181,14 @@ export class Game {
   stop() {
     if (this.hasStopped) return;
     this.hasStopped = true;
-    const { graphics } = this.dependencies;
-    graphics.renderer.setAnimationLoop(null);
+    renderDevice.renderer.setAnimationLoop(null);
     this.resizeObserver?.disconnect();
     this.resizeObserver = undefined;
     this.onResizeDebounced.cancel();
   }
 
   async startLoopAsync() {
-    const { frameScheduler, gameClock, graphics } = this.dependencies;
+    const { frameScheduler, gameClock } = this.dependencies;
     await frameScheduler.initAsync();
     if (this.hasStopped) return;
     this.debugGame();
@@ -199,6 +198,6 @@ export class Game {
     this.resizeObserver = new ResizeObserver(this.onResizeDebounced);
     this.resizeObserver.observe(document.body);
 
-    graphics.renderer.setAnimationLoop(this.onAnimationFrame);
+    renderDevice.renderer.setAnimationLoop(this.onAnimationFrame);
   }
 }

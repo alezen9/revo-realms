@@ -1,6 +1,5 @@
 import type { Stage } from "../../rendering/scene/Stage";
 import type { Assets } from "../../assets/Assets";
-import type { Graphics } from "../../rendering/Graphics";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import { MathUtils, Mesh, type Vector3 } from "three";
 
@@ -13,6 +12,8 @@ import {
   type KoiLake,
   type KoiLakeField,
 } from "./koiSteering";
+import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
+import { vsmCasters } from "../../rendering/vsm/casters/VSMCasters";
 
 const {
   FISH_COUNT,
@@ -38,12 +39,7 @@ export class Koi {
 
   private lake: KoiLake;
 
-  constructor(
-    assets: Assets,
-    graphics: Graphics,
-    stage: Stage,
-    debugPanel: DebugPanel,
-  ) {
+  constructor(assets: Assets, stage: Stage, debugPanel: DebugPanel) {
     const { koiModel, koiLakeField } = assets.resources;
     const { geometry } = assets.getMesh("koi", koiModel);
     geometry.computeBoundingBox();
@@ -71,7 +67,7 @@ export class Koi {
     for (const [index, cell] of spawnCells.entries()) {
       const coloring = assets.resources[COLORINGS[index % COLORINGS.length]];
       const material = new KoiMaterial(
-        graphics.atmosphere,
+        atmosphere,
         coloring,
         bounds.max.z,
         bodyLength,
@@ -98,7 +94,7 @@ export class Koi {
       stage.mainScene.add(mesh);
       this.disposers.push(mesh.removeFromParent.bind(mesh));
       this.disposers.push(
-        graphics.registerMesh(mesh, {
+        vsmCasters.registerMesh(mesh, {
           id: `koi-${index}`,
           castsShadow: true,
           type: "dynamic",

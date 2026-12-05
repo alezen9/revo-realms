@@ -1,6 +1,5 @@
 import type { Stage } from "../../rendering/scene/Stage";
 import type { Assets } from "../../assets/Assets";
-import type { Graphics } from "../../rendering/Graphics";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import type { Physics } from "../../physics/Physics";
 import type { FrogSpots } from "../FrogSpots";
@@ -10,13 +9,14 @@ import { createLakeRocksCollider } from "./lakeRocksCollider";
 import { config } from "./lakeRocksConfig";
 import { debugLakeRocks } from "./lakeRocksDebug";
 import { LakeRocksMaterial } from "./LakeRocksMaterial";
+import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
+import { vsmCasters } from "../../rendering/vsm/casters/VSMCasters";
 
 const { ROCKS } = config;
 const shadowSettings = { depthBias: 0 };
 
 type LakeRocksDependencies = {
   assets: Assets;
-  graphics: Graphics;
   stage: Stage;
   debugPanel: DebugPanel;
   physicsWorld: Physics;
@@ -33,7 +33,6 @@ export class LakeRocks {
 
   constructor({
     assets,
-    graphics,
     stage,
     debugPanel,
     physicsWorld,
@@ -48,7 +47,7 @@ export class LakeRocks {
     const rockCount = matrices.length / 16;
 
     const material = new LakeRocksMaterial(
-      graphics.atmosphere,
+      atmosphere,
       assets.resources.lakeRocksDiffuse,
     );
     const matrix = new Matrix4();
@@ -96,7 +95,7 @@ export class LakeRocks {
       stage.mainScene.add(mesh);
       this.disposers.push(mesh.removeFromParent.bind(mesh));
       this.disposers.push(
-        graphics.registerMesh(mesh, { id: mesh.name, ...shadowSettings }),
+        vsmCasters.registerMesh(mesh, { id: mesh.name, ...shadowSettings }),
       );
       if (mesh instanceof InstancedMesh)
         this.disposers.push(mesh.dispose.bind(mesh));
@@ -111,7 +110,6 @@ export class LakeRocks {
     );
     this.addFrogSpots();
     const folder = debugLakeRocks(
-      graphics,
       debugPanel,
       this.meshes.map(({ name }) => name),
       shadowSettings,

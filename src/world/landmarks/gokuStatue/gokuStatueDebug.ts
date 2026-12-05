@@ -1,12 +1,11 @@
-import type { Graphics } from "../../../rendering/Graphics";
 import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
 
 import { uniforms } from "./gokuStatueConfig";
+import { vsmCasters } from "../../../rendering/vsm/casters/VSMCasters";
 
 type ShadowSettings = { depthBias: number };
 
 export const debugGokuStatue = (
-  graphics: Graphics,
   debugPanel: DebugPanel,
   shadowSettings: ShadowSettings,
 ) => {
@@ -34,7 +33,7 @@ export const debugGokuStatue = (
       step: 0.001,
     })
     .on("change", ({ value }) =>
-      graphics.vsmPass.setCasterDepthBiasById("goku-statue", value),
+      vsmCasters.setCasterDepthBiasById("goku-statue", value),
     );
   return folder;
 };

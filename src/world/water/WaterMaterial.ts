@@ -1,5 +1,4 @@
 import type { Assets } from "../../assets/Assets";
-import type { Graphics } from "../../rendering/Graphics";
 import { Matrix4, NoBlending } from "three";
 import {
   cameraFar,
@@ -35,11 +34,12 @@ import { blendRNM } from "../../shaders/normals";
 import { uniforms } from "./waterConfig";
 import type { WaterRipples } from "./WaterRipples";
 import { MeshBasicNodeMaterial } from "three/webgpu";
+import { framePipeline } from "../../rendering/FramePipeline";
+import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
 
 export class WaterMaterial extends MeshBasicNodeMaterial {
   constructor(
     private readonly assets: Assets,
-    private readonly graphics: Graphics,
     surfaceMatrixWorld: Matrix4,
     private ripples: WaterRipples,
   ) {
@@ -54,7 +54,7 @@ export class WaterMaterial extends MeshBasicNodeMaterial {
   }
 
   private shade = Fn(() => {
-    const { atmosphere, mainSceneDepthNode: mainSceneDepth } = this.graphics;
+    const { mainSceneDepthNode: mainSceneDepth } = framePipeline;
     const fragLinear = positionView.z.negate();
     const zNdc = mainSceneDepth.sample(screenUV).r;
     const zLinear = perspectiveDepthToViewZ(
@@ -139,7 +139,7 @@ export class WaterMaterial extends MeshBasicNodeMaterial {
       .clamp();
     const safeScreenUv = mix(screenUV, refractedScreenUv, isSafe).clamp();
     const screenColor =
-      this.graphics.mainSceneColorNode.sample(safeScreenUv).rgb;
+      framePipeline.mainSceneColorNode.sample(safeScreenUv).rgb;
 
     const viewDir = normalize(cameraPosition.sub(positionWorld));
     const reflectionNormal = surfaceSlopeWorld

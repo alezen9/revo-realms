@@ -1,7 +1,7 @@
-import { graphics } from "../Graphics";
 import { MultipleScatteringLut } from "../atmosphere/luts/MultipleScatteringLut";
 import { SkyViewLut } from "../atmosphere/luts/SkyViewLut";
 import { TransmittanceLut } from "../atmosphere/luts/TransmittanceLut";
+import { renderDevice } from "../RenderDevice";
 
 export class AtmosphereLutPass {
   readonly transmittance = new TransmittanceLut();
@@ -13,7 +13,7 @@ export class AtmosphereLutPass {
   private hasRenderedStaticLuts = false;
 
   render() {
-    const { renderer } = graphics;
+    const { renderer } = renderDevice;
     if (!this.hasRenderedStaticLuts) {
       this.transmittance.render(renderer);
       this.multipleScattering.render(renderer);

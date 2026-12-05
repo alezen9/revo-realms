@@ -1,11 +1,10 @@
-import type { Graphics } from "../../../rendering/Graphics";
 import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
 
 import { getSwordGraveyardFolder } from "../swordGraveyardDebug";
 import { uniforms } from "./yoruConfig";
+import { vsmCasters } from "../../../rendering/vsm/casters/VSMCasters";
 
 export const debugYoru = (
-  graphics: Graphics,
   debugPanel: DebugPanel,
   shadowSettings: { depthBias: number },
 ) => {
@@ -21,7 +20,7 @@ export const debugYoru = (
       step: 0.001,
     })
     .on("change", ({ value }) =>
-      graphics.vsmPass.setCasterDepthBiasById("yoru", value),
+      vsmCasters.setCasterDepthBiasById("yoru", value),
     );
   folder.addBinding(uniforms.uDiffuseScale, "value", {
     label: "Diffuse scale",

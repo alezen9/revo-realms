@@ -1,5 +1,7 @@
-import type { Graphics } from "../../rendering/Graphics";
-import type { Atmosphere } from "../../rendering/atmosphere/Atmosphere";
+import {
+  type Atmosphere,
+  atmosphere,
+} from "../../rendering/atmosphere/Atmosphere";
 import {
   Fn,
   attribute,
@@ -24,8 +26,8 @@ type Vec3Node = Node<"vec3">;
 const { BALL_COUNT, SHARD_MAX_DELAY, SHARD_SPREAD, STAR_STAGGER } = config;
 
 export class DragonBallsMaterial extends RevoLambertMaterial {
-  constructor(graphics: Graphics) {
-    super(graphics.atmosphere);
+  constructor() {
+    super(atmosphere);
     const outward = normalWorld;
     const viewRay = positionWorld.sub(cameraPosition).normalize();
     const facing = outward.dot(viewRay).abs();
@@ -35,7 +37,7 @@ export class DragonBallsMaterial extends RevoLambertMaterial {
     const borderColor = uniforms.uBorderColor.mul(uniforms.uBorderDiffuseScale);
     this.colorNode = mix(tint, borderColor, border);
 
-    const { sunDirection, sunRadiance } = graphics.atmosphere;
+    const { sunDirection, sunRadiance } = atmosphere;
     const halfway = sunDirection.sub(viewRay).normalize();
     const highlight = outward
       .dot(halfway)
@@ -61,8 +63,8 @@ export class DragonBallStarsMaterial extends RevoLambertMaterial {
 }
 
 export class DragonBallShardsMaterial extends DragonBallsMaterial {
-  constructor(graphics: Graphics) {
-    super(graphics);
+  constructor() {
+    super();
     const { uFlightStart, uFlightEnd, uFlightHeight, uFlightProgress } =
       uniforms;
     // xyz -> shard center around the ball center, w -> shard index

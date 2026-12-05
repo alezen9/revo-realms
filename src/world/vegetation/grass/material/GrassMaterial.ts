@@ -1,5 +1,3 @@
-import type { Graphics } from "../../../../rendering/Graphics";
-
 import {
   cameraPosition,
   float,
@@ -23,16 +21,12 @@ import {
 } from "./shading";
 import { getGrassPositioning } from "./positioning";
 import { SpriteNodeMaterial } from "three/webgpu";
+import { atmosphere } from "../../../../rendering/atmosphere/Atmosphere";
 
 const { CLUMP_LOCAL_RADIUS } = config;
 
 export class GrassMaterial extends SpriteNodeMaterial {
-  constructor(
-    graphics: Graphics,
-    compute: GrassCompute,
-    lod: number,
-    lighting: GrassLighting,
-  ) {
+  constructor(compute: GrassCompute, lod: number, lighting: GrassLighting) {
     super();
 
     this.transparent = false;
@@ -95,7 +89,7 @@ export class GrassMaterial extends SpriteNodeMaterial {
       widthCoordinate: bladeUv.x.mul(2).sub(1),
       viewSide: getGrassViewSide(viewDirectionXZ),
     });
-    const signedNdotL = normal.dot(graphics.atmosphere.sunDirection);
+    const signedNdotL = normal.dot(atmosphere.sunDirection);
     const lightAngles = lighting.lightAngles({
       normal,
       viewDirection,
@@ -139,7 +133,7 @@ export class GrassMaterial extends SpriteNodeMaterial {
     this.mrtNode = createShadowOutputs(
       mix(shadedDirectSun, vec3(0), uniforms.uLodDebugEnabled),
       {
-        fogTransmittance: graphics.atmosphere.fogTransmittance,
+        fogTransmittance: atmosphere.fogTransmittance,
         softShadow: varying(bladeGrowth),
       },
     );

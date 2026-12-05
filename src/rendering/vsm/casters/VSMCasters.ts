@@ -6,6 +6,7 @@ import {
   type Node,
 } from "three/webgpu";
 import { VSMGeometryCache, type VSMPreparedGeometry } from "./shadowMeshlets";
+import { getDefaultCaster } from "./vsmDefaultCaster";
 
 export type VSMLayerKind = "static" | "dynamic";
 
@@ -17,6 +18,10 @@ export type VSMCasterOptions = {
   positionNode?: Node<"vec3">;
   getMaxPositionDisplacement?: () => number;
   placements?: InstancedMesh["instanceMatrix"];
+};
+
+export type MeshShadowOptions = VSMCasterOptions & {
+  castsShadow?: boolean;
 };
 
 export type VSMCaster = {
@@ -154,6 +159,18 @@ export class VSMCasters {
     this.entries.set(mesh, caster);
     if (id !== undefined) this.meshesById.set(id, mesh);
     this.noteTopologyChanged(type);
+  }
+
+  registerMesh(mesh: Mesh, { castsShadow, ...caster }: MeshShadowOptions = {}) {
+    const defaults = castsShadow === false ? undefined : getDefaultCaster(mesh);
+    const shouldCast = castsShadow ?? defaults !== undefined;
+    if (shouldCast) this.registerCaster(mesh, { ...defaults, ...caster });
+    let isRegistered = true;
+    return () => {
+      if (!isRegistered) return;
+      isRegistered = false;
+      if (shouldCast) this.unregisterCaster(mesh);
+    };
   }
 
   unregisterCaster(mesh: Mesh) {
@@ -356,3 +373,5 @@ export class VSMCasters {
       throw new Error(`Shadow caster has non-finite bounds: ${mesh.name}`);
   }
 }
+
+export const vsmCasters = new VSMCasters();

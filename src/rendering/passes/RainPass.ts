@@ -1,12 +1,12 @@
-import { graphics } from "../Graphics";
 import { stage } from "../scene/Stage";
 import type { CompositePass } from "./CompositePass";
+import { renderDevice } from "../RenderDevice";
 
 export class RainPass {
   constructor(private readonly compositePass: CompositePass) {}
 
   async warmup() {
-    const { renderer } = graphics;
+    const { renderer } = renderDevice;
     const previousRenderTarget = renderer.getRenderTarget();
     renderer.setRenderTarget(this.compositePass.renderTarget);
     await renderer.compileAsync(stage.rainScene, stage.renderCamera);
@@ -14,7 +14,7 @@ export class RainPass {
   }
 
   render() {
-    const { renderer } = graphics;
+    const { renderer } = renderDevice;
     const { autoClear } = renderer;
     const previousRenderTarget = renderer.getRenderTarget();
     renderer.autoClear = false;

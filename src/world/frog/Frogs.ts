@@ -1,5 +1,4 @@
 import type { Assets } from "../../assets/Assets";
-import type { Graphics } from "../../rendering/Graphics";
 import type { Stage } from "../../rendering/scene/Stage";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import type { Physics } from "../../physics/Physics";
@@ -11,12 +10,12 @@ import { Frog } from "./Frog";
 import { FrogMaterial } from "./FrogMaterial";
 import { config } from "./frogsConfig";
 import { debugFrogs } from "./frogsDebug";
+import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
 
 const { BIG_FROG, SMALL_FROG, ALERT_RADIUS } = config;
 
 type FrogsDependencies = {
   assets: Assets;
-  graphics: Graphics;
   stage: Stage;
   debugPanel: DebugPanel;
   physicsWorld: Physics;
@@ -33,37 +32,26 @@ export class Frogs {
   private readonly frogSpots: FrogSpots;
 
   constructor(
-    {
-      assets,
-      graphics,
-      stage,
-      debugPanel,
-      physicsWorld,
-      frogSpots,
-    }: FrogsDependencies,
+    { assets, stage, debugPanel, physicsWorld, frogSpots }: FrogsDependencies,
     water: Water,
   ) {
     this.stage = stage;
     this.frogSpots = frogSpots;
 
     const { frogDiffuse, frogNormal } = assets.resources;
-    const material = new FrogMaterial(
-      graphics.atmosphere,
-      frogDiffuse,
-      frogNormal,
-    );
+    const material = new FrogMaterial(atmosphere, frogDiffuse, frogNormal);
     const shadowGeometry = new SphereGeometry(1, 8, 6);
     this.disposers.push(material.dispose.bind(material));
     this.disposers.push(shadowGeometry.dispose.bind(shadowGeometry));
     const bigFrog = new Frog(
-      { assets, graphics, stage, physicsWorld, frogSpots },
+      { assets, stage, physicsWorld, frogSpots },
       BIG_FROG,
       material,
       shadowGeometry,
       water,
     );
     const smallFrog = new Frog(
-      { assets, graphics, stage, physicsWorld, frogSpots },
+      { assets, stage, physicsWorld, frogSpots },
       SMALL_FROG,
       material,
       shadowGeometry,

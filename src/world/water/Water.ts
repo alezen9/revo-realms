@@ -1,5 +1,4 @@
 import type { Assets } from "../../assets/Assets";
-import type { Graphics } from "../../rendering/Graphics";
 import type { Stage } from "../../rendering/scene/Stage";
 import type { DebugFolder, DebugPanel } from "../../tooling/debug/DebugPanel";
 import type { PipelineWarmup } from "../../rendering/PipelineWarmup";
@@ -10,10 +9,10 @@ import { uniforms } from "./waterConfig";
 import { debugWater } from "./waterDebug";
 import { WaterMaterial } from "./WaterMaterial";
 import { WaterRipples } from "./WaterRipples";
+import { framePipeline } from "../../rendering/FramePipeline";
 
 type WaterDependencies = {
   assets: Assets;
-  graphics: Graphics;
   stage: Stage;
   debugPanel: DebugPanel;
   pipelineWarmup: PipelineWarmup;
@@ -30,7 +29,6 @@ export class Water {
 
   constructor({
     assets,
-    graphics,
     stage,
     debugPanel,
     pipelineWarmup,
@@ -44,18 +42,17 @@ export class Water {
 
     const lakeBounds = new Box3().setFromObject(lakeSurface, true);
     this.surfaceHeight = lakeBounds.min.y;
-    this.ripples = new WaterRipples(assets, graphics, lakeBounds);
+    this.ripples = new WaterRipples(assets, lakeBounds);
     pipelineWarmup.registerTask({
       prepare: this.ripples.compileAsync,
       restore: () => {},
     });
     this.material = new WaterMaterial(
       assets,
-      graphics,
       lakeSurface.matrixWorld,
       this.ripples,
     );
-    this.stopSimulation = graphics.setPass(
+    this.stopSimulation = framePipeline.setPass(
       "water-ripples",
       this.ripples,
       this.ripples.getIsRippling,

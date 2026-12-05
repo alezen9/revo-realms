@@ -1,5 +1,4 @@
 import type { Assets } from "../../../assets/Assets";
-import type { Graphics } from "../../../rendering/Graphics";
 import type { Stage } from "../../../rendering/scene/Stage";
 import type { Physics } from "../../../physics/Physics";
 
@@ -7,10 +6,11 @@ import { placeAtAnchor } from "../placeAtAnchor";
 import { CampfireFire } from "./CampfireFire";
 import { createCampfireColliders } from "./campfireCollider";
 import { CampfireMaterial } from "./CampfireMaterial";
+import { atmosphere } from "../../../rendering/atmosphere/Atmosphere";
+import { vsmCasters } from "../../../rendering/vsm/casters/VSMCasters";
 
 type CampfireDependencies = {
   assets: Assets;
-  graphics: Graphics;
   stage: Stage;
   physicsWorld: Physics;
 };
@@ -18,7 +18,7 @@ type CampfireDependencies = {
 export class Campfire {
   private readonly disposers: VoidFunction[] = [];
 
-  constructor({ assets, graphics, stage, physicsWorld }: CampfireDependencies) {
+  constructor({ assets, stage, physicsWorld }: CampfireDependencies) {
     const {
       campfireModel,
       campfireDiffuse,
@@ -42,7 +42,7 @@ export class Campfire {
       longLogColliderMesh,
     ]);
     const material = new CampfireMaterial(
-      graphics.atmosphere,
+      atmosphere,
       campfireDiffuse,
       campfireNormalRoughness,
     );
@@ -50,9 +50,9 @@ export class Campfire {
     this.disposers.push(material.dispose.bind(material));
     stage.mainScene.add(campfire);
     this.disposers.push(campfire.removeFromParent.bind(campfire));
-    this.disposers.push(graphics.registerMesh(campfire, { id: "campfire" }));
+    this.disposers.push(vsmCasters.registerMesh(campfire, { id: "campfire" }));
 
-    const fire = new CampfireFire(graphics, stage, fireSprites);
+    const fire = new CampfireFire(stage, fireSprites);
     fire.position.copy(campfire.position).setY(-0.15);
     stage.mainScene.add(fire);
     fire.updateWorldMatrix(true, false);

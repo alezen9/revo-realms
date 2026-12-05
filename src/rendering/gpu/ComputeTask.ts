@@ -1,11 +1,11 @@
-import type { ComputeNode, WebGPURenderer } from "three/webgpu";
+import type { ComputeNode } from "three/webgpu";
 import type { GpuResources } from "./GpuResources";
+import { renderDevice } from "../RenderDevice";
 
 type ComputeTaskNodes = ComputeNode | ComputeNode[];
 
 type ComputeTaskOptions<Outputs> = {
   label: string;
-  renderer: WebGPURenderer;
   init?: ComputeTaskNodes;
   update: ComputeTaskNodes;
   outputs: Outputs;
@@ -22,7 +22,6 @@ const setNodeNames = (nodes: ComputeTaskNodes | undefined, name: string) => {
 export class ComputeTask<Outputs = undefined> {
   readonly outputs: Outputs;
   readonly label: string;
-  private renderer: WebGPURenderer;
   private initNodes?: ComputeTaskNodes;
   private updateNodes: ComputeTaskNodes;
   private initPromise?: Promise<boolean>;
@@ -33,7 +32,6 @@ export class ComputeTask<Outputs = undefined> {
 
   constructor(options: ComputeTaskOptions<Outputs>) {
     this.label = options.label;
-    this.renderer = options.renderer;
     this.initNodes = options.init;
     this.updateNodes = options.update;
     this.outputs = options.outputs;
@@ -65,7 +63,7 @@ export class ComputeTask<Outputs = undefined> {
     if (!this.canUpdate) return false;
 
     try {
-      this.renderer.compute(this.updateNodes);
+      renderDevice.renderer.compute(this.updateNodes);
       return true;
     } catch (error) {
       this.hasFailed = true;
@@ -82,7 +80,7 @@ export class ComputeTask<Outputs = undefined> {
   private async runInit() {
     try {
       if (!this.initNodes) return true;
-      await this.renderer.computeAsync(this.initNodes);
+      await renderDevice.renderer.computeAsync(this.initNodes);
       if (this.isDisposed) return false;
       this.hasInitialized = true;
       return true;
@@ -111,4 +109,18 @@ export class ComputeTask<Outputs = undefined> {
     for (const node of nodes) node.dispose();
     this.resources?.dispose();
   };
+}
+
+type CreateComputeTaskOptions = Omit<ComputeTaskOptions<undefined>, "outputs">;
+
+export function createComputeTask<Outputs>(
+  options: CreateComputeTaskOptions & { outputs: Outputs },
+): ComputeTask<Outputs>;
+export function createComputeTask(
+  options: CreateComputeTaskOptions,
+): ComputeTask;
+export function createComputeTask<Outputs>(
+  options: CreateComputeTaskOptions & { outputs?: Outputs },
+) {
+  return new ComputeTask({ ...options, outputs: options.outputs });
 }

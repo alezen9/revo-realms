@@ -20,9 +20,9 @@ import {
   type ExternalResources,
   type ResourceName,
 } from "./manifest";
-import { graphics } from "../rendering/Graphics";
 import { eventBus } from "../app/EventBus";
 import { decodeHeightfield } from "../world/terrain/heightfield";
+import { renderDevice } from "../rendering/RenderDevice";
 
 type InternalResources = {
   heightfield: ReturnType<typeof decodeHeightfield>;
@@ -144,7 +144,7 @@ export class Assets {
   }
 
   initAsync() {
-    this.ktx2Loader.detectSupport(graphics.renderer);
+    this.ktx2Loader.detectSupport(renderDevice.renderer);
     this.initialization ??= this.loadAll();
     return this.initialization;
   }

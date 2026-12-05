@@ -1,10 +1,9 @@
-import type { Graphics } from "../../../rendering/Graphics";
 import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
 
 import { uniforms } from "./leviathanAxeConfig";
+import { vsmCasters } from "../../../rendering/vsm/casters/VSMCasters";
 
 export const debugLeviathanAxe = (
-  graphics: Graphics,
   debugPanel: DebugPanel,
   shadowSettings: { depthBias: number },
 ) => {
@@ -20,7 +19,7 @@ export const debugLeviathanAxe = (
       step: 0.001,
     })
     .on("change", ({ value }) =>
-      graphics.vsmPass.setCasterDepthBiasById("leviathan-axe", value),
+      vsmCasters.setCasterDepthBiasById("leviathan-axe", value),
     );
   folder.addBinding(uniforms.uDiffuseScale, "value", {
     label: "Diffuse scale",

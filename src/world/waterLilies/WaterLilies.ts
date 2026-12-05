@@ -1,6 +1,5 @@
 import type { Stage } from "../../rendering/scene/Stage";
 import type { Assets } from "../../assets/Assets";
-import type { Graphics } from "../../rendering/Graphics";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import type { BodyPose } from "../../physics/BodyPoses";
 import type { Physics } from "../../physics/Physics";
@@ -30,6 +29,8 @@ import {
   WaterLilyPadsMaterial,
 } from "./WaterLilyPadsMaterial";
 import { WaterLilyStemsMaterial } from "./WaterLilyStemsMaterial";
+import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
+import { vsmCasters } from "../../rendering/vsm/casters/VSMCasters";
 
 const {
   FROG_SPOT_Z,
@@ -59,7 +60,6 @@ type Lily = {
 
 type WaterLiliesDependencies = {
   assets: Assets;
-  graphics: Graphics;
   stage: Stage;
   debugPanel: DebugPanel;
   physicsWorld: Physics;
@@ -95,7 +95,6 @@ export class WaterLilies {
   constructor(
     {
       assets,
-      graphics,
       stage,
       debugPanel,
       physicsWorld,
@@ -143,15 +142,12 @@ export class WaterLilies {
     const rippleHeight = ripples.sampleHeight(positionLocal.xz);
     const lilyPosition = getLilyPosition(positionLocal, rippleHeight);
     const padMaterial = new WaterLilyPadsMaterial(
-      graphics.atmosphere,
+      atmosphere,
       assets.resources.waterLilyDiffuse,
       assets.resources.waterLilyNormal,
       lilyPosition,
     );
-    const stemMaterial = new WaterLilyStemsMaterial(
-      graphics.atmosphere,
-      lilyPosition,
-    );
+    const stemMaterial = new WaterLilyStemsMaterial(atmosphere, lilyPosition);
     this.pads = this.createLilyMesh("lily-pad", padMaterial);
     this.stems = this.createLilyMesh("lily-stem", stemMaterial);
     this.updateLilyMatrices(1);
@@ -162,7 +158,7 @@ export class WaterLilies {
     stage.mainScene.add(this.pads);
     this.disposers.push(this.pads.removeFromParent.bind(this.pads));
     this.disposers.push(
-      graphics.registerMesh(this.pads, {
+      vsmCasters.registerMesh(this.pads, {
         id: "lily-pad",
         castsShadow: true,
         type: "dynamic",
@@ -174,7 +170,7 @@ export class WaterLilies {
     stage.mainScene.add(this.stems);
     this.disposers.push(this.stems.removeFromParent.bind(this.stems));
     this.disposers.push(
-      graphics.registerMesh(this.stems, {
+      vsmCasters.registerMesh(this.stems, {
         id: "lily-stem",
         castsShadow: true,
         type: "dynamic",

@@ -1,6 +1,5 @@
 import { GpuResources } from "../../../rendering/gpu/GpuResources";
 import type { Assets } from "../../../assets/Assets";
-import type { Graphics } from "../../../rendering/Graphics";
 import type { Wind } from "../../Wind";
 import type { Stage } from "../../../rendering/scene/Stage";
 import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
@@ -15,6 +14,10 @@ import {
   SpruceTreesBarkMaterial,
   SpruceTreesCanopyMaterial,
 } from "./SpruceTreesMaterial";
+import { atmosphere } from "../../../rendering/atmosphere/Atmosphere";
+import { computePass } from "../../../rendering/passes/ComputePass";
+import { createComputeTask } from "../../../rendering/gpu/ComputeTask";
+import { vsmCasters } from "../../../rendering/vsm/casters/VSMCasters";
 
 const WIND_RESPONSE = 8;
 const barkShadow = { depthBias: spruceShadowConfig.barkBiasMeters };
@@ -22,7 +25,6 @@ const canopyShadow = { depthBias: spruceShadowConfig.canopyBiasMeters };
 
 type SpruceTreesDependencies = {
   assets: Assets;
-  graphics: Graphics;
   wind: Wind;
   stage: Stage;
   debugPanel: DebugPanel;
@@ -39,7 +41,6 @@ export class SpruceTrees {
 
   constructor({
     assets,
-    graphics,
     wind,
     stage,
     debugPanel,
@@ -56,7 +57,7 @@ export class SpruceTrees {
     const matrices = new Float32Array(buffer, byteOffset, byteLength / 4);
 
     this.compute = new SpruceTreesCompute(stage, matrices, bark, canopy);
-    const computeTask = graphics.createComputeTask({
+    const computeTask = createComputeTask({
       label: "Spruce trees",
       resources: new GpuResources(
         this.compute.placements,
@@ -69,17 +70,15 @@ export class SpruceTrees {
       ],
     });
 
-    this.disposers.push(
-      graphics.scheduleComputeTask(computeTask, { phase: "visibility" }),
-    );
+    this.disposers.push(computePass.add(computeTask, { phase: "visibility" }));
 
     const barkMaterial = new SpruceTreesBarkMaterial(
-      graphics.atmosphere,
+      atmosphere,
       assets.resources.spruceBarkDiffuse,
       assets.resources.spruceBarkNormal,
     );
     const canopyMaterial = new SpruceTreesCanopyMaterial(
-      graphics.atmosphere,
+      atmosphere,
       assets.resources.spruceCanopyDiffuse,
     );
     const barkMesh = this.createInstancedMesh(bark, barkMaterial, 0);
@@ -90,7 +89,7 @@ export class SpruceTrees {
     stage.mainScene.add(barkMesh);
     this.disposers.push(barkMesh.removeFromParent.bind(barkMesh));
     this.disposers.push(
-      graphics.registerMesh(barkMesh, {
+      vsmCasters.registerMesh(barkMesh, {
         id: "spruce-bark",
         placements: this.compute.placements,
         ...barkShadow,
@@ -100,7 +99,7 @@ export class SpruceTrees {
     stage.mainScene.add(canopyMesh);
     this.disposers.push(canopyMesh.removeFromParent.bind(canopyMesh));
     this.disposers.push(
-      graphics.registerMesh(canopyMesh, {
+      vsmCasters.registerMesh(canopyMesh, {
         id: "spruce-canopy",
         placements: this.compute.placements,
         castsShadow: true,
@@ -116,12 +115,7 @@ export class SpruceTrees {
     );
     this.disposers.push(this.colliders.dispose);
 
-    const folder = debugSpruceTrees(
-      graphics,
-      debugPanel,
-      barkShadow,
-      canopyShadow,
-    );
+    const folder = debugSpruceTrees(debugPanel, barkShadow, canopyShadow);
     this.disposers.push(folder.dispose.bind(folder));
   }
 

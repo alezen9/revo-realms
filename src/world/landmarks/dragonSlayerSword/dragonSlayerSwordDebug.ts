@@ -1,11 +1,10 @@
-import type { Graphics } from "../../../rendering/Graphics";
 import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
 
 import { getSwordGraveyardFolder } from "../swordGraveyardDebug";
 import { uniforms } from "./dragonSlayerSwordConfig";
+import { vsmCasters } from "../../../rendering/vsm/casters/VSMCasters";
 
 export const debugDragonSlayerSword = (
-  graphics: Graphics,
   debugPanel: DebugPanel,
   shadowSettings: { depthBias: number },
 ) => {
@@ -21,7 +20,7 @@ export const debugDragonSlayerSword = (
       step: 0.001,
     })
     .on("change", ({ value }) =>
-      graphics.vsmPass.setCasterDepthBiasById("dragon-slayer", value),
+      vsmCasters.setCasterDepthBiasById("dragon-slayer", value),
     );
   folder.addBinding(uniforms.uDiffuseScale, "value", {
     label: "Diffuse scale",

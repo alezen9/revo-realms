@@ -3,8 +3,8 @@ import { MapControls } from "three/addons/controls/MapControls.js";
 import { debugPanel } from "./DebugPanel";
 import { eventBus } from "../../app/EventBus";
 import { stage } from "../../rendering/scene/Stage";
-import { graphics } from "../../rendering/Graphics";
 import { TOOLING_FLAGS } from "./toolingFlags";
+import { renderDevice } from "../../rendering/RenderDevice";
 
 export class DebugCameraControls {
   private cameraHelper: CameraHelper;
@@ -20,7 +20,7 @@ export class DebugCameraControls {
     this.orbitCamera.near = 0.01;
     this.orbitCamera.far = 5000;
 
-    const controls = new MapControls(this.orbitCamera, graphics.canvas);
+    const controls = new MapControls(this.orbitCamera, renderDevice.canvas);
     controls.screenSpacePanning = true;
     controls.enableDamping = true;
     controls.dampingFactor = 0.05;

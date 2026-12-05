@@ -1,5 +1,4 @@
 import type { Assets } from "../../assets/Assets";
-import type { Graphics } from "../../rendering/Graphics";
 import type { Stage } from "../../rendering/scene/Stage";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import {
@@ -22,6 +21,8 @@ import {
   DragonBallsMaterial,
   DragonBallStarsMaterial,
 } from "./DragonBallsMaterial";
+import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
+import { vsmCasters } from "../../rendering/vsm/casters/VSMCasters";
 
 const {
   BALL_COUNT,
@@ -55,22 +56,21 @@ export class DragonBalls {
 
   constructor(
     assets: Assets,
-    graphics: Graphics,
     private readonly stage: Stage,
     debugPanel: DebugPanel,
   ) {
     const { dragonBallsModel } = assets.resources;
     const star = assets.getMesh("dragon-ball-star", dragonBallsModel);
     const geometry = createShardedIcosphere();
-    const ballMaterial = new DragonBallsMaterial(graphics);
-    const starMaterial = new DragonBallStarsMaterial(graphics.atmosphere);
+    const ballMaterial = new DragonBallsMaterial();
+    const starMaterial = new DragonBallStarsMaterial(atmosphere);
     for (let ballIndex = 0; ballIndex < BALL_COUNT; ballIndex++) {
       const ball = new Mesh(geometry, ballMaterial);
       ball.name = `dragon-ball-${ballIndex + 1}`;
       placeAtAnchor(assets, ball.name, [ball]);
       ball.updateMatrix();
       stage.mainScene.add(ball);
-      graphics.vsmPass.registerCaster(ball, {
+      vsmCasters.registerCaster(ball, {
         id: ball.name,
         ...this.shadowSettings,
       });
@@ -84,15 +84,13 @@ export class DragonBalls {
     this.stars.name = "dragon-ball-stars";
     this.layStars();
 
-    const shardsMaterial = new DragonBallShardsMaterial(graphics);
+    const shardsMaterial = new DragonBallShardsMaterial();
     this.flyingShards = new Mesh(geometry, shardsMaterial);
     this.flyingShards.name = "dragon-ball-shards";
     this.flyingShards.frustumCulled = false;
     this.flyingShards.visible = false;
 
-    const flyingStarsMaterial = new DragonBallFlyingStarsMaterial(
-      graphics.atmosphere,
-    );
+    const flyingStarsMaterial = new DragonBallFlyingStarsMaterial(atmosphere);
     this.flyingStars = new InstancedMesh(
       star.geometry,
       flyingStarsMaterial,
@@ -105,7 +103,6 @@ export class DragonBalls {
     stage.mainScene.add(this.stars, this.flyingShards, this.flyingStars);
 
     debugDragonBalls(
-      graphics,
       debugPanel,
       this.balls.map(({ name }) => name),
       this.shadowSettings,

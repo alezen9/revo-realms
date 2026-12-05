@@ -1,4 +1,3 @@
-import type { Graphics } from "../../../../rendering/Graphics";
 import type { Wind } from "../../../Wind";
 import type { Stage } from "../../../../rendering/scene/Stage";
 import { InstancedMesh, PlaneGeometry, Sphere, type Vector3 } from "three";
@@ -7,6 +6,8 @@ import type { Expedition33FlagCompute } from "../flag/Expedition33FlagCompute";
 import { petalConfig, petalUniforms } from "./expedition33PetalsConfig";
 import { Expedition33PetalsCompute } from "./Expedition33PetalsCompute";
 import { Expedition33PetalsMaterial } from "./Expedition33PetalsMaterial";
+import { computePass } from "../../../../rendering/passes/ComputePass";
+import { createComputeTask } from "../../../../rendering/gpu/ComputeTask";
 
 const { REACH, COUNT, MAX_LIFE_SECONDS } = petalConfig;
 const SHED_SEED_STEP = 0x9e3779b1;
@@ -19,7 +20,6 @@ export class Expedition33Petals {
   private remainingLifeSeconds = 0;
 
   constructor(
-    graphics: Graphics,
     wind: Wind,
     stage: Stage,
     flagCompute: Expedition33FlagCompute,
@@ -28,13 +28,13 @@ export class Expedition33Petals {
     this.compute = new Expedition33PetalsCompute(wind, flagCompute);
     const material = new Expedition33PetalsMaterial(this.compute);
     petalUniforms.uFlagOrigin.value.copy(origin);
-    const computeTask = graphics.createComputeTask({
+    const computeTask = createComputeTask({
       label: "Expedition33 petals",
       init: this.compute.computeInit,
       update: this.compute.computeUpdate,
       resources: this.compute.resources,
     });
-    const unschedule = graphics.scheduleComputeTask(computeTask, {
+    const unschedule = computePass.add(computeTask, {
       phase: "simulation",
       shouldUpdate: this.consumeUpdate,
     });

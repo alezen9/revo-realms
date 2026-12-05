@@ -1,5 +1,4 @@
 import type { Assets } from "../../assets/Assets";
-import type { Graphics } from "../../rendering/Graphics";
 import { DoubleSide, Vector2 } from "three";
 import { NodeMaterial, type TextureNode } from "three/webgpu";
 import {
@@ -31,6 +30,7 @@ import {
   computeMapUvByPosition,
   sampleTerrainHeight,
 } from "../environment/terrain";
+import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
 
 const FIELD_RADIUS = 24;
 const FALL_HEIGHT = 18;
@@ -47,7 +47,6 @@ export class RainMaterial extends NodeMaterial {
 
   constructor(
     private readonly assets: Assets,
-    private readonly graphics: Graphics,
     private uniforms: ReturnType<typeof createRainUniforms>,
     private sceneDepth: TextureNode,
     private waterCoverage: TextureNode,
@@ -185,7 +184,6 @@ export class RainMaterial extends NodeMaterial {
       );
     });
 
-    const { atmosphere } = this.graphics;
     const sky = atmosphere.ambientLight(1);
     const sun = atmosphere.sunRadiance.rgb;
     const color = sky.mul(1.65).add(sun.mul(0.32));

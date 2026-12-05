@@ -1,5 +1,4 @@
 import type { Assets } from "../../assets/Assets";
-import type { Graphics } from "../../rendering/Graphics";
 import { type Box3, HalfFloatType, Vector2, Vector3 } from "three";
 import {
   float,
@@ -23,6 +22,7 @@ import {
 
 import { realmConfig } from "../realmConfig";
 import { rippleConfig, uniforms } from "./waterConfig";
+import { renderDevice } from "../../rendering/RenderDevice";
 
 const STEP_SECONDS = 1 / 60;
 const MAX_STEPS_PER_FRAME = 4;
@@ -114,11 +114,7 @@ export class WaterRipples {
   private pendingSplashStrength = 0;
   private readIndex = 0;
 
-  constructor(
-    assets: Assets,
-    private readonly graphics: Graphics,
-    lakeBounds: Box3,
-  ) {
+  constructor(assets: Assets, lakeBounds: Box3) {
     const grid = createLakeGrid(assets, lakeBounds);
     this.grid = grid;
     const first = createHeightTexture(grid.width, grid.height);
@@ -262,7 +258,7 @@ export class WaterRipples {
     this.cells.value.dispose();
   }
 
-  compileAsync = () => this.graphics.renderer.compileComputeAsync(this.steps);
+  compileAsync = () => renderDevice.renderer.compileComputeAsync(this.steps);
 
   render = () => {
     const isActive = this.activeSeconds > 0;
@@ -301,7 +297,7 @@ export class WaterRipples {
   });
 
   private runStep() {
-    this.graphics.renderer.compute(this.steps[this.readIndex]);
+    renderDevice.renderer.compute(this.steps[this.readIndex]);
     this.readIndex = 1 - this.readIndex;
     this.output.value = this.heights[this.readIndex];
   }

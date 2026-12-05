@@ -1,6 +1,5 @@
 import type { Stage } from "../../../rendering/scene/Stage";
 import type { Assets } from "../../../assets/Assets";
-import type { Graphics } from "../../../rendering/Graphics";
 import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
 import type { Physics } from "../../../physics/Physics";
 
@@ -9,12 +8,13 @@ import { createSwordCollider } from "../createSwordCollider";
 import { config } from "./zangetsuConfig";
 import { debugZangetsu } from "./zangetsuDebug";
 import { ZangetsuMaterial } from "./ZangetsuMaterial";
+import { atmosphere } from "../../../rendering/atmosphere/Atmosphere";
+import { vsmCasters } from "../../../rendering/vsm/casters/VSMCasters";
 
 const shadowSettings = { depthBias: config.SHADOW_DEPTH_BIAS_METERS };
 
 type ZangetsuDependencies = {
   assets: Assets;
-  graphics: Graphics;
   stage: Stage;
   debugPanel: DebugPanel;
   physicsWorld: Physics;
@@ -25,7 +25,6 @@ export class Zangetsu {
 
   constructor({
     assets,
-    graphics,
     stage,
     debugPanel,
     physicsWorld,
@@ -35,7 +34,7 @@ export class Zangetsu {
     const sword = assets.getMesh("zangetsu", zangetsuModel).clone(false);
     placeAtAnchor(assets, "zangetsu", [sword]);
     const material = new ZangetsuMaterial(
-      graphics.atmosphere,
+      atmosphere,
       zangetsuDiffuse,
       zangetsuNormal,
       zangetsuARM,
@@ -45,7 +44,7 @@ export class Zangetsu {
     stage.mainScene.add(sword);
     this.disposers.push(sword.removeFromParent.bind(sword));
     this.disposers.push(
-      graphics.registerMesh(sword, { id: "zangetsu", ...shadowSettings }),
+      vsmCasters.registerMesh(sword, { id: "zangetsu", ...shadowSettings }),
     );
     const physicsCollider = createSwordCollider(
       physicsWorld,
@@ -55,7 +54,7 @@ export class Zangetsu {
     this.disposers.push(
       physicsWorld.removeCollider.bind(physicsWorld, physicsCollider),
     );
-    const folder = debugZangetsu(graphics, debugPanel, shadowSettings);
+    const folder = debugZangetsu(debugPanel, shadowSettings);
     this.disposers.push(folder.dispose.bind(folder));
   }
 

@@ -1,5 +1,4 @@
 import type { Assets } from "../../assets/Assets";
-import type { Graphics } from "../../rendering/Graphics";
 import {
   float,
   mix,
@@ -12,13 +11,11 @@ import {
 
 import { RevoLambertMaterial } from "../../rendering/materials/RevoLambertMaterial";
 import { playerConfig as config, playerUniforms } from "./playerConfig";
+import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
 
 export class PlayerMaterial extends RevoLambertMaterial {
-  constructor(
-    private readonly assets: Assets,
-    private readonly graphics: Graphics,
-  ) {
-    super(graphics.atmosphere);
+  constructor(private readonly assets: Assets) {
+    super(atmosphere);
     this.createMaterial();
   }
 
@@ -34,7 +31,7 @@ export class PlayerMaterial extends RevoLambertMaterial {
     const baseColor = texture(this.assets.resources.playerDiffuse, uv())
       .blur(blurAmount)
       .mul(uDiffuseScale);
-    const { sunDirection, sunColor } = this.graphics.atmosphere;
+    const { sunDirection, sunColor } = atmosphere;
     const sunFacing = normalWorld.dot(sunDirection).clamp();
     const sunTint = mix(vec3(1), sunColor, sunFacing.mul(uSunTintStrength));
     this.colorNode = baseColor.mul(sunTint);

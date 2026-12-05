@@ -1,5 +1,4 @@
 import type { Assets } from "../../../assets/Assets";
-import type { Graphics } from "../../../rendering/Graphics";
 import type { Wind } from "../../Wind";
 import type { Stage } from "../../../rendering/scene/Stage";
 import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
@@ -12,8 +11,13 @@ import { GrassBladeGeometry } from "./geometry/GrassBladeGeometry";
 import { GrassLighting } from "./material/shading";
 import { GrassMaterial } from "./material/GrassMaterial";
 import { GrassCompute } from "./compute/GrassCompute";
-import type { ComputeTask } from "../../../rendering/gpu/ComputeTask";
+import {
+  type ComputeTask,
+  createComputeTask,
+} from "../../../rendering/gpu/ComputeTask";
 import type { GrassMonitoringStats } from "../../../tooling/monitoring/monitoringTypes";
+import { computePass } from "../../../rendering/passes/ComputePass";
+import { renderDevice } from "../../../rendering/RenderDevice";
 
 const UINT32_BYTE_SIZE = Uint32Array.BYTES_PER_ELEMENT;
 const INDIRECT_FIRST_INSTANCE_FEATURE = "indirect-first-instance";
@@ -23,7 +27,6 @@ const { TRAIL_MAX_SWEEP, WIND_RESPONSE_SECONDS } = config;
 
 type GrassDependencies = {
   assets: Assets;
-  graphics: Graphics;
   wind: Wind;
   stage: Stage;
   debugPanel: DebugPanel;
@@ -37,16 +40,14 @@ export class Grass {
   private hasDispatched = false;
   private drawingBufferSize = new Vector2();
 
-  private readonly graphics: Graphics;
   private readonly wind: Wind;
   private readonly stage: Stage;
 
   constructor(
-    { assets, graphics, wind, stage, debugPanel }: GrassDependencies,
+    { assets, wind, stage, debugPanel }: GrassDependencies,
     initialPosition: Vector3,
     lighting: GrassLighting,
   ) {
-    this.graphics = graphics;
     this.wind = wind;
     this.stage = stage;
 
@@ -54,12 +55,12 @@ export class Grass {
 
     this.validateRequiredFeatures();
     this.materials = config.LOD_DRAW_PROFILES.map(
-      (_, lod) => new GrassMaterial(graphics, this.compute, lod, lighting),
+      (_, lod) => new GrassMaterial(this.compute, lod, lighting),
     );
     uniforms.uPlayerPosition.value.copy(initialPosition);
     uniforms.uTrailStart.value.set(initialPosition.x, initialPosition.z);
 
-    this.computeTask = graphics.createComputeTask({
+    this.computeTask = createComputeTask({
       label: "Grass",
       init: this.compute.computeInit,
       update: [
@@ -69,7 +70,7 @@ export class Grass {
       ],
     });
 
-    graphics.scheduleComputeTask(this.computeTask, {
+    computePass.add(this.computeTask, {
       phase: "terrain",
       afterUpdate: this.finishUpdate,
     });
@@ -82,7 +83,7 @@ export class Grass {
   }
 
   private validateRequiredFeatures() {
-    if (this.graphics.renderer.hasFeature(INDIRECT_FIRST_INSTANCE_FEATURE)) {
+    if (renderDevice.renderer.hasFeature(INDIRECT_FIRST_INSTANCE_FEATURE)) {
       return;
     }
 
@@ -117,7 +118,7 @@ export class Grass {
     uniforms.uPlayerPosition.value.copy(playerPosition);
     uniforms.uRenderCameraPosition.value.copy(this.stage.renderCamera.position);
     const camera = this.stage.playerCamera;
-    this.graphics.renderer.getDrawingBufferSize(this.drawingBufferSize);
+    renderDevice.renderer.getDrawingBufferSize(this.drawingBufferSize);
     uniforms.uLodPixelScale.value =
       camera.projectionMatrix.elements[5] * this.drawingBufferSize.y * 0.5;
     camera.getWorldDirection(uniforms.uLodViewDirection.value);
@@ -165,7 +166,7 @@ export class Grass {
     const { monitoringReadback } = this;
 
     try {
-      const readback = await this.graphics.renderer.getArrayBufferAsync(
+      const readback = await renderDevice.renderer.getArrayBufferAsync(
         this.compute.indirectDrawAttribute,
         monitoringReadback,
       );

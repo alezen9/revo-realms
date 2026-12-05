@@ -1,22 +1,24 @@
 import type { Assets } from "../../assets/Assets";
-import type { Graphics } from "../../rendering/Graphics";
 import type { Wind } from "../Wind";
 import type { Stage } from "../../rendering/scene/Stage";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import type { PipelineWarmup } from "../../rendering/PipelineWarmup";
 import { CircleGeometry, InstancedMesh, type Vector3 } from "three/webgpu";
-import type { ComputeTask } from "../../rendering/gpu/ComputeTask";
+import {
+  type ComputeTask,
+  createComputeTask,
+} from "../../rendering/gpu/ComputeTask";
 
 import { config, uniforms } from "./windParticlesConfig";
 import { WindParticlesCompute } from "./WindParticlesCompute";
 import { debugWindParticles } from "./windParticlesDebug";
 import { WindParticlesMaterial } from "./WindParticlesMaterial";
+import { computePass } from "../../rendering/passes/ComputePass";
 
 const { PARTICLE_COUNT } = config;
 
 type WindParticlesDependencies = {
   assets: Assets;
-  graphics: Graphics;
   wind: Wind;
   stage: Stage;
   debugPanel: DebugPanel;
@@ -33,7 +35,6 @@ export class WindParticles {
 
   constructor({
     assets,
-    graphics,
     wind,
     stage,
     debugPanel,
@@ -44,14 +45,14 @@ export class WindParticles {
     this.particlesCompute = new WindParticlesCompute(assets, wind);
     this.material = new WindParticlesMaterial(wind, this.particlesCompute);
 
-    this.computeTask = graphics.createComputeTask({
+    this.computeTask = createComputeTask({
       label: "WindParticles",
       init: this.particlesCompute.computeInit,
       update: this.particlesCompute.computeUpdate,
     });
     this.mesh = this.createMesh();
     stage.mainScene.add(this.mesh);
-    graphics.scheduleComputeTask(this.computeTask, {
+    computePass.add(this.computeTask, {
       phase: "simulation",
       afterUpdate: this.finishUpdate,
     });

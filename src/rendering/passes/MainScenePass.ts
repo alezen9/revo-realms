@@ -9,8 +9,8 @@ import {
   type TextureNode,
 } from "three/webgpu";
 import { mrt, output, pass, texture, vec4 } from "three/tsl";
-import { graphics } from "../Graphics";
 import { stage } from "../scene/Stage";
+import { renderDevice } from "../RenderDevice";
 
 export const MAIN_SCENE_PASS_SAMPLES = 4;
 
@@ -32,7 +32,7 @@ export class MainScenePass {
     this.passNode.setMRT(
       mrt({ output, directSun: vec4(0), softShadow: vec4(0) }),
     );
-    this.frame.renderer = graphics.renderer;
+    this.frame.renderer = renderDevice.renderer;
 
     const directSunTexture = this.passNode.getTexture("directSun");
     directSunTexture.format = RGBFormat;
@@ -52,7 +52,7 @@ export class MainScenePass {
   }
 
   warmup() {
-    return this.passNode.compileAsync(graphics.renderer);
+    return this.passNode.compileAsync(renderDevice.renderer);
   }
 
   render() {

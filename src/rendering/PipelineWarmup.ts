@@ -1,6 +1,7 @@
 import { Object3D } from "three";
-import { graphics } from "./Graphics";
 import { stage } from "./scene/Stage";
+import { computePass } from "./passes/ComputePass";
+import { framePipeline } from "./FramePipeline";
 
 type StartupPrewarmResult = {
   completed: boolean;
@@ -26,12 +27,12 @@ export class PipelineWarmup {
   }
 
   async runStartupPrewarmAsync(): Promise<StartupPrewarmResult> {
-    await graphics.prepareComputeTasks();
+    await computePass.prepare();
     this.disableFrustumCulling();
     try {
       for (const task of this.tasks) await task.prepare();
-      await graphics.compileScenesOnceAsync();
-      graphics.render();
+      await framePipeline.warmup();
+      framePipeline.render();
       return { completed: true };
     } catch (error) {
       return { completed: false, error };

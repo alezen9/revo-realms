@@ -1,5 +1,6 @@
-import type { ComputeNode, WebGPURenderer } from "three/webgpu";
+import type { ComputeNode } from "three/webgpu";
 import type { ComputeTask } from "../gpu/ComputeTask";
+import { renderDevice } from "../RenderDevice";
 
 const COMPUTE_PHASES = ["terrain", "simulation", "visibility"] as const;
 
@@ -22,9 +23,7 @@ export class ComputePass {
   private readonly nodes: ComputeNode[] = [];
   private readonly completions: VoidFunction[] = [];
 
-  constructor(private readonly renderer: WebGPURenderer) {}
-
-  register(
+  add(
     task: ComputeTask<unknown>,
     { phase, ...options }: ComputeScheduleOptions,
   ) {
@@ -61,7 +60,7 @@ export class ComputePass {
         if (afterUpdate) completions.push(afterUpdate);
       }
       if (nodes.length)
-        this.renderer.compute(nodes.length === 1 ? nodes[0] : nodes);
+        renderDevice.renderer.compute(nodes.length === 1 ? nodes[0] : nodes);
       for (const complete of completions) complete();
     }
     nodes.length = 0;
@@ -76,3 +75,5 @@ export class ComputePass {
     }
   }
 }
+
+export const computePass = new ComputePass();

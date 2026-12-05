@@ -1,5 +1,4 @@
 import type { Assets } from "../../../assets/Assets";
-import type { Graphics } from "../../../rendering/Graphics";
 import type { Wind } from "../../Wind";
 import {
   float,
@@ -28,14 +27,10 @@ import {
   getSpecies,
   getYOffset,
 } from "./FlowersCompute";
+import { atmosphere } from "../../../rendering/atmosphere/Atmosphere";
 
 export class FlowersMaterial extends MeshBasicNodeMaterial {
-  constructor(
-    assets: Assets,
-    graphics: Graphics,
-    wind: Wind,
-    flowersCompute: FlowersCompute,
-  ) {
+  constructor(assets: Assets, wind: Wind, flowersCompute: FlowersCompute) {
     super();
     this.stencilWrite = false;
     this.forceSinglePass = true;
@@ -68,7 +63,6 @@ export class FlowersMaterial extends MeshBasicNodeMaterial {
     );
     const tint = speciesColor.mul(mix(0.85, 1.05, rand2));
     const flowerColor = tint.mul(flower.rgb).mul(uniforms.uBrightness);
-    const { atmosphere } = graphics;
     const { ambient, directSun } = atmosphere.sampleLightingResponse(0.5, 0.65);
     const sunlight = flowerColor.mul(directSun);
     this.colorNode = flowerColor.mul(ambient).add(sunlight);

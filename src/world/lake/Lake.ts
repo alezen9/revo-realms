@@ -1,5 +1,4 @@
 import type { Assets } from "../../assets/Assets";
-import type { Graphics } from "../../rendering/Graphics";
 import type { Stage } from "../../rendering/scene/Stage";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import type { Physics } from "../../physics/Physics";
@@ -16,7 +15,6 @@ import { LakePlants } from "../lakePlants/LakePlants";
 
 type LakeDependencies = {
   assets: Assets;
-  graphics: Graphics;
   stage: Stage;
   debugPanel: DebugPanel;
   physicsWorld: Physics;
@@ -34,7 +32,6 @@ export class Lake {
 
   constructor({
     assets,
-    graphics,
     stage,
     debugPanel,
     physicsWorld,
@@ -43,7 +40,6 @@ export class Lake {
   }: LakeDependencies) {
     const water = new Water({
       assets,
-      graphics,
       stage,
       debugPanel,
       pipelineWarmup,
@@ -53,17 +49,16 @@ export class Lake {
     const frogSpots = new FrogSpots();
     const dependencies = {
       assets,
-      graphics,
       stage,
       debugPanel,
       physicsWorld,
       frogSpots,
     };
     this.rocks = new LakeRocks(dependencies);
-    this.koi = new Koi(assets, graphics, stage, debugPanel);
+    this.koi = new Koi(assets, stage, debugPanel);
     this.lilies = new WaterLilies(dependencies, water.ripples);
     this.frogs = new Frogs(dependencies, water);
-    this.plants = new LakePlants(assets, graphics, stage, debugPanel);
+    this.plants = new LakePlants(assets, stage, debugPanel);
   }
 
   dispose() {

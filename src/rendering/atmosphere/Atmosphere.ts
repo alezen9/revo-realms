@@ -24,7 +24,6 @@ import {
 } from "three/tsl";
 import { NodeMaterial, type Node } from "three/webgpu";
 import { stage } from "../scene/Stage";
-import { graphics } from "../Graphics";
 import { assets } from "../../assets/Assets";
 import { TimeOfDay } from "../../app/TimeOfDay";
 import {
@@ -48,6 +47,7 @@ import {
   solarDisk,
   solarHalo,
 } from "./skyColor";
+import { renderDevice } from "../RenderDevice";
 
 const SUN_LIGHT_DISTANCE = 15;
 const EXPOSURE_ADAPTATION_SECONDS = 0.6;
@@ -112,7 +112,7 @@ export class Atmosphere {
     material.allowOverride = false;
     material.fog = false;
     material.vertexNode = clip.setZ(
-      graphics.renderer.reversedDepthBuffer ? 0 : clip.w,
+      renderDevice.renderer.reversedDepthBuffer ? 0 : clip.w,
     );
     material.colorNode = vec4(
       this.sampleBackground(cameraPosition, positionLocal),

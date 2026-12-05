@@ -1,5 +1,4 @@
 import type { Assets } from "../../assets/Assets";
-import type { Graphics } from "../../rendering/Graphics";
 import {
   abs,
   cos,
@@ -20,15 +19,12 @@ import { MeshBasicNodeMaterial, DoubleSide } from "three/webgpu";
 
 import { config, uniforms } from "./butterfliesConfig";
 import type { ButterfliesCompute } from "./ButterfliesCompute";
+import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
 
 const { ATLAS_COLUMNS } = config;
 
 export class ButterfliesMaterial extends MeshBasicNodeMaterial {
-  constructor(
-    assets: Assets,
-    graphics: Graphics,
-    butterfliesCompute: ButterfliesCompute,
-  ) {
+  constructor(assets: Assets, butterfliesCompute: ButterfliesCompute) {
     super();
     this.side = DoubleSide;
     this.forceSinglePass = true;
@@ -84,7 +80,6 @@ export class ButterfliesMaterial extends MeshBasicNodeMaterial {
     const butterflyColor = shiftedColor
       .mul(instanceBrightness)
       .mul(uniforms.uDiffuseScale);
-    const { atmosphere } = graphics;
     const { ambient, directSun } = atmosphere.sampleLightingResponse(0.5, 0.65);
     const sunlight = butterflyColor.mul(directSun);
     this.colorNode = butterflyColor.mul(ambient).add(sunlight);

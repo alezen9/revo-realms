@@ -10,9 +10,10 @@ import type {
   GrassMonitoringStats,
   MonitoringSnapshot,
 } from "./monitoringTypes";
-import { graphics } from "../../rendering/Graphics";
 import { ThreeMonitoringAdapter } from "./ThreeMonitoringAdapter";
 import { TOOLING_FLAGS } from "../debug/toolingFlags";
+import { framePipeline } from "../../rendering/FramePipeline";
+import { renderDevice } from "../../rendering/RenderDevice";
 
 const SNAPSHOT_INTERVAL_MS = 1_000;
 const LARGEST_RESOURCE_COUNT = 5;
@@ -113,7 +114,7 @@ export class PerformanceMonitor {
   async initAsync() {
     if (!this.isEnabled) return;
 
-    const { renderer } = graphics;
+    const { renderer } = renderDevice;
     const { backend } = renderer;
     const device = "device" in backend && backend.device;
     if (!(device instanceof GPUDevice)) {
@@ -322,11 +323,11 @@ export class PerformanceMonitor {
 
     const { effectiveFps, refreshHz } = frameScheduler;
     const grass = this.grassStats;
-    const { canvas, renderer } = graphics;
+    const { canvas, renderer } = renderDevice;
     let sceneTriangles = this.lastSceneTriangles;
     if (grass)
       sceneTriangles += grass.renderedTriangles - grass.allocatedTriangles;
-    const shadowPages = { ...graphics.vsmPass.stats };
+    const shadowPages = { ...framePipeline.vsmPass.stats };
 
     const snapshot: MonitoringSnapshot = {
       fps: {
