@@ -77,7 +77,7 @@ export class Water {
     stage.waterScene.add(lakeSurface);
 
     landmarks.register({
-      name: "Lake",
+      name: "Reedmere",
       icon: "water",
       position: lakeSurface.position,
       arrivalRadius: 90,

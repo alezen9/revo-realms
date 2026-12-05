@@ -74,7 +74,7 @@ export const uniforms = {
   uIsGrounded: uniform(false),
   uDirectionalWind: uniform(new Vector2()),
 
-  uBladeWidth: uniform(0.06),
+  uBladeWidth: uniform(0.075),
   uWidthFarGain: uniform(4),
   uWidthNearRadius: uniform(15),
   uWidthFarRadius: uniform(45),

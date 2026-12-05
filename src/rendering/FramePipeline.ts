@@ -4,6 +4,7 @@ import {
   RGBFormat,
   UnsignedInt101111Type,
   type Box3,
+  type Texture,
 } from "three";
 import {
   NodeMaterial,
@@ -68,6 +69,7 @@ export class FramePipeline extends RenderPipeline {
     debugPanel: DebugPanel | undefined,
     terrainBounds: Box3,
     readonly atmosphere: Atmosphere,
+    noiseAtlas: Texture,
     private readonly computeScheduler: ComputeScheduler,
   ) {
     super(renderer);
@@ -83,6 +85,7 @@ export class FramePipeline extends RenderPipeline {
       camera,
       terrainBounds,
       atmosphere,
+      noiseAtlas,
     );
     this.waterPass = new WaterPass(renderer, stage.waterScene, camera);
     this.shadowedScenePass = new TexturePass(renderer, "Shadowed scene");

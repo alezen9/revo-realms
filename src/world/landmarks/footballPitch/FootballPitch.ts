@@ -7,7 +7,7 @@ const ARRIVAL_RADIUS = 35;
 export class FootballPitch {
   constructor(landmarks: Landmarks) {
     landmarks.register({
-      name: "Football Pitch",
+      name: "The Green",
       icon: "football",
       position: POSITION,
       arrivalRadius: ARRIVAL_RADIUS,

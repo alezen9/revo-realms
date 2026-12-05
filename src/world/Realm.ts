@@ -138,29 +138,29 @@ export class Realm {
     graphics.setRain(rain);
     new FootballPitch(landmarks);
     const campfire = getAnchorPosition(assets, "campfire");
-    const axe = getAnchorPosition(assets, "leviathan-axe");
+    const ironReach = getAnchorPosition(assets, "dragon-slayer");
     const statue = getAnchorPosition(assets, "goku-statue");
     const flag = getAnchorPosition(assets, "expedition-33-flag");
     landmarks.register({
-      name: "Campfire",
+      name: "Ember Nook",
       icon: "fire",
       position: campfire,
       arrivalRadius: 15,
     });
     landmarks.register({
-      name: "Leviathan Axe",
-      icon: "axe",
-      position: axe,
+      name: "Iron Reach",
+      icon: "sword",
+      position: ironReach,
       arrivalRadius: 20,
     });
     landmarks.register({
-      name: "Goku Statue",
+      name: "The Warden",
       icon: "dragonball",
       position: statue,
       arrivalRadius: 20,
     });
     landmarks.register({
-      name: "Expedition 33",
+      name: "Farwatch",
       icon: "flag",
       position: flag,
       arrivalRadius: 15,

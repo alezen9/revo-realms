@@ -1,4 +1,4 @@
-import { HalfFloatType, Matrix4, Vector2, type Camera } from "three";
+import { HalfFloatType, Matrix4, Vector2, type Camera, type Texture } from "three";
 import {
   NodeMaterial,
   QuadMesh,
@@ -12,13 +12,14 @@ import {
   float,
   Fn,
   If,
-  interleavedGradientNoise,
   Loop,
   mix,
   screenCoordinate,
   screenUV,
   texture,
+  textureSize,
   uniform,
+  uvec2,
   vec2,
   vec3,
   vec4,
@@ -34,7 +35,7 @@ const STEP_COUNT = 4;
 const RESOLUTION_SCALE = 0.125;
 const HISTORY_WEIGHT = 0.9;
 const JITTER_FRAMES = 64;
-const JITTER_STEP = 5.588238;
+const JITTER_TEXEL_STRIDE = new Vector2(59, 97);
 const SEARCH_DISTANCE_SCALE = 4;
 
 const getHenyeyGreenstein = Fn<
@@ -58,7 +59,7 @@ export class VSMVolumetricLight {
   private readonly density = uniform(0.01);
   private readonly anisotropy = uniform(0.6);
   private readonly maxDistance = uniform(80);
-  private readonly jitterOffset = uniform(0);
+  private readonly jitterOffset = uniform(new Vector2());
   private readonly previousViewProjection = uniform(new Matrix4());
   private readonly historyWeight = uniform(0);
   private renderer: WebGPURenderer;
@@ -66,6 +67,7 @@ export class VSMVolumetricLight {
   private clipmap: VSMClipmap;
   private sampler: VSMSampler;
   private atmosphere: Atmosphere;
+  private readonly noiseAtlas: TextureNode;
   private historyTargets = [createHistoryTarget(), createHistoryTarget()];
   private history: TextureNode;
   private resolved: TextureNode;
@@ -82,12 +84,14 @@ export class VSMVolumetricLight {
     clipmap: VSMClipmap,
     sampler: VSMSampler,
     atmosphere: Atmosphere,
+    noiseAtlas: Texture,
   ) {
     this.renderer = renderer;
     this.camera = camera;
     this.clipmap = clipmap;
     this.sampler = sampler;
     this.atmosphere = atmosphere;
+    this.noiseAtlas = texture(noiseAtlas);
     const [current, previous] = this.historyTargets;
     this.resolved = texture(current.texture);
     this.history = texture(previous.texture);
@@ -125,7 +129,7 @@ export class VSMVolumetricLight {
       camera.matrixWorldInverse,
     );
     this.frame = (this.frame + 1) % JITTER_FRAMES;
-    this.jitterOffset.value = this.frame * JITTER_STEP;
+    this.jitterOffset.value.copy(JITTER_TEXEL_STRIDE).multiplyScalar(this.frame);
 
     const [current, previous] = this.historyTargets;
     this.renderer.getDrawingBufferSize(this.drawingBufferSize);
@@ -167,8 +171,10 @@ export class VSMVolumetricLight {
     const surfaceDistance = mix(viewDistance, this.maxDistance, float(isSky));
     const rayLength = surfaceDistance.min(this.maxDistance).toVar();
     const stepLength = rayLength.div(STEP_COUNT).toVar();
-    const jitterPixel = screenCoordinate.xy.add(this.jitterOffset);
-    const jitter = interleavedGradientNoise(jitterPixel).toVar();
+    const jitterTexel = uvec2(screenCoordinate.xy.add(this.jitterOffset)).mod(
+      textureSize(this.noiseAtlas),
+    );
+    const jitter = this.noiseAtlas.load(jitterTexel).b.toVar();
     const stepTransmittance = exp(
       this.density.mul(stepLength).negate(),
     ).toVar();

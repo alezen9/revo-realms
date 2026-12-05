@@ -1,4 +1,4 @@
-import { Vector3, type Box3, type Camera, type Mesh } from "three";
+import { Vector3, type Box3, type Camera, type Mesh, type Texture } from "three";
 import type {
   ComputeNode,
   Node,
@@ -50,6 +50,7 @@ export class VSMPass {
     private camera: Camera,
     private readonly terrainBounds: Box3,
     private readonly atmosphere: Atmosphere,
+    noiseAtlas: Texture,
   ) {
     this.shadowDirection.value.copy(atmosphere.sunDirection.value).negate();
     this.clipmap = new VSMClipmap(renderer, this.shadowDirection);
@@ -74,6 +75,7 @@ export class VSMPass {
       this.clipmap,
       this.sampler,
       atmosphere,
+      noiseAtlas,
     );
   }
 

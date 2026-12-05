@@ -1,6 +1,6 @@
 import { type ComputeNode, WebGPUBackend, WebGPURenderer } from "three/webgpu";
 import { MeshoptClusterizer } from "meshoptimizer/clusterizer";
-import { SkinnedMesh, type Box3, type Mesh } from "three";
+import { SkinnedMesh, type Box3, type Mesh, type Texture } from "three";
 import { float, texture } from "three/tsl";
 import { FramePipeline } from "./FramePipeline";
 import type { Atmosphere } from "./atmosphere/Atmosphere";
@@ -126,7 +126,11 @@ export class Graphics {
     return this.renderer.backend instanceof WebGPUBackend;
   }
 
-  initFramePipeline(terrainBounds: Box3, atmosphere: Atmosphere) {
+  initFramePipeline(
+    terrainBounds: Box3,
+    atmosphere: Atmosphere,
+    noiseAtlas: Texture,
+  ) {
     this.framePipeline = new FramePipeline(
       this.renderer,
       this.stage,
@@ -134,6 +138,7 @@ export class Graphics {
       TOOLING_FLAGS.debug ? this.debugPanel : undefined,
       terrainBounds,
       atmosphere,
+      noiseAtlas,
       this.computeScheduler,
     );
   }

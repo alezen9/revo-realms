@@ -114,6 +114,7 @@ export const startGame = async () => {
     graphics.initFramePipeline(
       assets.resources.heightfield.shadowBounds,
       atmosphere,
+      assets.resources.noiseAtlas,
     );
     performanceMonitor.setShadowPageStats(graphics.vsmPass.stats);
     eventBus.emit("engine-loading-core-progress", 75);
