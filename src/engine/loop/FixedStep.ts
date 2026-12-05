@@ -2,7 +2,7 @@ export const FIXED_DELTA = 1 / 60;
 export const MAX_CATCH_UP_SECONDS = 1 / 15;
 const MAX_STEPS_PER_FRAME = Math.floor(MAX_CATCH_UP_SECONDS / FIXED_DELTA);
 
-export class PhysicsScheduler {
+export class FixedStep {
   private accumulator = 0;
   pendingSteps = 0;
   fixedDelta = FIXED_DELTA;
@@ -22,4 +22,4 @@ export class PhysicsScheduler {
   }
 }
 
-export const physicsScheduler = new PhysicsScheduler();
+export const fixedStep = new FixedStep();

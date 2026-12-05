@@ -1,6 +1,6 @@
 import { Fn, float, mix, vec2, vec3 } from "three/tsl";
 import type { Node, TextureNode } from "three/webgpu";
-import { gameTime } from "../../../../app/gameTime";
+import { gameTime } from "../../../../engine/loop/gameTime";
 import { uniforms } from "./expedition33FlagConfig";
 import { getParticleNormal, type ParticleBuffer } from "./data";
 

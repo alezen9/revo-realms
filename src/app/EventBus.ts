@@ -1,6 +1,6 @@
 import { EventEmitter } from "tseep/lib/ee-safe";
 import type { MonitoringSnapshot } from "../tooling/monitoring/monitoringTypes";
-import type { Sizes } from "./Game";
+import type { Sizes } from "../engine/render/RenderDevice";
 
 type ResizeEvent = (sizes: Sizes) => void;
 

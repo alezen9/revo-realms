@@ -12,25 +12,23 @@ import { physics } from "../physics/Physics";
 import { pipelineWarmup } from "../engine/render/PipelineWarmup";
 import { debugCamera } from "../tooling/debug/DebugCameraControls";
 import { stage } from "../engine/render/Stage";
-import { frameScheduler } from "./FrameScheduler";
-import { gameClock } from "./GameClock";
-import { physicsScheduler } from "../physics/PhysicsScheduler";
+import { gameClock } from "../engine/loop/GameClock";
 import { landmarks } from "../world/Landmarks";
 import { wind } from "../world/Wind";
 import { mountUi } from "../ui/mountUi";
 import { framePipeline } from "../engine/render/FramePipeline";
 import { renderDevice } from "../engine/render/RenderDevice";
+import { frameLoop } from "../engine/loop/FrameLoop";
 
 export const startGame = async () => {
   const unmountUi = mountUi({ eventBus, gameClock, landmarks, wind });
-  let game: Game | undefined;
   let realm: Realm | undefined;
   let isDisposed = false;
-  eventBus.on("engine-device-lost", () => game?.stop());
+  eventBus.on("engine-device-lost", () => frameLoop.stop());
   import.meta.hot?.dispose(() => {
     if (isDisposed) return;
     isDisposed = true;
-    game?.stop();
+    frameLoop.stop();
     performanceMonitor.dispose();
     realm?.dispose();
     debugCamera?.dispose();
@@ -94,22 +92,7 @@ export const startGame = async () => {
       player.position,
     );
     performanceMonitor.setGrassProvider(realm.readGrassStats);
-    game = new Game({
-      debugPanel,
-      performanceMonitor,
-      physicsWorld: physics,
-      physicsScheduler,
-      eventBus,
-      gameClock,
-      frameScheduler,
-      stage,
-      wind,
-      player,
-      realm,
-      debugCamera,
-      physicsDebug,
-    });
-    game.prepare();
+    const game = new Game(player, realm);
     eventBus.emit("engine-loading-core-progress", 90);
 
     const { completed, error } = await pipelineWarmup.runStartupPrewarmAsync();
@@ -118,7 +101,7 @@ export const startGame = async () => {
       console.info("[main] Prewarm completed.");
     if (error)
       console.error("[main] Prewarm failed. Continuing startup.", error);
-    await game.startLoopAsync();
+    await frameLoop.start(game);
   } catch (error) {
     if (isDisposed) return;
     console.error("[main] Startup failed.", error);

@@ -26,7 +26,7 @@ import {
   type GrassLighting,
 } from "../vegetation/grass/material/shading";
 
-import { gameTime } from "../../app/gameTime";
+import { gameTime } from "../../engine/loop/gameTime";
 import { computeMapUvByPosition } from "../environment/terrain";
 import { config, uniforms } from "./terrainConfig";
 

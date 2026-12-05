@@ -1,9 +1,9 @@
 import { Timer } from "three";
-import { debugPanel } from "../tooling/debug/DebugPanel";
-import { eventBus } from "./EventBus";
-import { input } from "./Input";
+import { debugPanel } from "../../tooling/debug/DebugPanel";
+import { eventBus } from "../../app/EventBus";
+import { input } from "../../app/Input";
 import { GameTime, gameDeltaTime } from "./gameTime";
-import { MAX_CATCH_UP_SECONDS } from "../physics/PhysicsScheduler";
+import { MAX_CATCH_UP_SECONDS } from "./FixedStep";
 
 type TimeState = {
   isPaused: boolean;

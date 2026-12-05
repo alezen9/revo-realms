@@ -17,7 +17,7 @@ import {
   vec4,
 } from "three/tsl";
 
-import { gameTime } from "../../app/gameTime";
+import { gameTime } from "../../engine/loop/gameTime";
 import {
   computeMapUvByPosition,
   sampleTerrainHeight,

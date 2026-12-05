@@ -35,7 +35,7 @@ const getNearestRefreshRate = (measuredHz: number) => {
   return nearest;
 };
 
-export class FrameScheduler {
+export class FrameCadence {
   shouldRender = false;
   targetFps = DEFAULT_TARGET_FPS;
   refreshHz = DEFAULT_TARGET_FPS;
@@ -133,4 +133,4 @@ export class FrameScheduler {
   }
 }
 
-export const frameScheduler = new FrameScheduler();
+export const frameCadence = new FrameCadence();

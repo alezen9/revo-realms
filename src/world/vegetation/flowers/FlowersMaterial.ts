@@ -18,7 +18,7 @@ import {
 import { createShadowOutputs } from "../../../engine/render/materials/shadowOutputs";
 import { MeshBasicNodeMaterial, type Node } from "three/webgpu";
 
-import { gameTime } from "../../../app/gameTime";
+import { gameTime } from "../../../engine/loop/gameTime";
 import { uniforms } from "./flowersConfig";
 import {
   type FlowersCompute,

@@ -1,7 +1,7 @@
 import type { Agrimensor, PassKind } from "agrimensor";
-import { frameScheduler } from "../../app/FrameScheduler";
-import { physicsScheduler } from "../../physics/PhysicsScheduler";
-import { gameClock } from "../../app/GameClock";
+import { frameCadence } from "../../engine/loop/FrameCadence";
+import { fixedStep } from "../../engine/loop/FixedStep";
+import { gameClock } from "../../engine/loop/GameClock";
 import { eventBus } from "../../app/EventBus";
 import type {
   DeviceGpuPassMetrics,
@@ -100,7 +100,7 @@ export class PerformanceMonitor {
   samplePhysics() {
     if (!this.isEnabled) return;
 
-    const { pendingSteps, alpha, fixedDelta } = physicsScheduler;
+    const { pendingSteps, alpha, fixedDelta } = fixedStep;
     const { discardedDelta } = gameClock;
     const remainderDelta = alpha * fixedDelta;
     const steps = pendingSteps;
@@ -148,7 +148,7 @@ export class PerformanceMonitor {
     agrimensor.beginRenderFrame();
     this.frameCount++;
 
-    const budgetMs = 1000 / frameScheduler.effectiveFps;
+    const budgetMs = 1000 / frameCadence.effectiveFps;
     if (this.lastRenderSampleTime > 0) {
       const frameIntervalMs = renderTimestamp - this.lastRenderSampleTime;
       const elapsedRefreshPeriods = Math.max(
@@ -321,7 +321,7 @@ export class PerformanceMonitor {
       return;
     }
 
-    const { effectiveFps, refreshHz } = frameScheduler;
+    const { effectiveFps, refreshHz } = frameCadence;
     const grass = this.grassStats;
     const { canvas, renderer } = renderDevice;
     let sceneTriangles = this.lastSceneTriangles;

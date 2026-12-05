@@ -22,7 +22,7 @@ import {
   vec4,
 } from "three/tsl";
 
-import { gameDeltaTime, gameTime } from "../../app/gameTime";
+import { gameDeltaTime, gameTime } from "../../engine/loop/gameTime";
 import { sampleTerrainHeight } from "../environment/terrain";
 import { realmConfig } from "../realmConfig";
 import { config, uniforms } from "./butterfliesConfig";

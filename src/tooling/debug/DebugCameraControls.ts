@@ -4,12 +4,13 @@ import { debugPanel } from "./DebugPanel";
 import { eventBus } from "../../app/EventBus";
 import { stage } from "../../engine/render/Stage";
 import { TOOLING_FLAGS } from "./toolingFlags";
-import { renderDevice } from "../../engine/render/RenderDevice";
+import { renderDevice, type Sizes } from "../../engine/render/RenderDevice";
 
 export class DebugCameraControls {
   private cameraHelper: CameraHelper;
   private orbitCamera: PerspectiveCamera;
   private controls: MapControls;
+  private readonly offResize: VoidFunction;
 
   constructor() {
     this.cameraHelper = new CameraHelper(stage.playerCamera);
@@ -37,6 +38,7 @@ export class DebugCameraControls {
     };
     controls.enabled = false;
     this.controls = controls;
+    this.offResize = eventBus.on("engine-render-target-resize", this.onResize);
 
     this.debug();
   }
@@ -45,17 +47,18 @@ export class DebugCameraControls {
     if (this.controls.enabled) this.controls.update();
   }
 
-  resize(aspect: number) {
-    this.orbitCamera.aspect = aspect;
-    this.orbitCamera.updateProjectionMatrix();
-    this.cameraHelper.update();
-  }
-
   dispose() {
+    this.offResize();
     this.controls.dispose();
     this.cameraHelper.removeFromParent();
     this.cameraHelper.dispose();
   }
+
+  private onResize = ({ aspect }: Sizes) => {
+    this.orbitCamera.aspect = aspect;
+    this.orbitCamera.updateProjectionMatrix();
+    this.cameraHelper.update();
+  };
 
   private onPlayerCameraChange = () => {
     stage.playerCamera.updateProjectionMatrix();

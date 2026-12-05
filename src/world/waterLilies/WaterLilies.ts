@@ -20,7 +20,7 @@ import {
 import { positionLocal } from "three/tsl";
 
 import { getCollisionGroups } from "../../physics/colliderTypes";
-import { gameTime } from "../../app/gameTime";
+import { gameTime } from "../../engine/loop/gameTime";
 import type { WaterRipples } from "../water/WaterRipples";
 import { config, motion, uniforms } from "./waterLiliesConfig";
 import { debugWaterLilies } from "./waterLiliesDebug";

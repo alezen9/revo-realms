@@ -21,7 +21,7 @@ import {
 } from "three/tsl";
 import type { Node } from "three/webgpu";
 
-import { gameTime } from "../../app/gameTime";
+import { gameTime } from "../../engine/loop/gameTime";
 import { sampleTerrainHeight } from "../environment/terrain";
 import { config, uniforms } from "./windStreaksConfig";
 

@@ -1,7 +1,17 @@
 import { WebGPUBackend, WebGPURenderer } from "three/webgpu";
 import { MeshoptClusterizer } from "meshoptimizer/clusterizer";
+import { debounce } from "lodash-es";
 import { eventBus } from "../../app/EventBus";
-import type { Sizes } from "../../app/Game";
+
+const MAX_DEVICE_PIXEL_RATIO = 1.5;
+const RESIZE_DEBOUNCE_MS = 300;
+
+export type Sizes = {
+  width: number;
+  height: number;
+  dpr: number;
+  aspect: number;
+};
 
 export const rendererConfig = {
   resolutionScale: 0.75,
@@ -12,7 +22,7 @@ export class RenderDevice {
   canvas: HTMLCanvasElement;
   private sizes?: Sizes;
   private readonly onRendererDeviceLost: WebGPURenderer["onDeviceLost"];
-  private readonly offResize: VoidFunction;
+  private readonly resizeObserver: ResizeObserver;
   private isDisposed = false;
 
   constructor() {
@@ -35,10 +45,7 @@ export class RenderDevice {
     this.onRendererDeviceLost = renderer.onDeviceLost.bind(renderer);
     renderer.onDeviceLost = this.onDeviceLost;
 
-    this.offResize = eventBus.on("engine-render-target-resize", (sizes) => {
-      this.sizes = sizes;
-      this.applyResolution();
-    });
+    this.resizeObserver = new ResizeObserver(this.onResizeDebounced);
   }
 
   applyResolution() {
@@ -50,6 +57,8 @@ export class RenderDevice {
 
   async init() {
     await Promise.all([this.renderer.init(), MeshoptClusterizer.ready]);
+    this.resize();
+    this.resizeObserver.observe(document.body);
   }
 
   get hasWebGpuBackend() {
@@ -59,7 +68,7 @@ export class RenderDevice {
   dispose() {
     if (this.isDisposed) return;
     this.isDisposed = true;
-    this.offResize();
+    this.stopResizing();
     this.renderer.setAnimationLoop(null);
     this.renderer.onDeviceLost = this.onRendererDeviceLost;
     this.canvas.remove();
@@ -68,8 +77,26 @@ export class RenderDevice {
       .catch((error) => console.error("[renderer] Dispose failed.", error));
   }
 
+  private resize = () => {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio, MAX_DEVICE_PIXEL_RATIO);
+    const sizes = { width, height, dpr, aspect: width / height };
+    this.sizes = sizes;
+    this.applyResolution();
+    eventBus.emit("engine-render-target-resize", sizes);
+  };
+
+  private onResizeDebounced = debounce(this.resize, RESIZE_DEBOUNCE_MS);
+
+  private stopResizing() {
+    this.resizeObserver.disconnect();
+    this.onResizeDebounced.cancel();
+  }
+
   private onDeviceLost: WebGPURenderer["onDeviceLost"] = (info) => {
     this.onRendererDeviceLost(info);
+    this.stopResizing();
     eventBus.emit("engine-device-lost");
   };
 }

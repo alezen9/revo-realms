@@ -28,7 +28,7 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
-import { gameTime } from "../../app/gameTime";
+import { gameTime } from "../../engine/loop/gameTime";
 import { blendRNM } from "../../engine/render/shaderLibrary/normals";
 
 import { uniforms } from "./waterConfig";

@@ -9,6 +9,8 @@ import {
   Vector4,
 } from "three";
 import { uniform, uniformArray } from "three/tsl";
+import { eventBus } from "../../app/EventBus";
+import type { Sizes } from "./RenderDevice";
 
 export class Stage {
   mainScene = new Scene();
@@ -32,12 +34,14 @@ export class Stage {
     this.mainScene.add(camera);
     this.playerCamera = camera;
     this.renderCamera = camera;
+    eventBus.on("engine-render-target-resize", this.onResize);
   }
 
-  resizePlayerCamera(aspect: number) {
+  private onResize = ({ aspect }: Sizes) => {
     this.playerCamera.aspect = aspect;
     this.playerCamera.updateProjectionMatrix();
-  }
+    this.syncPlayerCameraUniforms();
+  };
 
   get scenes() {
     return [this.mainScene, this.waterScene];
