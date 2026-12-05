@@ -22,6 +22,10 @@ export class AtmosphereLutPass {
     this.skyView.render(renderer);
   }
 
+  warmup() {
+    this.render();
+  }
+
   dispose() {
     this.skyView.dispose();
     this.multipleScattering.dispose();

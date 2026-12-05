@@ -1,4 +1,4 @@
-import { type Camera, Frustum, Matrix4, Mesh, type Scene } from "three";
+import { Frustum, Matrix4, Mesh } from "three";
 import { NodeFrame, type PassNode, type TextureNode } from "three/webgpu";
 import { pass, texture } from "three/tsl";
 import { graphics } from "../Graphics";
@@ -11,8 +11,8 @@ export class WaterPass {
   private readonly frustum = new Frustum();
   private readonly projectionView = new Matrix4();
 
-  constructor(private readonly scene: Scene) {
-    this.passNode = pass(scene, stage.renderCamera, {
+  constructor() {
+    this.passNode = pass(stage.waterScene, stage.renderCamera, {
       samples: 0,
       depthBuffer: false,
     });
@@ -21,13 +21,8 @@ export class WaterPass {
     this.frame.renderer = graphics.renderer;
   }
 
-  setCamera(camera: Camera) {
-    this.passNode.camera = camera;
-    this.passNode.needsUpdate = true;
-  }
-
   hasVisibleSurface() {
-    const { camera } = this.passNode;
+    const camera = stage.renderCamera;
     camera.updateWorldMatrix(true, false);
     this.projectionView.multiplyMatrices(
       camera.projectionMatrix,
@@ -38,7 +33,7 @@ export class WaterPass {
       camera.coordinateSystem,
       camera.reversedDepth,
     );
-    return this.scene.children.some(
+    return stage.waterScene.children.some(
       (object) =>
         object instanceof Mesh &&
         object.visible &&
@@ -46,11 +41,16 @@ export class WaterPass {
     );
   }
 
-  compileAsync() {
+  warmup() {
     return this.passNode.compileAsync(graphics.renderer);
   }
 
   render() {
+    const camera = stage.renderCamera;
+    if (this.passNode.camera !== camera) {
+      this.passNode.camera = camera;
+      this.passNode.needsUpdate = true;
+    }
     this.passNode.updateBefore(this.frame);
   }
 

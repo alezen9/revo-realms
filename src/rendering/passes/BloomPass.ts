@@ -12,6 +12,7 @@ import {
 } from "three/tsl";
 import type { DebugFolder } from "../../tooling/debug/DebugPanel";
 import { TexturePass } from "./TexturePass";
+import type { CompositePass } from "./CompositePass";
 
 type FloatNode = Node<"float">;
 type Vec2Node = Node<"vec2">;
@@ -224,7 +225,8 @@ export class BloomPass {
   private readonly downsamplePass: TexturePass;
   private readonly upsamplePass: TexturePass;
 
-  constructor(input: TextureNode) {
+  constructor(compositePass: CompositePass) {
+    const input = compositePass.output;
     const prefilterTexelSize = getSourceTexelSize(PREFILTER_SCALE);
     const highlights = prefilter(
       input,

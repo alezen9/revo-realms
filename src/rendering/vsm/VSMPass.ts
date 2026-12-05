@@ -1,12 +1,10 @@
-import { Vector3, type Box3, type Camera, type Mesh } from "three";
-import type {
-  ComputeNode,
-  Node,
-  TextureNode,
-  WebGPURenderer,
-} from "three/webgpu";
+import { Vector3, type Mesh } from "three";
+import type { ComputeNode, Node, TextureNode } from "three/webgpu";
 import { Fn, If, float, mix, screenUV, uniform, vec4 } from "three/tsl";
-import type { Atmosphere } from "../atmosphere/Atmosphere";
+import { atmosphere } from "../atmosphere/Atmosphere";
+import { assets } from "../../assets/Assets";
+import { graphics } from "../Graphics";
+import { stage } from "../scene/Stage";
 import type { DebugFolder } from "../../tooling/debug/DebugPanel";
 import type { MainScenePass } from "../passes/MainScenePass";
 import { VSMCasters, type VSMCasterOptions } from "./casters/VSMCasters";
@@ -41,27 +39,24 @@ export class VSMPass {
   private isShadowDebugActive = false;
   private lastClockRevision = -1;
   private lastMaxSoftness = -1;
+  private camera = stage.renderCamera;
+  private readonly terrainBounds = assets.resources.heightfield.shadowBounds;
 
-  constructor(
-    private readonly renderer: WebGPURenderer,
-    private readonly scene: MainScenePass,
-    private camera: Camera,
-    private readonly terrainBounds: Box3,
-    private readonly atmosphere: Atmosphere,
-  ) {
+  constructor(private readonly mainScenePass: MainScenePass) {
+    const { renderer } = graphics;
     this.shadowDirection.value.copy(atmosphere.sunDirection.value).negate();
     this.clipmap = new VSMClipmap(renderer, this.shadowDirection);
-    this.clipmap.setCamera(camera);
+    this.clipmap.setCamera(this.camera);
     this.pages = new VSMPages(renderer, this.clipmap, {
-      depth: scene.depthTexture,
-      softReceiver: scene.softShadow.value,
+      depth: mainScenePass.depthTexture,
+      softReceiver: mainScenePass.softShadow.value,
       filterRadiusTexels: this.maxSoftness,
     });
     this.rasterizer = new VSMRasterizer(this.casters, this.pages, this.clipmap);
     this.sampler = new VSMSampler(
       this.clipmap,
       this.pages,
-      scene,
+      mainScenePass,
       this.rasterizer.staticPool,
       this.rasterizer.dynamicPool,
       this.maxSoftness,
@@ -70,11 +65,6 @@ export class VSMPass {
 
   get stats() {
     return this.pages.stats;
-  }
-
-  setCamera(camera: Camera) {
-    this.camera = camera;
-    this.clipmap.setCamera(camera);
   }
 
   registerCaster(mesh: Mesh, options?: VSMCasterOptions) {
@@ -89,7 +79,7 @@ export class VSMPass {
     this.casters.setCasterDepthBiasById(id, depthBias);
   }
 
-  prepare() {
+  warmup() {
     this.rasterizer.prepare();
   }
 
@@ -103,13 +93,18 @@ export class VSMPass {
   });
 
   render() {
-    const { sunDirection, sunIntensity } = this.atmosphere;
+    const camera = stage.renderCamera;
+    if (camera !== this.camera) {
+      this.camera = camera;
+      this.clipmap.setCamera(camera);
+    }
+    const { sunDirection, sunIntensity } = atmosphere;
     if (sunIntensity.value <= 0 && !this.isShadowDebugActive) {
       this.hasSkippedFrame = true;
       return;
     }
 
-    const { clockRevision } = this.atmosphere;
+    const { clockRevision } = atmosphere;
     const hasClockChanged = clockRevision !== this.lastClockRevision;
     this.lastClockRevision = clockRevision;
     const shadowDirection = this.shadowDirection.value;
@@ -163,7 +158,7 @@ export class VSMPass {
     rasterizer.collectDynamicBoundsNodes(computeNodes);
     pages.collectDynamicJobsNodes(computeNodes);
     rasterizer.collectDynamicRasterNodes(computeNodes);
-    this.renderer.compute(computeNodes);
+    graphics.renderer.compute(computeNodes);
   }
 
   setDebugView(view: string) {
@@ -201,7 +196,7 @@ export class VSMPass {
     Node<"vec4">
   >(([sceneColor, uv]) => {
     const result = sceneColor.toVar();
-    If(this.atmosphere.sunIntensity.greaterThan(0), () => {
+    If(atmosphere.sunIntensity.greaterThan(0), () => {
       const { depth, worldPosition, viewDistance } =
         this.sampler.getReceiver(uv);
       const visibility = this.sampler.resolveVisibility(
@@ -211,8 +206,8 @@ export class VSMPass {
         viewDistance,
       );
       If(depth.lessThan(1), () => {
-        const directSun = this.scene.directSun.sample(uv).rgb;
-        const cloudVisibility = this.atmosphere.cloudVisibility(worldPosition);
+        const directSun = this.mainScenePass.directSun.sample(uv).rgb;
+        const cloudVisibility = atmosphere.cloudVisibility(worldPosition);
         const shadowVisibility = mix(
           float(1),
           visibility,

@@ -18,8 +18,8 @@ import { atmosphere } from "../atmosphere/Atmosphere";
 import { assets } from "../../assets/Assets";
 import { graphics } from "../Graphics";
 import { stage } from "../scene/Stage";
-import { getReceiverLevel, type VSMClipmap } from "../vsm/pages/VSMClipmap";
-import type { VSMSampler } from "../vsm/sampling/VSMSampler";
+import { getReceiverLevel } from "../vsm/pages/VSMClipmap";
+import type { VSMPass } from "../vsm/VSMPass";
 import { TexturePass } from "./TexturePass";
 
 const RESOLUTION_SCALE = 0.125;
@@ -48,10 +48,7 @@ export class VolumetricLightPass {
   private clockRevision = -1;
   private frame = 0;
 
-  constructor(
-    private readonly clipmap: VSMClipmap,
-    private readonly sampler: VSMSampler,
-  ) {
+  constructor(private readonly vsmPass: VSMPass) {
     this.light = new TexturePass("Volumetric light", this.computeLight(), {
       scale: RESOLUTION_SCALE,
     });
@@ -92,8 +89,8 @@ export class VolumetricLightPass {
 
   private computeLight = Fn(() => {
     const { depth, worldPosition, viewDistance } =
-      this.sampler.getReceiver(screenUV);
-    const { cameraPosition } = this.clipmap;
+      this.vsmPass.sampler.getReceiver(screenUV);
+    const { cameraPosition } = this.vsmPass.clipmap;
     const rayDirection = worldPosition.sub(cameraPosition).normalize().toVar();
     const isSky = depth.greaterThanEqual(1);
     const surfaceDistance = viewDistance.min(MAX_DISTANCE);
@@ -113,7 +110,10 @@ export class VolumetricLightPass {
       const stepPosition = cameraPosition.add(stepOffset).toVar();
       const searchDistance = stepDistance.mul(SEARCH_DISTANCE_SCALE);
       const level = getReceiverLevel(searchDistance);
-      const shadow = this.sampler.sampleSunVisibility(stepPosition, level);
+      const shadow = this.vsmPass.sampler.sampleSunVisibility(
+        stepPosition,
+        level,
+      );
       const clouds = atmosphere.cloudVisibility(stepPosition);
       const stepLight = transmittance.mul(stepScattering).mul(shadow);
       scattering.addAssign(stepLight.mul(clouds));

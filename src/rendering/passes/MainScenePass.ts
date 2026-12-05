@@ -1,4 +1,4 @@
-import type { Camera, DepthTexture, Scene } from "three";
+import type { DepthTexture } from "three";
 import {
   NodeFrame,
   RedFormat,
@@ -23,8 +23,8 @@ export class MainScenePass {
   private readonly passNode: PassNode;
   private readonly frame = new NodeFrame();
 
-  constructor(scene: Scene) {
-    this.passNode = pass(scene, stage.renderCamera, {
+  constructor() {
+    this.passNode = pass(stage.mainScene, stage.renderCamera, {
       samples: MAIN_SCENE_PASS_SAMPLES,
       storeMultisampledColorBuffer: false,
     });
@@ -51,16 +51,16 @@ export class MainScenePass {
     this.depthTexture = depthTexture;
   }
 
-  setCamera(camera: Camera) {
-    this.passNode.camera = camera;
-    this.passNode.needsUpdate = true;
-  }
-
-  compileAsync() {
+  warmup() {
     return this.passNode.compileAsync(graphics.renderer);
   }
 
   render() {
+    const camera = stage.renderCamera;
+    if (this.passNode.camera !== camera) {
+      this.passNode.camera = camera;
+      this.passNode.needsUpdate = true;
+    }
     this.passNode.updateBefore(this.frame);
   }
 

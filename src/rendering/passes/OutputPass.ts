@@ -4,6 +4,7 @@ import {
   Fn,
   mix,
   renderOutput,
+  screenUV,
   toneMapping,
   toneMappingExposure,
   uniform,
@@ -11,8 +12,12 @@ import {
   vec4,
 } from "three/tsl";
 import { graphics } from "../Graphics";
+import { eventBus } from "../../app/EventBus";
+import type { CompositePass } from "./CompositePass";
+import type { BloomPass } from "./BloomPass";
 
 const LUMINANCE_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);
+const SATURATION_LERP_SPEED = 14;
 
 const toneMap = Fn<
   [color: Node<"vec4">, saturation: Node<"float">],
@@ -32,12 +37,33 @@ export class OutputPass {
   readonly saturation = uniform(1);
   private readonly material = new NodeMaterial();
   private readonly quad = new QuadMesh(this.material);
+  private saturationTarget = 1;
+  private readonly offSlowmoChange: VoidFunction;
 
-  constructor(hdr: Node<"vec4">) {
+  constructor(compositePass: CompositePass, bloomPass: BloomPass) {
+    const composite = compositePass.output.sample(screenUV);
+    const bloom = bloomPass.output.sample(screenUV);
+    const hdr = composite.add(bloom);
     this.toneMapped = toneMap(hdr, this.saturation);
     this.material.name = "Output";
     this.quad.name = "Output";
     this.show(this.toneMapped);
+    this.offSlowmoChange = eventBus.on(
+      "engine-slowmo-change",
+      this.onSlowmoChange,
+    );
+  }
+
+  private onSlowmoChange = (isEnabled: boolean) => {
+    this.saturationTarget = 1;
+    if (isEnabled) this.saturationTarget = 0;
+  };
+
+  update(delta: number) {
+    const { saturation } = this;
+    if (saturation.value === this.saturationTarget) return;
+    const t = 1 - Math.exp(-SATURATION_LERP_SPEED * delta);
+    saturation.value += (this.saturationTarget - saturation.value) * t;
   }
 
   show(color: Node<"vec4">) {
@@ -55,6 +81,7 @@ export class OutputPass {
   }
 
   dispose() {
+    this.offSlowmoChange();
     this.material.dispose();
   }
 }

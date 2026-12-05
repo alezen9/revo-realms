@@ -136,7 +136,7 @@ export class Graphics {
   }
 
   compileScenesOnceAsync() {
-    return this.framePipeline.compileAsync();
+    return this.framePipeline.warmup();
   }
 
   prepareComputeTasks() {
@@ -199,7 +199,6 @@ export class Graphics {
     this.offResize();
     this.renderer.setAnimationLoop(null);
     this.renderer.onDeviceLost = this.onRendererDeviceLost;
-    this.computePass.dispose();
     this.framePipeline?.dispose();
     this.canvas.remove();
     this.renderer

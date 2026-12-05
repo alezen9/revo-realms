@@ -152,7 +152,6 @@ export class Atmosphere {
     this.sky.material.dispose();
     this.sunlight.removeFromParent();
     this.hemisphere.removeFromParent();
-    this.lutPass.dispose();
   }
 
   isSunLight(light: unknown) {

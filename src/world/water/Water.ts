@@ -56,7 +56,7 @@ export class Water {
       this.ripples,
     );
     this.stopSimulation = graphics.setPass(
-      "waterRipples",
+      "water-ripples",
       this.ripples,
       this.ripples.getIsRippling,
     );
