@@ -14,7 +14,7 @@ export type ComputeScheduleOptions = {
 export class ComputePass {
   private readonly phases: Record<
     ComputePhase,
-    Map<ComputeTask<unknown>, Omit<ComputeScheduleOptions, "phase">>
+    Map<ComputeTask, Omit<ComputeScheduleOptions, "phase">>
   > = {
     terrain: new Map(),
     simulation: new Map(),
@@ -23,10 +23,7 @@ export class ComputePass {
   private readonly nodes: ComputeNode[] = [];
   private readonly completions: VoidFunction[] = [];
 
-  add(
-    task: ComputeTask<unknown>,
-    { phase, ...options }: ComputeScheduleOptions,
-  ) {
+  add(task: ComputeTask, { phase, ...options }: ComputeScheduleOptions) {
     for (const name of COMPUTE_PHASES)
       if (this.phases[name].has(task))
         throw new Error("Compute task already scheduled");

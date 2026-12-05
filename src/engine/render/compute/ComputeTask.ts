@@ -4,11 +4,10 @@ import { renderDevice } from "../RenderDevice";
 
 type ComputeTaskNodes = ComputeNode | ComputeNode[];
 
-type ComputeTaskOptions<Outputs> = {
+type ComputeTaskOptions = {
   label: string;
   init?: ComputeTaskNodes;
   update: ComputeTaskNodes;
-  outputs: Outputs;
   resources?: GpuResources;
 };
 
@@ -19,8 +18,7 @@ const setNodeNames = (nodes: ComputeTaskNodes | undefined, name: string) => {
   }
 };
 
-export class ComputeTask<Outputs = undefined> {
-  readonly outputs: Outputs;
+export class ComputeTask {
   readonly label: string;
   private initNodes?: ComputeTaskNodes;
   private updateNodes: ComputeTaskNodes;
@@ -30,11 +28,10 @@ export class ComputeTask<Outputs = undefined> {
   private isDisposed = false;
   private readonly resources?: GpuResources;
 
-  constructor(options: ComputeTaskOptions<Outputs>) {
+  constructor(options: ComputeTaskOptions) {
     this.label = options.label;
     this.initNodes = options.init;
     this.updateNodes = options.update;
-    this.outputs = options.outputs;
     this.resources = options.resources;
     this.hasInitialized = !options.init;
     setNodeNames(this.initNodes, `${this.label} init`);
@@ -109,18 +106,4 @@ export class ComputeTask<Outputs = undefined> {
     for (const node of nodes) node.dispose();
     this.resources?.dispose();
   };
-}
-
-type CreateComputeTaskOptions = Omit<ComputeTaskOptions<undefined>, "outputs">;
-
-export function createComputeTask<Outputs>(
-  options: CreateComputeTaskOptions & { outputs: Outputs },
-): ComputeTask<Outputs>;
-export function createComputeTask(
-  options: CreateComputeTaskOptions,
-): ComputeTask;
-export function createComputeTask<Outputs>(
-  options: CreateComputeTaskOptions & { outputs?: Outputs },
-) {
-  return new ComputeTask({ ...options, outputs: options.outputs });
 }

@@ -5,10 +5,7 @@ import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import type { EventBus } from "../../app/EventBus";
 import type { PipelineWarmup } from "../../engine/render/PipelineWarmup";
 import { InstancedMesh, PlaneGeometry, type Vector3 } from "three/webgpu";
-import {
-  type ComputeTask,
-  createComputeTask,
-} from "../../engine/render/compute/ComputeTask";
+import { ComputeTask } from "../../engine/render/compute/ComputeTask";
 
 import { config, uniforms } from "./windStreaksConfig";
 import { WindStreaksCompute } from "./WindStreaksCompute";
@@ -52,7 +49,7 @@ export class WindStreaks {
     this.streaksCompute = new WindStreaksCompute(assets, wind);
     this.material = new WindStreaksMaterial(wind, this.streaksCompute);
 
-    this.computeTask = createComputeTask({
+    this.computeTask = new ComputeTask({
       label: "WindStreaks",
       init: this.streaksCompute.computeUpdate,
       update: this.streaksCompute.computeUpdate,

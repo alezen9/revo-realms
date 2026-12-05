@@ -6,7 +6,7 @@ import { petalConfig, petalUniforms } from "./flowersPetalsConfig";
 import { FlowersPetalsCompute } from "./FlowersPetalsCompute";
 import { FlowersPetalsMaterial } from "./FlowersPetalsMaterial";
 import { computePass } from "../../../engine/render/compute/ComputePass";
-import { createComputeTask } from "../../../engine/render/compute/ComputeTask";
+import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
 
 const { COUNT, MAX_STEP_DISTANCE } = petalConfig;
 const SHED_SEED_STEP = 0x9e3779b1;
@@ -23,7 +23,7 @@ export class FlowersPetals {
     this.compute = new FlowersPetalsCompute(wind);
     this.material = new FlowersPetalsMaterial(this.compute);
 
-    const computeTask = createComputeTask({
+    const computeTask = new ComputeTask({
       label: "Flowers petals",
       init: this.compute.computeInit,
       update: this.compute.computeUpdate,

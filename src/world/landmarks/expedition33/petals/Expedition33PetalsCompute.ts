@@ -20,7 +20,7 @@ import type { Node } from "three/webgpu";
 
 import { config, uniforms } from "../flag/expedition33FlagConfig";
 import { petalConfig, petalUniforms } from "./expedition33PetalsConfig";
-import { type Expedition33FlagCompute } from "../flag/Expedition33FlagCompute";
+import { computeBuffers } from "../../../../engine/render/compute/ComputeBuffers";
 
 const {
   COUNT,
@@ -75,13 +75,11 @@ export class Expedition33PetalsCompute {
   );
   readonly computeInit;
   readonly computeUpdate;
-  private readonly flagCompute: Expedition33FlagCompute;
+  private readonly flagPositions = computeBuffers.get(
+    "expedition-33-flag-positions",
+  );
 
-  constructor(
-    private readonly wind: Wind,
-    flagCompute: Expedition33FlagCompute,
-  ) {
-    this.flagCompute = flagCompute;
+  constructor(private readonly wind: Wind) {
     this.data1.value.name = "flagPetals.petals";
     this.data2.value.name = "flagPetals.motions";
     const workgroup = [WORKGROUP_SIZE];
@@ -115,7 +113,7 @@ export class Expedition33PetalsCompute {
     If(shedRoll.lessThan(shedChance), () => {
       const shedCount = this.data3.element(0);
       const slot = atomicAdd(shedCount, 1).mod(uint(COUNT));
-      const clothPosition = this.flagCompute.data1.element(instanceIndex).xyz;
+      const clothPosition = this.flagPositions.element(instanceIndex).xyz;
       const position = petalUniforms.uFlagOrigin.add(clothPosition);
       this.data1.element(slot).assign(vec4(position, 0));
       this.data2.element(slot).assign(vec4(0));

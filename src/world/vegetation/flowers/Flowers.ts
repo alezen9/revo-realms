@@ -11,10 +11,7 @@ import {
   Vector3,
 } from "three/webgpu";
 
-import {
-  type ComputeTask,
-  createComputeTask,
-} from "../../../engine/render/compute/ComputeTask";
+import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
 import { config, uniforms } from "./flowersConfig";
 import { FlowersCompute } from "./FlowersCompute";
 import { FlowersMaterial } from "./FlowersMaterial";
@@ -72,7 +69,7 @@ export class Flowers {
 
     this.mesh = mesh;
     stage.mainScene.add(this.mesh);
-    this.computeTask = createComputeTask({
+    this.computeTask = new ComputeTask({
       label: "Flowers",
       init: flowersCompute.computeInit,
       update: [

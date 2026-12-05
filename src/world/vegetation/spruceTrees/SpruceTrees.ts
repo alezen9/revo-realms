@@ -16,7 +16,7 @@ import {
 } from "./SpruceTreesMaterial";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { computePass } from "../../../engine/render/compute/ComputePass";
-import { createComputeTask } from "../../../engine/render/compute/ComputeTask";
+import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
 import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
 
 const WIND_RESPONSE = 8;
@@ -57,7 +57,7 @@ export class SpruceTrees {
     const matrices = new Float32Array(buffer, byteOffset, byteLength / 4);
 
     this.compute = new SpruceTreesCompute(stage, matrices, bark, canopy);
-    const computeTask = createComputeTask({
+    const computeTask = new ComputeTask({
       label: "Spruce trees",
       resources: new GpuResources(
         this.compute.placements,

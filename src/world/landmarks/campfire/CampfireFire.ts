@@ -11,7 +11,7 @@ import { config } from "./campfireFireConfig";
 import { CampfireFireCompute } from "./CampfireFireCompute";
 import { CampfireFireMaterial } from "./CampfireFireMaterial";
 import { computePass } from "../../../engine/render/compute/ComputePass";
-import { createComputeTask } from "../../../engine/render/compute/ComputeTask";
+import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
 
 const { COUNT, HEIGHT, RADIUS, SCALE } = config;
 const MAX_PARTICLE_RADIUS_METERS = RADIUS * 1.05 + 1.25;
@@ -27,14 +27,17 @@ export class CampfireFire extends InstancedMesh<
   ) {
     super(new PlaneGeometry(), undefined, COUNT);
     const fireCompute = new CampfireFireCompute();
-    const task = createComputeTask({
+    const task = new ComputeTask({
       label: "Campfire particles",
       init: fireCompute.computeInit,
       update: fireCompute.computeUpdate,
-      outputs: { particles: fireCompute.data1, sparkFlags: fireCompute.data2 },
       resources: fireCompute.resources,
     });
-    const material = new CampfireFireMaterial(task.outputs, fireSprites);
+    const fireBuffers = {
+      particles: fireCompute.data1,
+      sparkFlags: fireCompute.data2,
+    };
+    const material = new CampfireFireMaterial(fireBuffers, fireSprites);
     this.material = material;
     this.boundingSphere = new Sphere(
       new Vector3(0, HEIGHT, 0),

@@ -11,10 +11,7 @@ import { GrassBladeGeometry } from "./geometry/GrassBladeGeometry";
 import { GrassLighting } from "./material/shading";
 import { GrassMaterial } from "./material/GrassMaterial";
 import { GrassCompute } from "./compute/GrassCompute";
-import {
-  type ComputeTask,
-  createComputeTask,
-} from "../../../engine/render/compute/ComputeTask";
+import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
 import type { GrassMonitoringStats } from "../../../tooling/monitoring/monitoringTypes";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { renderDevice } from "../../../engine/render/RenderDevice";
@@ -60,7 +57,7 @@ export class Grass {
     uniforms.uPlayerPosition.value.copy(initialPosition);
     uniforms.uTrailStart.value.set(initialPosition.x, initialPosition.z);
 
-    this.computeTask = createComputeTask({
+    this.computeTask = new ComputeTask({
       label: "Grass",
       init: this.compute.computeInit,
       update: [

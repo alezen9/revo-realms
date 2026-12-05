@@ -4,10 +4,7 @@ import type { Stage } from "../../engine/render/Stage";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import type { PipelineWarmup } from "../../engine/render/PipelineWarmup";
 import { CircleGeometry, InstancedMesh, type Vector3 } from "three/webgpu";
-import {
-  type ComputeTask,
-  createComputeTask,
-} from "../../engine/render/compute/ComputeTask";
+import { ComputeTask } from "../../engine/render/compute/ComputeTask";
 
 import { config, uniforms } from "./windParticlesConfig";
 import { WindParticlesCompute } from "./WindParticlesCompute";
@@ -45,7 +42,7 @@ export class WindParticles {
     this.particlesCompute = new WindParticlesCompute(assets, wind);
     this.material = new WindParticlesMaterial(wind, this.particlesCompute);
 
-    this.computeTask = createComputeTask({
+    this.computeTask = new ComputeTask({
       label: "WindParticles",
       init: this.particlesCompute.computeInit,
       update: this.particlesCompute.computeUpdate,

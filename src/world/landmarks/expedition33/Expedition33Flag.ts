@@ -6,10 +6,7 @@ import type { Physics } from "../../../physics/Physics";
 import { Box3, Mesh, PlaneGeometry, Sphere, Vector3 } from "three";
 import { positionLocal } from "three/tsl";
 
-import {
-  type ComputeTask,
-  createComputeTask,
-} from "../../../engine/render/compute/ComputeTask";
+import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
 import { RevoStandardMaterial } from "../../../engine/render/materials/RevoStandardMaterial";
 import { UP } from "../../axes";
 import { placeAtAnchor } from "../placeAtAnchor";
@@ -22,6 +19,7 @@ import { Expedition33Petals } from "./petals/Expedition33Petals";
 import { debugExpedition33Flag } from "./expedition33FlagDebug";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { computePass } from "../../../engine/render/compute/ComputePass";
+import { computeBuffers } from "../../../engine/render/compute/ComputeBuffers";
 import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
 
 const {
@@ -46,9 +44,7 @@ export class Expedition33Flag {
 
   private readonly compute;
   private readonly flagMaterial: Expedition33FlagMaterial;
-  private readonly computeTask: ComputeTask<{
-    particlePositions: Expedition33FlagCompute["data1"];
-  }>;
+  private readonly computeTask: ComputeTask;
   private petals: Expedition33Petals;
   private origin = new Vector3();
   private pendingSeconds = 0;
@@ -110,17 +106,15 @@ export class Expedition33Flag {
       physicsWorld.removeCollider.bind(physicsWorld, physicsCollider),
     );
 
-    this.computeTask = createComputeTask({
+    this.computeTask = new ComputeTask({
       label: "Expedition33",
       init: this.compute.computeInit,
       update: this.compute.computeUpdate,
-      outputs: { particlePositions: this.compute.data1 },
       resources: this.compute.resources,
     });
-    const { particlePositions } = this.computeTask.outputs;
     this.flagMaterial = new Expedition33FlagMaterial(
       atmosphere,
-      particlePositions,
+      this.compute.data1,
       expedition33FlagDiffuse,
     );
     this.createFlag(stage);
@@ -130,12 +124,10 @@ export class Expedition33Flag {
         shouldUpdate: this.consumePendingStep,
       }),
     );
-    this.petals = new Expedition33Petals(
-      wind,
-      stage,
-      this.compute,
-      this.origin,
+    this.disposers.push(
+      computeBuffers.add("expedition-33-flag-positions", this.compute.data1),
     );
+    this.petals = new Expedition33Petals(wind, stage, this.origin);
     this.disposers.push(this.petals.dispose.bind(this.petals));
     const folder = debugExpedition33Flag(debugPanel);
     this.disposers.push(folder.dispose.bind(folder));
@@ -164,7 +156,7 @@ export class Expedition33Flag {
     flag.position.copy(this.origin);
 
     const particlePosition = getParticlePositionAtPlanePosition(
-      this.computeTask.outputs.particlePositions,
+      this.compute.data1,
       positionLocal,
     );
     this.disposers.push(geometry.dispose.bind(geometry));

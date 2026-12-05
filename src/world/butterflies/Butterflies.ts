@@ -8,12 +8,12 @@ import { config, uniforms } from "./butterfliesConfig";
 import { debugButterflies } from "./butterfliesDebug";
 import { ButterfliesMaterial } from "./ButterfliesMaterial";
 import { computePass } from "../../engine/render/compute/ComputePass";
-import { createComputeTask } from "../../engine/render/compute/ComputeTask";
+import { ComputeTask } from "../../engine/render/compute/ComputeTask";
 
 export class Butterflies {
   constructor(assets: Assets, stage: Stage, debugPanel: DebugPanel) {
     const butterfliesCompute = new ButterfliesCompute(assets);
-    const computeTask = createComputeTask({
+    const computeTask = new ComputeTask({
       label: "Butterflies",
       init: butterfliesCompute.computeInit,
       update: butterfliesCompute.computeUpdate,
