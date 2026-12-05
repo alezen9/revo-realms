@@ -2,8 +2,6 @@ import type { Physics } from "../../../physics/Physics";
 import { ColliderDesc } from "@dimforge/rapier3d";
 import type { Quaternion, Vector3 } from "three";
 
-import { RevoColliderType } from "../../../physics/colliderTypes";
-
 export const createExpedition33FlagCollider = (
   physicsWorld: Physics,
   origin: Vector3,
@@ -19,8 +17,5 @@ export const createExpedition33FlagCollider = (
     .setRotation(staffQuaternion)
     .setRestitution(0.4);
   const collider = physicsWorld.addCollider(colliderDesc);
-  collider.userData = {
-    type: RevoColliderType.Stone,
-  };
   return collider;
 };

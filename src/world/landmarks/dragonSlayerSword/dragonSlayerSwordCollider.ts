@@ -2,8 +2,6 @@ import type { Physics } from "../../../physics/Physics";
 import { ColliderDesc } from "@dimforge/rapier3d";
 import { Vector3, type Mesh } from "three";
 
-import { RevoColliderType } from "../../../physics/colliderTypes";
-
 export const createDragonSlayerSwordCollider = (
   physicsWorld: Physics,
   sword: Mesh,
@@ -28,8 +26,5 @@ export const createDragonSlayerSwordCollider = (
     .setRotation(sword.quaternion)
     .setRestitution(0.4);
   const collider = physicsWorld.addCollider(colliderDesc);
-  collider.userData = {
-    type: RevoColliderType.Stone,
-  };
   return collider;
 };

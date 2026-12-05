@@ -1,14 +1,10 @@
 import {
-  ActiveEvents,
   CoefficientCombineRule,
   ColliderDesc,
   RigidBodyDesc,
 } from "@dimforge/rapier3d";
 import type { Physics } from "../../physics/Physics";
-import {
-  getCollisionGroups,
-  RevoColliderType,
-} from "../../physics/colliderTypes";
+import { getCollisionGroups } from "../../physics/colliderTypes";
 import { playerConfig as config } from "./playerConfig";
 
 export const createPlayerCollider = (physics: Physics) => {
@@ -19,7 +15,6 @@ export const createPlayerCollider = (physics: Physics) => {
   const rigidBody = physics.addBody(rigidBodyDesc);
   const colliderDesc = createColliderDesc();
   const collider = physics.addCollider(colliderDesc, rigidBody);
-  collider.userData = { type: RevoColliderType.Player };
   return { rigidBody, collider };
 };
 
@@ -31,6 +26,5 @@ const createColliderDesc = () => {
     .setFriction(config.FRICTION)
     .setFrictionCombineRule(CoefficientCombineRule.Min)
     .setMass(config.MASS_IN_KILOGRAMS)
-    .setCollisionGroups(collisionGroups)
-    .setActiveEvents(ActiveEvents.COLLISION_EVENTS);
+    .setCollisionGroups(collisionGroups);
 };

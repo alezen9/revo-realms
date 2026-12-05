@@ -5,7 +5,6 @@ import {
   HeightFieldFlags,
 } from "@dimforge/rapier3d";
 
-import { RevoColliderType } from "../../physics/colliderTypes";
 import { realmConfig } from "../realmConfig";
 
 const { HEIGHTMAP_GRID_SIZE, MAP_SIZE } = realmConfig;
@@ -29,7 +28,5 @@ export const createInnerTerrainCollider = (
     .setFriction(1)
     .setFrictionCombineRule(CoefficientCombineRule.Max)
     .setRestitution(0.2);
-  physicsWorld.addCollider(colliderDesc).userData = {
-    type: RevoColliderType.Terrain,
-  };
+  physicsWorld.addCollider(colliderDesc);
 };

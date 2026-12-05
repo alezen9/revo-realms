@@ -2,8 +2,6 @@ import type { Physics } from "../../../physics/Physics";
 import { ColliderDesc } from "@dimforge/rapier3d";
 import type { Mesh } from "three";
 
-import { RevoColliderType } from "../../../physics/colliderTypes";
-
 export const createCampfireColliders = (
   physicsWorld: Physics,
   fireColliderMesh: Mesh,
@@ -20,9 +18,6 @@ export const createCampfireColliders = (
     .setRotation(fireColliderMesh.quaternion)
     .setRestitution(0.4);
   const fireCollider = physicsWorld.addCollider(fireColliderDesc);
-  fireCollider.userData = {
-    type: RevoColliderType.Stone,
-  };
 
   const shortLogColliderBounds = shortLogColliderMesh.geometry.boundingBox;
   if (!shortLogColliderBounds)
@@ -46,9 +41,6 @@ export const createCampfireColliders = (
     .setRotation(shortLogColliderMesh.quaternion)
     .setRestitution(0.5);
   const shortLogCollider = physicsWorld.addCollider(shortLogColliderDesc);
-  shortLogCollider.userData = {
-    type: RevoColliderType.Wood,
-  };
 
   const longLogColliderBounds = longLogColliderMesh.geometry.boundingBox;
   if (!longLogColliderBounds)
@@ -70,8 +62,5 @@ export const createCampfireColliders = (
     .setRotation(longLogColliderMesh.quaternion)
     .setRestitution(0.5);
   const longLogCollider = physicsWorld.addCollider(longLogColliderDesc);
-  longLogCollider.userData = {
-    type: RevoColliderType.Wood,
-  };
   return [fireCollider, shortLogCollider, longLogCollider];
 };

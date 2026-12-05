@@ -1,7 +1,6 @@
 import { ColliderDesc, type Collider } from "@dimforge/rapier3d";
 import { Matrix4, Quaternion, Vector3 } from "three";
 import type { Physics } from "../../../physics/Physics";
-import { RevoColliderType } from "../../../physics/colliderTypes";
 
 const COLLIDER_TILE_METERS = 128;
 const COLLIDER_RETAIN_METERS = 32;
@@ -69,7 +68,6 @@ export class SpruceTreeColliders {
       if (isActive || !isNear) continue;
       for (const descriptor of descriptors) {
         const collider = this.physics.addCollider(descriptor);
-        collider.userData = { type: RevoColliderType.Wood };
         colliders.push(collider);
       }
     }

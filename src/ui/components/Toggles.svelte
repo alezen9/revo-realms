@@ -1,19 +1,11 @@
 <script lang="ts">
 	import { onMount } from "svelte"
 	import Button from "./Button.svelte"
-	import type { EventBus } from "../../app/EventBus"
 	import type { GameClock } from "../../app/GameClock"
-	import type { Sound } from "../../audio/Sound"
 	import CreditsDialog from "./CreditsDialog.svelte"
 
-	const { eventBus, gameClock, sound }: {
-		eventBus: EventBus
-		gameClock: GameClock
-		sound: Sound
-	} = $props()
+	const { gameClock }: { gameClock: GameClock } = $props()
 
-	let isAudioActive = $state(false)
-	let isAudioReady = $state(false)
 	let isCreditsDialogOpen = $state(false)
 
 	const setCreditsDialogOpen = (isOpen: boolean) => {
@@ -27,12 +19,6 @@
 		setCreditsDialogOpen(!isCreditsDialogOpen)
 	}
 
-	const onAudioToggle = async (e: MouseEvent) => {
-		e.stopPropagation()
-		isAudioActive = !isAudioActive
-		await sound.toggleMute()
-	}
-
 	const onDialogClick = (e: MouseEvent) => {
 		e.stopPropagation()
 		const shouldStayOpen = !(e.target instanceof HTMLDialogElement)
@@ -40,15 +26,7 @@
 	}
 
 	onMount(() => {
-		const unsubscribeAudioProgress = eventBus.on(
-			"engine-loading-audio-progress",
-			p => {
-				isAudioReady = p === 100
-			},
-		)
-
 		return () => {
-			unsubscribeAudioProgress()
 			if (isCreditsDialogOpen) gameClock.setSlowMotionEnabled(false)
 		}
 	})
@@ -73,32 +51,6 @@
 				stroke-linecap="round"
 				stroke-linejoin="round"
 			/>
-		</svg>
-	</Button>
-	<Button
-		onclick={onAudioToggle}
-		title={isAudioActive ? "Mute" : "Turn audio ON"}
-		disabled={!isAudioReady}
-	>
-		<svg
-			fill="currentColor"
-			viewBox="0 0 1920 1920"
-			height="1em"
-			xmlns="http://www.w3.org/2000/svg"
-		>
-			{#if isAudioActive}
-				<path
-					data-name="audio-on"
-					d="M1129.432 113v1694.148H903.545l-451.772-451.773V564.773L903.545 113h225.887Zm542.545 248.057C1832.017 521.097 1920 733.882 1920 960.107c0 226.226-87.983 438.898-248.023 598.938l-79.851-79.85c138.694-138.582 214.93-323.018 214.93-519.087 0-196.183-76.236-380.506-214.93-519.2ZM338.83 564.773v790.602H169.415C75.672 1355.375 0 1279.703 0 1185.96V734.187c0-93.742 75.672-169.414 169.415-169.414H338.83Zm1093.922 36.085c95.776 97.018 148.407 224.644 148.407 359.16 0 134.628-52.631 262.253-148.407 359.272l-80.303-79.174c74.656-75.897 115.767-175.4 115.767-280.099 0-104.585-41.111-204.088-115.767-279.986Z"
-					fill-rule="evenodd"
-				/>
-			{:else}
-				<path
-					data-name="audio-off"
-					d="M1129.433 113v1694.15H903.547l-451.774-451.773V564.773L903.547 113h225.886ZM338.83 564.773v790.604H169.415c-92.806 0-167.9-74.166-169.392-166.609L0 1185.962V734.188c0-92.805 74.166-167.9 166.608-169.392l2.807-.023H338.83ZM1789.951 635 1920 764.926 1724.988 959.94 1920 1154.95 1789.951 1285l-194.89-195.012L1400.05 1285 1270 1154.951l195.012-195.012L1270 764.926 1400.049 635l195.012 195.012L1789.951 635Z"
-					fill-rule="evenodd"
-				/>
-			{/if}
 		</svg>
 	</Button>
 	<CreditsDialog isShown={isCreditsDialogOpen} onclick={onDialogClick} />

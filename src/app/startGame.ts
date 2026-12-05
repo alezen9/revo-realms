@@ -3,7 +3,6 @@ import { Realm } from "../world/Realm";
 import { Player } from "../world/player/Player";
 import { assets } from "../assets/Assets";
 import { atmosphere } from "../rendering/atmosphere/Atmosphere";
-import { sound } from "../audio/Sound";
 import { physicsDebug } from "../tooling/debug/PhysicsDebug";
 import { debugPanel } from "../tooling/debug/DebugPanel";
 import { eventBus } from "./EventBus";
@@ -22,7 +21,7 @@ import { wind } from "../world/Wind";
 import { mountUi } from "../ui/mountUi";
 
 export const startGame = async () => {
-  const unmountUi = mountUi({ eventBus, gameClock, landmarks, sound, wind });
+  const unmountUi = mountUi({ eventBus, gameClock, landmarks, wind });
   let game: Game | undefined;
   let realm: Realm | undefined;
   let isDisposed = false;
@@ -38,7 +37,6 @@ export const startGame = async () => {
     gameClock.dispose();
     wind.dispose();
     input.dispose();
-    sound.dispose();
     graphics.dispose();
     assets.dispose();
     debugPanel.dispose();
@@ -72,9 +70,6 @@ export const startGame = async () => {
     atmosphere.init();
     graphics.initFramePipeline();
     eventBus.emit("engine-loading-core-progress", 75);
-    sound
-      .initAsync()
-      .catch((error) => console.error("[setup] Audio init failed.", error));
 
     const player = new Player({
       assets,
@@ -95,7 +90,6 @@ export const startGame = async () => {
         eventBus,
         pipelineWarmup,
         landmarks,
-        sound,
       },
       player.position,
     );

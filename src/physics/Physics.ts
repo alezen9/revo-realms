@@ -1,6 +1,5 @@
 import {
   Collider,
-  EventQueue,
   QueryFilterFlags,
   World,
   type ColliderDesc,
@@ -11,7 +10,6 @@ import {
 import type { Vector3, Object3D, Quaternion } from "three";
 import { FIXED_DELTA } from "./PhysicsScheduler";
 import { BodyPose } from "./BodyPoses";
-import { sound } from "../audio/Sound";
 
 type RaycastOptions = {
   flags?: QueryFilterFlags;
@@ -21,7 +19,6 @@ type RaycastOptions = {
 
 export class Physics {
   private world!: World;
-  private eventQueue!: EventQueue;
   private readonly poses = new Map<RigidBody, BodyPose>();
   private colliderVersion = 0;
   private isDisposed = false;
@@ -30,7 +27,6 @@ export class Physics {
     await import("@dimforge/rapier3d");
     if (this.isDisposed) return;
     this.world = new World({ x: 0, y: -9.81, z: 0 });
-    this.eventQueue = new EventQueue(true);
     this.world.timestep = FIXED_DELTA;
   }
 
@@ -103,30 +99,15 @@ export class Physics {
     return this.colliderVersion;
   }
 
-  private onCollisionEvent = (
-    firstHandle: number,
-    secondHandle: number,
-    hasStarted: boolean,
-  ) => {
-    const first = this.world.getCollider(firstHandle);
-    const second = this.world.getCollider(secondHandle);
-    if (first && second) sound.onContact(first, second, hasStarted);
-  };
-
   step() {
-    this.world.step(this.eventQueue);
+    this.world.step();
     for (const pose of this.poses.values()) pose.capture();
-  }
-
-  flush() {
-    this.eventQueue.drainCollisionEvents(this.onCollisionEvent);
   }
 
   dispose() {
     if (this.isDisposed) return;
     this.isDisposed = true;
     this.poses.clear();
-    this.eventQueue?.free();
     this.world?.free();
   }
 }

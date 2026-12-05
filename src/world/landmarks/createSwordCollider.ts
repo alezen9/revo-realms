@@ -2,8 +2,6 @@ import type { Physics } from "../../physics/Physics";
 import { ColliderDesc } from "@dimforge/rapier3d";
 import { Vector3, type Mesh } from "three";
 
-import { RevoColliderType } from "../../physics/colliderTypes";
-
 type SwordPart = {
   width: number;
   thickness: number;
@@ -26,8 +24,5 @@ export const createSwordCollider = (
     .setRotation(sword.quaternion)
     .setRestitution(0.4);
   const collider = physicsWorld.addCollider(colliderDesc);
-  collider.userData = {
-    type: RevoColliderType.Stone,
-  };
   return collider;
 };

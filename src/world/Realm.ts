@@ -1,4 +1,3 @@
-import type { Sound } from "../audio/Sound";
 import type { Wind } from "./Wind";
 import type { DebugPanel } from "../tooling/debug/DebugPanel";
 import type { Physics } from "../physics/Physics";
@@ -41,7 +40,6 @@ type RealmDependencies = {
   eventBus: EventBus;
   pipelineWarmup: PipelineWarmup;
   landmarks: Landmarks;
-  sound: Sound;
 };
 
 export class Realm {
@@ -68,7 +66,6 @@ export class Realm {
       eventBus,
       pipelineWarmup,
       landmarks,
-      sound,
     }: RealmDependencies,
     initialPosition: Vector3,
   ) {
@@ -107,10 +104,8 @@ export class Realm {
       stage,
       debugPanel,
       physicsWorld,
-      eventBus,
       pipelineWarmup,
       landmarks,
-      sound,
     });
 
     const grassLighting = new GrassLighting(graphics.atmosphere);

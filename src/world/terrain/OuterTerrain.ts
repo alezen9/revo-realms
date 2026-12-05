@@ -9,7 +9,6 @@ import {
   RigidBodyDesc,
 } from "@dimforge/rapier3d";
 import { realmConfig } from "../realmConfig";
-import { RevoColliderType } from "../../physics/colliderTypes";
 
 import type { TerrainMaterial } from "./TerrainMaterial";
 
@@ -62,9 +61,7 @@ export class OuterTerrain {
       .setFriction(1)
       .setFrictionCombineRule(CoefficientCombineRule.Max)
       .setRestitution(0.2);
-    this.physicsWorld.addCollider(colliderDesc, rigidBody).userData = {
-      type: RevoColliderType.Terrain,
-    };
+    this.physicsWorld.addCollider(colliderDesc, rigidBody);
     return rigidBody;
   }
 

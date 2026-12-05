@@ -2,8 +2,6 @@ import type { Physics } from "../../../physics/Physics";
 import { ColliderDesc } from "@dimforge/rapier3d";
 import { Quaternion, Vector3, type Mesh } from "three";
 
-import { RevoColliderType } from "../../../physics/colliderTypes";
-
 export const createLeviathanAxeColliders = (
   physicsWorld: Physics,
   axe: Mesh,
@@ -25,9 +23,6 @@ export const createLeviathanAxeColliders = (
     .setRotation(headRotation)
     .setRestitution(0.4);
   const headCollider = physicsWorld.addCollider(headColliderDesc);
-  headCollider.userData = {
-    type: RevoColliderType.Stone,
-  };
 
   const handlePosition = new Vector3(-1.5, -0.75, 0)
     .multiplyScalar(scale)
@@ -41,8 +36,5 @@ export const createLeviathanAxeColliders = (
     .setRotation(handleRotation)
     .setRestitution(0.4);
   const handleCollider = physicsWorld.addCollider(handleColliderDesc);
-  handleCollider.userData = {
-    type: RevoColliderType.Stone,
-  };
   return [headCollider, handleCollider];
 };

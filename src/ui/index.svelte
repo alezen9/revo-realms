@@ -10,22 +10,20 @@
 	import type { EventBus } from "../app/EventBus"
 	import type { GameClock } from "../app/GameClock"
 	import type { Landmarks } from "../world/Landmarks"
-	import type { Sound } from "../audio/Sound"
 	import type { Wind } from "../world/Wind"
 
 	type Props = {
 		eventBus: EventBus
 		gameClock: GameClock
 		landmarks: Landmarks
-		sound: Sound
 		wind: Wind
 	}
 
-	const { eventBus, gameClock, landmarks, sound, wind }: Props = $props()
+	const { eventBus, gameClock, landmarks, wind }: Props = $props()
 </script>
 
 <div class="ui-root">
-	<Toggles {eventBus} {gameClock} {sound} />
+	<Toggles {gameClock} />
 	<MonitoringPanel {eventBus} />
 	<WipBadge />
 	<Compass {eventBus} />

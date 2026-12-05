@@ -2,8 +2,6 @@ import type { Physics } from "../../../physics/Physics";
 import { ColliderDesc } from "@dimforge/rapier3d";
 import type { Mesh } from "three";
 
-import { RevoColliderType } from "../../../physics/colliderTypes";
-
 export const createGokuStatueCollider = (
   physicsWorld: Physics,
   collider: Mesh,
@@ -16,8 +14,5 @@ export const createGokuStatueCollider = (
     .setRotation(collider.quaternion)
     .setRestitution(0.4);
   const bodyCollider = physicsWorld.addCollider(colliderDesc);
-  bodyCollider.userData = {
-    type: RevoColliderType.Stone,
-  };
   return bodyCollider;
 };

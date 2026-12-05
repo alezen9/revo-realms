@@ -1,10 +1,8 @@
-import type { Sound } from "../../audio/Sound";
 import type { Assets } from "../../assets/Assets";
 import type { Graphics } from "../../rendering/Graphics";
 import type { Stage } from "../../rendering/scene/Stage";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import type { Physics } from "../../physics/Physics";
-import type { EventBus } from "../../app/EventBus";
 import type { PipelineWarmup } from "../../rendering/PipelineWarmup";
 import { FrogSpots } from "../FrogSpots";
 import type { Landmarks } from "../Landmarks";
@@ -22,10 +20,8 @@ type LakeDependencies = {
   stage: Stage;
   debugPanel: DebugPanel;
   physicsWorld: Physics;
-  eventBus: EventBus;
   pipelineWarmup: PipelineWarmup;
   landmarks: Landmarks;
-  sound: Sound;
 };
 
 export class Lake {
@@ -42,20 +38,16 @@ export class Lake {
     stage,
     debugPanel,
     physicsWorld,
-    eventBus,
     pipelineWarmup,
     landmarks,
-    sound,
   }: LakeDependencies) {
     const water = new Water({
       assets,
       graphics,
       stage,
       debugPanel,
-      eventBus,
       pipelineWarmup,
       landmarks,
-      sound,
     });
     this.water = water;
     const frogSpots = new FrogSpots();

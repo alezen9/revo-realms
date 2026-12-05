@@ -142,7 +142,6 @@ export class Game {
       physicsWorld.step();
       player.afterPhysics(fixedDelta);
       realm.afterPhysics();
-      physicsWorld.flush();
       if (player.needsRespawn) {
         this.teleport(playerConfig.PLAYER_INITIAL_POSITION);
         break;

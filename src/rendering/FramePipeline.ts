@@ -69,8 +69,7 @@ export class FramePipeline extends RenderPipeline {
     renderer.toneMappingExposure = atmosphere.exposure;
     this.outputColorTransform = false;
 
-    const { noiseAtlas, heightfield } = assets.resources;
-    const terrainBounds = heightfield.shadowBounds;
+    const terrainBounds = assets.resources.heightfield.shadowBounds;
     const camera = stage.renderCamera;
     this.scenePass = new ScenePass(renderer, stage.mainScene, camera);
     this.vsmPass = new VSMPass(
@@ -79,7 +78,6 @@ export class FramePipeline extends RenderPipeline {
       camera,
       terrainBounds,
       atmosphere,
-      noiseAtlas,
     );
     this.waterPass = new WaterPass(renderer, stage.waterScene, camera);
     this.shadowedScenePass = new TexturePass(renderer, "Shadowed scene");
