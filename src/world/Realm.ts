@@ -2,7 +2,7 @@ import type { Wind } from "./Wind";
 import type { DebugPanel } from "../tooling/debug/DebugPanel";
 import type { Physics } from "../physics/Physics";
 import type { EventBus } from "../app/EventBus";
-import type { PipelineWarmup } from "../rendering/PipelineWarmup";
+import type { PipelineWarmup } from "../engine/render/PipelineWarmup";
 import type { Vector3 } from "three";
 import { Terrain } from "./terrain/Terrain";
 import { GrassLighting } from "./vegetation/grass/material/shading";
@@ -26,10 +26,10 @@ import { Campfire } from "./landmarks/campfire/Campfire";
 import { getAnchorPosition } from "./landmarks/placeAtAnchor";
 import type { Player } from "./player/Player";
 import type { Assets } from "../assets/Assets";
-import type { Stage } from "../rendering/scene/Stage";
+import type { Stage } from "../engine/render/Stage";
 import type { Landmarks } from "./Landmarks";
-import { atmosphere } from "../rendering/atmosphere/Atmosphere";
-import { framePipeline } from "../rendering/FramePipeline";
+import { atmosphere } from "../engine/render/atmosphere/Atmosphere";
+import { framePipeline } from "../engine/render/FramePipeline";
 
 type RealmDependencies = {
   assets: Assets;

@@ -195,4 +195,4 @@ const getSwayPhase = Fn<
   const offset = getPetalSeed(index, SEED_STREAMS.swayPhase).mul(TWO_PI);
   return age.mul(frequency).add(offset);
 });
-import { GpuResources } from "../../../../rendering/gpu/GpuResources";
+import { GpuResources } from "../../../../engine/render/compute/GpuResources";

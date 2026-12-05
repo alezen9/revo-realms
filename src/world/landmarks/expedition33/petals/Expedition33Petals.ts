@@ -1,13 +1,13 @@
 import type { Wind } from "../../../Wind";
-import type { Stage } from "../../../../rendering/scene/Stage";
+import type { Stage } from "../../../../engine/render/Stage";
 import { InstancedMesh, PlaneGeometry, Sphere, type Vector3 } from "three";
 
 import type { Expedition33FlagCompute } from "../flag/Expedition33FlagCompute";
 import { petalConfig, petalUniforms } from "./expedition33PetalsConfig";
 import { Expedition33PetalsCompute } from "./Expedition33PetalsCompute";
 import { Expedition33PetalsMaterial } from "./Expedition33PetalsMaterial";
-import { computePass } from "../../../../rendering/passes/ComputePass";
-import { createComputeTask } from "../../../../rendering/gpu/ComputeTask";
+import { computePass } from "../../../../engine/render/compute/ComputePass";
+import { createComputeTask } from "../../../../engine/render/compute/ComputeTask";
 
 const { REACH, COUNT, MAX_LIFE_SECONDS } = petalConfig;
 const SHED_SEED_STEP = 0x9e3779b1;

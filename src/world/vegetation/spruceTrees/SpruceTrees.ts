@@ -1,7 +1,7 @@
-import { GpuResources } from "../../../rendering/gpu/GpuResources";
+import { GpuResources } from "../../../engine/render/compute/GpuResources";
 import type { Assets } from "../../../assets/Assets";
 import type { Wind } from "../../Wind";
-import type { Stage } from "../../../rendering/scene/Stage";
+import type { Stage } from "../../../engine/render/Stage";
 import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
 import type { Physics } from "../../../physics/Physics";
 import { InstancedMesh, MathUtils, type Mesh } from "three";
@@ -14,10 +14,10 @@ import {
   SpruceTreesBarkMaterial,
   SpruceTreesCanopyMaterial,
 } from "./SpruceTreesMaterial";
-import { atmosphere } from "../../../rendering/atmosphere/Atmosphere";
-import { computePass } from "../../../rendering/passes/ComputePass";
-import { createComputeTask } from "../../../rendering/gpu/ComputeTask";
-import { vsmCasters } from "../../../rendering/vsm/casters/VSMCasters";
+import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
+import { computePass } from "../../../engine/render/compute/ComputePass";
+import { createComputeTask } from "../../../engine/render/compute/ComputeTask";
+import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
 
 const WIND_RESPONSE = 8;
 const barkShadow = { depthBias: spruceShadowConfig.barkBiasMeters };

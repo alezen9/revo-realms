@@ -1,5 +1,5 @@
 import type { ComputeNode } from "three/webgpu";
-import type { ComputeTask } from "../gpu/ComputeTask";
+import type { ComputeTask } from "./ComputeTask";
 import { renderDevice } from "../RenderDevice";
 
 const COMPUTE_PHASES = ["terrain", "simulation", "visibility"] as const;

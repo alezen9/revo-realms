@@ -1,7 +1,7 @@
 import { WebGPUBackend, WebGPURenderer } from "three/webgpu";
 import { MeshoptClusterizer } from "meshoptimizer/clusterizer";
-import { eventBus } from "../app/EventBus";
-import type { Sizes } from "../app/Game";
+import { eventBus } from "../../app/EventBus";
+import type { Sizes } from "../../app/Game";
 
 export const rendererConfig = {
   resolutionScale: 0.75,

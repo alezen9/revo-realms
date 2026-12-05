@@ -1,5 +1,5 @@
 import type { Assets } from "../../assets/Assets";
-import type { Stage } from "../../rendering/scene/Stage";
+import type { Stage } from "../../engine/render/Stage";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import {
   BufferAttribute,
@@ -21,8 +21,8 @@ import {
   DragonBallsMaterial,
   DragonBallStarsMaterial,
 } from "./DragonBallsMaterial";
-import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
-import { vsmCasters } from "../../rendering/vsm/casters/VSMCasters";
+import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
+import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
 
 const {
   BALL_COUNT,

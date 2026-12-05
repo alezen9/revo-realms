@@ -1,7 +1,7 @@
 import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
 
 import { uniforms } from "./gokuStatueConfig";
-import { vsmCasters } from "../../../rendering/vsm/casters/VSMCasters";
+import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
 
 type ShadowSettings = { depthBias: number };
 

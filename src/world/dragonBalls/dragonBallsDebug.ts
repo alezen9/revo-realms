@@ -2,7 +2,7 @@ import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 
 import { srgbColorTarget } from "../../tooling/debug/tweakpaneColor";
 import { uniforms } from "./dragonBallsConfig";
-import { vsmCasters } from "../../rendering/vsm/casters/VSMCasters";
+import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
 
 type ShadowSettings = { depthBias: number };
 type StarSettings = { scale: number };

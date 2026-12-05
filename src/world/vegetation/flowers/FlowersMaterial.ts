@@ -15,7 +15,7 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
-import { createShadowOutputs } from "../../../rendering/materials/shadowOutputs";
+import { createShadowOutputs } from "../../../engine/render/materials/shadowOutputs";
 import { MeshBasicNodeMaterial, type Node } from "three/webgpu";
 
 import { gameTime } from "../../../app/gameTime";
@@ -27,7 +27,7 @@ import {
   getSpecies,
   getYOffset,
 } from "./FlowersCompute";
-import { atmosphere } from "../../../rendering/atmosphere/Atmosphere";
+import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 
 export class FlowersMaterial extends MeshBasicNodeMaterial {
   constructor(assets: Assets, wind: Wind, flowersCompute: FlowersCompute) {

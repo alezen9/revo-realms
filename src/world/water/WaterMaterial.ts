@@ -29,13 +29,13 @@ import {
   vec3,
 } from "three/tsl";
 import { gameTime } from "../../app/gameTime";
-import { blendRNM } from "../../shaders/normals";
+import { blendRNM } from "../../engine/render/shaderLibrary/normals";
 
 import { uniforms } from "./waterConfig";
 import type { WaterRipples } from "./WaterRipples";
 import { MeshBasicNodeMaterial } from "three/webgpu";
-import { framePipeline } from "../../rendering/FramePipeline";
-import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
+import { framePipeline } from "../../engine/render/FramePipeline";
+import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 
 export class WaterMaterial extends MeshBasicNodeMaterial {
   constructor(

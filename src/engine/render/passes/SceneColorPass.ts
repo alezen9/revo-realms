@@ -1,7 +1,7 @@
 import { RGBFormat, UnsignedInt101111Type } from "three";
 import type { Node } from "three/webgpu";
 import type { MainScenePass } from "./MainScenePass";
-import type { VSMPass } from "../vsm/VSMPass";
+import type { VSMPass } from "../shadows/VSMPass";
 import { TexturePass } from "./TexturePass";
 
 export class SceneColorPass extends TexturePass {

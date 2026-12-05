@@ -1,5 +1,5 @@
 import { MathUtils, Vector3 } from "three";
-import { HOURS_PER_DAY } from "../../app/TimeOfDay";
+import { HOURS_PER_DAY } from "../../../app/TimeOfDay";
 
 const LATITUDE = MathUtils.degToRad(41);
 const ORIENTATION = MathUtils.degToRad(27);

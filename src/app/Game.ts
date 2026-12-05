@@ -8,16 +8,16 @@ import type { DebugPanel } from "../tooling/debug/DebugPanel";
 import type { EventBus } from "./EventBus";
 import type { PerformanceMonitor } from "../tooling/monitoring/PerformanceMonitor";
 import type { Physics } from "../physics/Physics";
-import { rendererConfig } from "../rendering/RenderDevice";
+import { rendererConfig } from "../engine/render/RenderDevice";
 import type { PhysicsDebug } from "../tooling/debug/PhysicsDebug";
 import type { DebugCameraControls } from "../tooling/debug/DebugCameraControls";
-import type { Stage } from "../rendering/scene/Stage";
+import type { Stage } from "../engine/render/Stage";
 import type { FrameScheduler } from "./FrameScheduler";
 import type { GameClock } from "./GameClock";
 import type { PhysicsScheduler } from "../physics/PhysicsScheduler";
 import type { Wind } from "../world/Wind";
-import { framePipeline } from "../rendering/FramePipeline";
-import { renderDevice } from "../rendering/RenderDevice";
+import { framePipeline } from "../engine/render/FramePipeline";
+import { renderDevice } from "../engine/render/RenderDevice";
 
 export type Sizes = {
   width: number;

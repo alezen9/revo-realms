@@ -21,8 +21,8 @@ import {
   getPetalSeed,
   type FlowersPetalsCompute,
 } from "./FlowersPetalsCompute";
-import { getPetalMask } from "../../../shaders/petals";
-import { atmosphere } from "../../../rendering/atmosphere/Atmosphere";
+import { getPetalMask } from "../../../engine/render/shaderLibrary/petals";
+import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 
 const { GROW_END, SHRINK_START, SPIN, GLINT_SHARPNESS } = petalConfig;
 

@@ -15,10 +15,10 @@ import {
   vec4,
 } from "three/tsl";
 import { atmosphere } from "../atmosphere/Atmosphere";
-import { assets } from "../../assets/Assets";
-import { stage } from "../scene/Stage";
-import { getReceiverLevel } from "../vsm/pages/VSMClipmap";
-import type { VSMPass } from "../vsm/VSMPass";
+import { assets } from "../../../assets/Assets";
+import { stage } from "../Stage";
+import { getReceiverLevel } from "../shadows/pages/VSMClipmap";
+import type { VSMPass } from "../shadows/VSMPass";
 import { TexturePass } from "./TexturePass";
 import { renderDevice } from "../RenderDevice";
 

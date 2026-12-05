@@ -2,7 +2,7 @@ import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
 
 import { getSwordGraveyardFolder } from "../swordGraveyardDebug";
 import { uniforms } from "./yoruConfig";
-import { vsmCasters } from "../../../rendering/vsm/casters/VSMCasters";
+import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
 
 export const debugYoru = (
   debugPanel: DebugPanel,

@@ -1,6 +1,6 @@
 import type { Assets } from "../../../assets/Assets";
 import type { Wind } from "../../Wind";
-import type { Stage } from "../../../rendering/scene/Stage";
+import type { Stage } from "../../../engine/render/Stage";
 import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
 import type { Physics } from "../../../physics/Physics";
 import { Box3, Mesh, PlaneGeometry, Sphere, Vector3 } from "three";
@@ -9,8 +9,8 @@ import { positionLocal } from "three/tsl";
 import {
   type ComputeTask,
   createComputeTask,
-} from "../../../rendering/gpu/ComputeTask";
-import { RevoStandardMaterial } from "../../../rendering/materials/RevoStandardMaterial";
+} from "../../../engine/render/compute/ComputeTask";
+import { RevoStandardMaterial } from "../../../engine/render/materials/RevoStandardMaterial";
 import { UP } from "../../axes";
 import { placeAtAnchor } from "../placeAtAnchor";
 import { config, uniforms } from "./flag/expedition33FlagConfig";
@@ -20,9 +20,9 @@ import { createExpedition33FlagCollider } from "./expedition33FlagCollider";
 import { Expedition33FlagMaterial } from "./flag/Expedition33FlagMaterial";
 import { Expedition33Petals } from "./petals/Expedition33Petals";
 import { debugExpedition33Flag } from "./expedition33FlagDebug";
-import { atmosphere } from "../../../rendering/atmosphere/Atmosphere";
-import { computePass } from "../../../rendering/passes/ComputePass";
-import { vsmCasters } from "../../../rendering/vsm/casters/VSMCasters";
+import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
+import { computePass } from "../../../engine/render/compute/ComputePass";
+import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
 
 const {
   SEGMENTS_X,

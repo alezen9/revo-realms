@@ -9,9 +9,9 @@ import {
   vec3,
 } from "three/tsl";
 
-import { RevoLambertMaterial } from "../../rendering/materials/RevoLambertMaterial";
+import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import { playerConfig as config, playerUniforms } from "./playerConfig";
-import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
+import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 
 export class PlayerMaterial extends RevoLambertMaterial {
   constructor(private readonly assets: Assets) {

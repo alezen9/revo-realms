@@ -1,7 +1,7 @@
-import type { Atmosphere } from "../../../rendering/atmosphere/Atmosphere";
+import type { Atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { normalMap, texture, uv } from "three/tsl";
 import type { Texture } from "three";
-import { RevoStandardMaterial } from "../../../rendering/materials/RevoStandardMaterial";
+import { RevoStandardMaterial } from "../../../engine/render/materials/RevoStandardMaterial";
 import { uniforms } from "./zangetsuConfig";
 
 export class ZangetsuMaterial extends RevoStandardMaterial {

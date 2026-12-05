@@ -1,6 +1,6 @@
 import { Fn } from "three/tsl";
 import type { Node, UniformArrayNode } from "three/webgpu";
-import { computeSphereFrustumVisibility } from "../../shaders/frustum";
+import { computeSphereFrustumVisibility } from "../../engine/render/shaderLibrary/frustum";
 
 const CULL_PADDING = 0.5;
 

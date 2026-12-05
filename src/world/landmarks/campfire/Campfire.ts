@@ -1,13 +1,13 @@
 import type { Assets } from "../../../assets/Assets";
-import type { Stage } from "../../../rendering/scene/Stage";
+import type { Stage } from "../../../engine/render/Stage";
 import type { Physics } from "../../../physics/Physics";
 
 import { placeAtAnchor } from "../placeAtAnchor";
 import { CampfireFire } from "./CampfireFire";
 import { createCampfireColliders } from "./campfireCollider";
 import { CampfireMaterial } from "./CampfireMaterial";
-import { atmosphere } from "../../../rendering/atmosphere/Atmosphere";
-import { vsmCasters } from "../../../rendering/vsm/casters/VSMCasters";
+import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
+import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
 
 type CampfireDependencies = {
   assets: Assets;

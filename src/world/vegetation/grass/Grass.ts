@@ -1,6 +1,6 @@
 import type { Assets } from "../../../assets/Assets";
 import type { Wind } from "../../Wind";
-import type { Stage } from "../../../rendering/scene/Stage";
+import type { Stage } from "../../../engine/render/Stage";
 import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
 import { Mesh, Vector2, type Vector3 } from "three";
 import { ReadbackBuffer } from "three/webgpu";
@@ -14,10 +14,10 @@ import { GrassCompute } from "./compute/GrassCompute";
 import {
   type ComputeTask,
   createComputeTask,
-} from "../../../rendering/gpu/ComputeTask";
+} from "../../../engine/render/compute/ComputeTask";
 import type { GrassMonitoringStats } from "../../../tooling/monitoring/monitoringTypes";
-import { computePass } from "../../../rendering/passes/ComputePass";
-import { renderDevice } from "../../../rendering/RenderDevice";
+import { computePass } from "../../../engine/render/compute/ComputePass";
+import { renderDevice } from "../../../engine/render/RenderDevice";
 
 const UINT32_BYTE_SIZE = Uint32Array.BYTES_PER_ELEMENT;
 const INDIRECT_FIRST_INSTANCE_FEATURE = "indirect-first-instance";

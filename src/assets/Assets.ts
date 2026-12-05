@@ -22,7 +22,7 @@ import {
 } from "./manifest";
 import { eventBus } from "../app/EventBus";
 import { decodeHeightfield } from "../world/terrain/heightfield";
-import { renderDevice } from "../rendering/RenderDevice";
+import { renderDevice } from "../engine/render/RenderDevice";
 
 type InternalResources = {
   heightfield: ReturnType<typeof decodeHeightfield>;

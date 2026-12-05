@@ -14,12 +14,12 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
-import { createShadowOutputs } from "../../rendering/materials/shadowOutputs";
+import { createShadowOutputs } from "../../engine/render/materials/shadowOutputs";
 import { MeshBasicNodeMaterial, DoubleSide } from "three/webgpu";
 
 import { config, uniforms } from "./butterfliesConfig";
 import type { ButterfliesCompute } from "./ButterfliesCompute";
-import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
+import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 
 const { ATLAS_COLUMNS } = config;
 

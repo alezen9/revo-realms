@@ -2,9 +2,9 @@ import { CameraHelper, MOUSE, type PerspectiveCamera } from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { debugPanel } from "./DebugPanel";
 import { eventBus } from "../../app/EventBus";
-import { stage } from "../../rendering/scene/Stage";
+import { stage } from "../../engine/render/Stage";
 import { TOOLING_FLAGS } from "./toolingFlags";
-import { renderDevice } from "../../rendering/RenderDevice";
+import { renderDevice } from "../../engine/render/RenderDevice";
 
 export class DebugCameraControls {
   private cameraHelper: CameraHelper;

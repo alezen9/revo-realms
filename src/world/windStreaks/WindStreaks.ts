@@ -1,20 +1,20 @@
 import type { Assets } from "../../assets/Assets";
 import type { Wind } from "../Wind";
-import type { Stage } from "../../rendering/scene/Stage";
+import type { Stage } from "../../engine/render/Stage";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import type { EventBus } from "../../app/EventBus";
-import type { PipelineWarmup } from "../../rendering/PipelineWarmup";
+import type { PipelineWarmup } from "../../engine/render/PipelineWarmup";
 import { InstancedMesh, PlaneGeometry, type Vector3 } from "three/webgpu";
 import {
   type ComputeTask,
   createComputeTask,
-} from "../../rendering/gpu/ComputeTask";
+} from "../../engine/render/compute/ComputeTask";
 
 import { config, uniforms } from "./windStreaksConfig";
 import { WindStreaksCompute } from "./WindStreaksCompute";
 import { debugWindStreaks } from "./windStreaksDebug";
 import { WindStreaksMaterial } from "./WindStreaksMaterial";
-import { computePass } from "../../rendering/passes/ComputePass";
+import { computePass } from "../../engine/render/compute/ComputePass";
 
 const { SEGMENT_COUNT, STREAK_COUNT, MAX_UPDATE_DELTA } = config;
 

@@ -1,6 +1,6 @@
 import type { Assets } from "../../../assets/Assets";
 import type { Wind } from "../../Wind";
-import type { Stage } from "../../../rendering/scene/Stage";
+import type { Stage } from "../../../engine/render/Stage";
 import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
 import { storage } from "three/tsl";
 import {
@@ -14,13 +14,13 @@ import {
 import {
   type ComputeTask,
   createComputeTask,
-} from "../../../rendering/gpu/ComputeTask";
+} from "../../../engine/render/compute/ComputeTask";
 import { config, uniforms } from "./flowersConfig";
 import { FlowersCompute } from "./FlowersCompute";
 import { FlowersMaterial } from "./FlowersMaterial";
 import { debugFlowers } from "./flowersDebug";
 import { FlowersPetals } from "./FlowersPetals";
-import { computePass } from "../../../rendering/passes/ComputePass";
+import { computePass } from "../../../engine/render/compute/ComputePass";
 
 const { COUNT } = config;
 

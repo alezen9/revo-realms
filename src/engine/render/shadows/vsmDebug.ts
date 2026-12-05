@@ -1,6 +1,6 @@
 import type { Node, UniformNode } from "three/webgpu";
 import { Fn, float, mix, screenUV, step, vec3, vec4 } from "three/tsl";
-import type { DebugFolder } from "../../tooling/debug/DebugPanel";
+import type { DebugFolder } from "../../../tooling/debug/DebugPanel";
 import {
   getLightPosition,
   getPageCoordinate,

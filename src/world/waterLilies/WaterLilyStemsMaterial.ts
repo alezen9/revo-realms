@@ -1,8 +1,8 @@
-import type { Atmosphere } from "../../rendering/atmosphere/Atmosphere";
+import type { Atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { DoubleSide } from "three";
 import { transformNormalToView, vec3 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { RevoLambertMaterial } from "../../rendering/materials/RevoLambertMaterial";
+import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import { uniforms } from "./waterLiliesConfig";
 
 export class WaterLilyStemsMaterial extends RevoLambertMaterial {

@@ -1,6 +1,6 @@
 import type { Assets } from "../../../assets/Assets";
 import type { Wind } from "../../Wind";
-import type { Stage } from "../../../rendering/scene/Stage";
+import type { Stage } from "../../../engine/render/Stage";
 import {
   atomicAdd,
   atomicStore,
@@ -26,7 +26,7 @@ import {
   packUnits,
   unpackUnit,
   unpackUnits,
-} from "../../../shaders/packing";
+} from "../../../engine/render/shaderLibrary/packing";
 import {
   computeMapUvByPosition,
   sampleTerrainHeight,

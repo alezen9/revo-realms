@@ -1,19 +1,19 @@
 import type { Assets } from "../../assets/Assets";
 import type { Wind } from "../Wind";
-import type { Stage } from "../../rendering/scene/Stage";
+import type { Stage } from "../../engine/render/Stage";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
-import type { PipelineWarmup } from "../../rendering/PipelineWarmup";
+import type { PipelineWarmup } from "../../engine/render/PipelineWarmup";
 import { CircleGeometry, InstancedMesh, type Vector3 } from "three/webgpu";
 import {
   type ComputeTask,
   createComputeTask,
-} from "../../rendering/gpu/ComputeTask";
+} from "../../engine/render/compute/ComputeTask";
 
 import { config, uniforms } from "./windParticlesConfig";
 import { WindParticlesCompute } from "./WindParticlesCompute";
 import { debugWindParticles } from "./windParticlesDebug";
 import { WindParticlesMaterial } from "./WindParticlesMaterial";
-import { computePass } from "../../rendering/passes/ComputePass";
+import { computePass } from "../../engine/render/compute/ComputePass";
 
 const { PARTICLE_COUNT } = config;
 

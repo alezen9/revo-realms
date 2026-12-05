@@ -1,5 +1,5 @@
 import type { Assets } from "../../assets/Assets";
-import type { Stage } from "../../rendering/scene/Stage";
+import type { Stage } from "../../engine/render/Stage";
 import type { BodyPose } from "../../physics/BodyPoses";
 import type { Physics } from "../../physics/Physics";
 import type { FrogSpots } from "../FrogSpots";
@@ -28,7 +28,7 @@ import { isWaterAt } from "../water/waterMask";
 import type { WaterRipples } from "../water/WaterRipples";
 import type { FrogMaterial } from "./FrogMaterial";
 import { config, motion } from "./frogsConfig";
-import { vsmCasters } from "../../rendering/vsm/casters/VSMCasters";
+import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
 
 const {
   JUMP_CLIP,

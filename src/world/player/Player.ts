@@ -5,7 +5,7 @@ import type { Assets } from "../../assets/Assets";
 import type { Input } from "../../app/Input";
 import type { Physics } from "../../physics/Physics";
 import type { BodyPose } from "../../physics/BodyPoses";
-import type { Stage } from "../../rendering/scene/Stage";
+import type { Stage } from "../../engine/render/Stage";
 import { PlayerBuoyancy } from "./PlayerBuoyancy";
 import { PlayerCamera } from "./PlayerCamera";
 import { createPlayerCollider } from "./playerCollider";
@@ -14,7 +14,7 @@ import { debugPlayer } from "./playerDebug";
 import { PlayerDeformation } from "./PlayerDeformation";
 import { PlayerMaterial } from "./PlayerMaterial";
 import { PlayerMovement } from "./PlayerMovement";
-import { vsmCasters } from "../../rendering/vsm/casters/VSMCasters";
+import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
 
 const ZERO_VELOCITY = { x: 0, y: 0, z: 0 };
 const IDENTITY_ROTATION = new Quaternion();

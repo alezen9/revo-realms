@@ -1,5 +1,5 @@
 import type { Texture } from "three";
-import type { Atmosphere } from "../../../rendering/atmosphere/Atmosphere";
+import type { Atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import {
   float,
   mix,
@@ -14,7 +14,7 @@ import {
   vec3,
 } from "three/tsl";
 
-import { RevoLambertMaterial } from "../../../rendering/materials/RevoLambertMaterial";
+import { RevoLambertMaterial } from "../../../engine/render/materials/RevoLambertMaterial";
 import { computeGust } from "../../environment/wind";
 import { uniforms } from "./spruceTreesConfig";
 

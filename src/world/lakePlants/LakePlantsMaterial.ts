@@ -1,4 +1,4 @@
-import type { Atmosphere } from "../../rendering/atmosphere/Atmosphere";
+import type { Atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { DoubleSide, type Texture } from "three";
 import {
   float,
@@ -11,7 +11,7 @@ import {
   varying,
   vec3,
 } from "three/tsl";
-import { RevoLambertMaterial } from "../../rendering/materials/RevoLambertMaterial";
+import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import { uniforms } from "./lakePlantsConfig";
 
 export class LakePlantsMaterial extends RevoLambertMaterial {

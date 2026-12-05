@@ -11,7 +11,7 @@ import {
   uv,
   vec3,
 } from "three/tsl";
-import { getPetalMask } from "../../../../shaders/petals";
+import { getPetalMask } from "../../../../engine/render/shaderLibrary/petals";
 import { petalConfig, petalUniforms } from "./expedition33PetalsConfig";
 import {
   SEED_STREAMS,

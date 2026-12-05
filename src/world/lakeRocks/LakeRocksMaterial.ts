@@ -1,8 +1,8 @@
 import type { Texture } from "three";
-import type { Atmosphere } from "../../rendering/atmosphere/Atmosphere";
+import type { Atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { texture, uv } from "three/tsl";
 
-import { RevoLambertMaterial } from "../../rendering/materials/RevoLambertMaterial";
+import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import { uniforms } from "./lakeRocksConfig";
 
 export class LakeRocksMaterial extends RevoLambertMaterial {

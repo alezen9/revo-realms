@@ -1,7 +1,7 @@
 import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
 
 import { canopySway, uniforms } from "./spruceTreesConfig";
-import { vsmCasters } from "../../../rendering/vsm/casters/VSMCasters";
+import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
 
 export const debugSpruceTrees = (
   debugPanel: DebugPanel,

@@ -1,4 +1,4 @@
-import type { Stage } from "../../../rendering/scene/Stage";
+import type { Stage } from "../../../engine/render/Stage";
 import type { Assets } from "../../../assets/Assets";
 import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
 import type { Physics } from "../../../physics/Physics";
@@ -8,8 +8,8 @@ import { createSwordCollider } from "../createSwordCollider";
 import { config } from "./zangetsuConfig";
 import { debugZangetsu } from "./zangetsuDebug";
 import { ZangetsuMaterial } from "./ZangetsuMaterial";
-import { atmosphere } from "../../../rendering/atmosphere/Atmosphere";
-import { vsmCasters } from "../../../rendering/vsm/casters/VSMCasters";
+import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
+import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
 
 const shadowSettings = { depthBias: config.SHADOW_DEPTH_BIAS_METERS };
 

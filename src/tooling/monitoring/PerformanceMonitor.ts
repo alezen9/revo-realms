@@ -12,8 +12,8 @@ import type {
 } from "./monitoringTypes";
 import { ThreeMonitoringAdapter } from "./ThreeMonitoringAdapter";
 import { TOOLING_FLAGS } from "../debug/toolingFlags";
-import { framePipeline } from "../../rendering/FramePipeline";
-import { renderDevice } from "../../rendering/RenderDevice";
+import { framePipeline } from "../../engine/render/FramePipeline";
+import { renderDevice } from "../../engine/render/RenderDevice";
 
 const SNAPSHOT_INTERVAL_MS = 1_000;
 const LARGEST_RESOURCE_COUNT = 5;

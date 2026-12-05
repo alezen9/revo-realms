@@ -1,12 +1,12 @@
 import type { Wind } from "../../Wind";
-import type { Stage } from "../../../rendering/scene/Stage";
+import type { Stage } from "../../../engine/render/Stage";
 import { InstancedMesh, PlaneGeometry, Vector3 } from "three";
 
 import { petalConfig, petalUniforms } from "./flowersPetalsConfig";
 import { FlowersPetalsCompute } from "./FlowersPetalsCompute";
 import { FlowersPetalsMaterial } from "./FlowersPetalsMaterial";
-import { computePass } from "../../../rendering/passes/ComputePass";
-import { createComputeTask } from "../../../rendering/gpu/ComputeTask";
+import { computePass } from "../../../engine/render/compute/ComputePass";
+import { createComputeTask } from "../../../engine/render/compute/ComputeTask";
 
 const { COUNT, MAX_STEP_DISTANCE } = petalConfig;
 const SHED_SEED_STEP = 0x9e3779b1;

@@ -22,7 +22,7 @@ import {
 
 import { realmConfig } from "../realmConfig";
 import { rippleConfig, uniforms } from "./waterConfig";
-import { renderDevice } from "../../rendering/RenderDevice";
+import { renderDevice } from "../../engine/render/RenderDevice";
 
 const STEP_SECONDS = 1 / 60;
 const MAX_STEPS_PER_FRAME = 4;

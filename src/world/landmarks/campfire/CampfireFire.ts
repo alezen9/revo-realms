@@ -1,4 +1,4 @@
-import type { Stage } from "../../../rendering/scene/Stage";
+import type { Stage } from "../../../engine/render/Stage";
 import {
   InstancedMesh,
   PlaneGeometry,
@@ -10,8 +10,8 @@ import {
 import { config } from "./campfireFireConfig";
 import { CampfireFireCompute } from "./CampfireFireCompute";
 import { CampfireFireMaterial } from "./CampfireFireMaterial";
-import { computePass } from "../../../rendering/passes/ComputePass";
-import { createComputeTask } from "../../../rendering/gpu/ComputeTask";
+import { computePass } from "../../../engine/render/compute/ComputePass";
+import { createComputeTask } from "../../../engine/render/compute/ComputeTask";
 
 const { COUNT, HEIGHT, RADIUS, SCALE } = config;
 const MAX_PARTICLE_RADIUS_METERS = RADIUS * 1.05 + 1.25;

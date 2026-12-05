@@ -1,7 +1,7 @@
 import type { Assets } from "../../assets/Assets";
-import type { Stage } from "../../rendering/scene/Stage";
+import type { Stage } from "../../engine/render/Stage";
 import type { DebugFolder, DebugPanel } from "../../tooling/debug/DebugPanel";
-import type { PipelineWarmup } from "../../rendering/PipelineWarmup";
+import type { PipelineWarmup } from "../../engine/render/PipelineWarmup";
 import type { Landmarks } from "../Landmarks";
 import { Box3, Mesh, type Vector3 } from "three";
 
@@ -9,7 +9,7 @@ import { uniforms } from "./waterConfig";
 import { debugWater } from "./waterDebug";
 import { WaterMaterial } from "./WaterMaterial";
 import { WaterRipples } from "./WaterRipples";
-import { framePipeline } from "../../rendering/FramePipeline";
+import { framePipeline } from "../../engine/render/FramePipeline";
 
 type WaterDependencies = {
   assets: Assets;

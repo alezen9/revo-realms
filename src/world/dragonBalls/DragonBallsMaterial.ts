@@ -1,7 +1,7 @@
 import {
   type Atmosphere,
   atmosphere,
-} from "../../rendering/atmosphere/Atmosphere";
+} from "../../engine/render/atmosphere/Atmosphere";
 import {
   Fn,
   attribute,
@@ -17,7 +17,7 @@ import {
 } from "three/tsl";
 import type { Node } from "three/webgpu";
 
-import { RevoLambertMaterial } from "../../rendering/materials/RevoLambertMaterial";
+import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import { config, uniforms } from "./dragonBallsConfig";
 
 type FloatNode = Node<"float">;

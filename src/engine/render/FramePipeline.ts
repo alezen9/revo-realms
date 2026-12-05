@@ -1,10 +1,10 @@
 import { ColorManagement, NoToneMapping } from "three";
-import { debugPanel } from "../tooling/debug/DebugPanel";
-import { TOOLING_FLAGS } from "../tooling/debug/toolingFlags";
+import { debugPanel } from "../../tooling/debug/DebugPanel";
+import { TOOLING_FLAGS } from "../../tooling/debug/toolingFlags";
 import { renderDevice } from "./RenderDevice";
 import { atmosphere } from "./atmosphere/Atmosphere";
-import { VSMPass } from "./vsm/VSMPass";
-import { computePass } from "./passes/ComputePass";
+import { VSMPass } from "./shadows/VSMPass";
+import { computePass } from "./compute/ComputePass";
 import { MainScenePass } from "./passes/MainScenePass";
 import { SceneColorPass } from "./passes/SceneColorPass";
 import { WaterPass } from "./passes/WaterPass";
@@ -17,7 +17,7 @@ import { RainPass } from "./passes/RainPass";
 import { BloomPass } from "./passes/BloomPass";
 import { OutputPass } from "./passes/OutputPass";
 import { FramePipelineDebug } from "./FramePipelineDebug";
-import type { Rain } from "../world/rain/Rain";
+import type { Rain } from "../../world/rain/Rain";
 
 export type Pass = {
   render: VoidFunction;

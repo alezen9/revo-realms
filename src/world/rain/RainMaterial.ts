@@ -30,7 +30,7 @@ import {
   computeMapUvByPosition,
   sampleTerrainHeight,
 } from "../environment/terrain";
-import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
+import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 
 const FIELD_RADIUS = 24;
 const FALL_HEIGHT = 18;

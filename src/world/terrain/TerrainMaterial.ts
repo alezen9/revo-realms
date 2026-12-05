@@ -1,5 +1,5 @@
 import type { Assets } from "../../assets/Assets";
-import type { Atmosphere } from "../../rendering/atmosphere/Atmosphere";
+import type { Atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import {
   float,
   Fn,
@@ -19,7 +19,7 @@ import {
   vec4,
 } from "three/tsl";
 import type { Node, TextureNode } from "three/webgpu";
-import { RevoLambertMaterial } from "../../rendering/materials/RevoLambertMaterial";
+import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import {
   GRASS_COLOR,
   GRASS_DIRECT_SUN,

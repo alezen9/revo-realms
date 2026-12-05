@@ -1,4 +1,4 @@
-import { stage } from "../scene/Stage";
+import { stage } from "../Stage";
 import type { CompositePass } from "./CompositePass";
 import { renderDevice } from "../RenderDevice";
 

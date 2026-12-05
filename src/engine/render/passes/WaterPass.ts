@@ -1,7 +1,7 @@
 import { Frustum, Matrix4, Mesh } from "three";
 import { NodeFrame, type PassNode, type TextureNode } from "three/webgpu";
 import { pass, texture } from "three/tsl";
-import { stage } from "../scene/Stage";
+import { stage } from "../Stage";
 import { renderDevice } from "../RenderDevice";
 
 export class WaterPass {

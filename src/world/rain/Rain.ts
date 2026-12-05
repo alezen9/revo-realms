@@ -10,7 +10,7 @@ import {
   Vector2,
 } from "three";
 import type { TextureNode } from "three/webgpu";
-import { stage } from "../../rendering/scene/Stage";
+import { stage } from "../../engine/render/Stage";
 
 import { createRainUniforms, RainMaterial } from "./RainMaterial";
 

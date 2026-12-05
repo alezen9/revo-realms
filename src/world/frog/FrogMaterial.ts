@@ -1,8 +1,8 @@
-import type { Atmosphere } from "../../rendering/atmosphere/Atmosphere";
+import type { Atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { DoubleSide, type Texture } from "three";
 import { normalMap, texture, uv } from "three/tsl";
 
-import { RevoStandardMaterial } from "../../rendering/materials/RevoStandardMaterial";
+import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandardMaterial";
 import { uniforms } from "./frogsConfig";
 
 export class FrogMaterial extends RevoStandardMaterial {

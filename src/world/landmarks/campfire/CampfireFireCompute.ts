@@ -13,7 +13,7 @@ import {
   vec4,
 } from "three/tsl";
 import { gameTime } from "../../../app/gameTime";
-import { GpuResources } from "../../../rendering/gpu/GpuResources";
+import { GpuResources } from "../../../engine/render/compute/GpuResources";
 import { config } from "./campfireFireConfig";
 
 const { COUNT, SPARK_SHARE, SPEED, LIFETIME, HEIGHT, CONE_FACTOR, RADIUS } =

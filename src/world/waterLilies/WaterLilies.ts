@@ -1,4 +1,4 @@
-import type { Stage } from "../../rendering/scene/Stage";
+import type { Stage } from "../../engine/render/Stage";
 import type { Assets } from "../../assets/Assets";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import type { BodyPose } from "../../physics/BodyPoses";
@@ -29,8 +29,8 @@ import {
   WaterLilyPadsMaterial,
 } from "./WaterLilyPadsMaterial";
 import { WaterLilyStemsMaterial } from "./WaterLilyStemsMaterial";
-import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
-import { vsmCasters } from "../../rendering/vsm/casters/VSMCasters";
+import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
+import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
 
 const {
   FROG_SPOT_Z,

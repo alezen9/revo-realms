@@ -10,7 +10,7 @@ import {
   vec2,
   vec4,
 } from "three/tsl";
-import type { DebugFolder } from "../../tooling/debug/DebugPanel";
+import type { DebugFolder } from "../../../tooling/debug/DebugPanel";
 import { TexturePass } from "./TexturePass";
 import type { CompositePass } from "./CompositePass";
 

@@ -6,7 +6,7 @@ import {
   playerConfig as config,
   playerUniforms,
 } from "./playerConfig";
-import { vsmCasters } from "../../rendering/vsm/casters/VSMCasters";
+import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
 
 export const debugPlayer = (
   debugPanel: DebugPanel,

@@ -1,6 +1,6 @@
 import { Object3D } from "three";
-import { stage } from "./scene/Stage";
-import { computePass } from "./passes/ComputePass";
+import { stage } from "./Stage";
+import { computePass } from "./compute/ComputePass";
 import { framePipeline } from "./FramePipeline";
 
 type StartupPrewarmResult = {

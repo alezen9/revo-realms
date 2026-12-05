@@ -1,4 +1,4 @@
-import type { Stage } from "../../../rendering/scene/Stage";
+import type { Stage } from "../../../engine/render/Stage";
 import { Box3, Sphere, type Mesh } from "three";
 import {
   Fn,
@@ -16,7 +16,7 @@ import {
   StorageInstancedBufferAttribute,
 } from "three/webgpu";
 
-import { computeSphereFrustumVisibility } from "../../../shaders/frustum";
+import { computeSphereFrustumVisibility } from "../../../engine/render/shaderLibrary/frustum";
 import { MAX_CANOPY_SWAY } from "./spruceTreesConfig";
 
 // indexCount, instanceCount, firstIndex, baseVertex, firstInstance

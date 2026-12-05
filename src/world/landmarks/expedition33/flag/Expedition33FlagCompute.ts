@@ -144,4 +144,4 @@ export class Expedition33FlagCompute {
 const getOwnedParticleIndex = Fn<[slot: Node<"uint">], Node<"uint">>(([slot]) =>
   invocationLocalIndex.add(slot.mul(WORKGROUP_SIZE)),
 );
-import { GpuResources } from "../../../../rendering/gpu/GpuResources";
+import { GpuResources } from "../../../../engine/render/compute/GpuResources";

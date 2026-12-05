@@ -11,7 +11,7 @@ import {
   vec4,
 } from "three/tsl";
 import type { ArrayNode, Node } from "three/webgpu";
-import type { Atmosphere } from "../../../../rendering/atmosphere/Atmosphere";
+import type { Atmosphere } from "../../../../engine/render/atmosphere/Atmosphere";
 import { uniforms } from "../grassConfig";
 
 type GrassNormalInput = {

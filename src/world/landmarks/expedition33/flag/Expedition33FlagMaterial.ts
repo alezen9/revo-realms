@@ -1,4 +1,4 @@
-import type { Atmosphere } from "../../../../rendering/atmosphere/Atmosphere";
+import type { Atmosphere } from "../../../../engine/render/atmosphere/Atmosphere";
 import { DoubleSide, type Texture } from "three";
 import {
   faceDirection,
@@ -11,7 +11,7 @@ import {
   vec2,
   vertexIndex,
 } from "three/tsl";
-import { RevoLambertMaterial } from "../../../../rendering/materials/RevoLambertMaterial";
+import { RevoLambertMaterial } from "../../../../engine/render/materials/RevoLambertMaterial";
 import { uniforms } from "./expedition33FlagConfig";
 import { type Expedition33FlagCompute } from "./Expedition33FlagCompute";
 import { getParticleNormal } from "./data";

@@ -1,5 +1,5 @@
 import type { Assets } from "../../assets/Assets";
-import type { Stage } from "../../rendering/scene/Stage";
+import type { Stage } from "../../engine/render/Stage";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import type { Physics } from "../../physics/Physics";
 import type { FrogSpots } from "../FrogSpots";
@@ -10,7 +10,7 @@ import { Frog } from "./Frog";
 import { FrogMaterial } from "./FrogMaterial";
 import { config } from "./frogsConfig";
 import { debugFrogs } from "./frogsDebug";
-import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
+import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 
 const { BIG_FROG, SMALL_FROG, ALERT_RADIUS } = config;
 

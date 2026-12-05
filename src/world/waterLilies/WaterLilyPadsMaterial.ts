@@ -1,4 +1,4 @@
-import type { Atmosphere } from "../../rendering/atmosphere/Atmosphere";
+import type { Atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { DoubleSide, type Texture } from "three";
 import {
   float,
@@ -16,7 +16,7 @@ import {
 import type { Node } from "three/webgpu";
 
 import { gameTime } from "../../app/gameTime";
-import { RevoStandardMaterial } from "../../rendering/materials/RevoStandardMaterial";
+import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandardMaterial";
 import { config, uniforms } from "./waterLiliesConfig";
 
 const { PADS_PER_SIDE, PAD_SEED, SWELL_FREQUENCY, SWELL_SPEED, DIP_RADIUS } =

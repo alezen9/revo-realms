@@ -23,9 +23,9 @@ import {
   vec4,
 } from "three/tsl";
 import { NodeMaterial, type Node } from "three/webgpu";
-import { stage } from "../scene/Stage";
-import { assets } from "../../assets/Assets";
-import { TimeOfDay } from "../../app/TimeOfDay";
+import { stage } from "../Stage";
+import { assets } from "../../../assets/Assets";
+import { TimeOfDay } from "../../../app/TimeOfDay";
 import {
   addAtmosphereExposureBindings,
   addAtmosphereTimeBindings,

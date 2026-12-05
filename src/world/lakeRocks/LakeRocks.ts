@@ -1,4 +1,4 @@
-import type { Stage } from "../../rendering/scene/Stage";
+import type { Stage } from "../../engine/render/Stage";
 import type { Assets } from "../../assets/Assets";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import type { Physics } from "../../physics/Physics";
@@ -9,8 +9,8 @@ import { createLakeRocksCollider } from "./lakeRocksCollider";
 import { config } from "./lakeRocksConfig";
 import { debugLakeRocks } from "./lakeRocksDebug";
 import { LakeRocksMaterial } from "./LakeRocksMaterial";
-import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
-import { vsmCasters } from "../../rendering/vsm/casters/VSMCasters";
+import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
+import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
 
 const { ROCKS } = config;
 const shadowSettings = { depthBias: 0 };

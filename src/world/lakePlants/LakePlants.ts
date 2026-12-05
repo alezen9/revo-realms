@@ -1,4 +1,4 @@
-import type { Stage } from "../../rendering/scene/Stage";
+import type { Stage } from "../../engine/render/Stage";
 import type { Assets } from "../../assets/Assets";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import { InstancedMesh, Matrix4 } from "three";
@@ -6,8 +6,8 @@ import { texture } from "three/tsl";
 
 import { debugLakePlants } from "./lakePlantsDebug";
 import { LakePlantsMaterial } from "./LakePlantsMaterial";
-import { atmosphere } from "../../rendering/atmosphere/Atmosphere";
-import { vsmCasters } from "../../rendering/vsm/casters/VSMCasters";
+import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
+import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
 
 export class LakePlants {
   private readonly disposers: VoidFunction[] = [];

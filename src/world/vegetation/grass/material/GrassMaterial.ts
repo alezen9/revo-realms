@@ -6,7 +6,7 @@ import {
   varying,
   vec3,
 } from "three/tsl";
-import { createShadowOutputs } from "../../../../rendering/materials/shadowOutputs";
+import { createShadowOutputs } from "../../../../engine/render/materials/shadowOutputs";
 import { config, uniforms } from "../grassConfig";
 import type { GrassCompute } from "../compute/GrassCompute";
 import {
@@ -21,7 +21,7 @@ import {
 } from "./shading";
 import { getGrassPositioning } from "./positioning";
 import { SpriteNodeMaterial } from "three/webgpu";
-import { atmosphere } from "../../../../rendering/atmosphere/Atmosphere";
+import { atmosphere } from "../../../../engine/render/atmosphere/Atmosphere";
 
 const { CLUMP_LOCAL_RADIUS } = config;
 

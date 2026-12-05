@@ -9,7 +9,7 @@ import {
   type TextureNode,
 } from "three/webgpu";
 import { mrt, output, pass, texture, vec4 } from "three/tsl";
-import { stage } from "../scene/Stage";
+import { stage } from "../Stage";
 import { renderDevice } from "../RenderDevice";
 
 export const MAIN_SCENE_PASS_SAMPLES = 4;

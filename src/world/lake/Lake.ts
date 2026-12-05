@@ -1,8 +1,8 @@
 import type { Assets } from "../../assets/Assets";
-import type { Stage } from "../../rendering/scene/Stage";
+import type { Stage } from "../../engine/render/Stage";
 import type { DebugPanel } from "../../tooling/debug/DebugPanel";
 import type { Physics } from "../../physics/Physics";
-import type { PipelineWarmup } from "../../rendering/PipelineWarmup";
+import type { PipelineWarmup } from "../../engine/render/PipelineWarmup";
 import { FrogSpots } from "../FrogSpots";
 import type { Landmarks } from "../Landmarks";
 import type { Vector3 } from "three";
