@@ -12,7 +12,7 @@ import {
   vec4,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import type { DebugPanel } from "../../tooling/debug/DebugPanel";
+import { debugPanel } from "../../tooling/debug/DebugPanel";
 
 const CLOUD_HEIGHT = 170;
 const CURVATURE = 1 / 20000;
@@ -33,9 +33,8 @@ export class CloudLayer {
   private readonly macroDrift = uniform(new Vector2());
   private readonly noise;
 
-  constructor(noiseAtlas: Texture, debugPanel?: DebugPanel) {
+  constructor(noiseAtlas: Texture) {
     this.noise = texture(noiseAtlas);
-    if (!debugPanel) return;
     const folder = debugPanel.atmosphere.addFolder({
       title: "Clouds",
       expanded: false,

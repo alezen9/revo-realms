@@ -3,8 +3,6 @@ import {
   NoToneMapping,
   RGBFormat,
   UnsignedInt101111Type,
-  type Box3,
-  type Texture,
 } from "three";
 import {
   NodeMaterial,
@@ -13,21 +11,23 @@ import {
   type TextureNode,
 } from "three/webgpu";
 import { renderOutput, screenUV, vec3, vec4 } from "three/tsl";
-import type {
-  DebugBinding,
-  DebugFolder,
-  DebugPanel,
+import {
+  debugPanel,
+  type DebugBinding,
+  type DebugFolder,
 } from "../tooling/debug/DebugPanel";
-import type { EventBus } from "../app/EventBus";
+import { eventBus } from "../app/EventBus";
 import type { ComputeScheduler } from "./gpu/ComputeScheduler";
-import type { Stage } from "./scene/Stage";
+import { stage } from "./scene/Stage";
+import { assets } from "../assets/Assets";
+import { TOOLING_FLAGS } from "../tooling/debug/toolingFlags";
 import { VSMPass } from "./vsm/VSMPass";
 import { DualKawaseBloomPass } from "./passes/DualKawaseBloomPass";
 import { ScenePass } from "./passes/ScenePass";
 import { TexturePass } from "./passes/TexturePass";
 import { ACESToneMappingPass } from "./passes/ACESToneMappingPass";
 import { WaterPass } from "./passes/WaterPass";
-import type { Atmosphere } from "./atmosphere/Atmosphere";
+import { atmosphere } from "./atmosphere/Atmosphere";
 import type { Rain } from "../world/rain/Rain";
 
 const BLOOM_OPTIONS = {
@@ -51,7 +51,6 @@ export class FramePipeline extends RenderPipeline {
   private acesToneMappingPass: ACESToneMappingPass;
   private saturationTarget = 1;
   private saturationLerpSpeed = 14;
-  private stage: Stage;
   private readonly offCameraChange: VoidFunction;
   private readonly offSlowmoChange: VoidFunction;
   private debugView = {
@@ -64,20 +63,15 @@ export class FramePipeline extends RenderPipeline {
 
   constructor(
     renderer: WebGPURenderer,
-    stage: Stage,
-    eventBus: EventBus,
-    debugPanel: DebugPanel | undefined,
-    terrainBounds: Box3,
-    readonly atmosphere: Atmosphere,
-    noiseAtlas: Texture,
     private readonly computeScheduler: ComputeScheduler,
   ) {
     super(renderer);
     renderer.toneMappingExposure = atmosphere.exposure;
     this.outputColorTransform = false;
-    this.stage = stage;
 
-    const camera = this.stage.renderCamera;
+    const { noiseAtlas, heightfield } = assets.resources;
+    const terrainBounds = heightfield.shadowBounds;
+    const camera = stage.renderCamera;
     this.scenePass = new ScenePass(renderer, stage.mainScene, camera);
     this.vsmPass = new VSMPass(
       renderer,
@@ -117,7 +111,7 @@ export class FramePipeline extends RenderPipeline {
       ...this.vsmPass.createDebugOutputs(),
     };
     this.debugLegends = this.vsmPass.createDebugLegends();
-    if (debugPanel)
+    if (TOOLING_FLAGS.debug)
       this.debugLegendBinding = this.addBindings(debugPanel.rendering);
     this.selectDebugView();
 
@@ -132,7 +126,7 @@ export class FramePipeline extends RenderPipeline {
   }
 
   private onCameraChange = () => {
-    const camera = this.stage.renderCamera;
+    const camera = stage.renderCamera;
     this.scenePass.setCamera(camera);
     this.vsmPass.setCamera(camera);
     this.waterPass.setCamera(camera);
@@ -144,7 +138,7 @@ export class FramePipeline extends RenderPipeline {
   };
 
   update(delta: number) {
-    this.atmosphere.update(delta);
+    atmosphere.update(delta);
     this.rain?.update(delta);
     const { saturation } = this.acesToneMappingPass;
     if (saturation.value === this.saturationTarget) return;
@@ -211,12 +205,12 @@ export class FramePipeline extends RenderPipeline {
 
   private renderRain = () => {
     if (!this.rain) return;
-    this.renderer.render(this.rain.scene, this.stage.renderCamera);
+    this.renderer.render(this.rain.scene, stage.renderCamera);
   };
 
   async compileAsync() {
     this.vsmPass.prepare();
-    this.atmosphere.renderLuts();
+    atmosphere.renderLuts();
     await this.scenePass.compileAsync(this.renderer);
     await this.waterPass.compileAsync(this.renderer);
   }
@@ -234,13 +228,13 @@ export class FramePipeline extends RenderPipeline {
   }
 
   render() {
-    this.renderer.toneMappingExposure = this.atmosphere.exposure;
+    this.renderer.toneMappingExposure = atmosphere.exposure;
     const toneMapping = this.renderer.toneMapping;
     const outputColorSpace = this.renderer.outputColorSpace;
     this.renderer.toneMapping = NoToneMapping;
     this.renderer.outputColorSpace = ColorManagement.workingColorSpace;
     try {
-      this.atmosphere.renderLuts();
+      atmosphere.renderLuts();
       this.computeScheduler.render();
       this.renderWaterSimulation?.();
       this.scenePass.render();
@@ -276,7 +270,7 @@ export class FramePipeline extends RenderPipeline {
     this.waterPass.dispose();
     this.vsmPass.dispose();
     this.scenePass.dispose();
-    this.atmosphere.dispose();
+    atmosphere.dispose();
     super.dispose();
   }
 }

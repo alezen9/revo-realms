@@ -1,9 +1,9 @@
-import type {
-  BindingParams,
-  FolderApi,
-  FolderParams,
+import {
   Pane,
-  TpChangeEvent,
+  type BindingParams,
+  type FolderApi,
+  type FolderParams,
+  type TpChangeEvent,
 } from "tweakpane";
 import { TOOLING_FLAGS } from "./toolingFlags";
 
@@ -59,7 +59,14 @@ export class DebugPanel {
   readonly landmarks: DebugFolder;
   readonly player: DebugFolder;
 
-  private constructor(private readonly pane?: Pane) {
+  private readonly pane?: Pane;
+
+  constructor() {
+    const pane = TOOLING_FLAGS.debug
+      ? new Pane({ title: "Revo Realms" })
+      : undefined;
+    pane?.element.parentElement?.classList.add("debug-panel");
+    this.pane = pane;
     const disabled = new DeadFolder();
     const tab = pane?.addTab({
       pages: TABS.map(({ icon }) => ({ title: icon })),
@@ -75,16 +82,9 @@ export class DebugPanel {
     this.player = pages[5] ?? disabled;
   }
 
-  static async create() {
-    if (!TOOLING_FLAGS.debug) return new DebugPanel();
-    const { Pane } = await import("tweakpane");
-    const pane = new Pane({ title: "Revo Realms" });
-    const { parentElement } = pane.element;
-    if (parentElement) parentElement.classList.add("debug-panel");
-    return new DebugPanel(pane);
-  }
-
   dispose() {
     this.pane?.dispose();
   }
 }
+
+export const debugPanel = new DebugPanel();

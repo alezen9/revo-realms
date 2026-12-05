@@ -1,13 +1,11 @@
-import type { EventBus } from "./EventBus";
+import { eventBus } from "./EventBus";
 
 export class Input {
   private keysPressed = new Set<string>();
   private keyDownListeners = new Map<string, VoidFunction>();
   private hasJumpPress = false;
-  private eventBus: EventBus;
 
-  constructor(eventBus: EventBus) {
-    this.eventBus = eventBus;
+  constructor() {
     window.addEventListener("keydown", this.onWindowKeyDown);
     window.addEventListener("keyup", this.onWindowKeyUp);
     window.addEventListener("wheel", this.onWindowWheel, { passive: true });
@@ -63,7 +61,7 @@ export class Input {
     const isScrollingUp = event.deltaY > 0;
     const isMostlyVertical = Math.abs(event.deltaY) > Math.abs(event.deltaX);
     if (!isScrollingUp || !isMostlyVertical) return;
-    this.eventBus.emit("swipe-up");
+    eventBus.emit("swipe-up");
   };
 
   private onWindowBlur = () => {
@@ -79,3 +77,5 @@ export class Input {
     this.keyDownListeners.clear();
   }
 }
+
+export const input = new Input();

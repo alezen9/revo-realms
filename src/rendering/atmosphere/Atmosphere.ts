@@ -8,7 +8,6 @@ import {
   SphereGeometry,
   Vector2,
   Vector3,
-  type Texture,
 } from "three";
 import {
   cameraPosition,
@@ -23,10 +22,10 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { NodeMaterial, type Node, type WebGPURenderer } from "three/webgpu";
-import type { DebugPanel } from "../../tooling/debug/DebugPanel";
-import type { EventBus } from "../../app/EventBus";
-import type { Stage } from "../scene/Stage";
+import { NodeMaterial, type Node } from "three/webgpu";
+import { stage } from "../scene/Stage";
+import { graphics } from "../Graphics";
+import { assets } from "../../assets/Assets";
 import { TimeOfDay } from "../../app/TimeOfDay";
 import {
   addAtmosphereExposureBindings,
@@ -72,8 +71,8 @@ export class Atmosphere {
   private readonly horizonFogColor = uniform(this.lightingState.fogColor);
   private readonly sunlight = new DirectionalLight();
   private readonly hemisphere = new HemisphereLight();
-  private readonly fog: SceneFog;
-  private readonly sky: Mesh<SphereGeometry, NodeMaterial>;
+  private fog!: SceneFog;
+  private sky!: Mesh<SphereGeometry, NodeMaterial>;
   private readonly moon = uniform(new Vector3(0, -1, 0));
   private readonly transmittance = new TransmittanceLut();
   private readonly multipleScattering = new MultipleScatteringLut(
@@ -83,7 +82,7 @@ export class Atmosphere {
     this.transmittance,
     this.multipleScattering,
   );
-  private readonly clouds: CloudLayer;
+  private clouds!: CloudLayer;
   private readonly exposureSettings = { compensation: 0, current: 2 };
   private exposureStops = 1;
   private baselineExposureStops = 1;
@@ -92,28 +91,15 @@ export class Atmosphere {
   private clockEditRevision = 0;
   private hasRenderedStaticLuts = false;
 
-  constructor(
-    private readonly renderer: WebGPURenderer,
-    noiseAtlas: Texture,
-    stage: Stage,
-    debugPanel: DebugPanel | undefined,
-    eventBus: EventBus,
-  ) {
+  init() {
     stage.mainScene.add(this.sunlight, this.hemisphere);
-    this.fog = new SceneFog(stage, eventBus);
-    this.clouds = new CloudLayer(noiseAtlas, debugPanel);
-    if (debugPanel) {
-      this.refreshTimeControl = addAtmosphereTimeBindings(
-        debugPanel,
-        this.clock,
-        this.syncSunFromClock,
-      );
-      addAtmosphereExposureBindings(
-        debugPanel,
-        this.exposureSettings,
-        this.snapExposure,
-      );
-    }
+    this.fog = new SceneFog();
+    this.clouds = new CloudLayer(assets.resources.noiseAtlas);
+    this.refreshTimeControl = addAtmosphereTimeBindings(
+      this.clock,
+      this.syncSunFromClock,
+    );
+    addAtmosphereExposureBindings(this.exposureSettings, this.snapExposure);
     this.sky = this.createSky();
     stage.mainScene.add(this.sky);
     this.update(0);
@@ -136,7 +122,7 @@ export class Atmosphere {
     material.allowOverride = false;
     material.fog = false;
     material.vertexNode = clip.setZ(
-      this.renderer.reversedDepthBuffer ? 0 : clip.w,
+      graphics.renderer.reversedDepthBuffer ? 0 : clip.w,
     );
     material.colorNode = vec4(
       this.sampleBackground(cameraPosition, positionLocal),
@@ -244,12 +230,12 @@ export class Atmosphere {
 
   renderLuts() {
     if (!this.hasRenderedStaticLuts) {
-      this.transmittance.render(this.renderer);
-      this.multipleScattering.render(this.renderer);
+      this.transmittance.render(graphics.renderer);
+      this.multipleScattering.render(graphics.renderer);
       this.hasRenderedStaticLuts = true;
     }
 
-    this.skyView.render(this.renderer);
+    this.skyView.render(graphics.renderer);
   }
 
   readonly ambientLight = Fn<[skyWeight: Node<"float">], Node<"vec3">>(
@@ -336,3 +322,5 @@ export class Atmosphere {
     return mix(background, cloud.rgb, cloud.a);
   });
 }
+
+export const atmosphere = new Atmosphere();

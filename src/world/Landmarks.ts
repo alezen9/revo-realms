@@ -31,3 +31,5 @@ export class Landmarks {
     return this.landmarks.get(id);
   }
 }
+
+export const landmarks = new Landmarks();

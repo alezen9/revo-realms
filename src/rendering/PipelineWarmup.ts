@@ -1,6 +1,6 @@
 import { Object3D } from "three";
-import type { Graphics } from "./Graphics";
-import type { Stage } from "./scene/Stage";
+import { graphics } from "./Graphics";
+import { stage } from "./scene/Stage";
 
 type StartupPrewarmResult = {
   completed: boolean;
@@ -18,27 +18,20 @@ type PrewarmTask = {
 };
 
 export class PipelineWarmup {
-  private graphics: Graphics;
-  private stage: Stage;
   private tasks: PrewarmTask[] = [];
   private frustumCullStates: FrustumCullState[] = [];
-
-  constructor(graphics: Graphics, stage: Stage) {
-    this.graphics = graphics;
-    this.stage = stage;
-  }
 
   registerTask(task: PrewarmTask) {
     this.tasks.push(task);
   }
 
   async runStartupPrewarmAsync(): Promise<StartupPrewarmResult> {
-    await this.graphics.prepareComputeTasks();
+    await graphics.prepareComputeTasks();
     this.disableFrustumCulling();
     try {
       for (const task of this.tasks) await task.prepare();
-      await this.graphics.compileScenesOnceAsync();
-      this.graphics.render();
+      await graphics.compileScenesOnceAsync();
+      graphics.render();
       return { completed: true };
     } catch (error) {
       return { completed: false, error };
@@ -49,7 +42,7 @@ export class PipelineWarmup {
 
   private disableFrustumCulling() {
     this.frustumCullStates = [];
-    for (const scene of this.stage.scenes)
+    for (const scene of stage.scenes)
       scene.traverse((object) => {
         this.frustumCullStates.push({
           object,
@@ -65,3 +58,5 @@ export class PipelineWarmup {
       object.frustumCulled = frustumCulled;
   }
 }
+
+export const pipelineWarmup = new PipelineWarmup();

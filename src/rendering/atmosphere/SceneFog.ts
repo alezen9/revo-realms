@@ -1,7 +1,7 @@
 import { Color } from "three";
 import { densityFogFactor, float, fog, uniform } from "three/tsl";
-import type { EventBus } from "../../app/EventBus";
-import type { Stage } from "../scene/Stage";
+import { eventBus } from "../../app/EventBus";
+import { stage } from "../scene/Stage";
 
 const PLAYER_FOG_DENSITY = 0.007;
 
@@ -13,10 +13,7 @@ export class SceneFog {
   readonly transmittance = float(1).sub(this.factor);
   private readonly offCameraChange: VoidFunction;
 
-  constructor(
-    private readonly stage: Stage,
-    eventBus: EventBus,
-  ) {
+  constructor() {
     this.syncVisibility();
     this.offCameraChange = eventBus.on(
       "engine-camera-change",
@@ -30,12 +27,12 @@ export class SceneFog {
 
   dispose() {
     this.offCameraChange();
-    const { mainScene } = this.stage;
+    const { mainScene } = stage;
     if (mainScene.fogNode === this.node) mainScene.fogNode = null;
   }
 
   private syncVisibility = () => {
-    const { mainScene, renderCamera, playerCamera } = this.stage;
+    const { mainScene, renderCamera, playerCamera } = stage;
     const isPlayerCamera = renderCamera === playerCamera;
     this.density.value = isPlayerCamera ? PLAYER_FOG_DENSITY : 0;
     mainScene.fogNode = isPlayerCamera ? this.node : null;

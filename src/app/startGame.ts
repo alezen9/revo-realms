@@ -1,58 +1,30 @@
 import { Game } from "./Game";
 import { Realm } from "../world/Realm";
 import { Player } from "../world/player/Player";
-import { Assets } from "../assets/Assets";
-import { Atmosphere } from "../rendering/atmosphere/Atmosphere";
-import { Sound } from "../audio/Sound";
-import { PhysicsDebug } from "../tooling/debug/PhysicsDebug";
-import { DebugPanel } from "../tooling/debug/DebugPanel";
-import { TOOLING_FLAGS } from "../tooling/debug/toolingFlags";
-import { EventBus } from "./EventBus";
-import { Input } from "./Input";
-import { PerformanceMonitor } from "../tooling/monitoring/PerformanceMonitor";
-import { Physics } from "../physics/Physics";
-import { Graphics } from "../rendering/Graphics";
-import { PipelineWarmup } from "../rendering/PipelineWarmup";
-import { DebugCameraControls } from "../tooling/debug/DebugCameraControls";
-import { Stage } from "../rendering/scene/Stage";
-import { FrameScheduler } from "./FrameScheduler";
-import { GameClock } from "./GameClock";
-import { PhysicsScheduler } from "../physics/PhysicsScheduler";
-import { Landmarks } from "../world/Landmarks";
-import { Wind } from "../world/Wind";
+import { assets } from "../assets/Assets";
+import { atmosphere } from "../rendering/atmosphere/Atmosphere";
+import { sound } from "../audio/Sound";
+import { physicsDebug } from "../tooling/debug/PhysicsDebug";
+import { debugPanel } from "../tooling/debug/DebugPanel";
+import { eventBus } from "./EventBus";
+import { input } from "./Input";
+import { performanceMonitor } from "../tooling/monitoring/PerformanceMonitor";
+import { physics } from "../physics/Physics";
+import { graphics } from "../rendering/Graphics";
+import { pipelineWarmup } from "../rendering/PipelineWarmup";
+import { debugCamera } from "../tooling/debug/DebugCameraControls";
+import { stage } from "../rendering/scene/Stage";
+import { frameScheduler } from "./FrameScheduler";
+import { gameClock } from "./GameClock";
+import { physicsScheduler } from "../physics/PhysicsScheduler";
+import { landmarks } from "../world/Landmarks";
+import { wind } from "../world/Wind";
 import { mountUi } from "../ui/mountUi";
 
 export const startGame = async () => {
-  const eventBus = new EventBus();
-  const debugPanel = await DebugPanel.create();
-  const stage = new Stage();
-  const graphics = new Graphics(stage, debugPanel, eventBus);
-  const pipelineWarmup = new PipelineWarmup(graphics, stage);
-  const assets = new Assets(eventBus);
-  const sound = new Sound(stage, eventBus);
-  const input = new Input(eventBus);
-  const physicsWorld = new Physics();
-  physicsWorld.onContact = sound.onContact;
-  const physicsDebug = TOOLING_FLAGS.debug
-    ? new PhysicsDebug(physicsWorld, stage, debugPanel)
-    : undefined;
-  const physicsScheduler = new PhysicsScheduler();
-  const gameClock = new GameClock(eventBus, input, debugPanel);
-  const frameScheduler = new FrameScheduler();
-  const performanceMonitor = new PerformanceMonitor(
-    eventBus,
-    graphics,
-    frameScheduler,
-    physicsScheduler,
-    gameClock,
-  );
-  const landmarks = new Landmarks();
-  const wind = new Wind(eventBus, landmarks);
-
   const unmountUi = mountUi({ eventBus, gameClock, landmarks, sound, wind });
   let game: Game | undefined;
   let realm: Realm | undefined;
-  let debugCamera: DebugCameraControls | undefined;
   let isDisposed = false;
   eventBus.on("engine-device-lost", () => game?.stop());
   import.meta.hot?.dispose(() => {
@@ -70,7 +42,7 @@ export const startGame = async () => {
     graphics.dispose();
     assets.dispose();
     debugPanel.dispose();
-    physicsWorld.dispose();
+    physics.dispose();
     unmountUi();
     eventBus.removeAllListeners();
   });
@@ -88,35 +60,17 @@ export const startGame = async () => {
       return;
     }
 
-    if (TOOLING_FLAGS.debug)
-      debugCamera = new DebugCameraControls(
-        stage,
-        graphics.canvas,
-        eventBus,
-        debugPanel,
-      );
     await performanceMonitor.initAsync();
     if (isDisposed) return;
     eventBus.emit("engine-loading-core-progress", 25);
-    await Promise.all([physicsWorld.initAsync(), assets.initAsync(graphics)]);
+    await Promise.all([physics.initAsync(), assets.initAsync()]);
     if (isDisposed) {
-      physicsWorld.dispose();
+      physics.dispose();
       return;
     }
 
-    const atmosphere = new Atmosphere(
-      graphics.renderer,
-      assets.resources.noiseAtlas,
-      stage,
-      debugPanel,
-      eventBus,
-    );
-    graphics.initFramePipeline(
-      assets.resources.heightfield.shadowBounds,
-      atmosphere,
-      assets.resources.noiseAtlas,
-    );
-    performanceMonitor.setShadowPageStats(graphics.vsmPass.stats);
+    atmosphere.init();
+    graphics.initFramePipeline();
     eventBus.emit("engine-loading-core-progress", 75);
     sound
       .initAsync()
@@ -126,7 +80,7 @@ export const startGame = async () => {
       assets,
       stage,
       graphics,
-      physicsWorld,
+      physicsWorld: physics,
       input,
       debugPanel,
     });
@@ -137,7 +91,7 @@ export const startGame = async () => {
         wind,
         stage,
         debugPanel,
-        physicsWorld,
+        physicsWorld: physics,
         eventBus,
         pipelineWarmup,
         landmarks,
@@ -149,7 +103,7 @@ export const startGame = async () => {
     game = new Game({
       debugPanel,
       performanceMonitor,
-      physicsWorld,
+      physicsWorld: physics,
       physicsScheduler,
       graphics,
       eventBus,

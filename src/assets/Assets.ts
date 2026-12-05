@@ -20,8 +20,8 @@ import {
   type ExternalResources,
   type ResourceName,
 } from "./manifest";
-import { type Graphics } from "../rendering/Graphics";
-import type { EventBus } from "../app/EventBus";
+import { graphics } from "../rendering/Graphics";
+import { eventBus } from "../app/EventBus";
 import { decodeHeightfield } from "../world/terrain/heightfield";
 
 type InternalResources = {
@@ -68,13 +68,11 @@ export class Assets {
   private dracoLoader = new DRACOLoader();
   private gltfLoader = new GLTFLoader();
   private ktx2Loader = new KTX2Loader();
-  private eventBus: EventBus;
   private completeResources?: ExternalResources & InternalResources;
   private initialization?: Promise<void>;
   private isDisposed = false;
 
-  constructor(eventBus: EventBus) {
-    this.eventBus = eventBus;
+  constructor() {
     this.dracoLoader.setDecoderPath(DRACO_GLTF_CONFIG);
     this.gltfLoader.setDRACOLoader(this.dracoLoader);
   }
@@ -145,7 +143,7 @@ export class Assets {
     }
   }
 
-  initAsync(graphics: Graphics) {
+  initAsync() {
     this.ktx2Loader.detectSupport(graphics.renderer);
     this.initialization ??= this.loadAll();
     return this.initialization;
@@ -158,7 +156,7 @@ export class Assets {
       manifest.map(async (resource) => {
         resources[resource.name] = await this.loadWithRetries(resource);
         const progress = Math.ceil((++loadedCount / manifest.length) * 100);
-        this.eventBus.emit("engine-loading-resources-progress", progress);
+        eventBus.emit("engine-loading-resources-progress", progress);
       }),
     );
 
@@ -192,3 +190,5 @@ export class Assets {
     });
   }
 }
+
+export const assets = new Assets();

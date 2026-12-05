@@ -2,9 +2,10 @@ import { QueryFilterFlags } from "@dimforge/rapier3d";
 import { LineSegments2 } from "three/examples/jsm/lines/webgpu/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/Addons.js";
 import { Line2NodeMaterial } from "three/webgpu";
-import type { Physics } from "../../physics/Physics";
-import type { Stage } from "../../rendering/scene/Stage";
-import type { DebugPanel } from "./DebugPanel";
+import { physics } from "../../physics/Physics";
+import { stage } from "../../rendering/scene/Stage";
+import { debugPanel } from "./DebugPanel";
+import { TOOLING_FLAGS } from "./toolingFlags";
 
 export class PhysicsDebug {
   private fixedRevision = -1;
@@ -13,15 +14,11 @@ export class PhysicsDebug {
   private dynamicDebugGeometry?: LineSegmentsGeometry;
   private debug = { enabled: false };
 
-  constructor(
-    private readonly physics: Physics,
-    private readonly stage: Stage,
-    panel: DebugPanel,
-  ) {
-    this.setupDebug(panel);
+  constructor() {
+    this.setupDebug();
   }
 
-  private setupDebug(debugPanel: DebugPanel) {
+  private setupDebug() {
     const folder = debugPanel.engine.addFolder({
       title: "Physics",
       expanded: false,
@@ -50,22 +47,22 @@ export class PhysicsDebug {
   }
 
   private createFixedDebugMesh() {
-    if (this.fixedRevision === this.physics.colliderRevision) return;
-    this.fixedRevision = this.physics.colliderRevision;
+    if (this.fixedRevision === physics.colliderRevision) return;
+    this.fixedRevision = physics.colliderRevision;
     this.disposeMesh(this.fixedDebugMesh);
     this.fixedDebugMesh = undefined;
 
-    const vertices = this.physics.debugVertices(QueryFilterFlags.ONLY_FIXED);
+    const vertices = physics.debugVertices(QueryFilterFlags.ONLY_FIXED);
     if (!vertices.length) return;
 
     const { debugMesh } = this.createDebugMesh(vertices);
     this.fixedDebugMesh = debugMesh;
     debugMesh.visible = this.debug.enabled;
-    this.stage.mainScene.add(debugMesh);
+    stage.mainScene.add(debugMesh);
   }
 
   private updateDynamicDebugMesh() {
-    const vertices = this.physics.debugVertices(QueryFilterFlags.EXCLUDE_FIXED);
+    const vertices = physics.debugVertices(QueryFilterFlags.EXCLUDE_FIXED);
     if (!vertices.length) {
       if (this.dynamicDebugMesh) this.dynamicDebugMesh.visible = false;
       return;
@@ -76,7 +73,7 @@ export class PhysicsDebug {
       this.dynamicDebugMesh = debugMesh;
       this.dynamicDebugGeometry = geometry;
       debugMesh.visible = this.debug.enabled;
-      this.stage.mainScene.add(debugMesh);
+      stage.mainScene.add(debugMesh);
       return;
     }
 
@@ -114,3 +111,7 @@ export class PhysicsDebug {
     this.disposeMesh(this.dynamicDebugMesh);
   }
 }
+
+export const physicsDebug = TOOLING_FLAGS.debug
+  ? new PhysicsDebug()
+  : undefined;

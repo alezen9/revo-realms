@@ -21,3 +21,5 @@ export class PhysicsScheduler {
     if (this.accumulator > this.fixedDelta) this.accumulator = this.fixedDelta;
   }
 }
+
+export const physicsScheduler = new PhysicsScheduler();

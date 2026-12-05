@@ -1,25 +1,17 @@
 import { CameraHelper, MOUSE, type PerspectiveCamera } from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
-import type { DebugPanel } from "./DebugPanel";
-import type { EventBus } from "../../app/EventBus";
-import type { Stage } from "../../rendering/scene/Stage";
+import { debugPanel } from "./DebugPanel";
+import { eventBus } from "../../app/EventBus";
+import { stage } from "../../rendering/scene/Stage";
+import { graphics } from "../../rendering/Graphics";
+import { TOOLING_FLAGS } from "./toolingFlags";
 
 export class DebugCameraControls {
-  private stage: Stage;
-  private eventBus: EventBus;
   private cameraHelper: CameraHelper;
   private orbitCamera: PerspectiveCamera;
   private controls: MapControls;
 
-  constructor(
-    stage: Stage,
-    canvas: HTMLCanvasElement,
-    eventBus: EventBus,
-    debugPanel: DebugPanel,
-  ) {
-    this.stage = stage;
-    this.eventBus = eventBus;
-
+  constructor() {
     this.cameraHelper = new CameraHelper(stage.playerCamera);
     this.cameraHelper.visible = false;
     stage.mainScene.add(this.cameraHelper);
@@ -28,7 +20,7 @@ export class DebugCameraControls {
     this.orbitCamera.near = 0.01;
     this.orbitCamera.far = 5000;
 
-    const controls = new MapControls(this.orbitCamera, canvas);
+    const controls = new MapControls(this.orbitCamera, graphics.canvas);
     controls.screenSpacePanning = true;
     controls.enableDamping = true;
     controls.dampingFactor = 0.05;
@@ -46,7 +38,7 @@ export class DebugCameraControls {
     controls.enabled = false;
     this.controls = controls;
 
-    this.debug(debugPanel);
+    this.debug();
   }
 
   update() {
@@ -66,20 +58,20 @@ export class DebugCameraControls {
   }
 
   private onPlayerCameraChange = () => {
-    this.stage.playerCamera.updateProjectionMatrix();
+    stage.playerCamera.updateProjectionMatrix();
     this.cameraHelper.update();
   };
 
   private onOrbitToggle = (isOrbitEnabled: boolean) => {
-    this.stage.renderCamera = this.stage.playerCamera;
-    if (isOrbitEnabled) this.stage.renderCamera = this.orbitCamera;
+    stage.renderCamera = stage.playerCamera;
+    if (isOrbitEnabled) stage.renderCamera = this.orbitCamera;
     this.cameraHelper.visible = isOrbitEnabled;
-    this.eventBus.emit("engine-camera-change");
+    eventBus.emit("engine-camera-change");
   };
 
-  private debug(debugPanel: DebugPanel) {
+  private debug() {
     const { controls } = this;
-    const { playerCamera } = this.stage;
+    const { playerCamera } = stage;
     const folder = debugPanel.engine.addFolder({
       title: "Cameras",
       expanded: false,
@@ -135,3 +127,7 @@ export class DebugCameraControls {
     });
   }
 }
+
+export const debugCamera = TOOLING_FLAGS.debug
+  ? new DebugCameraControls()
+  : undefined;

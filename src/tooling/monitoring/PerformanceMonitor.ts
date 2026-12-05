@@ -1,17 +1,16 @@
 import type { Agrimensor, PassKind } from "agrimensor";
-import type { FrameScheduler } from "../../app/FrameScheduler";
-import type { PhysicsScheduler } from "../../physics/PhysicsScheduler";
-import type { GameClock } from "../../app/GameClock";
-import type { EventBus } from "../../app/EventBus";
+import { frameScheduler } from "../../app/FrameScheduler";
+import { physicsScheduler } from "../../physics/PhysicsScheduler";
+import { gameClock } from "../../app/GameClock";
+import { eventBus } from "../../app/EventBus";
 import type {
   DeviceGpuPassMetrics,
   DeviceGpuMetrics,
   DeviceMetrics,
   GrassMonitoringStats,
   MonitoringSnapshot,
-  ShadowPageStats,
 } from "./monitoringTypes";
-import { type Graphics } from "../../rendering/Graphics";
+import { graphics } from "../../rendering/Graphics";
 import { ThreeMonitoringAdapter } from "./ThreeMonitoringAdapter";
 import { TOOLING_FLAGS } from "../debug/toolingFlags";
 
@@ -66,11 +65,6 @@ const createAccumulator = (): DeviceAccumulator => ({
 });
 
 export class PerformanceMonitor {
-  private eventBus: EventBus;
-  private graphics: Graphics;
-  private frameScheduler: FrameScheduler;
-  private physicsScheduler: PhysicsScheduler;
-  private gameClock: GameClock;
   private agrimensor?: Agrimensor;
   private lastSnapshotUpdate = performance.now();
   private lastRenderSampleTime = 0;
@@ -87,26 +81,14 @@ export class PerformanceMonitor {
   private lastSceneTriangles = 0;
   private grassProvider?: GrassProvider;
   private grassStats: GrassMonitoringStats | null = null;
-  private shadowPageStats?: ShadowPageStats;
   private isGrassPending = false;
   private threeAdapter?: ThreeMonitoringAdapter;
   private snapshotInterval?: ReturnType<typeof window.setInterval>;
   private isDisposed = false;
   readonly isEnabled = TOOLING_FLAGS.monitoring;
 
-  constructor(
-    eventBus: EventBus,
-    graphics: Graphics,
-    frameScheduler: FrameScheduler,
-    physicsScheduler: PhysicsScheduler,
-    gameClock: GameClock,
-  ) {
-    this.eventBus = eventBus;
-    this.graphics = graphics;
-    this.frameScheduler = frameScheduler;
-    this.physicsScheduler = physicsScheduler;
-    this.gameClock = gameClock;
-    this.eventBus.on("engine-device-lost", this.dispose);
+  constructor() {
+    eventBus.on("engine-device-lost", this.dispose);
     import.meta.hot?.dispose(this.dispose);
   }
 
@@ -114,15 +96,11 @@ export class PerformanceMonitor {
     this.grassProvider = provider;
   }
 
-  setShadowPageStats(stats: ShadowPageStats) {
-    this.shadowPageStats = stats;
-  }
-
   samplePhysics() {
     if (!this.isEnabled) return;
 
-    const { pendingSteps, alpha, fixedDelta } = this.physicsScheduler;
-    const { discardedDelta } = this.gameClock;
+    const { pendingSteps, alpha, fixedDelta } = physicsScheduler;
+    const { discardedDelta } = gameClock;
     const remainderDelta = alpha * fixedDelta;
     const steps = pendingSteps;
     this.physicsStepCount += steps;
@@ -135,7 +113,7 @@ export class PerformanceMonitor {
   async initAsync() {
     if (!this.isEnabled) return;
 
-    const { renderer } = this.graphics;
+    const { renderer } = graphics;
     const { backend } = renderer;
     const device = "device" in backend && backend.device;
     if (!(device instanceof GPUDevice)) {
@@ -169,7 +147,7 @@ export class PerformanceMonitor {
     agrimensor.beginRenderFrame();
     this.frameCount++;
 
-    const budgetMs = 1000 / this.frameScheduler.effectiveFps;
+    const budgetMs = 1000 / frameScheduler.effectiveFps;
     if (this.lastRenderSampleTime > 0) {
       const frameIntervalMs = renderTimestamp - this.lastRenderSampleTime;
       const elapsedRefreshPeriods = Math.max(
@@ -342,14 +320,13 @@ export class PerformanceMonitor {
       return;
     }
 
-    const { effectiveFps, refreshHz } = this.frameScheduler;
+    const { effectiveFps, refreshHz } = frameScheduler;
     const grass = this.grassStats;
-    const { canvas, renderer } = this.graphics;
+    const { canvas, renderer } = graphics;
     let sceneTriangles = this.lastSceneTriangles;
     if (grass)
       sceneTriangles += grass.renderedTriangles - grass.allocatedTriangles;
-    let shadowPages: ShadowPageStats | null = null;
-    if (this.shadowPageStats) shadowPages = { ...this.shadowPageStats };
+    const shadowPages = { ...graphics.vsmPass.stats };
 
     const snapshot: MonitoringSnapshot = {
       fps: {
@@ -378,7 +355,7 @@ export class PerformanceMonitor {
       device: this.buildDeviceMetrics(),
     };
 
-    this.eventBus.emit("engine-monitoring-update", snapshot);
+    eventBus.emit("engine-monitoring-update", snapshot);
     this.lastSnapshotUpdate = now;
     this.frameCount = 0;
     this.missedFrames = 0;
@@ -399,3 +376,5 @@ export class PerformanceMonitor {
     if (agrimensor) agrimensor.destroy();
   };
 }
+
+export const performanceMonitor = new PerformanceMonitor();

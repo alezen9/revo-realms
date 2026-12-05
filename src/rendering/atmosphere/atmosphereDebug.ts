@@ -1,6 +1,6 @@
 import { Vector2 } from "three";
 import type { TpChangeEvent } from "tweakpane";
-import type { DebugBinding, DebugPanel } from "../../tooling/debug/DebugPanel";
+import { debugPanel, type DebugBinding } from "../../tooling/debug/DebugPanel";
 import { TOOLING_FLAGS } from "../../tooling/debug/toolingFlags";
 import { HOURS_PER_DAY, type TimeOfDay } from "../../app/TimeOfDay";
 
@@ -26,7 +26,7 @@ class TimeDial {
   private isRefreshing = false;
   private isScrubbing = false;
 
-  constructor(debugPanel: DebugPanel, clock: TimeOfDay, sync: VoidFunction) {
+  constructor(clock: TimeOfDay, sync: VoidFunction) {
     this.clock = clock;
     this.sync = sync;
     this.minute = Math.floor(clock.hour * MINUTES_PER_HOUR);
@@ -84,16 +84,11 @@ class TimeDial {
 }
 
 export const addAtmosphereTimeBindings = (
-  debugPanel: DebugPanel,
   clock: TimeOfDay,
   sync: VoidFunction,
-) =>
-  TOOLING_FLAGS.debug
-    ? new TimeDial(debugPanel, clock, sync).refresh
-    : ignoreRefresh;
+) => (TOOLING_FLAGS.debug ? new TimeDial(clock, sync).refresh : ignoreRefresh);
 
 export const addAtmosphereExposureBindings = (
-  debugPanel: DebugPanel,
   exposure: { compensation: number; current: number },
   onChange: VoidFunction,
 ) => {

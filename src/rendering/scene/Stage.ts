@@ -68,3 +68,5 @@ export class Stage {
     return this.frustum.intersectsSphere(object);
   }
 }
+
+export const stage = new Stage();

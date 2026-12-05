@@ -1,12 +1,10 @@
 import { type ComputeNode, WebGPUBackend, WebGPURenderer } from "three/webgpu";
 import { MeshoptClusterizer } from "meshoptimizer/clusterizer";
-import { SkinnedMesh, type Box3, type Mesh, type Texture } from "three";
+import { SkinnedMesh, type Mesh } from "three";
 import { float, texture } from "three/tsl";
 import { FramePipeline } from "./FramePipeline";
-import type { Atmosphere } from "./atmosphere/Atmosphere";
-import { type DebugPanel } from "../tooling/debug/DebugPanel";
-import { type EventBus } from "../app/EventBus";
-import type { Stage } from "./scene/Stage";
+import { atmosphere } from "./atmosphere/Atmosphere";
+import { eventBus } from "../app/EventBus";
 import { ComputeTask } from "./gpu/ComputeTask";
 import {
   ComputeScheduler,
@@ -18,7 +16,6 @@ import type { Rain } from "../world/rain/Rain";
 import type { VSMCasterOptions } from "./vsm/casters/VSMCasters";
 import { RevoLambertMaterial } from "./materials/RevoLambertMaterial";
 import { RevoStandardMaterial } from "./materials/RevoStandardMaterial";
-import { TOOLING_FLAGS } from "../tooling/debug/toolingFlags";
 
 type CreateComputeTaskOptions = {
   label: string;
@@ -68,9 +65,6 @@ export const rendererConfig = {
 export class Graphics {
   renderer: WebGPURenderer;
   canvas: HTMLCanvasElement;
-  private stage: Stage;
-  private debugPanel: DebugPanel;
-  private eventBus: EventBus;
   private framePipeline!: FramePipeline;
   private sizes?: Sizes;
   private readonly onRendererDeviceLost: WebGPURenderer["onDeviceLost"];
@@ -78,10 +72,7 @@ export class Graphics {
   private readonly computeScheduler: ComputeScheduler;
   private isDisposed = false;
 
-  constructor(stage: Stage, debugPanel: DebugPanel, eventBus: EventBus) {
-    this.stage = stage;
-    this.debugPanel = debugPanel;
-    this.eventBus = eventBus;
+  constructor() {
     const canvas = document.createElement("canvas");
     canvas.classList.add("revo-realms");
     document.body.appendChild(canvas);
@@ -102,13 +93,10 @@ export class Graphics {
     this.onRendererDeviceLost = renderer.onDeviceLost.bind(renderer);
     renderer.onDeviceLost = this.onDeviceLost;
 
-    this.offResize = this.eventBus.on(
-      "engine-render-target-resize",
-      (sizes) => {
-        this.sizes = sizes;
-        this.applyResolution();
-      },
-    );
+    this.offResize = eventBus.on("engine-render-target-resize", (sizes) => {
+      this.sizes = sizes;
+      this.applyResolution();
+    });
   }
 
   applyResolution() {
@@ -126,19 +114,9 @@ export class Graphics {
     return this.renderer.backend instanceof WebGPUBackend;
   }
 
-  initFramePipeline(
-    terrainBounds: Box3,
-    atmosphere: Atmosphere,
-    noiseAtlas: Texture,
-  ) {
+  initFramePipeline() {
     this.framePipeline = new FramePipeline(
       this.renderer,
-      this.stage,
-      this.eventBus,
-      TOOLING_FLAGS.debug ? this.debugPanel : undefined,
-      terrainBounds,
-      atmosphere,
-      noiseAtlas,
       this.computeScheduler,
     );
   }
@@ -160,7 +138,7 @@ export class Graphics {
   }
 
   get atmosphere() {
-    return this.framePipeline.atmosphere;
+    return atmosphere;
   }
 
   compileScenesOnceAsync() {
@@ -237,6 +215,8 @@ export class Graphics {
 
   private onDeviceLost: WebGPURenderer["onDeviceLost"] = (info) => {
     this.onRendererDeviceLost(info);
-    this.eventBus.emit("engine-device-lost");
+    eventBus.emit("engine-device-lost");
   };
 }
+
+export const graphics = new Graphics();

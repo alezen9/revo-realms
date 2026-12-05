@@ -11,12 +11,7 @@ import {
 import type { Vector3, Object3D, Quaternion } from "three";
 import { FIXED_DELTA } from "./PhysicsScheduler";
 import { BodyPose } from "./BodyPoses";
-
-type ContactListener = (
-  first: Collider,
-  second: Collider,
-  hasStarted: boolean,
-) => void;
+import { sound } from "../audio/Sound";
 
 type RaycastOptions = {
   flags?: QueryFilterFlags;
@@ -30,7 +25,6 @@ export class Physics {
   private readonly poses = new Map<RigidBody, BodyPose>();
   private colliderVersion = 0;
   private isDisposed = false;
-  onContact?: ContactListener;
 
   async initAsync() {
     await import("@dimforge/rapier3d");
@@ -116,7 +110,7 @@ export class Physics {
   ) => {
     const first = this.world.getCollider(firstHandle);
     const second = this.world.getCollider(secondHandle);
-    if (first && second) this.onContact?.(first, second, hasStarted);
+    if (first && second) sound.onContact(first, second, hasStarted);
   };
 
   step() {
@@ -125,8 +119,7 @@ export class Physics {
   }
 
   flush() {
-    if (this.onContact)
-      this.eventQueue.drainCollisionEvents(this.onCollisionEvent);
+    this.eventQueue.drainCollisionEvents(this.onCollisionEvent);
   }
 
   dispose() {
@@ -137,3 +130,5 @@ export class Physics {
     this.world?.free();
   }
 }
+
+export const physics = new Physics();

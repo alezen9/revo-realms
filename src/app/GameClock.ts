@@ -1,7 +1,7 @@
 import { Timer } from "three";
-import type { DebugPanel } from "../tooling/debug/DebugPanel";
-import type { EventBus } from "./EventBus";
-import type { Input } from "./Input";
+import { debugPanel } from "../tooling/debug/DebugPanel";
+import { eventBus } from "./EventBus";
+import { input } from "./Input";
 import { GameTime, gameDeltaTime } from "./gameTime";
 import { MAX_CATCH_UP_SECONDS } from "../physics/PhysicsScheduler";
 
@@ -12,7 +12,6 @@ type TimeState = {
 };
 
 export class GameClock {
-  private eventBus: EventBus;
   private timer = new Timer();
   private state: TimeState = {
     isPaused: false,
@@ -27,13 +26,12 @@ export class GameClock {
   delta = 0;
   discardedDelta = 0;
 
-  constructor(eventBus: EventBus, input: Input, debugPanel: DebugPanel) {
-    this.eventBus = eventBus;
+  constructor() {
     this.removePauseControl = input.onKeyDown("KeyP", () => this.togglePause());
     this.removeSlowMotionControl = input.onKeyDown("KeyT", () =>
       this.toggleSlowMotion(),
     );
-    this.setupDebug(debugPanel);
+    this.setupDebug();
     this.emitInitialState();
   }
 
@@ -118,17 +116,17 @@ export class GameClock {
 
     if (this.lastSlowMoState !== this.state.isSlowMotion) {
       this.lastSlowMoState = this.state.isSlowMotion;
-      this.eventBus.emit("engine-slowmo-change", this.state.isSlowMotion);
+      eventBus.emit("engine-slowmo-change", this.state.isSlowMotion);
     }
   }
 
   private emitInitialState() {
     this.timeScale = this.computeTimeScale();
     this.lastSlowMoState = this.state.isSlowMotion;
-    this.eventBus.emit("engine-slowmo-change", this.state.isSlowMotion);
+    eventBus.emit("engine-slowmo-change", this.state.isSlowMotion);
   }
 
-  private setupDebug(debugPanel: DebugPanel) {
+  private setupDebug() {
     const folder = debugPanel.engine.addFolder({
       title: "Time",
       expanded: false,
@@ -150,3 +148,5 @@ export class GameClock {
       .on("change", ({ value }) => this.setSlowMotionScale(value));
   }
 }
+
+export const gameClock = new GameClock();

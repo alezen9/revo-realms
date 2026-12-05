@@ -132,3 +132,5 @@ export class FrameScheduler {
     this.shouldRender = false;
   }
 }
+
+export const frameScheduler = new FrameScheduler();

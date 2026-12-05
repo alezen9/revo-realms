@@ -13,8 +13,8 @@ import ambientUrl from "/audio/ambient/ambient.mp3?url";
 import lakeUrl from "/audio/ambient/lake.mp3?url";
 import hitWoodUrl from "/audio/collisions/hitWood.mp3?url";
 import hitStoneUrl from "/audio/collisions/hitStone.mp3?url";
-import { type Stage } from "../rendering/scene/Stage";
-import type { EventBus } from "../app/EventBus";
+import { stage } from "../rendering/scene/Stage";
+import { eventBus } from "../app/EventBus";
 
 const MIN_IMPACT_SPEED_SQUARED = 5;
 const MAX_IMPACT_SPEED_SQUARED = 400;
@@ -59,7 +59,6 @@ export class Sound {
 
   private audioLoader: AudioLoader;
   private audioListener: AudioListener;
-  private eventBus: EventBus;
   isReady = false;
   isMute = true;
   private isDisposed = false;
@@ -69,16 +68,12 @@ export class Sound {
   hitWood!: Audio;
   hitStone!: Audio;
 
-  constructor(stage: Stage, eventBus: EventBus) {
-    this.eventBus = eventBus;
+  constructor() {
     const manager = new LoadingManager();
     manager.onProgress = (_, itemsLoaded, itemsTotal) => {
       if (this.isDisposed) return;
       const percentage = Math.ceil((100 / itemsTotal) * itemsLoaded);
-      this.eventBus.emit(
-        "engine-loading-audio-progress",
-        Math.min(percentage, 99),
-      );
+      eventBus.emit("engine-loading-audio-progress", Math.min(percentage, 99));
     };
     this.audioLoader = new AudioLoader(manager);
     this.audioListener = new AudioListener();
@@ -141,7 +136,7 @@ export class Sound {
     this.hitStone = this.newAudio(hitStoneBuffer, 0, false);
 
     this.isReady = true;
-    this.eventBus.emit("engine-loading-audio-progress", 100);
+    eventBus.emit("engine-loading-audio-progress", 100);
   }
 
   dispose() {
@@ -157,3 +152,5 @@ export class Sound {
     this.audioListener.removeFromParent();
   }
 }
+
+export const sound = new Sound();

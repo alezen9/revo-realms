@@ -71,3 +71,5 @@ export class EventBus {
       this.pendingMutations.push(() => this.emitter.removeAllListeners(event));
   }
 }
+
+export const eventBus = new EventBus();

@@ -1,7 +1,7 @@
 import { MathUtils, Vector2, type Vector3 } from "three";
 import { uniform } from "three/tsl";
-import type { EventBus } from "../app/EventBus";
-import type { Landmark, Landmarks } from "./Landmarks";
+import { eventBus } from "../app/EventBus";
+import { landmarks, type Landmark } from "./Landmarks";
 
 type Phase = "idle" | "direction" | "start" | "ramp" | "hold" | "end" | "decay";
 
@@ -25,18 +25,14 @@ export class Wind {
   private holdElapsedSeconds = 0;
   private framesUntilUpdate = UPDATE_INTERVAL_FRAMES + 1;
   private elapsedSinceUpdate = 0;
-  private eventBus: EventBus;
-  private landmarks: Landmarks;
   private unsubscribeSwipe: VoidFunction;
 
-  constructor(eventBus: EventBus, landmarks: Landmarks) {
-    this.eventBus = eventBus;
-    this.landmarks = landmarks;
+  constructor() {
     this.unsubscribeSwipe = eventBus.on("swipe-up", this.onSwipeUp);
   }
 
   activateLandmark = (landmarkId: string) => {
-    const landmark = this.landmarks.getById(landmarkId);
+    const landmark = landmarks.getById(landmarkId);
     if (!landmark) return false;
 
     const { position, arrivalRadius } = landmark;
@@ -49,7 +45,7 @@ export class Wind {
     this.target = landmark;
     this.targetArrivalRadiusSquared = arrivalRadiusSquared;
     this.targetPositionXZ.set(position.x, position.z);
-    this.eventBus.emit("wind-target-change", landmarkId);
+    eventBus.emit("wind-target-change", landmarkId);
     return true;
   };
 
@@ -102,7 +98,7 @@ export class Wind {
   }
 
   private startPhase() {
-    this.eventBus.emit("game-wind-start");
+    eventBus.emit("game-wind-start");
     this.phase = "ramp";
   }
 
@@ -123,7 +119,7 @@ export class Wind {
   }
 
   private endPhase() {
-    this.eventBus.emit("game-wind-end");
+    eventBus.emit("game-wind-end");
     this.phase = "decay";
   }
 
@@ -144,7 +140,7 @@ export class Wind {
     if (!isAtTarget) return;
 
     this.target = undefined;
-    this.eventBus.emit("wind-target-change", null);
+    eventBus.emit("wind-target-change", null);
     if (this.phase === "direction") this.phase = "idle";
   }
 
@@ -154,3 +150,5 @@ export class Wind {
     return dx * dx + dz * dz;
   }
 }
+
+export const wind = new Wind();
