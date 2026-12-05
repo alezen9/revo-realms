@@ -25,7 +25,7 @@ import {
   vec2,
   vec4,
 } from "three/tsl";
-import { SCENE_PASS_SAMPLES } from "../../passes/ScenePass";
+import { MAIN_SCENE_PASS_SAMPLES } from "../../passes/MainScenePass";
 import {
   VSM_LEVEL_COUNT,
   VSM_PAGE_COUNT,
@@ -165,7 +165,7 @@ const requestVisiblePages = Fn<
       const farDepth = float(firstDepth).toVar();
       for (
         let sampleIndex = 1;
-        sampleIndex < SCENE_PASS_SAMPLES;
+        sampleIndex < MAIN_SCENE_PASS_SAMPLES;
         sampleIndex++
       ) {
         const sampleDepth = textureLoad(depth, pixel)

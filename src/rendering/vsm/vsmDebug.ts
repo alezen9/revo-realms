@@ -1,15 +1,5 @@
-import { NoToneMapping } from "three";
 import type { Node, UniformNode } from "three/webgpu";
-import {
-  Fn,
-  float,
-  mix,
-  renderOutput,
-  screenUV,
-  step,
-  vec3,
-  vec4,
-} from "three/tsl";
+import { Fn, float, mix, screenUV, step, vec3, vec4 } from "three/tsl";
 import type { DebugFolder } from "../../tooling/debug/DebugPanel";
 import {
   getLightPosition,
@@ -24,7 +14,6 @@ import {
 } from "./pages/VSMClipmap";
 import type { VSMPages } from "./pages/VSMPages";
 import type { VSMSampler } from "./sampling/VSMSampler";
-import type { VSMVolumetricLight } from "./VSMVolumetricLight";
 import {
   VSM_LEVEL_COUNT,
   VSM_MIN_TEXEL_METERS,
@@ -84,14 +73,9 @@ export const createShadowDebugOutputs = (
   clipmap: VSMClipmap,
   pages: VSMPages,
   sampler: VSMSampler,
-  volumetricLight: VSMVolumetricLight,
 ) => ({
-  Pages: renderOutput(pagesDebug(clipmap, pages, sampler), NoToneMapping),
-  Shadow: renderOutput(shadowDebug(sampler), NoToneMapping),
-  "Volumetric light": renderOutput(
-    vec4(volumetricLight.sample(), 1),
-    NoToneMapping,
-  ),
+  Pages: pagesDebug(clipmap, pages, sampler),
+  Shadow: shadowDebug(sampler),
 });
 
 export const createShadowDebugLegends = (): Record<string, string> => {

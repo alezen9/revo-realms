@@ -55,7 +55,11 @@ export class Water {
       lakeSurface.matrixWorld,
       this.ripples,
     );
-    this.stopSimulation = graphics.setWaterSimulation(this.ripples.render);
+    this.stopSimulation = graphics.setPass(
+      "waterRipples",
+      this.ripples,
+      this.ripples.getIsRippling,
+    );
     lakeSurface.material = this.material;
     this.debugFolder = debugWater(debugPanel);
 

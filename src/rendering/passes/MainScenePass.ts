@@ -6,37 +6,33 @@ import {
   UnsignedByteType,
   UnsignedInt101111Type,
   type PassNode,
-  type Renderer,
   type TextureNode,
-  type WebGPURenderer,
 } from "three/webgpu";
 import { mrt, output, pass, texture, vec4 } from "three/tsl";
+import { graphics } from "../Graphics";
+import { stage } from "../scene/Stage";
 
-export const SCENE_PASS_SAMPLES = 4;
+export const MAIN_SCENE_PASS_SAMPLES = 4;
 
-export class ScenePass {
+export class MainScenePass {
   readonly output: TextureNode;
   readonly directSun: TextureNode;
   readonly softShadow: TextureNode;
   readonly depth: TextureNode;
   readonly depthTexture: DepthTexture;
-  private passNode: PassNode;
-  private frame = new NodeFrame();
+  private readonly passNode: PassNode;
+  private readonly frame = new NodeFrame();
 
-  dispose() {
-    this.passNode.dispose();
-  }
-
-  constructor(renderer: WebGPURenderer, scene: Scene, camera: Camera) {
-    this.passNode = pass(scene, camera, {
-      samples: SCENE_PASS_SAMPLES,
+  constructor(scene: Scene) {
+    this.passNode = pass(scene, stage.renderCamera, {
+      samples: MAIN_SCENE_PASS_SAMPLES,
       storeMultisampledColorBuffer: false,
     });
     this.passNode.name = "Main scene";
     this.passNode.setMRT(
       mrt({ output, directSun: vec4(0), softShadow: vec4(0) }),
     );
-    this.frame.renderer = renderer;
+    this.frame.renderer = graphics.renderer;
 
     const directSunTexture = this.passNode.getTexture("directSun");
     directSunTexture.format = RGBFormat;
@@ -60,11 +56,15 @@ export class ScenePass {
     this.passNode.needsUpdate = true;
   }
 
-  compileAsync(renderer: Renderer) {
-    return this.passNode.compileAsync(renderer);
+  compileAsync() {
+    return this.passNode.compileAsync(graphics.renderer);
   }
 
   render() {
     this.passNode.updateBefore(this.frame);
+  }
+
+  dispose() {
+    this.passNode.dispose();
   }
 }

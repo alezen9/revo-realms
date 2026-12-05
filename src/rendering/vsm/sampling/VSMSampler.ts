@@ -19,7 +19,10 @@ import {
   vec2,
   vec4,
 } from "three/tsl";
-import { SCENE_PASS_SAMPLES, type ScenePass } from "../../passes/ScenePass";
+import {
+  MAIN_SCENE_PASS_SAMPLES,
+  type MainScenePass,
+} from "../../passes/MainScenePass";
 import {
   getLightPosition,
   getPageCoordinate,
@@ -108,7 +111,7 @@ export class VSMSampler {
   constructor(
     private readonly clipmap: VSMClipmap,
     pages: VSMPages,
-    private readonly scene: ScenePass,
+    private readonly scene: MainScenePass,
     staticPool: VSMDepthPool,
     dynamicPool: VSMDepthPool,
     maxSoftness: UniformNode<"float", number>,
@@ -172,7 +175,11 @@ export class VSMSampler {
   >(([uv, softness]) => {
     const pixel = uvec2(uv.mul(screenSize).floor()).toVar();
     const depths: FloatNode[] = [];
-    for (let sampleIndex = 0; sampleIndex < SCENE_PASS_SAMPLES; sampleIndex++) {
+    for (
+      let sampleIndex = 0;
+      sampleIndex < MAIN_SCENE_PASS_SAMPLES;
+      sampleIndex++
+    ) {
       const sample = textureLoad(this.scene.depth, pixel).level(
         uint(sampleIndex),
       );
@@ -194,7 +201,7 @@ export class VSMSampler {
     let farCount: FloatNode = float(0);
     for (const depth of depths)
       farCount = farCount.add(float(depth.greaterThan(middleDepth)));
-    const farCoverage = farCount.div(SCENE_PASS_SAMPLES).toVar();
+    const farCoverage = farCount.div(MAIN_SCENE_PASS_SAMPLES).toVar();
     const nearShadow = this.computeVisibility(
       near.xyz,
       nearDepth,

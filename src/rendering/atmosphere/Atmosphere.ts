@@ -40,9 +40,7 @@ import { CloudLayer } from "./CloudLayer";
 import { SceneFog } from "./SceneFog";
 import { computeSolarDirections } from "./SolarOrbit";
 import { OBSERVER_ALTITUDE } from "./luts/atmosphereMedium";
-import { MultipleScatteringLut } from "./luts/MultipleScatteringLut";
-import { SkyViewLut } from "./luts/SkyViewLut";
-import { TransmittanceLut } from "./luts/TransmittanceLut";
+import { AtmosphereLutPass } from "../passes/AtmosphereLutPass";
 import {
   lowerHemisphere,
   lunarLight,
@@ -74,14 +72,7 @@ export class Atmosphere {
   private fog!: SceneFog;
   private sky!: Mesh<SphereGeometry, NodeMaterial>;
   private readonly moon = uniform(new Vector3(0, -1, 0));
-  private readonly transmittance = new TransmittanceLut();
-  private readonly multipleScattering = new MultipleScatteringLut(
-    this.transmittance,
-  );
-  private readonly skyView = new SkyViewLut(
-    this.transmittance,
-    this.multipleScattering,
-  );
+  readonly lutPass = new AtmosphereLutPass();
   private clouds!: CloudLayer;
   private readonly exposureSettings = { compensation: 0, current: 2 };
   private exposureStops = 1;
@@ -89,7 +80,6 @@ export class Atmosphere {
   private refreshTimeControl?: VoidFunction;
   private lastHour = Number.NaN;
   private clockEditRevision = 0;
-  private hasRenderedStaticLuts = false;
 
   init() {
     stage.mainScene.add(this.sunlight, this.hemisphere);
@@ -162,9 +152,7 @@ export class Atmosphere {
     this.sky.material.dispose();
     this.sunlight.removeFromParent();
     this.hemisphere.removeFromParent();
-    this.skyView.dispose();
-    this.multipleScattering.dispose();
-    this.transmittance.dispose();
+    this.lutPass.dispose();
   }
 
   isSunLight(light: unknown) {
@@ -195,7 +183,7 @@ export class Atmosphere {
     const direction = this.sunDirection.value;
     computeSolarDirections(hour, direction, this.moon.value);
     this.sunDirectionXZ.value.set(direction.x, direction.z).normalize();
-    this.skyView.setSunElevation(Math.asin(direction.y));
+    this.lutPass.skyView.setSunElevation(Math.asin(direction.y));
     this.syncLighting(direction);
     this.refreshTimeControl?.();
   };
@@ -226,16 +214,6 @@ export class Atmosphere {
     hemisphere.groundColor.copy(groundColor);
     hemisphere.intensity = ambientIntensity;
     this.fog.applyColor(fogColor);
-  }
-
-  renderLuts() {
-    if (!this.hasRenderedStaticLuts) {
-      this.transmittance.render(graphics.renderer);
-      this.multipleScattering.render(graphics.renderer);
-      this.hasRenderedStaticLuts = true;
-    }
-
-    this.skyView.render(graphics.renderer);
   }
 
   readonly ambientLight = Fn<[skyWeight: Node<"float">], Node<"vec3">>(
@@ -272,7 +250,7 @@ export class Atmosphere {
 
   private sampleBackground = Fn<SkyRay, Node<"vec3">>(([origin, direction]) => {
     const ray = direction.normalize().toVar();
-    const sunTint = this.transmittance
+    const sunTint = this.lutPass.transmittance
       .sample(float(OBSERVER_ALTITUDE), this.sunDirection.y)
       .toVar();
     return this.composeSky(
@@ -286,7 +264,7 @@ export class Atmosphere {
 
   sampleReflection = Fn<SkyRay, Node<"vec3">>(([origin, direction]) => {
     const ray = direction.normalize().toVar();
-    const sunTint = this.transmittance
+    const sunTint = this.lutPass.transmittance
       .sample(float(OBSERVER_ALTITUDE), this.sunDirection.y)
       .toVar();
     return this.composeSky(
@@ -307,9 +285,9 @@ export class Atmosphere {
     ],
     Node<"vec3">
   >(([origin, ray, sunTint, diskRadiance, groundRadiance]) => {
-    const { sunDirection: sun, moon, transmittance } = this;
-    const cloudTint = transmittance.sample(float(1.3), sun.y);
-    const upperSky = this.skyView
+    const { sunDirection: sun, moon, lutPass } = this;
+    const cloudTint = lutPass.transmittance.sample(float(1.3), sun.y);
+    const upperSky = lutPass.skyView
       .sample(ray, sun)
       .add(nightSky(ray, sun))
       .add(solarHalo(ray, sun, sunTint))

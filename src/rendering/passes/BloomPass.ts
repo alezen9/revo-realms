@@ -1,9 +1,4 @@
-import type {
-  Node,
-  TextureNode,
-  UniformNode,
-  WebGPURenderer,
-} from "three/webgpu";
+import type { Node, TextureNode } from "three/webgpu";
 import {
   Fn,
   float,
@@ -21,15 +16,6 @@ import { TexturePass } from "./TexturePass";
 type FloatNode = Node<"float">;
 type Vec2Node = Node<"vec2">;
 type Vec4Node = Node<"vec4">;
-type FloatUniform = UniformNode<"float", number>;
-
-type BloomOptions = {
-  strength: number;
-  threshold: number;
-  smoothWidth: number;
-  spread: number;
-};
-
 type KarisGroupArgs = [
   first: Vec4Node,
   second: Vec4Node,
@@ -228,71 +214,53 @@ const getSourceTexelSize = Fn<[scale: Node<"float">], Node<"vec2">>(([scale]) =>
   vec2(scale).div(screenSize),
 );
 
-export class DualKawaseBloomPass {
-  readonly strength: FloatUniform;
-  readonly threshold: FloatUniform;
-  readonly smoothWidth: FloatUniform;
-  readonly spread: FloatUniform;
-  private prefilterPass: TexturePass;
-  private downsamplePass: TexturePass;
-  private upsamplePass: TexturePass;
+export class BloomPass {
+  readonly output: TextureNode;
+  readonly strength = uniform(0.8);
+  readonly threshold = uniform(1);
+  readonly smoothWidth = uniform(1);
+  readonly spread = uniform(2);
+  private readonly prefilterPass: TexturePass;
+  private readonly downsamplePass: TexturePass;
+  private readonly upsamplePass: TexturePass;
 
-  constructor(renderer: WebGPURenderer, options: BloomOptions) {
-    this.strength = uniform(options.strength);
-    this.threshold = uniform(options.threshold);
-    this.smoothWidth = uniform(options.smoothWidth);
-    this.spread = uniform(options.spread);
-    this.prefilterPass = new TexturePass(
-      renderer,
-      "Bloom prefilter",
-      PREFILTER_SCALE,
-    );
-    this.downsamplePass = new TexturePass(
-      renderer,
-      "Bloom downsample",
-      DOWNSAMPLE_SCALE,
-    );
-    this.upsamplePass = new TexturePass(
-      renderer,
-      "Bloom upsample",
-      PREFILTER_SCALE,
-    );
-  }
-
-  apply(input: TextureNode) {
+  constructor(input: TextureNode) {
     const prefilterTexelSize = getSourceTexelSize(PREFILTER_SCALE);
-    const prefiltered = this.prefilterPass.apply(
-      prefilter(
-        input,
-        screenUV,
-        prefilterTexelSize,
-        this.threshold,
-        this.smoothWidth,
-      ),
+    const highlights = prefilter(
+      input,
+      screenUV,
+      prefilterTexelSize,
+      this.threshold,
+      this.smoothWidth,
     );
+    this.prefilterPass = new TexturePass("Bloom prefilter", highlights, {
+      scale: PREFILTER_SCALE,
+    });
+    const prefiltered = this.prefilterPass.output;
 
     const downsampleTexelSize = getSourceTexelSize(
       DOWNSAMPLE_SCALE / PREFILTER_SCALE,
     );
-    const downsampled = this.downsamplePass.apply(
-      downsample(prefiltered, screenUV, downsampleTexelSize),
-    );
+    const blurred = downsample(prefiltered, screenUV, downsampleTexelSize);
+    this.downsamplePass = new TexturePass("Bloom downsample", blurred, {
+      scale: DOWNSAMPLE_SCALE,
+    });
 
     const upsampleTexelSize = getSourceTexelSize(
       PREFILTER_SCALE / DOWNSAMPLE_SCALE,
     );
     const wideGlow = upsample(
-      downsampled,
+      this.downsamplePass.output,
       screenUV,
       upsampleTexelSize,
       this.spread,
     );
     const tightGlow = prefiltered.sample(screenUV);
-    const combinedGlow = tightGlow.add(wideGlow).mul(0.5);
-    const upsampled = this.upsamplePass.apply(combinedGlow);
-
-    const glow = upsampled.sample(screenUV).mul(this.strength);
-    return input.sample(screenUV).add(glow);
+    const glow = tightGlow.add(wideGlow).mul(0.5).mul(this.strength);
+    this.upsamplePass = new TexturePass("Bloom upsample", glow, {
+      scale: PREFILTER_SCALE,
+    });
+    this.output = this.upsamplePass.output;
   }
 
   render() {

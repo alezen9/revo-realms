@@ -238,12 +238,15 @@ export class WaterRipples {
   });
 
   trackPlayer(delta: number, isInWater: boolean) {
-    this.unsteppedSeconds += delta;
     const wavesFadeSeconds = rippleConfig.lifetime * LIFETIMES_UNTIL_CALM;
     this.activeSeconds = isInWater
       ? wavesFadeSeconds
       : Math.max(0, this.activeSeconds - delta);
+    const isActive = this.activeSeconds > 0;
+    this.unsteppedSeconds = isActive ? this.unsteppedSeconds + delta : 0;
   }
+
+  getIsRippling = () => this.activeSeconds > 0 || this.hasWaves.value;
 
   splash(position: Vector3) {
     const { x, z } = position;
@@ -264,8 +267,6 @@ export class WaterRipples {
   render = () => {
     const isActive = this.activeSeconds > 0;
     if (!isActive) {
-      this.unsteppedSeconds = 0;
-      if (!this.hasWaves.value) return;
       this.isClearing.value = true;
       this.hasWaves.value = false;
       this.runStep();

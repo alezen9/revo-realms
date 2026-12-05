@@ -4,51 +4,55 @@ import {
   RGBFormat,
   UnsignedInt101111Type,
 } from "three";
-import {
-  NodeMaterial,
-  RenderPipeline,
-  WebGPURenderer,
-  type TextureNode,
-} from "three/webgpu";
-import { renderOutput, screenUV, vec3, vec4 } from "three/tsl";
+import type { Node } from "three/webgpu";
+import { mix, screenUV, vec3, vec4 } from "three/tsl";
 import {
   debugPanel,
   type DebugBinding,
   type DebugFolder,
 } from "../tooling/debug/DebugPanel";
 import { eventBus } from "../app/EventBus";
-import type { ComputeScheduler } from "./gpu/ComputeScheduler";
+import { graphics } from "./Graphics";
 import { stage } from "./scene/Stage";
 import { assets } from "../assets/Assets";
 import { TOOLING_FLAGS } from "../tooling/debug/toolingFlags";
 import { VSMPass } from "./vsm/VSMPass";
-import { DualKawaseBloomPass } from "./passes/DualKawaseBloomPass";
-import { ScenePass } from "./passes/ScenePass";
+import { BloomPass } from "./passes/BloomPass";
+import type { ComputePass } from "./passes/ComputePass";
+import { MainScenePass } from "./passes/MainScenePass";
 import { TexturePass } from "./passes/TexturePass";
-import { ACESToneMappingPass } from "./passes/ACESToneMappingPass";
+import { OutputPass } from "./passes/OutputPass";
 import { WaterPass } from "./passes/WaterPass";
+import { VolumetricLightPass } from "./passes/VolumetricLightPass";
+import { RainPass } from "./passes/RainPass";
 import { atmosphere } from "./atmosphere/Atmosphere";
 import type { Rain } from "../world/rain/Rain";
 
-const BLOOM_OPTIONS = {
-  strength: 0.8,
-  threshold: 1,
-  smoothWidth: 1,
-  spread: 2,
+export type Pass = { render(): void };
+
+export type PassSlot = "waterRipples";
+
+type PipelinePass = {
+  pass?: Pass;
+  slot?: PassSlot;
+  when?: () => boolean;
 };
 
-export class FramePipeline extends RenderPipeline {
-  private scenePass: ScenePass;
+export class FramePipeline {
   readonly vsmPass: VSMPass;
-  private waterPass: WaterPass;
-  private shadowedScenePass: TexturePass;
-  private shadowedScene: TextureNode;
-  private renderWaterSimulation?: VoidFunction;
+  private readonly mainScenePass: MainScenePass;
+  private readonly sceneColorPass: TexturePass;
+  private readonly waterPass: WaterPass;
+  private readonly volumetricLightPass: VolumetricLightPass;
+  private readonly compositePass: TexturePass;
+  private readonly compositeWithoutWaterPass: TexturePass;
+  private readonly rainPass: RainPass;
+  private readonly bloomPass: BloomPass;
+  private readonly outputPass: OutputPass;
+  private readonly passes: PipelinePass[];
+  private readonly slots = new Map<PassSlot, PipelinePass>();
   private rain?: Rain;
-  private hdrPass: TexturePass;
-  private dryHdr = new NodeMaterial();
-  private dualKawaseBloomPass: DualKawaseBloomPass;
-  private acesToneMappingPass: ACESToneMappingPass;
+  private isLakeVisible = false;
   private saturationTarget = 1;
   private saturationLerpSpeed = 14;
   private readonly offCameraChange: VoidFunction;
@@ -56,57 +60,85 @@ export class FramePipeline extends RenderPipeline {
   private debugView = {
     target: "Scene",
   };
-  private debugOutputs: Record<string, ReturnType<typeof renderOutput>>;
+  private debugOutputs: Record<string, Node<"vec4">>;
   private debugLegends: Record<string, string>;
   private debugLegend = { text: "" };
   private debugLegendBinding?: DebugBinding<string>;
 
-  constructor(
-    renderer: WebGPURenderer,
-    private readonly computeScheduler: ComputeScheduler,
-  ) {
-    super(renderer);
+  constructor(computePass: ComputePass) {
+    const { renderer } = graphics;
     renderer.toneMappingExposure = atmosphere.exposure;
-    this.outputColorTransform = false;
 
     const terrainBounds = assets.resources.heightfield.shadowBounds;
     const camera = stage.renderCamera;
-    this.scenePass = new ScenePass(renderer, stage.mainScene, camera);
+    this.mainScenePass = new MainScenePass(stage.mainScene);
     this.vsmPass = new VSMPass(
       renderer,
-      this.scenePass,
+      this.mainScenePass,
       camera,
       terrainBounds,
       atmosphere,
     );
-    this.waterPass = new WaterPass(renderer, stage.waterScene, camera);
-    this.shadowedScenePass = new TexturePass(renderer, "Shadowed scene");
-    this.hdrPass = new TexturePass(renderer, "Scene HDR");
-    this.dualKawaseBloomPass = new DualKawaseBloomPass(renderer, BLOOM_OPTIONS);
-    this.acesToneMappingPass = new ACESToneMappingPass();
+    const shadowedColor = this.vsmPass.apply(this.mainScenePass.output);
+    this.sceneColorPass = new TexturePass("Scene color", shadowedColor);
+    const sceneColor = this.sceneColorPass.output;
+    sceneColor.value.format = RGBFormat;
+    sceneColor.value.type = UnsignedInt101111Type;
+    this.waterPass = new WaterPass(stage.waterScene);
+    this.volumetricLightPass = new VolumetricLightPass(
+      this.vsmPass.clipmap,
+      this.vsmPass.sampler,
+    );
 
-    const shadowedColor = this.vsmPass.apply(this.scenePass.output);
-    this.shadowedScene = this.shadowedScenePass.apply(shadowedColor);
-    this.shadowedScene.value.format = RGBFormat;
-    this.shadowedScene.value.type = UnsignedInt101111Type;
-    const { volumetricLight } = this.vsmPass;
-    this.dryHdr.fragmentNode = volumetricLight.apply(shadowedColor);
-    const waterColor = this.waterPass.apply(this.shadowedScene);
-    const hdrColor = this.hdrPass.apply(volumetricLight.apply(waterColor));
-    const bloomColor = this.dualKawaseBloomPass.apply(hdrColor);
-    const sceneOutput = this.acesToneMappingPass.apply(bloomColor);
+    const volumetricLight = this.volumetricLightPass.output.sample(screenUV);
+    const volumetricRadiance = vec4(volumetricLight.rgb, 0);
+    const water = this.waterPass.output.sample(screenUV);
+    const sceneBehindWater = sceneColor.sample(screenUV);
+    const waterColor = mix(sceneBehindWater, vec4(water.rgb, 1), water.a);
+    const compositeColor = waterColor.add(volumetricRadiance);
+    this.compositePass = new TexturePass("Composite", compositeColor);
+    const compositeWithoutWaterColor = shadowedColor.add(volumetricRadiance);
+    this.compositeWithoutWaterPass = new TexturePass(
+      "Composite",
+      compositeWithoutWaterColor,
+      { renderTarget: this.compositePass.renderTarget },
+    );
+    this.rainPass = new RainPass(
+      stage.rainScene,
+      this.compositePass.renderTarget,
+    );
+    this.bloomPass = new BloomPass(this.compositePass.output);
+    const composite = this.compositePass.output.sample(screenUV);
+    const bloom = this.bloomPass.output.sample(screenUV);
+    const hdr = composite.add(bloom);
+    this.outputPass = new OutputPass(hdr);
 
+    this.passes = [
+      { pass: atmosphere.lutPass },
+      { pass: computePass },
+      { slot: "waterRipples" },
+      { pass: this.mainScenePass },
+      { pass: this.vsmPass },
+      { pass: this.sceneColorPass, when: this.getIsLakeVisible },
+      { pass: this.waterPass, when: this.getIsLakeVisible },
+      { pass: this.volumetricLightPass },
+      { pass: this.compositePass, when: this.getIsLakeVisible },
+      { pass: this.compositeWithoutWaterPass, when: this.getIsLakeHidden },
+      { pass: this.rainPass, when: this.getIsRainVisible },
+      { pass: this.bloomPass },
+      { pass: this.outputPass },
+    ];
+    for (const entry of this.passes)
+      if (entry.slot) this.slots.set(entry.slot, entry);
+
+    const directSun = this.mainScenePass.directSun.sample(screenUV);
+    const softShadow = this.mainScenePass.softShadow.sample(screenUV);
     this.debugOutputs = {
-      Scene: sceneOutput,
-      "Direct sun": renderOutput(
-        vec4(this.scenePass.directSun.sample(screenUV).rgb, 1),
-        NoToneMapping,
-      ),
-      "Shadow softness": renderOutput(
-        vec4(vec3(this.scenePass.softShadow.sample(screenUV).r), 1),
-        NoToneMapping,
-      ),
+      Scene: this.outputPass.toneMapped,
+      "Direct sun": vec4(directSun.rgb, 1),
+      "Shadow softness": vec4(vec3(softShadow.r), 1),
       ...this.vsmPass.createDebugOutputs(),
+      "Volumetric light": vec4(volumetricLight.rgb, 1),
     };
     this.debugLegends = this.vsmPass.createDebugLegends();
     if (TOOLING_FLAGS.debug)
@@ -123,9 +155,15 @@ export class FramePipeline extends RenderPipeline {
     );
   }
 
+  private getIsLakeVisible = () => this.isLakeVisible;
+
+  private getIsLakeHidden = () => !this.isLakeVisible;
+
+  private getIsRainVisible = () => !!this.rain?.isVisible;
+
   private onCameraChange = () => {
     const camera = stage.renderCamera;
-    this.scenePass.setCamera(camera);
+    this.mainScenePass.setCamera(camera);
     this.vsmPass.setCamera(camera);
     this.waterPass.setCamera(camera);
   };
@@ -138,7 +176,7 @@ export class FramePipeline extends RenderPipeline {
   update(delta: number) {
     atmosphere.update(delta);
     this.rain?.update(delta);
-    const { saturation } = this.acesToneMappingPass;
+    const { saturation } = this.outputPass;
     if (saturation.value === this.saturationTarget) return;
     const t = 1 - Math.exp(-this.saturationLerpSpeed * delta);
     saturation.value += (this.saturationTarget - saturation.value) * t;
@@ -167,7 +205,7 @@ export class FramePipeline extends RenderPipeline {
       title: "Bloom",
       expanded: false,
     });
-    this.dualKawaseBloomPass.addBindings(bloomFolder);
+    this.bloomPass.addBindings(bloomFolder);
     const shadowsFolder = rendering.addFolder({
       title: "Shadows",
       expanded: false,
@@ -178,19 +216,23 @@ export class FramePipeline extends RenderPipeline {
 
   private selectDebugView = () => {
     const { target } = this.debugView;
-    this.outputNode = this.debugOutputs[target] ?? this.debugOutputs.Scene;
+    const view = this.debugOutputs[target] ?? this.debugOutputs.Scene;
+    this.outputPass.show(view);
     this.vsmPass.setDebugView(target);
-    this.needsUpdate = true;
     const legend = this.debugLegends[target];
     this.debugLegend.text = legend ?? "";
     if (this.debugLegendBinding) this.debugLegendBinding.hidden = !legend;
   };
 
-  setWaterSimulation(render: VoidFunction) {
-    this.renderWaterSimulation = render;
+  setPass(slot: PassSlot, pass: Pass, when?: () => boolean) {
+    const entry = this.slots.get(slot);
+    if (!entry) throw new Error(`Frame pipeline has no "${slot}" slot`);
+    entry.pass = pass;
+    entry.when = when;
     return () => {
-      if (this.renderWaterSimulation === render)
-        this.renderWaterSimulation = undefined;
+      if (entry.pass !== pass) return;
+      entry.pass = undefined;
+      entry.when = undefined;
     };
   }
 
@@ -201,24 +243,20 @@ export class FramePipeline extends RenderPipeline {
     };
   }
 
-  private renderRain = () => {
-    if (!this.rain) return;
-    this.renderer.render(this.rain.scene, stage.renderCamera);
-  };
-
   async compileAsync() {
     this.vsmPass.prepare();
-    atmosphere.renderLuts();
-    await this.scenePass.compileAsync(this.renderer);
-    await this.waterPass.compileAsync(this.renderer);
+    atmosphere.lutPass.render();
+    this.compositeWithoutWaterPass.render();
+    await this.mainScenePass.compileAsync();
+    await this.waterPass.compileAsync();
   }
 
   get mainSceneColorNode() {
-    return this.shadowedScene;
+    return this.sceneColorPass.output;
   }
 
   get mainSceneDepthNode() {
-    return this.scenePass.depth;
+    return this.mainScenePass.depth;
   }
 
   get mainSceneWaterNode() {
@@ -226,49 +264,34 @@ export class FramePipeline extends RenderPipeline {
   }
 
   render() {
-    this.renderer.toneMappingExposure = atmosphere.exposure;
-    const toneMapping = this.renderer.toneMapping;
-    const outputColorSpace = this.renderer.outputColorSpace;
-    this.renderer.toneMapping = NoToneMapping;
-    this.renderer.outputColorSpace = ColorManagement.workingColorSpace;
-    try {
-      atmosphere.renderLuts();
-      this.computeScheduler.render();
-      this.renderWaterSimulation?.();
-      this.scenePass.render();
-      this.vsmPass.render();
-      const isLakeVisible = this.waterPass.hasVisibleSurface();
-      if (isLakeVisible) {
-        this.shadowedScenePass.render();
-        this.waterPass.render();
-      }
-      this.vsmPass.volumetricLight.render();
-      const material = isLakeVisible ? undefined : this.dryHdr;
-      if (this.rain?.isVisible) {
-        this.rain.setWaterVisible(isLakeVisible);
-        this.hdrPass.render(material, this.renderRain);
-      } else {
-        this.hdrPass.render(material);
-      }
-      this.dualKawaseBloomPass.render();
-    } finally {
-      this.renderer.toneMapping = toneMapping;
-      this.renderer.outputColorSpace = outputColorSpace;
+    const { renderer } = graphics;
+    const { toneMapping, outputColorSpace } = renderer;
+    renderer.toneMappingExposure = atmosphere.exposure;
+    renderer.toneMapping = NoToneMapping;
+    renderer.outputColorSpace = ColorManagement.workingColorSpace;
+    this.isLakeVisible = this.waterPass.hasVisibleSurface();
+    this.rain?.setWaterVisible(this.isLakeVisible);
+    for (const { pass, when } of this.passes) {
+      if (!pass) continue;
+      if (when && !when()) continue;
+      pass.render();
     }
-    super.render();
+    renderer.toneMapping = toneMapping;
+    renderer.outputColorSpace = outputColorSpace;
   }
 
   dispose() {
     this.offCameraChange();
     this.offSlowmoChange();
-    this.dualKawaseBloomPass.dispose();
-    this.hdrPass.dispose();
-    this.dryHdr.dispose();
-    this.shadowedScenePass.dispose();
+    this.outputPass.dispose();
+    this.bloomPass.dispose();
+    this.compositeWithoutWaterPass.dispose();
+    this.compositePass.dispose();
+    this.sceneColorPass.dispose();
+    this.volumetricLightPass.dispose();
     this.waterPass.dispose();
     this.vsmPass.dispose();
-    this.scenePass.dispose();
+    this.mainScenePass.dispose();
     atmosphere.dispose();
-    super.dispose();
   }
 }

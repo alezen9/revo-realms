@@ -8,13 +8,12 @@ import type {
 import { Fn, If, float, mix, screenUV, uniform, vec4 } from "three/tsl";
 import type { Atmosphere } from "../atmosphere/Atmosphere";
 import type { DebugFolder } from "../../tooling/debug/DebugPanel";
-import type { ScenePass } from "../passes/ScenePass";
+import type { MainScenePass } from "../passes/MainScenePass";
 import { VSMCasters, type VSMCasterOptions } from "./casters/VSMCasters";
 import { VSMClipmap } from "./pages/VSMClipmap";
 import { VSMPages } from "./pages/VSMPages";
 import { VSMRasterizer } from "./raster/VSMRasterizer";
 import { VSMSampler } from "./sampling/VSMSampler";
-import { VSMVolumetricLight } from "./VSMVolumetricLight";
 import { VSM_MIN_TEXEL_METERS } from "./vsmConfig";
 import {
   addShadowBindings,
@@ -28,10 +27,9 @@ const SUN_DIRECTION_THRESHOLD_SQUARED =
   (VSM_MIN_TEXEL_METERS / SUN_REPROJECTION_DISTANCE_METERS) ** 2;
 
 export class VSMPass {
-  readonly volumetricLight: VSMVolumetricLight;
-  private readonly clipmap: VSMClipmap;
+  readonly clipmap: VSMClipmap;
   private readonly pages: VSMPages;
-  private readonly sampler: VSMSampler;
+  readonly sampler: VSMSampler;
   private readonly casters = new VSMCasters();
   private readonly rasterizer: VSMRasterizer;
   private readonly sunRayDirection = new Vector3();
@@ -46,7 +44,7 @@ export class VSMPass {
 
   constructor(
     private readonly renderer: WebGPURenderer,
-    private readonly scene: ScenePass,
+    private readonly scene: MainScenePass,
     private camera: Camera,
     private readonly terrainBounds: Box3,
     private readonly atmosphere: Atmosphere,
@@ -68,12 +66,6 @@ export class VSMPass {
       this.rasterizer.dynamicPool,
       this.maxSoftness,
     );
-    this.volumetricLight = new VSMVolumetricLight(
-      renderer,
-      camera,
-      this.clipmap,
-      this.sampler,
-    );
   }
 
   get stats() {
@@ -83,7 +75,6 @@ export class VSMPass {
   setCamera(camera: Camera) {
     this.camera = camera;
     this.clipmap.setCamera(camera);
-    this.volumetricLight.setCamera(camera);
   }
 
   registerCaster(mesh: Mesh, options?: VSMCasterOptions) {
@@ -103,7 +94,6 @@ export class VSMPass {
   }
 
   dispose() {
-    this.volumetricLight.dispose();
     this.rasterizer.dispose();
     this.pages.dispose();
   }
@@ -203,12 +193,7 @@ export class VSMPass {
   }
 
   createDebugOutputs() {
-    return createShadowDebugOutputs(
-      this.clipmap,
-      this.pages,
-      this.sampler,
-      this.volumetricLight,
-    );
+    return createShadowDebugOutputs(this.clipmap, this.pages, this.sampler);
   }
 
   private resolveShadows = Fn<

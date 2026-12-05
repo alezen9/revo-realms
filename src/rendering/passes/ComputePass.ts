@@ -1,5 +1,5 @@
 import type { ComputeNode, WebGPURenderer } from "three/webgpu";
-import type { ComputeTask } from "./ComputeTask";
+import type { ComputeTask } from "../gpu/ComputeTask";
 
 const COMPUTE_PHASES = ["terrain", "simulation", "visibility"] as const;
 
@@ -10,7 +10,7 @@ export type ComputeScheduleOptions = {
   afterUpdate?: VoidFunction;
 };
 
-export class ComputeScheduler {
+export class ComputePass {
   private readonly phases: Record<
     ComputePhase,
     Map<ComputeTask<unknown>, Omit<ComputeScheduleOptions, "phase">>

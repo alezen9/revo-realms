@@ -8,10 +8,10 @@ import {
   MathUtils,
   Mesh,
   PlaneGeometry,
-  Scene,
   Vector2,
 } from "three";
 import type { TextureNode } from "three/webgpu";
+import { stage } from "../../rendering/scene/Stage";
 
 import { createRainUniforms, RainMaterial } from "./RainMaterial";
 
@@ -31,7 +31,6 @@ type RainDependencies = {
 };
 
 export class Rain {
-  readonly scene = new Scene();
   private settings = { intensity: 0 };
   private uniforms = createRainUniforms();
   private strength = 0;
@@ -50,7 +49,6 @@ export class Rain {
   ) {
     this.wind = wind;
 
-    this.scene.name = "Rain";
     const plane = new PlaneGeometry(1, 1);
     const positions = new Float32Array(DROP_COUNT * 4);
     const lengths = new Float32Array(DROP_COUNT);
@@ -94,7 +92,7 @@ export class Rain {
       ),
     );
     this.drops.renderOrder = 1;
-    this.scene.add(this.impacts, this.drops);
+    stage.rainScene.add(this.impacts, this.drops);
 
     debugPanel.world
       .addFolder({ title: "Rain", expanded: false })

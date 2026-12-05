@@ -2,14 +2,11 @@ import { type ComputeNode, WebGPUBackend, WebGPURenderer } from "three/webgpu";
 import { MeshoptClusterizer } from "meshoptimizer/clusterizer";
 import { SkinnedMesh, type Mesh } from "three";
 import { float, texture } from "three/tsl";
-import { FramePipeline } from "./FramePipeline";
+import { FramePipeline, type Pass, type PassSlot } from "./FramePipeline";
 import { atmosphere } from "./atmosphere/Atmosphere";
 import { eventBus } from "../app/EventBus";
 import { ComputeTask } from "./gpu/ComputeTask";
-import {
-  ComputeScheduler,
-  type ComputeScheduleOptions,
-} from "./gpu/ComputeScheduler";
+import { ComputePass, type ComputeScheduleOptions } from "./passes/ComputePass";
 import type { GpuResources } from "./gpu/GpuResources";
 import type { Sizes } from "../app/Game";
 import type { Rain } from "../world/rain/Rain";
@@ -69,7 +66,7 @@ export class Graphics {
   private sizes?: Sizes;
   private readonly onRendererDeviceLost: WebGPURenderer["onDeviceLost"];
   private readonly offResize: VoidFunction;
-  private readonly computeScheduler: ComputeScheduler;
+  private readonly computePass: ComputePass;
   private isDisposed = false;
 
   constructor() {
@@ -89,7 +86,7 @@ export class Graphics {
     renderer.setClearColor(0x000000, 0);
 
     this.renderer = renderer;
-    this.computeScheduler = new ComputeScheduler(renderer);
+    this.computePass = new ComputePass(renderer);
     this.onRendererDeviceLost = renderer.onDeviceLost.bind(renderer);
     renderer.onDeviceLost = this.onDeviceLost;
 
@@ -115,10 +112,7 @@ export class Graphics {
   }
 
   initFramePipeline() {
-    this.framePipeline = new FramePipeline(
-      this.renderer,
-      this.computeScheduler,
-    );
+    this.framePipeline = new FramePipeline(this.computePass);
   }
 
   get mainSceneColorNode() {
@@ -146,7 +140,7 @@ export class Graphics {
   }
 
   prepareComputeTasks() {
-    return this.computeScheduler.prepare();
+    return this.computePass.prepare();
   }
 
   createComputeTask<Outputs>(
@@ -167,7 +161,7 @@ export class Graphics {
     task: ComputeTask<unknown>,
     options: ComputeScheduleOptions,
   ) {
-    return this.computeScheduler.register(task, options);
+    return this.computePass.register(task, options);
   }
 
   registerMesh(mesh: Mesh, { castsShadow, ...caster }: MeshShadowOptions = {}) {
@@ -183,8 +177,8 @@ export class Graphics {
     };
   }
 
-  setWaterSimulation(render: VoidFunction) {
-    return this.framePipeline.setWaterSimulation(render);
+  setPass(slot: PassSlot, pass: Pass, when?: () => boolean) {
+    return this.framePipeline.setPass(slot, pass, when);
   }
 
   setRain(rain: Rain) {
@@ -205,7 +199,7 @@ export class Graphics {
     this.offResize();
     this.renderer.setAnimationLoop(null);
     this.renderer.onDeviceLost = this.onRendererDeviceLost;
-    this.computeScheduler.dispose();
+    this.computePass.dispose();
     this.framePipeline?.dispose();
     this.canvas.remove();
     this.renderer

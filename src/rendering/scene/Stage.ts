@@ -13,6 +13,7 @@ import { uniform, uniformArray } from "three/tsl";
 export class Stage {
   mainScene = new Scene();
   waterScene = new Scene();
+  rainScene = new Scene();
   playerCamera: PerspectiveCamera;
   renderCamera: PerspectiveCamera;
   readonly uFx = uniform(1);
