@@ -7,7 +7,17 @@ import {
   type Camera,
 } from "three";
 import type { Node, UniformNode, WebGPURenderer } from "three/webgpu";
-import { ceil, float, Fn, log2, uint, uniform, uvec2, vec2 } from "three/tsl";
+import {
+  ceil,
+  float,
+  Fn,
+  log2,
+  smoothstep,
+  uint,
+  uniform,
+  uvec2,
+  vec2,
+} from "three/tsl";
 import {
   SHADOW_FIRST_LEVEL,
   SHADOW_FIRST_PAGE_SIZE,
@@ -18,6 +28,7 @@ import {
 } from "../shadowConfig";
 
 const SHADOW_PAGE_WINDOW_HALF = SHADOW_PAGE_GRID_SIZE / 2;
+const RECEIVER_LEVEL_FADE = 0.25;
 
 export const shadowResolutionBias = uniform(1);
 export const shadowSoftReceiverLevelBias = uniform(4);
@@ -59,6 +70,23 @@ export const getReceiverLevel = Fn<[viewDistance: Node<"float">], Node<"uint">>(
     return uint(biasedLevel.clamp(0, SHADOW_LEVEL_COUNT - 1));
   },
 );
+
+// fades toward the next level before the switch, so the penumbra cap never halves in one step
+export const getReceiverLevelFade = Fn<
+  [viewDistance: Node<"float">],
+  Node<"float">
+>(([viewDistance]) => {
+  const distanceLevel = log2(viewDistance.max(0.0001))
+    .add(shadowResolutionBias)
+    .sub(SHADOW_FIRST_LEVEL);
+  const level = ceil(distanceLevel);
+  const levelProgress = distanceLevel.sub(level).add(1);
+  const fade = smoothstep(1 - RECEIVER_LEVEL_FADE, 1, levelProgress);
+  const hasNextLevel = level
+    .greaterThanEqual(0)
+    .and(level.lessThan(SHADOW_LEVEL_COUNT - 1));
+  return hasNextLevel.select(fade, float(0));
+});
 
 export const getSoftReceiverLevel = Fn<
   [viewDistance: Node<"float">, softness: Node<"float">],

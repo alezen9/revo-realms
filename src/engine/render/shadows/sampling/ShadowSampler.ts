@@ -28,6 +28,7 @@ import {
   getPageCoordinate,
   getPageSize,
   getReceiverLevel,
+  getReceiverLevelFade,
   getSoftReceiverLevel,
   type ShadowClipmap,
 } from "../pages/ShadowClipmap";
@@ -156,15 +157,29 @@ export class ShadowSampler {
     If(softness.greaterThan(SHADOW_SOFT_RECEIVER_THRESHOLD), () => {
       visibility.assign(this.resolveSoftSurfaces(uv, softness));
     }).Else(() => {
+      const receiverLevel = getReceiverLevel(receiverViewDistance).toVar();
       const shadow = this.computeVisibility(
         worldPosition,
         depth,
-        receiverViewDistance,
-        getReceiverLevel(receiverViewDistance),
+        receiverLevel,
+        receiverLevel,
         receiverSlope,
         { isSoftReceiver: false },
       );
       visibility.assign(shadow.x);
+      const levelFade = getReceiverLevelFade(receiverViewDistance).toVar();
+      If(levelFade.greaterThan(0), () => {
+        const nextLevel = receiverLevel.add(1).toVar();
+        const nextShadow = this.computeVisibility(
+          worldPosition,
+          depth,
+          nextLevel,
+          nextLevel,
+          receiverSlope,
+          { isSoftReceiver: false },
+        );
+        visibility.assign(mix(visibility, nextShadow.x, levelFade));
+      });
     });
     return visibility;
   });
@@ -205,7 +220,7 @@ export class ShadowSampler {
     const nearShadow = this.computeVisibility(
       near.xyz,
       nearDepth,
-      nearViewDistance,
+      getReceiverLevel(nearViewDistance),
       getDitheredSoftLevel(nearViewDistance, softness),
       vec2(0),
       { isSoftReceiver: true },
@@ -220,7 +235,7 @@ export class ShadowSampler {
       const farShadow = this.computeVisibility(
         far.xyz,
         farDepth,
-        farViewDistance,
+        getReceiverLevel(farViewDistance),
         getDitheredSoftLevel(farViewDistance, softness),
         vec2(0),
         { isSoftReceiver: true },
@@ -310,48 +325,37 @@ export class ShadowSampler {
     [
       worldPosition: Node<"vec3">,
       sceneDepth: FloatNode,
-      viewDistance: FloatNode,
+      texelLevel: Node<"uint">,
       clipmapIndex: Node<"uint">,
       slope: Vec2Node,
       options: { isSoftReceiver: boolean },
     ],
     Vec2Node
-  >(
-    ([
-      worldPosition,
-      sceneDepth,
-      viewDistance,
-      clipmapIndex,
-      slope,
-      options,
-    ]) => {
-      const shadow = vec2(1, 0).toVar();
-      const isReady = this.sources.staticPool.isReady.greaterThan(0);
-      If(isReady.and(sceneDepth.lessThan(1)), () => {
-        const pageSize = getPageSize(clipmapIndex).toVar();
-        const lightPosition = getLightPosition(
-          worldPosition,
-          this.clipmap.lightBasis,
-        );
-        const receiver = {
-          pagePosition: lightPosition.div(pageSize).toVar(),
-          lightDistance: worldPosition.dot(this.clipmap.sunDirection).toVar(),
-          texelMeters: getPageSize(getReceiverLevel(viewDistance))
-            .div(SHADOW_PAGE_TEXELS)
-            .toVar(),
-          distancePerPage: slope.mul(pageSize).toVar(),
-        };
-        shadow.assign(
-          filterShadow(
-            this.sources,
-            this.filter,
-            receiver,
-            clipmapIndex,
-            options,
-          ),
-        );
-      });
-      return shadow;
-    },
-  );
+  >(([worldPosition, sceneDepth, texelLevel, clipmapIndex, slope, options]) => {
+    const shadow = vec2(1, 0).toVar();
+    const isReady = this.sources.staticPool.isReady.greaterThan(0);
+    If(isReady.and(sceneDepth.lessThan(1)), () => {
+      const pageSize = getPageSize(clipmapIndex).toVar();
+      const lightPosition = getLightPosition(
+        worldPosition,
+        this.clipmap.lightBasis,
+      );
+      const receiver = {
+        pagePosition: lightPosition.div(pageSize).toVar(),
+        lightDistance: worldPosition.dot(this.clipmap.sunDirection).toVar(),
+        texelMeters: getPageSize(texelLevel).div(SHADOW_PAGE_TEXELS).toVar(),
+        distancePerPage: slope.mul(pageSize).toVar(),
+      };
+      shadow.assign(
+        filterShadow(
+          this.sources,
+          this.filter,
+          receiver,
+          clipmapIndex,
+          options,
+        ),
+      );
+    });
+    return shadow;
+  });
 }

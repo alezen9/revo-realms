@@ -40,6 +40,7 @@ import {
   getPageKey,
   getPageSize,
   getReceiverLevel,
+  getReceiverLevelFade,
   getSoftReceiverLevel,
   getWindowCenter,
   isPageInWindow,
@@ -139,6 +140,11 @@ const requestSurface = Fn<
     requestFootprint(clipmap, bits, clipmapIndex, lightPosition, filterRadius);
     If(isSoft.and(upperIndex.notEqual(clipmapIndex)), () => {
       requestFootprint(clipmap, bits, upperIndex, lightPosition, filterRadius);
+    });
+    const isFadingLevel = getReceiverLevelFade(distance).greaterThan(0);
+    If(isSoft.not().and(isFadingLevel), () => {
+      const nextIndex = clipmapIndex.add(1);
+      requestFootprint(clipmap, bits, nextIndex, lightPosition, filterRadius);
     });
   });
 }, "void");
