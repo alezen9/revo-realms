@@ -1,5 +1,5 @@
 import { Color, MathUtils, Vector3 } from "three";
-import { computeSolarDirections } from "./SolarOrbit";
+import { computeSolarDirections } from "../../environment/solarOrbit";
 
 const NIGHT_SKY = new Color(0.019, 0.029, 0.058);
 const TWILIGHT_SKY = new Color(0.27, 0.19, 0.27);

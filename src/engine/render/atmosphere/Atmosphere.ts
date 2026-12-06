@@ -25,7 +25,7 @@ import {
 import { NodeMaterial, type Node } from "three/webgpu";
 import { stage } from "../Stage";
 import { assets } from "../../assets/Assets";
-import { TimeOfDay } from "./TimeOfDay";
+import { timeOfDay } from "../../environment/TimeOfDay";
 import {
   addAtmosphereExposureBindings,
   addAtmosphereTimeBindings,
@@ -37,7 +37,7 @@ import {
 } from "./atmosphereLighting";
 import { CloudLayer } from "./CloudLayer";
 import { SceneFog } from "./SceneFog";
-import { computeSolarDirections } from "./SolarOrbit";
+import { computeSolarDirections } from "../../environment/solarOrbit";
 import { OBSERVER_ALTITUDE } from "./luts/atmosphereMedium";
 import { AtmosphereLutPass } from "../passes/AtmosphereLutPass";
 import {
@@ -64,7 +64,6 @@ export class Atmosphere {
   private readonly skyAmbientColor = uniform(new Color());
   private readonly groundAmbientColor = uniform(new Color());
   private readonly ambientIntensity = uniform(0);
-  private readonly clock = new TimeOfDay();
   private readonly lightingState = createLightingState();
   private readonly horizonFogColor = uniform(this.lightingState.fogColor);
   private readonly sunlight = new DirectionalLight();
@@ -79,16 +78,13 @@ export class Atmosphere {
   private baselineExposureStops = 1;
   private refreshTimeControl?: VoidFunction;
   private lastHour = Number.NaN;
-  private clockEditRevision = 0;
+  private lastJumpRevision = timeOfDay.jumpRevision;
 
   init() {
     stage.mainScene.add(this.sunlight, this.hemisphere);
     this.fog = new SceneFog();
     this.clouds = new CloudLayer(assets.resources.noiseAtlas);
-    this.refreshTimeControl = addAtmosphereTimeBindings(
-      this.clock,
-      this.syncSunFromClock,
-    );
+    this.refreshTimeControl = addAtmosphereTimeBindings();
     addAtmosphereExposureBindings(this.exposureSettings, this.snapExposure);
     this.sky = this.createSky();
     stage.mainScene.add(this.sky);
@@ -127,14 +123,13 @@ export class Atmosphere {
   }
 
   update(delta: number) {
-    this.clock.advance(delta);
     this.clouds.update(delta);
     this.syncSun();
-    this.syncExposure(1 - Math.exp(-delta / EXPOSURE_ADAPTATION_SECONDS));
-  }
-
-  get clockRevision() {
-    return this.clockEditRevision;
+    const { jumpRevision } = timeOfDay;
+    const hasTimeJumped = jumpRevision !== this.lastJumpRevision;
+    this.lastJumpRevision = jumpRevision;
+    const adaptation = 1 - Math.exp(-delta / EXPOSURE_ADAPTATION_SECONDS);
+    this.syncExposure(hasTimeJumped ? 1 : adaptation);
   }
 
   get exposure() {
@@ -158,13 +153,6 @@ export class Atmosphere {
     return light === this.sunlight;
   }
 
-  private syncSunFromClock = () => {
-    if (this.clock.hour === this.lastHour) return;
-    this.clockEditRevision++;
-    this.syncSun();
-    this.snapExposure();
-  };
-
   private snapExposure = () => this.syncExposure(1);
 
   private syncExposure(blend: number) {
@@ -175,8 +163,8 @@ export class Atmosphere {
     this.exposureSettings.current = 2 ** this.exposureStops;
   }
 
-  private syncSun = () => {
-    const { hour } = this.clock;
+  private syncSun() {
+    const { hour } = timeOfDay;
     if (hour === this.lastHour) return;
     this.lastHour = hour;
     const direction = this.sunDirection.value;
@@ -185,7 +173,7 @@ export class Atmosphere {
     this.lutPass.skyView.setSunElevation(Math.asin(direction.y));
     this.syncLighting(direction);
     this.refreshTimeControl?.();
-  };
+  }
 
   private syncLighting(direction: Vector3) {
     const { lightingState, sunlight, hemisphere } = this;

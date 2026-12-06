@@ -2,6 +2,7 @@ import { Vector3 } from "three";
 import type { ComputeNode, Node, TextureNode } from "three/webgpu";
 import { Fn, If, float, mix, screenUV, uniform, vec4 } from "three/tsl";
 import { atmosphere } from "../atmosphere/Atmosphere";
+import { timeOfDay } from "../../environment/TimeOfDay";
 import { assets } from "../../assets/Assets";
 import { stage } from "../Stage";
 import type { DebugFolder } from "../../debug/DebugPanel";
@@ -36,7 +37,7 @@ export class VSMPass {
   private readonly computeNodes: ComputeNode[] = [];
   private hasSkippedFrame = false;
   private isShadowDebugActive = false;
-  private lastClockRevision = -1;
+  private lastJumpRevision = -1;
   private lastMaxSoftness = -1;
   private camera = stage.renderCamera;
   private readonly terrainBounds = assets.resources.heightfield.shadowBounds;
@@ -91,16 +92,16 @@ export class VSMPass {
       return;
     }
 
-    const { clockRevision } = atmosphere;
-    const hasClockChanged = clockRevision !== this.lastClockRevision;
-    this.lastClockRevision = clockRevision;
+    const { jumpRevision } = timeOfDay;
+    const hasTimeJumped = jumpRevision !== this.lastJumpRevision;
+    this.lastJumpRevision = jumpRevision;
     const shadowDirection = this.shadowDirection.value;
     const sunRayDirection = this.sunRayDirection
       .copy(sunDirection.value)
       .negate();
     const directionChange = shadowDirection.distanceToSquared(sunRayDirection);
     if (
-      hasClockChanged ||
+      hasTimeJumped ||
       this.hasSkippedFrame ||
       directionChange >= SUN_DIRECTION_THRESHOLD_SQUARED
     )

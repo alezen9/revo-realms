@@ -13,6 +13,7 @@ import {
 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import { debugPanel } from "../../debug/DebugPanel";
+import { weatherState } from "../../environment/weatherState";
 
 const CLOUD_HEIGHT = 170;
 const CURVATURE = 1 / 20000;
@@ -26,8 +27,7 @@ const MACRO_LOD_OFFSET = Math.log2(MACRO_SCALE / COVERAGE_SCALE);
 const WIND_Z_RATIO = 0.31;
 
 export class CloudLayer {
-  readonly parameters = { coverage: 0.43, speed: 4 };
-  private readonly coverage = uniform(this.parameters.coverage);
+  private readonly coverage = uniform(weatherState.cloudCover);
   private readonly drift = uniform(new Vector2());
   private readonly detailDrift = uniform(new Vector2(0.13, 0.29));
   private readonly macroDrift = uniform(new Vector2());
@@ -39,13 +39,13 @@ export class CloudLayer {
       title: "Clouds",
       expanded: false,
     });
-    folder.addBinding(this.parameters, "coverage", {
+    folder.addBinding(weatherState, "cloudCover", {
       label: "Cloud cover",
       min: 0,
       max: 1,
       step: 0.01,
     });
-    folder.addBinding(this.parameters, "speed", {
+    folder.addBinding(weatherState, "cloudSpeed", {
       label: "Cloud speed",
       min: 0,
       max: 12,
@@ -54,9 +54,9 @@ export class CloudLayer {
   }
 
   update(delta: number) {
-    const { coverage, speed } = this.parameters;
-    this.coverage.value = coverage;
-    const windX = speed * delta;
+    const { cloudCover, cloudSpeed } = weatherState;
+    this.coverage.value = cloudCover;
+    const windX = cloudSpeed * delta;
     const windZ = windX * WIND_Z_RATIO;
     const drift = this.drift.value;
     const detail = this.detailDrift.value;

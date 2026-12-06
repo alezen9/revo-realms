@@ -2,7 +2,7 @@ import { Vector2 } from "three";
 import type { TpChangeEvent } from "tweakpane";
 import { debugPanel, type DebugBinding } from "../../debug/DebugPanel";
 import { TOOLING_FLAGS } from "../../debug/toolingFlags";
-import { HOURS_PER_DAY, type TimeOfDay } from "./TimeOfDay";
+import { HOURS_PER_DAY, timeOfDay } from "../../environment/TimeOfDay";
 
 const HOURS_PER_RADIAN = HOURS_PER_DAY / (2 * Math.PI);
 const MINUTES_PER_HOUR = 60;
@@ -18,24 +18,20 @@ const formatTime = (minute: number) => {
 const ignoreRefresh = () => {};
 
 class TimeDial {
-  private readonly clock: TimeOfDay;
-  private sync: VoidFunction;
   private readonly dial = { point: new Vector2() };
   private readonly binding: DebugBinding<Vector2>;
   private minute: number;
   private isRefreshing = false;
   private isScrubbing = false;
 
-  constructor(clock: TimeOfDay, sync: VoidFunction) {
-    this.clock = clock;
-    this.sync = sync;
-    this.minute = Math.floor(clock.hour * MINUTES_PER_HOUR);
+  constructor() {
+    this.minute = Math.floor(timeOfDay.hour * MINUTES_PER_HOUR);
     this.setPoint();
     const folder = debugPanel.atmosphere.addFolder({
       title: "Time of day",
       expanded: false,
     });
-    folder.addBinding(clock, "isRunning", { label: "Run cycle" });
+    folder.addBinding(timeOfDay, "isRunning", { label: "Run cycle" });
     this.binding = folder.addBinding(this.dial, "point", {
       label: formatTime(this.minute),
       picker: "inline",
@@ -55,15 +51,14 @@ class TimeDial {
     if (this.isRefreshing) return;
     this.isScrubbing = !last;
     if (Math.hypot(x, y) >= 0.05) {
-      this.clock.setHour(Math.atan2(x, -y) * HOURS_PER_RADIAN);
+      timeOfDay.setHour(Math.atan2(x, -y) * HOURS_PER_RADIAN);
       this.refreshLabel();
-      this.sync();
     }
     if (last) this.refreshPoint();
   };
 
   private refreshLabel() {
-    const minute = Math.floor(this.clock.hour * MINUTES_PER_HOUR);
+    const minute = Math.floor(timeOfDay.hour * MINUTES_PER_HOUR);
     if (this.minute === minute) return false;
     this.minute = minute;
     this.binding.label = formatTime(minute);
@@ -78,15 +73,13 @@ class TimeDial {
   }
 
   private setPoint() {
-    const angle = this.clock.hour / HOURS_PER_RADIAN;
+    const angle = timeOfDay.hour / HOURS_PER_RADIAN;
     this.dial.point.set(Math.sin(angle), -Math.cos(angle));
   }
 }
 
-export const addAtmosphereTimeBindings = (
-  clock: TimeOfDay,
-  sync: VoidFunction,
-) => (TOOLING_FLAGS.debug ? new TimeDial(clock, sync).refresh : ignoreRefresh);
+export const addAtmosphereTimeBindings = () =>
+  TOOLING_FLAGS.debug ? new TimeDial().refresh : ignoreRefresh;
 
 export const addAtmosphereExposureBindings = (
   exposure: { compensation: number; current: number },

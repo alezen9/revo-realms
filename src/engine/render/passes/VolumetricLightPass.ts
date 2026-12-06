@@ -15,6 +15,7 @@ import {
   vec4,
 } from "three/tsl";
 import { atmosphere } from "../atmosphere/Atmosphere";
+import { timeOfDay } from "../../environment/TimeOfDay";
 import { assets } from "../../assets/Assets";
 import { stage } from "../Stage";
 import { getReceiverLevel } from "../shadows/pages/VSMClipmap";
@@ -45,7 +46,7 @@ export class VolumetricLightPass {
   });
   private readonly viewProjection = new Matrix4();
   private camera?: Camera;
-  private clockRevision = -1;
+  private jumpRevision = -1;
   private frame = 0;
 
   constructor(private readonly vsmPass: VSMPass) {
@@ -57,11 +58,11 @@ export class VolumetricLightPass {
 
   render() {
     const camera = stage.renderCamera;
-    const { clockRevision } = atmosphere;
+    const { jumpRevision } = timeOfDay;
     const isSameView =
-      camera === this.camera && clockRevision === this.clockRevision;
+      camera === this.camera && jumpRevision === this.jumpRevision;
     this.camera = camera;
-    this.clockRevision = clockRevision;
+    this.jumpRevision = jumpRevision;
     this.historyWeight.value = isSameView ? HISTORY_WEIGHT : 0;
     this.previousViewProjection.value.copy(this.viewProjection);
     this.viewProjection.multiplyMatrices(
