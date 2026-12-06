@@ -1,4 +1,4 @@
-import type { Assets } from "../../../../assets/Assets";
+import type { Assets } from "../../../../engine/assets/Assets";
 import type { Stage } from "../../../../engine/render/Stage";
 import {
   EPSILON,

@@ -9,7 +9,7 @@ import {
   Vector4,
 } from "three";
 import { uniform, uniformArray } from "three/tsl";
-import { eventBus } from "../../app/EventBus";
+import { eventBus } from "../events/EventBus";
 import type { Sizes } from "./RenderDevice";
 
 export class Stage {

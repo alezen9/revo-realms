@@ -1,4 +1,4 @@
 import "./style.css";
-import { startGame } from "./app/startGame";
+import { startGame } from "./game/startGame";
 
 startGame();

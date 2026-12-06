@@ -1,6 +1,6 @@
 import type { Node } from "three/webgpu";
 import { screenUV, vec3, vec4 } from "three/tsl";
-import type { DebugBinding, DebugFolder } from "../../tooling/debug/DebugPanel";
+import type { DebugBinding, DebugFolder } from "../debug/DebugPanel";
 import type { MainScenePass } from "./passes/MainScenePass";
 import type { VSMPass } from "./shadows/VSMPass";
 import type { VolumetricLightPass } from "./passes/VolumetricLightPass";

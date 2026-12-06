@@ -1,6 +1,6 @@
-import type { Assets } from "../../assets/Assets";
+import type { Assets } from "../../engine/assets/Assets";
 import type { Wind } from "../Wind";
-import type { DebugPanel } from "../../tooling/debug/DebugPanel";
+import type { DebugPanel } from "../../engine/debug/DebugPanel";
 import {
   InstancedBufferAttribute,
   InstancedBufferGeometry,

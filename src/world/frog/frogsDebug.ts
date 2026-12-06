@@ -1,7 +1,7 @@
-import type { DebugPanel } from "../../tooling/debug/DebugPanel";
+import type { DebugPanel } from "../../engine/debug/DebugPanel";
 import type { Group } from "three";
 
-import { srgbColorTarget } from "../../tooling/debug/tweakpaneColor";
+import { srgbColorTarget } from "../../engine/debug/tweakpaneColor";
 import { motion, uniforms } from "./frogsConfig";
 
 type ScalableFrog = {

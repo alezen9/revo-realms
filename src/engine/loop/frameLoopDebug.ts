@@ -1,4 +1,4 @@
-import { debugPanel } from "../../tooling/debug/DebugPanel";
+import { debugPanel } from "../debug/DebugPanel";
 import { rendererConfig, renderDevice } from "../render/RenderDevice";
 import { frameCadence } from "./FrameCadence";
 

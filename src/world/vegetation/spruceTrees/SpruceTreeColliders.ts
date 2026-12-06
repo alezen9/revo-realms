@@ -1,6 +1,6 @@
 import { ColliderDesc, type Collider } from "@dimforge/rapier3d";
 import { Matrix4, Quaternion, Vector3 } from "three";
-import type { Physics } from "../../../physics/Physics";
+import type { Physics } from "../../../engine/physics/Physics";
 
 const COLLIDER_TILE_METERS = 128;
 const COLLIDER_RETAIN_METERS = 32;

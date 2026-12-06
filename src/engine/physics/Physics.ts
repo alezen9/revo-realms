@@ -8,7 +8,7 @@ import {
   type RigidBodyDesc,
 } from "@dimforge/rapier3d";
 import type { Vector3, Object3D, Quaternion } from "three";
-import { FIXED_DELTA } from "../engine/loop/FixedStep";
+import { FIXED_DELTA } from "../loop/FixedStep";
 import { BodyPose } from "./BodyPoses";
 
 type RaycastOptions = {

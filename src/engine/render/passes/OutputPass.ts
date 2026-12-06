@@ -11,7 +11,7 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { eventBus } from "../../../app/EventBus";
+import { eventBus } from "../../events/EventBus";
 import type { CompositePass } from "./CompositePass";
 import type { BloomPass } from "./BloomPass";
 import { renderDevice } from "../RenderDevice";

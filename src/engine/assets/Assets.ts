@@ -20,9 +20,9 @@ import {
   type ExternalResources,
   type ResourceName,
 } from "./manifest";
-import { eventBus } from "../app/EventBus";
-import { decodeHeightfield } from "../world/terrain/heightfield";
-import { renderDevice } from "../engine/render/RenderDevice";
+import { eventBus } from "../events/EventBus";
+import { decodeHeightfield } from "../../world/terrain/heightfield";
+import { renderDevice } from "../render/RenderDevice";
 
 type InternalResources = {
   heightfield: ReturnType<typeof decodeHeightfield>;

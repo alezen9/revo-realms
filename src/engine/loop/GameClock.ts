@@ -1,7 +1,7 @@
 import { Timer } from "three";
-import { debugPanel } from "../../tooling/debug/DebugPanel";
-import { eventBus } from "../../app/EventBus";
-import { input } from "../../app/Input";
+import { debugPanel } from "../debug/DebugPanel";
+import { eventBus } from "../events/EventBus";
+import { input } from "../input/Input";
 import { GameTime, gameDeltaTime } from "./gameTime";
 import { MAX_CATCH_UP_SECONDS } from "./FixedStep";
 

@@ -1,4 +1,4 @@
-import { eventBus } from "./EventBus";
+import { eventBus } from "../events/EventBus";
 
 export class Input {
   private keysPressed = new Set<string>();

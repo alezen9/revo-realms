@@ -1,4 +1,4 @@
-import type { Physics } from "../../physics/Physics";
+import type { Physics } from "../../engine/physics/Physics";
 import { ColliderDesc } from "@dimforge/rapier3d";
 import type { Mesh } from "three";
 

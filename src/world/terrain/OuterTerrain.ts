@@ -1,6 +1,6 @@
-import type { Assets } from "../../assets/Assets";
+import type { Assets } from "../../engine/assets/Assets";
 import type { Stage } from "../../engine/render/Stage";
-import type { Physics } from "../../physics/Physics";
+import type { Physics } from "../../engine/physics/Physics";
 import { Mesh, Vector3 } from "three/webgpu";
 import {
   CoefficientCombineRule,

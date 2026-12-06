@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { onMount } from "svelte"
 	import { fade } from "svelte/transition"
-	import type { EventBus } from "../../app/EventBus"
+	import type { EventBus } from "../../engine/events/EventBus"
 	import type {
 		MonitoringSnapshot,
 		ResourceEntry,
-	} from "../../tooling/monitoring/monitoringTypes"
+	} from "../../engine/debug/monitoring/monitoringTypes"
 
 	const { eventBus }: { eventBus: EventBus } = $props()
 

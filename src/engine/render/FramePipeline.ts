@@ -1,6 +1,6 @@
 import { ColorManagement, NoToneMapping } from "three";
-import { debugPanel } from "../../tooling/debug/DebugPanel";
-import { TOOLING_FLAGS } from "../../tooling/debug/toolingFlags";
+import { debugPanel } from "../debug/DebugPanel";
+import { TOOLING_FLAGS } from "../debug/toolingFlags";
 import { renderDevice } from "./RenderDevice";
 import { atmosphere } from "./atmosphere/Atmosphere";
 import { VSMPass } from "./shadows/VSMPass";

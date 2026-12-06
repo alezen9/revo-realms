@@ -1,6 +1,6 @@
-import type { DebugPanel } from "../../tooling/debug/DebugPanel";
+import type { DebugPanel } from "../../engine/debug/DebugPanel";
 
-import { srgbColorTarget } from "../../tooling/debug/tweakpaneColor";
+import { srgbColorTarget } from "../../engine/debug/tweakpaneColor";
 import { uniforms } from "./dragonBallsConfig";
 import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte"
 	import { fade } from "svelte/transition"
-	import type { EventBus, LoadingFailure } from "../../app/EventBus"
+	import type { EventBus, LoadingFailure } from "../../engine/events/EventBus"
 
 	const { eventBus }: { eventBus: EventBus } = $props()
 

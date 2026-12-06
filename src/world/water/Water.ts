@@ -1,6 +1,6 @@
-import type { Assets } from "../../assets/Assets";
+import type { Assets } from "../../engine/assets/Assets";
 import type { Stage } from "../../engine/render/Stage";
-import type { DebugFolder, DebugPanel } from "../../tooling/debug/DebugPanel";
+import type { DebugFolder, DebugPanel } from "../../engine/debug/DebugPanel";
 import type { PipelineWarmup } from "../../engine/render/PipelineWarmup";
 import type { Landmarks } from "../Landmarks";
 import { Box3, Mesh, type Vector3 } from "three";

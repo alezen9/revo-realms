@@ -15,7 +15,7 @@ import {
   vec4,
 } from "three/tsl";
 import { atmosphere } from "../atmosphere/Atmosphere";
-import { assets } from "../../../assets/Assets";
+import { assets } from "../../assets/Assets";
 import { stage } from "../Stage";
 import { getReceiverLevel } from "../shadows/pages/VSMClipmap";
 import type { VSMPass } from "../shadows/VSMPass";

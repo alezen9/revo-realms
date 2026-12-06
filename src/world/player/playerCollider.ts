@@ -3,8 +3,8 @@ import {
   ColliderDesc,
   RigidBodyDesc,
 } from "@dimforge/rapier3d";
-import type { Physics } from "../../physics/Physics";
-import { getCollisionGroups } from "../../physics/colliderTypes";
+import type { Physics } from "../../engine/physics/Physics";
+import { getCollisionGroups } from "../../engine/physics/colliderTypes";
 import { playerConfig as config } from "./playerConfig";
 
 export const createPlayerCollider = (physics: Physics) => {

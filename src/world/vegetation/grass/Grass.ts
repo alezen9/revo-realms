@@ -1,7 +1,7 @@
-import type { Assets } from "../../../assets/Assets";
+import type { Assets } from "../../../engine/assets/Assets";
 import type { Wind } from "../../Wind";
 import type { Stage } from "../../../engine/render/Stage";
-import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
+import type { DebugPanel } from "../../../engine/debug/DebugPanel";
 import { Mesh, Vector2, type Vector3 } from "three";
 import { ReadbackBuffer } from "three/webgpu";
 
@@ -12,7 +12,7 @@ import { GrassLighting } from "./material/shading";
 import { GrassMaterial } from "./material/GrassMaterial";
 import { GrassCompute } from "./compute/GrassCompute";
 import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
-import type { GrassMonitoringStats } from "../../../tooling/monitoring/monitoringTypes";
+import type { GrassMonitoringStats } from "../../../engine/debug/monitoring/monitoringTypes";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { renderDevice } from "../../../engine/render/RenderDevice";
 

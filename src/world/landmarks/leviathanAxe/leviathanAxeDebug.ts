@@ -1,4 +1,4 @@
-import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
+import type { DebugPanel } from "../../../engine/debug/DebugPanel";
 
 import { uniforms } from "./leviathanAxeConfig";
 import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";

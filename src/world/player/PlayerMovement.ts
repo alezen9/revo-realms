@@ -1,8 +1,8 @@
 import { Vector3 } from "three";
 import { Ray, type RigidBody, type Vector } from "@dimforge/rapier3d";
-import type { Input } from "../../app/Input";
-import type { Physics } from "../../physics/Physics";
-import { getCollisionGroups } from "../../physics/colliderTypes";
+import type { Input } from "../../engine/input/Input";
+import type { Physics } from "../../engine/physics/Physics";
+import { getCollisionGroups } from "../../engine/physics/colliderTypes";
 import { DOWN, UP } from "../axes";
 import type { PlayerBuoyancy } from "./PlayerBuoyancy";
 import { playerConfig as config } from "./playerConfig";

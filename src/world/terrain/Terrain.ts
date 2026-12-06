@@ -1,7 +1,7 @@
-import type { Assets } from "../../assets/Assets";
+import type { Assets } from "../../engine/assets/Assets";
 import type { Stage } from "../../engine/render/Stage";
-import type { DebugPanel } from "../../tooling/debug/DebugPanel";
-import type { Physics } from "../../physics/Physics";
+import type { DebugPanel } from "../../engine/debug/DebugPanel";
+import type { Physics } from "../../engine/physics/Physics";
 import type { Atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import type { Vector3 } from "three";
 import { InnerTerrain } from "./InnerTerrain";

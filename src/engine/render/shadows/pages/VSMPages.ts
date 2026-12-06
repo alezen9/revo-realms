@@ -7,8 +7,8 @@ import {
   type WebGPURenderer,
 } from "three/webgpu";
 import { Fn, storage, uint, uniform, uvec4 } from "three/tsl";
-import { TOOLING_FLAGS } from "../../../../tooling/debug/toolingFlags";
-import type { ShadowPageStats } from "../../../../tooling/monitoring/monitoringTypes";
+import { TOOLING_FLAGS } from "../../../debug/toolingFlags";
+import type { ShadowPageStats } from "../../../debug/monitoring/monitoringTypes";
 import {
   VSM_DYNAMIC_CAPACITY,
   VSM_PAGE_COUNT,

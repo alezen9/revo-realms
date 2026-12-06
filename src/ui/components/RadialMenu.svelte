@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte"
-	import type { EventBus } from "../../app/EventBus"
+	import type { EventBus } from "../../engine/events/EventBus"
 	import type { GameClock } from "../../engine/loop/GameClock"
 	import type { Landmark, LandmarkIconId, Landmarks } from "../../world/Landmarks"
 	import type { Wind } from "../../world/Wind"

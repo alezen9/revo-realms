@@ -1,7 +1,7 @@
 import { WebGPUBackend, WebGPURenderer } from "three/webgpu";
 import { MeshoptClusterizer } from "meshoptimizer/clusterizer";
 import { debounce } from "lodash-es";
-import { eventBus } from "../../app/EventBus";
+import { eventBus } from "../events/EventBus";
 
 const MAX_DEVICE_PIXEL_RATIO = 1.5;
 const RESIZE_DEBOUNCE_MS = 300;

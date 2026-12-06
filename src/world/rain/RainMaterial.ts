@@ -1,4 +1,4 @@
-import type { Assets } from "../../assets/Assets";
+import type { Assets } from "../../engine/assets/Assets";
 import { DoubleSide, Vector2 } from "three";
 import { NodeMaterial, type TextureNode } from "three/webgpu";
 import {

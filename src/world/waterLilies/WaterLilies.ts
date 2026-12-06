@@ -1,8 +1,8 @@
 import type { Stage } from "../../engine/render/Stage";
-import type { Assets } from "../../assets/Assets";
-import type { DebugPanel } from "../../tooling/debug/DebugPanel";
-import type { BodyPose } from "../../physics/BodyPoses";
-import type { Physics } from "../../physics/Physics";
+import type { Assets } from "../../engine/assets/Assets";
+import type { DebugPanel } from "../../engine/debug/DebugPanel";
+import type { BodyPose } from "../../engine/physics/BodyPoses";
+import type { Physics } from "../../engine/physics/Physics";
 import type { FrogSpots } from "../FrogSpots";
 import {
   ColliderDesc,
@@ -19,7 +19,7 @@ import {
 } from "three";
 import { positionLocal } from "three/tsl";
 
-import { getCollisionGroups } from "../../physics/colliderTypes";
+import { getCollisionGroups } from "../../engine/physics/colliderTypes";
 import { gameTime } from "../../engine/loop/gameTime";
 import type { WaterRipples } from "../water/WaterRipples";
 import { config, motion, uniforms } from "./waterLiliesConfig";

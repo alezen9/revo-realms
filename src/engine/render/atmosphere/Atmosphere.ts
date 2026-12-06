@@ -24,8 +24,8 @@ import {
 } from "three/tsl";
 import { NodeMaterial, type Node } from "three/webgpu";
 import { stage } from "../Stage";
-import { assets } from "../../../assets/Assets";
-import { TimeOfDay } from "../../../app/TimeOfDay";
+import { assets } from "../../assets/Assets";
+import { TimeOfDay } from "./TimeOfDay";
 import {
   addAtmosphereExposureBindings,
   addAtmosphereTimeBindings,

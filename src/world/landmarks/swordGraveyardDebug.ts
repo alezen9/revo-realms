@@ -1,4 +1,4 @@
-import type { DebugFolder, DebugPanel } from "../../tooling/debug/DebugPanel";
+import type { DebugFolder, DebugPanel } from "../../engine/debug/DebugPanel";
 
 const folders = new WeakMap<DebugPanel, DebugFolder>();
 

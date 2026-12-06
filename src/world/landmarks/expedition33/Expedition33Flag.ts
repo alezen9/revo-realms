@@ -1,8 +1,8 @@
-import type { Assets } from "../../../assets/Assets";
+import type { Assets } from "../../../engine/assets/Assets";
 import type { Wind } from "../../Wind";
 import type { Stage } from "../../../engine/render/Stage";
-import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
-import type { Physics } from "../../../physics/Physics";
+import type { DebugPanel } from "../../../engine/debug/DebugPanel";
+import type { Physics } from "../../../engine/physics/Physics";
 import { Box3, Mesh, PlaneGeometry, Sphere, Vector3 } from "three";
 import { positionLocal } from "three/tsl";
 

@@ -1,4 +1,4 @@
-import type { Physics } from "../../physics/Physics";
+import type { Physics } from "../../engine/physics/Physics";
 import {
   CoefficientCombineRule,
   ColliderDesc,

@@ -12,7 +12,7 @@ import {
   vec4,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { debugPanel } from "../../../tooling/debug/DebugPanel";
+import { debugPanel } from "../../debug/DebugPanel";
 
 const CLOUD_HEIGHT = 170;
 const CURVATURE = 1 / 20000;

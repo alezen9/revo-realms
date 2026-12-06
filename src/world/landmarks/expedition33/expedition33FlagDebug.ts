@@ -1,4 +1,4 @@
-import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
+import type { DebugPanel } from "../../../engine/debug/DebugPanel";
 
 import { uniforms } from "./flag/expedition33FlagConfig";
 import { petalUniforms } from "./petals/expedition33PetalsConfig";

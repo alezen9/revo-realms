@@ -1,8 +1,8 @@
 import type { Agrimensor, PassKind } from "agrimensor";
-import { frameCadence } from "../../engine/loop/FrameCadence";
-import { fixedStep } from "../../engine/loop/FixedStep";
-import { gameClock } from "../../engine/loop/GameClock";
-import { eventBus } from "../../app/EventBus";
+import { frameCadence } from "../../loop/FrameCadence";
+import { fixedStep } from "../../loop/FixedStep";
+import { gameClock } from "../../loop/GameClock";
+import { eventBus } from "../../events/EventBus";
 import type {
   DeviceGpuPassMetrics,
   DeviceGpuMetrics,
@@ -11,9 +11,9 @@ import type {
   MonitoringSnapshot,
 } from "./monitoringTypes";
 import { ThreeMonitoringAdapter } from "./ThreeMonitoringAdapter";
-import { TOOLING_FLAGS } from "../debug/toolingFlags";
-import { framePipeline } from "../../engine/render/FramePipeline";
-import { renderDevice } from "../../engine/render/RenderDevice";
+import { TOOLING_FLAGS } from "../toolingFlags";
+import { framePipeline } from "../../render/FramePipeline";
+import { renderDevice } from "../../render/RenderDevice";
 
 const SNAPSHOT_INTERVAL_MS = 1_000;
 const LARGEST_RESOURCE_COUNT = 5;

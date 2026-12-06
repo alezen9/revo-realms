@@ -1,4 +1,4 @@
-import type { DebugPanel } from "../../tooling/debug/DebugPanel";
+import type { DebugPanel } from "../../engine/debug/DebugPanel";
 import type { RigidBody } from "@dimforge/rapier3d";
 
 import { motion, uniforms } from "./waterLiliesConfig";

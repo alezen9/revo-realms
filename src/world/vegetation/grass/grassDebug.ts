@@ -1,7 +1,7 @@
-import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
+import type { DebugPanel } from "../../../engine/debug/DebugPanel";
 
 import { gustUniforms } from "../../environment/wind";
-import { srgbColorTarget } from "../../../tooling/debug/tweakpaneColor";
+import { srgbColorTarget } from "../../../engine/debug/tweakpaneColor";
 import type { GrassConfig, GrassUniforms } from "./grassConfig";
 
 export const debugGrass = (

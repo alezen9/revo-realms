@@ -1,6 +1,6 @@
 import { MathUtils, Vector2, type Vector3 } from "three";
 import { uniform } from "three/tsl";
-import { eventBus } from "../app/EventBus";
+import { eventBus } from "../engine/events/EventBus";
 import { landmarks, type Landmark } from "./Landmarks";
 
 type Phase = "idle" | "direction" | "start" | "ramp" | "hold" | "end" | "decay";

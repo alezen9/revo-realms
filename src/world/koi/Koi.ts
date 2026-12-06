@@ -1,6 +1,6 @@
 import type { Stage } from "../../engine/render/Stage";
-import type { Assets } from "../../assets/Assets";
-import type { DebugPanel } from "../../tooling/debug/DebugPanel";
+import type { Assets } from "../../engine/assets/Assets";
+import type { DebugPanel } from "../../engine/debug/DebugPanel";
 import { MathUtils, Mesh, type Vector3 } from "three";
 
 import { config } from "./koiConfig";

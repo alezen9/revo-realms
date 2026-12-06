@@ -3,7 +3,7 @@ import type { Realm } from "../world/Realm";
 import { playerConfig } from "../world/player/playerConfig";
 import { updateEnvironmentWind } from "../world/environment/wind";
 import { wind } from "../world/Wind";
-import { eventBus } from "./EventBus";
+import { eventBus } from "../engine/events/EventBus";
 import { stage } from "../engine/render/Stage";
 import { frameLoop } from "../engine/loop/FrameLoop";
 

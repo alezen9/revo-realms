@@ -2,8 +2,8 @@ import { QueryFilterFlags } from "@dimforge/rapier3d";
 import { LineSegments2 } from "three/examples/jsm/lines/webgpu/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/Addons.js";
 import { Line2NodeMaterial } from "three/webgpu";
-import { physics } from "../../physics/Physics";
-import { stage } from "../../engine/render/Stage";
+import { physics } from "../physics/Physics";
+import { stage } from "../render/Stage";
 import { debugPanel } from "./DebugPanel";
 import { TOOLING_FLAGS } from "./toolingFlags";
 

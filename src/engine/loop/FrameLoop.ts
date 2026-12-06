@@ -1,8 +1,8 @@
-import { eventBus } from "../../app/EventBus";
-import { physics } from "../../physics/Physics";
-import { debugCamera } from "../../tooling/debug/DebugCameraControls";
-import { physicsDebug } from "../../tooling/debug/PhysicsDebug";
-import { performanceMonitor } from "../../tooling/monitoring/PerformanceMonitor";
+import { eventBus } from "../events/EventBus";
+import { physics } from "../physics/Physics";
+import { debugCamera } from "../debug/DebugCameraControls";
+import { physicsDebug } from "../debug/PhysicsDebug";
+import { performanceMonitor } from "../debug/monitoring/PerformanceMonitor";
 import { framePipeline } from "../render/FramePipeline";
 import { renderDevice } from "../render/RenderDevice";
 import { fixedStep } from "./FixedStep";

@@ -1,4 +1,4 @@
-import type { DebugPanel } from "../../tooling/debug/DebugPanel";
+import type { DebugPanel } from "../../engine/debug/DebugPanel";
 
 import { rippleConfig, uniforms } from "./waterConfig";
 

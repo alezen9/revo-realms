@@ -1,10 +1,10 @@
-import type { DebugPanel } from "../../tooling/debug/DebugPanel";
+import type { DebugPanel } from "../../engine/debug/DebugPanel";
 import { MathUtils, Mesh, Object3D, Quaternion, Vector3 } from "three";
 import type { Collider, RigidBody } from "@dimforge/rapier3d";
-import type { Assets } from "../../assets/Assets";
-import type { Input } from "../../app/Input";
-import type { Physics } from "../../physics/Physics";
-import type { BodyPose } from "../../physics/BodyPoses";
+import type { Assets } from "../../engine/assets/Assets";
+import type { Input } from "../../engine/input/Input";
+import type { Physics } from "../../engine/physics/Physics";
+import type { BodyPose } from "../../engine/physics/BodyPoses";
 import type { Stage } from "../../engine/render/Stage";
 import { PlayerBuoyancy } from "./PlayerBuoyancy";
 import { PlayerCamera } from "./PlayerCamera";

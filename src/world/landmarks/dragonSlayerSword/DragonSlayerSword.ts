@@ -1,7 +1,7 @@
 import type { Stage } from "../../../engine/render/Stage";
-import type { Assets } from "../../../assets/Assets";
-import type { DebugPanel } from "../../../tooling/debug/DebugPanel";
-import type { Physics } from "../../../physics/Physics";
+import type { Assets } from "../../../engine/assets/Assets";
+import type { DebugPanel } from "../../../engine/debug/DebugPanel";
+import type { Physics } from "../../../engine/physics/Physics";
 
 import { placeAtAnchor } from "../placeAtAnchor";
 import { createDragonSlayerSwordCollider } from "./dragonSlayerSwordCollider";

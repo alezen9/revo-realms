@@ -7,7 +7,7 @@
 	import WindIcon from "./components/WindIcon.svelte"
 	import RadialMenu from "./components/RadialMenu.svelte"
 	import WipBadge from "./components/WipBadge.svelte"
-	import type { EventBus } from "../app/EventBus"
+	import type { EventBus } from "../engine/events/EventBus"
 	import type { GameClock } from "../engine/loop/GameClock"
 	import type { Landmarks } from "../world/Landmarks"
 	import type { Wind } from "../world/Wind"

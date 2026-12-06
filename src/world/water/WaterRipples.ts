@@ -1,4 +1,4 @@
-import type { Assets } from "../../assets/Assets";
+import type { Assets } from "../../engine/assets/Assets";
 import { type Box3, HalfFloatType, Vector2, Vector3 } from "three";
 import {
   float,

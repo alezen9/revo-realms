@@ -1,6 +1,6 @@
 import { Color } from "three";
 import { densityFogFactor, float, fog, uniform } from "three/tsl";
-import { eventBus } from "../../../app/EventBus";
+import { eventBus } from "../../events/EventBus";
 import { stage } from "../Stage";
 
 const PLAYER_FOG_DENSITY = 0.007;

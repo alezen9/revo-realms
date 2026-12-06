@@ -1,6 +1,6 @@
-import type { Assets } from "../../assets/Assets";
+import type { Assets } from "../../engine/assets/Assets";
 import type { Stage } from "../../engine/render/Stage";
-import type { DebugPanel } from "../../tooling/debug/DebugPanel";
+import type { DebugPanel } from "../../engine/debug/DebugPanel";
 import { InstancedMesh, PlaneGeometry, type Vector3 } from "three/webgpu";
 
 import { ButterfliesCompute } from "./ButterfliesCompute";

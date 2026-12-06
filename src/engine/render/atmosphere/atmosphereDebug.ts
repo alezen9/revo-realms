@@ -1,11 +1,8 @@
 import { Vector2 } from "three";
 import type { TpChangeEvent } from "tweakpane";
-import {
-  debugPanel,
-  type DebugBinding,
-} from "../../../tooling/debug/DebugPanel";
-import { TOOLING_FLAGS } from "../../../tooling/debug/toolingFlags";
-import { HOURS_PER_DAY, type TimeOfDay } from "../../../app/TimeOfDay";
+import { debugPanel, type DebugBinding } from "../../debug/DebugPanel";
+import { TOOLING_FLAGS } from "../../debug/toolingFlags";
+import { HOURS_PER_DAY, type TimeOfDay } from "./TimeOfDay";
 
 const HOURS_PER_RADIAN = HOURS_PER_DAY / (2 * Math.PI);
 const MINUTES_PER_HOUR = 60;

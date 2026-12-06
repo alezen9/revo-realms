@@ -1,4 +1,4 @@
-import type { Assets } from "../../assets/Assets";
+import type { Assets } from "../../engine/assets/Assets";
 import { Vector3, type Object3D } from "three";
 
 const getAnchor = (assets: Assets, name: string) => {
