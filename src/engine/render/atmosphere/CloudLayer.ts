@@ -25,6 +25,7 @@ const MACRO_COS = Math.cos(MACRO_ANGLE);
 const MACRO_SIN = Math.sin(MACRO_ANGLE);
 const MACRO_LOD_OFFSET = Math.log2(MACRO_SCALE / COVERAGE_SCALE);
 const WIND_Z_RATIO = 0.31;
+const SHADOW_OPTICAL_DEPTH = 3;
 
 export class CloudLayer {
   private readonly coverage = uniform(weatherState.cloudCover);
@@ -192,8 +193,7 @@ export class CloudLayer {
         const lod = mix(2.5, 4.25, distanceFade);
         const broad = this.broadDensity(projection, lod).toVar();
         const density = smoothstep(-0.04, 0.27, broad.g.sub(broad.z));
-        const strength = mix(0.62, 0.12, distanceFade);
-        visibility.subAssign(density.mul(strength));
+        visibility.assign(density.mul(-SHADOW_OPTICAL_DEPTH).exp());
       },
     );
 
