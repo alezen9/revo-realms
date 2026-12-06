@@ -2,14 +2,14 @@ import type { DebugPanel } from "../../engine/debug/DebugPanel";
 
 import { srgbColorTarget } from "../../engine/debug/tweakpaneColor";
 import { uniforms } from "./dragonBallsConfig";
-import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
+import type { ShadowCaster } from "../../engine/render/shadows/casters/ShadowCasters";
 
 type ShadowSettings = { depthBias: number };
 type StarSettings = { scale: number };
 
 export const debugDragonBalls = (
   debugPanel: DebugPanel,
-  casterIds: string[],
+  shadows: ShadowCaster[],
   shadowSettings: ShadowSettings,
   starSettings: StarSettings,
   onStarScaleChange: () => void,
@@ -97,6 +97,6 @@ export const debugDragonBalls = (
       step: 0.001,
     })
     .on("change", ({ value }) => {
-      for (const id of casterIds) vsmCasters.setCasterDepthBiasById(id, value);
+      for (const shadow of shadows) shadow.setDepthBias(value);
     });
 };

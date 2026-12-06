@@ -15,8 +15,10 @@ import {
   cameraViewMatrix,
   float,
   Fn,
+  Loop,
   mix,
   positionLocal,
+  screenUV,
   smoothstep,
   uniform,
   vec3,
@@ -28,15 +30,22 @@ import { assets } from "../../assets/Assets";
 import { timeOfDay } from "../../environment/TimeOfDay";
 import {
   addAtmosphereExposureBindings,
+  addAtmosphereMediumBindings,
   addAtmosphereTimeBindings,
 } from "./atmosphereDebug";
 import {
+  blendLighting,
   createLightingState,
   getExposureStops,
-  sampleLighting,
+  getGroundBounce,
+  getGroundIrradiance,
+  getGoldenHourSaturation,
+  getMoonIntensity,
+  getSunIntensity,
+  readSkyCapture,
 } from "./atmosphereLighting";
+import { SKY_CAPTURE_TEXELS, SkyCapture } from "./SkyCapture";
 import { CloudLayer } from "./CloudLayer";
-import { SceneFog } from "./SceneFog";
 import { computeSolarDirections } from "../../environment/solarOrbit";
 import { OBSERVER_ALTITUDE } from "./luts/atmosphereMedium";
 import { AtmosphereLutPass } from "../passes/AtmosphereLutPass";
@@ -51,29 +60,47 @@ import { renderDevice } from "../RenderDevice";
 
 const SUN_LIGHT_DISTANCE = 15;
 const EXPOSURE_ADAPTATION_SECONDS = 0.6;
+const LIGHT_ADAPTATION_SECONDS = 0.5;
+const SKY_SAMPLES = 32;
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+const HORIZON_SAMPLES = 8;
+const HORIZON_HEIGHT = 0.05;
+const HORIZON_SPREAD = Math.sqrt(1 - HORIZON_HEIGHT ** 2);
+const CLOUD_SAMPLES = 4;
+const CLOUD_SAMPLE_SPREAD = 150;
+const MOON_TINT = vec3(0.71, 0.8, 1);
 
 type SkyRay = [origin: Node<"vec3">, direction: Node<"vec3">];
 
 export class Atmosphere {
+  // the key light: the sun by day, the moon once the sun is below the horizon
   readonly sunDirection = uniform(new Vector3(0, 1, 0));
   readonly sunDirectionXZ = uniform(new Vector2());
   readonly sunColor = uniform(new Color());
   readonly sunIntensity = uniform(0);
   readonly sunRadiance = uniform(new Color());
+  readonly saturation = uniform(1);
 
+  private readonly solarDirection = uniform(new Vector3(0, 1, 0));
   private readonly skyAmbientColor = uniform(new Color());
   private readonly groundAmbientColor = uniform(new Color());
-  private readonly ambientIntensity = uniform(0);
   private readonly lightingState = createLightingState();
-  private readonly horizonFogColor = uniform(this.lightingState.fogColor);
+  private readonly capturedLighting = createLightingState();
+  private readonly groundIrradiance = new Color();
+  private readonly captureOrigin = uniform(new Vector3());
+  readonly horizonFogColor = uniform(this.lightingState.fogColor);
   private readonly sunlight = new DirectionalLight();
   private readonly hemisphere = new HemisphereLight();
-  private fog!: SceneFog;
   private sky!: Mesh<SphereGeometry, NodeMaterial>;
   private readonly moon = uniform(new Vector3(0, -1, 0));
   readonly lutPass = new AtmosphereLutPass();
   private clouds!: CloudLayer;
-  private readonly exposureSettings = { compensation: 0, current: 2 };
+  skyCapture!: SkyCapture;
+  private isSnapPending = false;
+  private readonly exposureSettings = {
+    compensation: 0,
+    current: 2,
+  };
   private exposureStops = 1;
   private baselineExposureStops = 1;
   private refreshTimeControl?: VoidFunction;
@@ -82,10 +109,11 @@ export class Atmosphere {
 
   init() {
     stage.mainScene.add(this.sunlight, this.hemisphere);
-    this.fog = new SceneFog();
-    this.clouds = new CloudLayer(assets.resources.noiseAtlas);
+    this.clouds = new CloudLayer(assets.resources.noise);
+    this.skyCapture = new SkyCapture(this.captureSky(), this.onSkyCapture);
     this.refreshTimeControl = addAtmosphereTimeBindings();
     addAtmosphereExposureBindings(this.exposureSettings, this.snapExposure);
+    addAtmosphereMediumBindings(this.onMediumChange);
     this.sky = this.createSky();
     stage.mainScene.add(this.sky);
     this.update(0);
@@ -106,7 +134,6 @@ export class Atmosphere {
     material.side = BackSide;
     material.depthWrite = false;
     material.allowOverride = false;
-    material.fog = false;
     material.vertexNode = clip.setZ(
       renderDevice.renderer.reversedDepthBuffer ? 0 : clip.w,
     );
@@ -128,20 +155,29 @@ export class Atmosphere {
     const { jumpRevision } = timeOfDay;
     const hasTimeJumped = jumpRevision !== this.lastJumpRevision;
     this.lastJumpRevision = jumpRevision;
-    const adaptation = 1 - Math.exp(-delta / EXPOSURE_ADAPTATION_SECONDS);
-    this.syncExposure(hasTimeJumped ? 1 : adaptation);
+    if (hasTimeJumped) this.skyCapture.requestCapture();
+    this.skyCapture.update(delta);
+    this.captureOrigin.value.copy(stage.renderCamera.position);
+
+    const { isSnapPending } = this;
+    this.isSnapPending = false;
+    const lightAdaptation = 1 - Math.exp(-delta / LIGHT_ADAPTATION_SECONDS);
+    const exposureAdaptation =
+      1 - Math.exp(-delta / EXPOSURE_ADAPTATION_SECONDS);
+    blendLighting(
+      this.lightingState,
+      this.capturedLighting,
+      isSnapPending ? 1 : lightAdaptation,
+    );
+    this.syncLighting();
+    this.syncExposure(isSnapPending ? 1 : exposureAdaptation);
   }
 
   get exposure() {
     return this.exposureSettings.current;
   }
 
-  get fogTransmittance() {
-    return this.fog.transmittance;
-  }
-
   dispose() {
-    this.fog.dispose();
     this.sky.removeFromParent();
     this.sky.geometry.dispose();
     this.sky.material.dispose();
@@ -153,7 +189,17 @@ export class Atmosphere {
     return light === this.sunlight;
   }
 
+  private onSkyCapture = (pixels: ArrayLike<number>, isRequested: boolean) => {
+    readSkyCapture(pixels, this.capturedLighting);
+    if (isRequested) this.isSnapPending = true;
+  };
+
   private snapExposure = () => this.syncExposure(1);
+
+  private onMediumChange = () => {
+    this.lutPass.invalidate();
+    this.skyCapture.requestCapture();
+  };
 
   private syncExposure(blend: number) {
     const targetStops =
@@ -167,47 +213,51 @@ export class Atmosphere {
     const { hour } = timeOfDay;
     if (hour === this.lastHour) return;
     this.lastHour = hour;
-    const direction = this.sunDirection.value;
-    computeSolarDirections(hour, direction, this.moon.value);
+    const solar = this.solarDirection.value;
+    const moon = this.moon.value;
+    computeSolarDirections(hour, solar, moon);
+    const isNight = solar.y < 0;
+    const direction = this.sunDirection.value.copy(isNight ? moon : solar);
     this.sunDirectionXZ.value.set(direction.x, direction.z).normalize();
-    this.lutPass.skyView.setSunElevation(Math.asin(direction.y));
-    this.syncLighting(direction);
+    this.lutPass.skyView.setSunElevation(Math.asin(solar.y));
+    this.sunlight.position.copy(direction).multiplyScalar(SUN_LIGHT_DISTANCE);
+    this.saturation.value = getGoldenHourSaturation(solar.y);
     this.refreshTimeControl?.();
   }
 
-  private syncLighting(direction: Vector3) {
-    const { lightingState, sunlight, hemisphere } = this;
-    const daylight = sampleLighting(direction.y, lightingState);
-    this.baselineExposureStops = getExposureStops(lightingState, daylight);
-    const {
-      sunColor,
+  private syncLighting() {
+    const { lightingState, sunlight, hemisphere, groundIrradiance } = this;
+    const sunHeight = this.sunDirection.value.y;
+    const isNight = this.solarDirection.value.y < 0;
+    const sunIntensity = isNight
+      ? getMoonIntensity(sunHeight)
+      : getSunIntensity(sunHeight);
+    getGroundIrradiance(
+      lightingState,
       sunIntensity,
-      skyColor,
-      groundColor,
-      ambientIntensity,
-      fogColor,
-    } = lightingState;
+      sunHeight,
+      groundIrradiance,
+    );
+    this.baselineExposureStops = getExposureStops(groundIrradiance);
+    const groundColor = getGroundBounce(
+      groundIrradiance,
+      this.groundAmbientColor.value,
+    );
+    const { sunColor, skyColor } = lightingState;
     this.sunColor.value.copy(sunColor);
     this.sunIntensity.value = sunIntensity;
     this.sunRadiance.value.copy(sunColor).multiplyScalar(sunIntensity);
     this.skyAmbientColor.value.copy(skyColor);
-    this.groundAmbientColor.value.copy(groundColor);
-    this.ambientIntensity.value = ambientIntensity;
 
-    sunlight.position.copy(direction).multiplyScalar(SUN_LIGHT_DISTANCE);
     sunlight.color.copy(sunColor);
     sunlight.intensity = sunIntensity;
     hemisphere.color.copy(skyColor);
     hemisphere.groundColor.copy(groundColor);
-    hemisphere.intensity = ambientIntensity;
-    this.fog.applyColor(fogColor);
   }
 
   readonly ambientLight = Fn<[skyWeight: Node<"float">], Node<"vec3">>(
     ([skyWeight]) =>
-      mix(this.groundAmbientColor.rgb, this.skyAmbientColor.rgb, skyWeight).mul(
-        this.ambientIntensity,
-      ),
+      mix(this.groundAmbientColor.rgb, this.skyAmbientColor.rgb, skyWeight),
   );
 
   private sunlightRadiance = Fn<[response: Node<"float">], Node<"vec3">>(
@@ -238,13 +288,13 @@ export class Atmosphere {
   private sampleBackground = Fn<SkyRay, Node<"vec3">>(([origin, direction]) => {
     const ray = direction.normalize().toVar();
     const sunTint = this.lutPass.transmittance
-      .sample(float(OBSERVER_ALTITUDE), this.sunDirection.y)
+      .sample(float(OBSERVER_ALTITUDE), this.solarDirection.y)
       .toVar();
     return this.composeSky(
       origin,
       ray,
       sunTint,
-      solarDisk(ray, this.sunDirection, sunTint),
+      solarDisk(ray, this.solarDirection, sunTint),
       this.horizonFogColor.rgb,
     );
   });
@@ -252,15 +302,87 @@ export class Atmosphere {
   sampleReflection = Fn<SkyRay, Node<"vec3">>(([origin, direction]) => {
     const ray = direction.normalize().toVar();
     const sunTint = this.lutPass.transmittance
-      .sample(float(OBSERVER_ALTITUDE), this.sunDirection.y)
+      .sample(float(OBSERVER_ALTITUDE), this.solarDirection.y)
       .toVar();
     return this.composeSky(
       origin,
       ray,
       sunTint,
       vec3(0),
-      lowerHemisphere(this.sunDirection, sunTint),
+      lowerHemisphere(this.solarDirection, sunTint),
     );
+  });
+
+  private captureSky = Fn(() => {
+    const origin = this.captureOrigin;
+    const sun = this.solarDirection;
+    const sunTint = this.lutPass.transmittance
+      .sample(float(OBSERVER_ALTITUDE), sun.y)
+      .toVar();
+    const keyTransmittance = this.lutPass.transmittance.sample(
+      float(OBSERVER_ALTITUDE),
+      this.sunDirection.y,
+    );
+    const keyTint = sun.y.lessThan(0).select(MOON_TINT, vec3(1));
+    const keyColor = keyTransmittance.mul(keyTint);
+    const groundRadiance = lowerHemisphere(sun, sunTint).toVar();
+    const noDisk = vec3(0);
+
+    const skyRadiance = vec3(0).toVar();
+    Loop(SKY_SAMPLES, ({ i }) => {
+      const share = float(i).add(0.5).div(SKY_SAMPLES);
+      const radius = share.sqrt();
+      const height = float(1).sub(share).sqrt();
+      const azimuth = float(i).mul(GOLDEN_ANGLE);
+      const x = azimuth.cos().mul(radius);
+      const z = azimuth.sin().mul(radius);
+      const ray = vec3(x, height, z);
+      const radiance = this.composeSky(
+        origin,
+        ray,
+        sunTint,
+        noDisk,
+        groundRadiance,
+      );
+      skyRadiance.addAssign(radiance);
+    });
+
+    const horizonRadiance = vec3(0).toVar();
+    Loop(HORIZON_SAMPLES, ({ i }) => {
+      const azimuth = float(i).mul((2 * Math.PI) / HORIZON_SAMPLES);
+      const x = azimuth.cos().mul(HORIZON_SPREAD);
+      const z = azimuth.sin().mul(HORIZON_SPREAD);
+      const ray = vec3(x, HORIZON_HEIGHT, z);
+      const radiance = this.composeSky(
+        origin,
+        ray,
+        sunTint,
+        noDisk,
+        groundRadiance,
+      );
+      horizonRadiance.addAssign(radiance);
+    });
+
+    const cloudSunlight = this.sunlightThroughClouds(origin).toVar();
+    Loop(CLOUD_SAMPLES, ({ i }) => {
+      const angle = float(i).mul((2 * Math.PI) / CLOUD_SAMPLES);
+      const direction = vec3(angle.cos(), 0, angle.sin());
+      const position = origin.add(direction.mul(CLOUD_SAMPLE_SPREAD));
+      const sunlight = this.sunlightThroughClouds(position);
+      cloudSunlight.addAssign(sunlight);
+    });
+
+    const skyIrradiance = skyRadiance.mul(Math.PI / SKY_SAMPLES);
+    const fogColor = horizonRadiance.div(HORIZON_SAMPLES);
+    const cloudAverage = cloudSunlight.div(CLOUD_SAMPLES + 1);
+    const texel = screenUV.x.mul(SKY_CAPTURE_TEXELS).floor();
+    const fogOrClouds = texel
+      .lessThan(3)
+      .select(vec4(fogColor, 1), vec4(cloudAverage, 0, 0, 1));
+    const skyOrRest = texel
+      .lessThan(2)
+      .select(vec4(skyIrradiance, 1), fogOrClouds);
+    return texel.lessThan(1).select(vec4(keyColor, 1), skyOrRest);
   });
 
   private composeSky = Fn<
@@ -272,7 +394,7 @@ export class Atmosphere {
     ],
     Node<"vec3">
   >(([origin, ray, sunTint, diskRadiance, groundRadiance]) => {
-    const { sunDirection: sun, moon, lutPass } = this;
+    const { solarDirection: sun, moon, lutPass } = this;
     const cloudTint = lutPass.transmittance.sample(float(1.3), sun.y);
     const upperSky = lutPass.skyView
       .sample(ray, sun)

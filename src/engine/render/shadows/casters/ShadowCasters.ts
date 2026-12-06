@@ -5,14 +5,16 @@ import {
   NodeMaterial,
   type Node,
 } from "three/webgpu";
-import { VSMGeometryCache, type VSMPreparedGeometry } from "./shadowMeshlets";
-import { getDefaultCaster } from "./vsmDefaultCaster";
+import {
+  ShadowGeometryCache,
+  type ShadowPreparedGeometry,
+} from "./shadowMeshlets";
+import { getDefaultCaster } from "./shadowCasterDefaults";
 
-export type VSMLayerKind = "static" | "dynamic";
+export type ShadowLayerKind = "static" | "dynamic";
 
-export type VSMCasterOptions = {
-  id?: string;
-  type?: VSMLayerKind;
+export type ShadowCasterOptions = {
+  isDynamic?: boolean;
   depthBias?: number;
   opacityNode?: Node<"float">;
   positionNode?: Node<"vec3">;
@@ -20,14 +22,14 @@ export type VSMCasterOptions = {
   placements?: InstancedMesh["instanceMatrix"];
 };
 
-export type MeshShadowOptions = VSMCasterOptions & {
-  castsShadow?: boolean;
+export type ShadowCaster = {
+  setDepthBias: (depthBias: number) => void;
+  remove: VoidFunction;
 };
 
-export type VSMCaster = {
-  id?: string;
+export type CasterEntry = {
   mesh: Mesh;
-  type: VSMLayerKind;
+  type: ShadowLayerKind;
   depthBias: number;
   opacityNode?: Node<"float">;
   positionNode?: Node<"vec3">;
@@ -35,7 +37,7 @@ export type VSMCaster = {
   placements?: InstancedMesh["instanceMatrix"];
   alphaTest: number;
   displacement?: number;
-  instances: { id: number; geometry: VSMPreparedGeometry }[];
+  instances: { id: number; geometry: ShadowPreparedGeometry }[];
   bounds: Box3;
   worldMatrix: Matrix4;
   sourceCount: number;
@@ -52,7 +54,9 @@ export type VSMCaster = {
   matrixVersion: number;
 };
 
-const getAttributeVersion = (attribute: VSMCaster["sourcePosition"] | null) => {
+const getAttributeVersion = (
+  attribute: CasterEntry["sourcePosition"] | null,
+) => {
   if (!attribute) return -1;
   return attribute instanceof BufferAttribute
     ? attribute.version
@@ -66,7 +70,7 @@ const getInstanceCount = (mesh: Mesh, positionNode?: Node<"vec3">) => {
 };
 
 export const readCasterMatrix = (
-  caster: VSMCaster,
+  caster: CasterEntry,
   id: number,
   matrix: Matrix4,
 ) => {
@@ -75,12 +79,11 @@ export const readCasterMatrix = (
   else if (mesh instanceof BatchedMesh) mesh.getMatrixAt(id, matrix);
 };
 
-export class VSMCasters {
-  private meshesById = new Map<string, Mesh>();
-  private entries = new Map<Mesh, VSMCaster>();
-  private geometryCache = new VSMGeometryCache();
+export class ShadowCasters {
+  private entries = new Map<Mesh, CasterEntry>();
+  private geometryCache = new ShadowGeometryCache();
   private staticInvalidations: Box3[] = [];
-  private staticBiasEdits = new Set<VSMCaster>();
+  private staticBiasEdits = new Set<CasterEntry>();
   private hasStaticGeometryChanged = false;
   private hasStaticPlacementChanged = false;
   private hasDynamicRosterChanged = false;
@@ -92,20 +95,19 @@ export class VSMCasters {
     return this.entries.values();
   }
 
-  registerCaster(mesh: Mesh, options: VSMCasterOptions = {}) {
+  add(mesh: Mesh, options: ShadowCasterOptions = {}): ShadowCaster {
     if (this.entries.has(mesh))
-      throw new Error(`Shadow caster already registered: ${mesh.name}`);
+      throw new Error(`Shadow caster already added: ${mesh.name}`);
+    const defaults = getDefaultCaster(mesh);
     const {
-      id,
-      type = "static",
+      isDynamic = false,
       depthBias = 0,
       opacityNode,
       positionNode,
       getMaxPositionDisplacement,
       placements,
-    } = options;
-    if (id !== undefined && (!id || this.meshesById.has(id)))
-      throw new Error(`Invalid or duplicate shadow caster id: ${id}`);
+    } = { ...defaults, ...options };
+    const type = isDynamic ? "dynamic" : "static";
     if (!Number.isFinite(depthBias) || depthBias < 0)
       throw new Error(`Invalid shadow depth bias: ${mesh.name}`);
     if (positionNode && type !== "dynamic")
@@ -131,8 +133,7 @@ export class VSMCasters {
     if (opacityNode && alphaTest <= 0)
       throw new Error(`Shadow opacity needs material alphaTest: ${mesh.name}`);
     mesh.updateWorldMatrix(true, false);
-    const caster: VSMCaster = {
-      id,
+    const caster: CasterEntry = {
       mesh,
       type,
       depthBias,
@@ -157,39 +158,25 @@ export class VSMCasters {
       matrixVersion: 0,
     };
     this.entries.set(mesh, caster);
-    if (id !== undefined) this.meshesById.set(id, mesh);
     this.noteTopologyChanged(type);
-  }
-
-  registerMesh(mesh: Mesh, { castsShadow, ...caster }: MeshShadowOptions = {}) {
-    const defaults = castsShadow === false ? undefined : getDefaultCaster(mesh);
-    const shouldCast = castsShadow ?? defaults !== undefined;
-    if (shouldCast) this.registerCaster(mesh, { ...defaults, ...caster });
-    let isRegistered = true;
-    return () => {
-      if (!isRegistered) return;
-      isRegistered = false;
-      if (shouldCast) this.unregisterCaster(mesh);
+    return {
+      setDepthBias: this.setDepthBias.bind(this, caster),
+      remove: this.remove.bind(this, caster),
     };
   }
 
-  unregisterCaster(mesh: Mesh) {
-    const caster = this.entries.get(mesh);
-    if (!caster) throw new Error(`Shadow caster not registered: ${mesh.name}`);
+  private remove(caster: CasterEntry) {
+    if (this.entries.get(caster.mesh) !== caster) return;
     if (caster.type === "static" && !caster.bounds.isEmpty())
       this.staticInvalidations.push(caster.bounds.clone());
-    this.entries.delete(mesh);
+    this.entries.delete(caster.mesh);
     this.staticBiasEdits.delete(caster);
-    if (caster.id !== undefined) this.meshesById.delete(caster.id);
     this.noteTopologyChanged(caster.type);
   }
 
-  setCasterDepthBiasById(id: string, depthBias: number) {
-    const mesh = this.meshesById.get(id);
-    const caster = mesh && this.entries.get(mesh);
-    if (!caster) throw new Error(`Shadow caster not registered: ${id}`);
+  private setDepthBias(caster: CasterEntry, depthBias: number) {
     if (!Number.isFinite(depthBias) || depthBias < 0)
-      throw new Error(`Invalid shadow depth bias: ${id}`);
+      throw new Error(`Invalid shadow depth bias: ${caster.mesh.name}`);
     if (caster.depthBias === depthBias) return;
     caster.depthBias = depthBias;
     caster.matrixVersion++;
@@ -222,7 +209,7 @@ export class VSMCasters {
     };
   }
 
-  private invalidateBiasEdit(caster: VSMCaster) {
+  private invalidateBiasEdit(caster: CasterEntry) {
     const { mesh, worldMatrix, bounds } = caster;
     if (bounds.isEmpty()) return;
     if (!(mesh instanceof InstancedMesh || mesh instanceof BatchedMesh)) {
@@ -238,12 +225,12 @@ export class VSMCasters {
     }
   }
 
-  private noteTopologyChanged(type: VSMLayerKind) {
+  private noteTopologyChanged(type: ShadowLayerKind) {
     if (type === "static") this.hasStaticGeometryChanged = true;
     else this.hasDynamicRosterChanged = true;
   }
 
-  private syncCaster(caster: VSMCaster) {
+  private syncCaster(caster: CasterEntry) {
     const { mesh, type, positionNode, getMaxPositionDisplacement, placements } =
       caster;
     mesh.updateWorldMatrix(true, false);
@@ -312,7 +299,7 @@ export class VSMCasters {
       this.staticInvalidations.push(caster.bounds.clone());
   }
 
-  private prepareInstances(caster: VSMCaster) {
+  private prepareInstances(caster: CasterEntry) {
     const { mesh, sourceGeometry, sourceCount } = caster;
     caster.instances.length = 0;
     if (mesh instanceof BatchedMesh) {
@@ -339,7 +326,7 @@ export class VSMCasters {
       caster.instances.push({ id, geometry });
   }
 
-  private updateBounds(caster: VSMCaster) {
+  private updateBounds(caster: CasterEntry) {
     const { mesh, bounds, worldMatrix, displacement } = caster;
     const isInstanced =
       mesh instanceof InstancedMesh || mesh instanceof BatchedMesh;
@@ -374,4 +361,4 @@ export class VSMCasters {
   }
 }
 
-export const vsmCasters = new VSMCasters();
+export const shadowCasters = new ShadowCasters();

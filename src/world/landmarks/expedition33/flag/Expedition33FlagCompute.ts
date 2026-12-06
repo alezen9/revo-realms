@@ -127,7 +127,7 @@ export class Expedition33FlagCompute {
       displacement.div(STEP_SECONDS),
       this.wind.uDirection,
       this.wind.uIntensityDirectional,
-      texture(this.assets.resources.noiseAtlas),
+      texture(this.assets.resources.noise),
     );
     const acceleration = gravity.add(windAcceleration);
     const predicted = position

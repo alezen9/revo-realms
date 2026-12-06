@@ -1,7 +1,7 @@
 import { IndirectStorageBufferAttribute, type Node } from "three/webgpu";
 import { atomicAdd, atomicMax, atomicStore, Fn, If, storage } from "three/tsl";
 
-export const VSM_WORK_CAPACITY = 262144;
+export const SHADOW_WORK_CAPACITY = 262144;
 const MAX_RASTER_WORKGROUPS = 128;
 const WORKGROUP_COUNT_INDEX = 0;
 const PAIR_COUNT_INDEX = 3;
@@ -10,14 +10,14 @@ const PAIR_WORDS = 2;
 
 const createWorkBuffer = () => {
   const data = new Uint32Array(
-    FIRST_PAIR_INDEX + VSM_WORK_CAPACITY * PAIR_WORDS,
+    FIRST_PAIR_INDEX + SHADOW_WORK_CAPACITY * PAIR_WORDS,
   );
   data[1] = 1;
   data[2] = 1;
   return new IndirectStorageBufferAttribute(data, 1);
 };
 
-export class VSMWorkQueue {
+export class RasterWorkQueue {
   readonly attribute = createWorkBuffer();
   private readonly writable = storage(
     this.attribute,
@@ -32,12 +32,12 @@ export class VSMWorkQueue {
   readonly workCount = this.readable.element(PAIR_COUNT_INDEX);
 
   constructor() {
-    this.attribute.name = "VSM raster work and dispatch";
+    this.attribute.name = "Shadow raster work and dispatch";
   }
 
   reset() {
     const node = this.resetWork().compute(1, [1]);
-    node.name = "VSM reset work";
+    node.name = "Shadow reset work";
     return node;
   }
 

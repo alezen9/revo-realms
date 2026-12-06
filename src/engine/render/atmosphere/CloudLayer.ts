@@ -24,8 +24,10 @@ const MACRO_ANGLE = (31 * Math.PI) / 180;
 const MACRO_COS = Math.cos(MACRO_ANGLE);
 const MACRO_SIN = Math.sin(MACRO_ANGLE);
 const MACRO_LOD_OFFSET = Math.log2(MACRO_SCALE / COVERAGE_SCALE);
+const DETAIL_LOD_OFFSET = Math.log2(DETAIL_SCALE / COVERAGE_SCALE);
 const WIND_Z_RATIO = 0.31;
 const SHADOW_OPTICAL_DEPTH = 3;
+const OPTICAL_DEPTH = 3.2;
 
 export class CloudLayer {
   private readonly coverage = uniform(weatherState.cloudCover);
@@ -34,8 +36,8 @@ export class CloudLayer {
   private readonly macroDrift = uniform(new Vector2());
   private readonly noise;
 
-  constructor(noiseAtlas: Texture) {
-    this.noise = texture(noiseAtlas);
+  constructor(noise: Texture) {
+    this.noise = texture(noise);
     const folder = debugPanel.atmosphere.addFolder({
       title: "Clouds",
       expanded: false,
@@ -136,18 +138,22 @@ export class CloudLayer {
       () => {
         const distance = this.layerDistance(origin, direction).toVar();
         const point = origin.xz.add(direction.xz.mul(distance)).toVar();
-        const lod = distance.div(290).max(1).log2();
+        // a low ray crosses the layer at a grazing angle, so one pixel covers more noise
+        const footprint = distance.div(direction.y.mul(290));
+        const lod = footprint.max(1).log2();
         const broad = this.broadDensity(point, lod).toVar();
         const warp = broad.rg.sub(0.5).mul(0.4);
         const detailUv = point
           .mul(DETAIL_SCALE)
           .sub(this.detailDrift)
           .add(warp);
-        const detail = this.noise.sample(detailUv).level(lod).g;
+        const detailLod = lod.add(DETAIL_LOD_OFFSET);
+        const detail = this.noise.sample(detailUv).level(detailLod).g;
         const body = broad.g.mul(0.82).add(detail.mul(0.18)).sub(broad.z);
-        const density = smoothstep(-0.035, 0.2, body);
+        const density = smoothstep(-0.08, 0.35, body);
         const horizonFade = smoothstep(0.015, 0.12, direction.y);
-        const alpha = density.mul(0.94).mul(horizonFade);
+        const opacity = float(1).sub(density.mul(-OPTICAL_DEPTH).exp());
+        const alpha = opacity.mul(horizonFade);
 
         const sunlight = this.broadDensity(
           point.add(sun.xz.mul(24)),

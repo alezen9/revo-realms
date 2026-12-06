@@ -1,9 +1,12 @@
-import type { VSMCaster } from "./VSMCasters";
-import { VSM_MASK_WORDS, type VSMPreparedGeometry } from "./shadowMeshlets";
+import type { CasterEntry } from "./ShadowCasters";
+import {
+  SHADOW_MASK_WORDS,
+  type ShadowPreparedGeometry,
+} from "./shadowMeshlets";
 
-type Instance = { caster: VSMCaster; id: number };
+type Instance = { caster: CasterEntry; id: number };
 type Mask = {
-  opacityNode: NonNullable<VSMCaster["opacityNode"]>;
+  opacityNode: NonNullable<CasterEntry["opacityNode"]>;
   alphaTest: number;
 };
 
@@ -13,7 +16,7 @@ type GeometryLayout = {
   dataOffset: number;
 };
 
-export type VSMBucketContent = {
+export type ShadowBucketContent = {
   instances: Instance[];
   masks: Mask[];
   vertices: Float32Array;
@@ -23,11 +26,11 @@ export type VSMBucketContent = {
 };
 
 export const prepareBucketContent = (
-  casters: VSMCaster[],
-): VSMBucketContent => {
-  const geometries = new Map<VSMPreparedGeometry, GeometryLayout>();
+  casters: CasterEntry[],
+): ShadowBucketContent => {
+  const geometries = new Map<ShadowPreparedGeometry, GeometryLayout>();
   const masks: Mask[] = [];
-  const castersAndMasks: { caster: VSMCaster; maskId: number }[] = [];
+  const castersAndMasks: { caster: CasterEntry; maskId: number }[] = [];
   let vertexWords = 0;
   let dataWords = 0;
   let clusterCount = 0;
@@ -60,7 +63,7 @@ export const prepareBucketContent = (
       clusterCount += geometry.clusters.length;
     }
   }
-  if (masks.length > 65535) throw new Error("Too many VSM opacity masks");
+  if (masks.length > 65535) throw new Error("Too many Shadow opacity masks");
 
   const vertices = new Float32Array(vertexWords);
   const data = new Uint32Array(dataWords);
@@ -80,12 +83,12 @@ export const prepareBucketContent = (
   }
 
   const instances: Instance[] = [];
-  const maskWords = masks.length * VSM_MASK_WORDS;
+  const maskWords = masks.length * SHADOW_MASK_WORDS;
   let rowOffset = 0;
   for (const { caster, maskId } of castersAndMasks) {
     for (const { id, geometry } of caster.instances) {
       const layout = geometries.get(geometry);
-      if (!layout) throw new Error("Missing VSM geometry layout");
+      if (!layout) throw new Error("Missing Shadow geometry layout");
       const instance = instances.length;
       instances.push({ caster, id });
       for (let cluster = 0; cluster < geometry.clusters.length; cluster++) {

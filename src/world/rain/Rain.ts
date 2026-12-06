@@ -11,6 +11,7 @@ import {
 } from "three";
 import type { TextureNode } from "three/webgpu";
 import { stage } from "../../engine/render/Stage";
+import { weatherState } from "../../engine/environment/weatherState";
 
 import { createRainUniforms, RainMaterial } from "./RainMaterial";
 
@@ -18,6 +19,8 @@ const DROP_COUNT = 4096;
 const IMPACT_COUNT = 256;
 const STRENGTH_RATE = 0.9;
 const BEND_RATE = 1.5;
+const RAIN_START_COVER = 0.75;
+const RAIN_FULL_COVER = 1;
 
 const approach = (value: number, target: number, step: number) =>
   value + MathUtils.clamp(target - value, -step, step);
@@ -106,7 +109,12 @@ export class Rain {
 
   update(delta: number) {
     const { uElapsed } = this.uniforms;
-    const { intensity } = this.settings;
+    const overcastRain = MathUtils.smoothstep(
+      weatherState.cloudCover,
+      RAIN_START_COVER,
+      RAIN_FULL_COVER,
+    );
+    const intensity = Math.max(this.settings.intensity, overcastRain);
     if (this.strength === 0 && intensity === 0) return;
 
     this.strength = approach(this.strength, intensity, delta * STRENGTH_RATE);

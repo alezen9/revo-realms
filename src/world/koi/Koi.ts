@@ -13,7 +13,7 @@ import {
   type KoiLakeField,
 } from "./koiSteering";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
-import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
+import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
 
 const {
   FISH_COUNT,
@@ -93,13 +93,8 @@ export class Koi {
       this.disposers.push(material.dispose.bind(material));
       stage.mainScene.add(mesh);
       this.disposers.push(mesh.removeFromParent.bind(mesh));
-      this.disposers.push(
-        vsmCasters.registerMesh(mesh, {
-          id: `koi-${index}`,
-          castsShadow: true,
-          type: "dynamic",
-        }),
-      );
+      const shadow = shadowCasters.add(mesh, { isDynamic: true });
+      this.disposers.push(shadow.remove);
 
       fishes.push({
         mesh,

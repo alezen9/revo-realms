@@ -22,3 +22,8 @@ export const computeSolarDirections = (
     .addScaledVector(EQUINOX_NOON, Math.cos(hourAngle));
   moon.copy(sun).negate();
 };
+
+export const getSunHeight = (hour: number) => {
+  const hourAngle = (hour / HOURS_PER_DAY - 0.5) * 2 * Math.PI;
+  return EQUINOX_NOON.y * Math.cos(hourAngle);
+};

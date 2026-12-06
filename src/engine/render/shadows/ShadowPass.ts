@@ -7,29 +7,29 @@ import { assets } from "../../assets/Assets";
 import { stage } from "../Stage";
 import type { DebugFolder } from "../../debug/DebugPanel";
 import type { MainScenePass } from "../passes/MainScenePass";
-import { vsmCasters } from "./casters/VSMCasters";
-import { VSMClipmap } from "./pages/VSMClipmap";
-import { VSMPages } from "./pages/VSMPages";
-import { VSMRasterizer } from "./raster/VSMRasterizer";
-import { VSMSampler } from "./sampling/VSMSampler";
-import { VSM_MIN_TEXEL_METERS } from "./vsmConfig";
+import { shadowCasters } from "./casters/ShadowCasters";
+import { ShadowClipmap } from "./pages/ShadowClipmap";
+import { ShadowPages } from "./pages/ShadowPages";
+import { ShadowRasterizer } from "./raster/ShadowRasterizer";
+import { ShadowSampler } from "./sampling/ShadowSampler";
+import { SHADOW_MIN_TEXEL_METERS } from "./shadowConfig";
 import {
   addShadowBindings,
   createShadowDebugLegends,
   createShadowDebugOutputs,
   isShadowDebugView,
-} from "./vsmDebug";
+} from "./shadowDebug";
 import { renderDevice } from "../RenderDevice";
 
 const SUN_REPROJECTION_DISTANCE_METERS = 8;
 const SUN_DIRECTION_THRESHOLD_SQUARED =
-  (VSM_MIN_TEXEL_METERS / SUN_REPROJECTION_DISTANCE_METERS) ** 2;
+  (SHADOW_MIN_TEXEL_METERS / SUN_REPROJECTION_DISTANCE_METERS) ** 2;
 
-export class VSMPass {
-  readonly clipmap: VSMClipmap;
-  private readonly pages: VSMPages;
-  readonly sampler: VSMSampler;
-  private readonly rasterizer: VSMRasterizer;
+export class ShadowPass {
+  readonly clipmap: ShadowClipmap;
+  private readonly pages: ShadowPages;
+  readonly sampler: ShadowSampler;
+  private readonly rasterizer: ShadowRasterizer;
   private readonly sunRayDirection = new Vector3();
   private readonly shadowDirection = uniform(new Vector3());
   private readonly shadowIntensity = uniform(0.8);
@@ -45,15 +45,19 @@ export class VSMPass {
   constructor(private readonly mainScenePass: MainScenePass) {
     const { renderer } = renderDevice;
     this.shadowDirection.value.copy(atmosphere.sunDirection.value).negate();
-    this.clipmap = new VSMClipmap(renderer, this.shadowDirection);
+    this.clipmap = new ShadowClipmap(renderer, this.shadowDirection);
     this.clipmap.setCamera(this.camera);
-    this.pages = new VSMPages(renderer, this.clipmap, {
+    this.pages = new ShadowPages(renderer, this.clipmap, {
       depth: mainScenePass.depthTexture,
       softReceiver: mainScenePass.softShadow.value,
       filterRadiusTexels: this.maxSoftness,
     });
-    this.rasterizer = new VSMRasterizer(vsmCasters, this.pages, this.clipmap);
-    this.sampler = new VSMSampler(
+    this.rasterizer = new ShadowRasterizer(
+      shadowCasters,
+      this.pages,
+      this.clipmap,
+    );
+    this.sampler = new ShadowSampler(
       this.clipmap,
       this.pages,
       mainScenePass,

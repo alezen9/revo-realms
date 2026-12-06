@@ -1,4 +1,4 @@
-import { float, Fn, select, smoothstep, vec3, vec4 } from "three/tsl";
+import { float, Fn, select, smoothstep, uniform, vec3, vec4 } from "three/tsl";
 import type { Node } from "three/webgpu";
 
 export const GROUND_RADIUS = 6360;
@@ -8,16 +8,24 @@ export const OBSERVER_ALTITUDE = 0.06;
 export const SUN_ENERGY = 7.5;
 
 const RAYLEIGH = vec3(0.005802, 0.013558, 0.0331);
-const MIE_SCATTERING = 0.0052;
-const MIE_ABSORPTION = 0.0044;
 const OZONE = vec3(0.00065, 0.001881, 0.000085);
+const MIE_HEIGHT = 1.2;
 const ISOTROPIC_PHASE = 1 / (4 * Math.PI);
+
+// earth ozone is 1; more ozone pushes twilight toward purple
+export const mediumSettings = {
+  ozone: uniform(2),
+  mieScattering: uniform(0.007),
+  mieAbsorption: uniform(0.0044),
+  mieAnisotropy: uniform(0.72),
+};
 
 export const sampleScattering = Fn<[altitude: Node<"float">], Node<"vec4">>(
   ([altitude]) => {
     const height = altitude.max(0);
     const rayleigh = RAYLEIGH.mul(height.div(-8).exp());
-    const mie = height.div(-1.2).exp().mul(MIE_SCATTERING);
+    const mieDensity = height.div(-MIE_HEIGHT).exp();
+    const mie = mieDensity.mul(mediumSettings.mieScattering);
     return vec4(rayleigh, mie);
   },
 );
@@ -26,10 +34,12 @@ export const sampleExtinction = Fn<
   [altitude: Node<"float">, scattering: Node<"vec4">],
   Node<"vec3">
 >(([altitude, scattering]) => {
-  const ozone = OZONE.mul(
-    float(1).sub(altitude.max(0).sub(25).abs().div(15)).max(0),
-  );
-  const mieExtinction = scattering.a.mul(1 + MIE_ABSORPTION / MIE_SCATTERING);
+  const height = altitude.max(0);
+  const ozoneDensity = float(1).sub(height.sub(25).abs().div(15)).max(0);
+  const ozone = OZONE.mul(ozoneDensity).mul(mediumSettings.ozone);
+  const mieDensity = height.div(-MIE_HEIGHT).exp();
+  const mieAbsorption = mieDensity.mul(mediumSettings.mieAbsorption);
+  const mieExtinction = scattering.a.add(mieAbsorption);
   return scattering.rgb.add(mieExtinction).add(ozone);
 });
 
@@ -110,15 +120,13 @@ export const rayleighPhase = Fn<[cosine: Node<"float">], Node<"float">>(
 
 export const miePhase = Fn<[cosine: Node<"float">], Node<"float">>(
   ([cosine]) => {
-    const anisotropy = 0.72;
-    const anisotropySquared = anisotropy ** 2;
-    return float(1 - anisotropySquared)
-      .div(
-        float(1 + anisotropySquared)
-          .sub(cosine.mul(2 * anisotropy))
-          .pow(1.5),
-      )
-      .mul(ISOTROPIC_PHASE);
+    const anisotropy = mediumSettings.mieAnisotropy;
+    const anisotropySquared = anisotropy.mul(anisotropy);
+    const falloff = anisotropySquared
+      .add(1)
+      .sub(cosine.mul(anisotropy).mul(2))
+      .pow(1.5);
+    return float(1).sub(anisotropySquared).div(falloff).mul(ISOTROPIC_PHASE);
   },
 );
 

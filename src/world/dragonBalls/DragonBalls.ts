@@ -22,7 +22,10 @@ import {
   DragonBallStarsMaterial,
 } from "./DragonBallsMaterial";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
-import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
+import {
+  shadowCasters,
+  type ShadowCaster,
+} from "../../engine/render/shadows/casters/ShadowCasters";
 
 const {
   BALL_COUNT,
@@ -47,6 +50,7 @@ export class DragonBalls {
   private shadowSettings = { depthBias: 0 };
   private starSettings = { scale: 1.5 };
   private balls: Mesh[] = [];
+  private ballShadows: ShadowCaster[] = [];
   private collectedBallIds = new Set<string>();
   private freeSocketNames: string[] = [];
   private stars: InstancedMesh;
@@ -70,10 +74,8 @@ export class DragonBalls {
       placeAtAnchor(assets, ball.name, [ball]);
       ball.updateMatrix();
       stage.mainScene.add(ball);
-      vsmCasters.registerCaster(ball, {
-        id: ball.name,
-        ...this.shadowSettings,
-      });
+      const shadow = shadowCasters.add(ball, this.shadowSettings);
+      this.ballShadows.push(shadow);
       this.balls.push(ball);
     }
     for (let socket = 1; socket <= HEXAGON_SOCKET_COUNT; socket++)
@@ -104,7 +106,7 @@ export class DragonBalls {
 
     debugDragonBalls(
       debugPanel,
-      this.balls.map(({ name }) => name),
+      this.ballShadows,
       this.shadowSettings,
       this.starSettings,
       this.layStars,

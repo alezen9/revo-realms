@@ -1,12 +1,14 @@
 import type { DebugPanel } from "../../../engine/debug/DebugPanel";
 
 import { canopySway, uniforms } from "./spruceTreesConfig";
-import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
+import type { ShadowCaster } from "../../../engine/render/shadows/casters/ShadowCasters";
 
 export const debugSpruceTrees = (
   debugPanel: DebugPanel,
   barkShadow: { depthBias: number },
   canopyShadow: { depthBias: number },
+  barkCaster: ShadowCaster,
+  canopyCaster: ShadowCaster,
 ) => {
   const folder = debugPanel.world.addFolder({
     title: "Spruce trees",
@@ -22,9 +24,7 @@ export const debugSpruceTrees = (
       max: 0.5,
       step: 0.001,
     })
-    .on("change", ({ value }) =>
-      vsmCasters.setCasterDepthBiasById("spruce-canopy", value),
-    );
+    .on("change", ({ value }) => canopyCaster.setDepthBias(value));
   canopy.addBinding(uniforms.uCanopyDiffuseScale, "value", {
     label: "Diffuse scale",
     min: 0,
@@ -57,9 +57,7 @@ export const debugSpruceTrees = (
       max: 0.5,
       step: 0.001,
     })
-    .on("change", ({ value }) =>
-      vsmCasters.setCasterDepthBiasById("spruce-bark", value),
-    );
+    .on("change", ({ value }) => barkCaster.setDepthBias(value));
   bark.addBinding(uniforms.uBarkUvScale, "value", {
     label: "UV scale",
     min: 0,

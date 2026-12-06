@@ -1,49 +1,49 @@
 import type { Box3, Vector3 } from "three";
 import type { ComputeNode, Node, UniformNode } from "three/webgpu";
-import { VSMCasterBucket } from "../casters/VSMCasterBucket";
-import type { VSMCaster, VSMCasters } from "../casters/VSMCasters";
-import { prepareBucketContent } from "../casters/vsmBucketContent";
-import type { VSMLightBasis } from "../pages/VSMClipmap";
-import type { VSMPages } from "../pages/VSMPages";
-import { VSM_DYNAMIC_CAPACITY, VSM_POOL_CAPACITY } from "../vsmConfig";
+import { ShadowCasterBucket } from "../casters/ShadowCasterBucket";
+import type { CasterEntry, ShadowCasters } from "../casters/ShadowCasters";
+import { prepareBucketContent } from "../casters/bucketContent";
+import type { ShadowLightBasis } from "../pages/ShadowClipmap";
+import type { ShadowPages } from "../pages/ShadowPages";
+import { SHADOW_DYNAMIC_CAPACITY, SHADOW_POOL_CAPACITY } from "../shadowConfig";
 import { createRasterNode } from "./rasterizeClusters";
-import { VSMDepthPool } from "./VSMDepthPool";
-import { VSMWorkQueue } from "./VSMWorkQueue";
+import { ShadowPool } from "./ShadowPool";
+import { RasterWorkQueue } from "./RasterWorkQueue";
 
 type Projection = {
-  lightBasis: VSMLightBasis;
+  lightBasis: ShadowLightBasis;
   cameraPosition: Node<"vec3">;
   sunDirection: UniformNode<"vec3", Vector3>;
 };
 type RasterBucket = {
-  casters: VSMCaster[];
+  casters: CasterEntry[];
   topologyVersions: number[];
-  bucket: VSMCasterBucket;
+  bucket: ShadowCasterBucket;
   raster: ComputeNode;
 };
 
-export class VSMRasterizer {
-  readonly staticPool: VSMDepthPool;
-  readonly dynamicPool: VSMDepthPool;
-  private readonly queue = new VSMWorkQueue();
+export class ShadowRasterizer {
+  readonly staticPool: ShadowPool;
+  readonly dynamicPool: ShadowPool;
+  private readonly queue = new RasterWorkQueue();
   private readonly staticBuckets = new Map<string, RasterBucket>();
   private readonly dynamicBuckets = new Map<string, RasterBucket>();
   private readonly resetWork = this.queue.reset();
 
   constructor(
-    private readonly casters: VSMCasters,
-    private readonly pages: VSMPages,
+    private readonly casters: ShadowCasters,
+    private readonly pages: ShadowPages,
     private readonly projection: Projection,
   ) {
-    this.staticPool = new VSMDepthPool(
-      VSM_POOL_CAPACITY,
+    this.staticPool = new ShadowPool(
+      SHADOW_POOL_CAPACITY,
       pages.allocatedJobs,
-      "VSM static",
+      "Shadow static",
     );
-    this.dynamicPool = new VSMDepthPool(
-      VSM_DYNAMIC_CAPACITY,
+    this.dynamicPool = new ShadowPool(
+      SHADOW_DYNAMIC_CAPACITY,
       pages.dynamicJobs,
-      "VSM dynamic",
+      "Shadow dynamic",
     );
   }
 
@@ -113,8 +113,8 @@ export class VSMRasterizer {
   }
 
   private updateBuckets() {
-    const staticGroups = new Map<string, VSMCaster[]>();
-    const dynamicGroups = new Map<string, VSMCaster[]>();
+    const staticGroups = new Map<string, CasterEntry[]>();
+    const dynamicGroups = new Map<string, CasterEntry[]>();
     for (const caster of this.casters.casters) {
       const groups = caster.type === "static" ? staticGroups : dynamicGroups;
       const key = caster.positionNode ? caster.mesh.uuid : "shared";
@@ -126,20 +126,20 @@ export class VSMRasterizer {
       this.staticBuckets,
       staticGroups,
       this.staticPool,
-      "VSM static",
+      "Shadow static",
     );
     this.syncBuckets(
       this.dynamicBuckets,
       dynamicGroups,
       this.dynamicPool,
-      "VSM dynamic",
+      "Shadow dynamic",
     );
   }
 
   private syncBuckets(
     buckets: Map<string, RasterBucket>,
-    groups: Map<string, VSMCaster[]>,
-    pool: VSMDepthPool,
+    groups: Map<string, CasterEntry[]>,
+    pool: ShadowPool,
     label: string,
   ) {
     const { lightBasis, cameraPosition, sunDirection } = this.projection;
@@ -170,7 +170,7 @@ export class VSMRasterizer {
         existing.topologyVersions = topologyVersions;
         continue;
       }
-      const bucket = new VSMCasterBucket(
+      const bucket = new ShadowCasterBucket(
         {
           lightBasis,
           cameraPosition,
@@ -198,10 +198,10 @@ export class VSMRasterizer {
   }
 
   private syncDepthRange(
-    pool: VSMDepthPool,
+    pool: ShadowPool,
     terrain: Box3,
     direction: Vector3,
-    kind: VSMCaster["type"],
+    kind: CasterEntry["type"],
     canShrink: boolean,
   ) {
     const { x, y, z } = direction;

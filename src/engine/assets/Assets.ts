@@ -1,5 +1,7 @@
 import {
   type BufferGeometry,
+  Data3DTexture,
+  LinearFilter,
   type Material,
   Mesh,
   NoColorSpace,
@@ -112,6 +114,17 @@ export class Assets {
         texture.generateMipmaps =
           resource.generateMipmaps ?? texture.generateMipmaps;
         if (resource.wrap) texture.wrapS = texture.wrapT = RepeatWrapping;
+        return texture;
+      }
+      case "volume": {
+        const texture = await this.ktx2Loader.loadAsync(resource.url);
+        if (!(texture instanceof Data3DTexture))
+          throw new Error(`${resource.name} is not a 3D texture`);
+        texture.name = resource.name;
+        texture.wrapS = texture.wrapT = texture.wrapR = RepeatWrapping;
+        texture.minFilter = texture.magFilter = LinearFilter;
+        texture.generateMipmaps = false;
+        texture.needsUpdate = true;
         return texture;
       }
       case "gltf":

@@ -1,13 +1,14 @@
 import type { DebugPanel } from "../../../engine/debug/DebugPanel";
 
 import { uniforms } from "./gokuStatueConfig";
-import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
+import type { ShadowCaster } from "../../../engine/render/shadows/casters/ShadowCasters";
 
 type ShadowSettings = { depthBias: number };
 
 export const debugGokuStatue = (
   debugPanel: DebugPanel,
   shadowSettings: ShadowSettings,
+  shadow: ShadowCaster,
 ) => {
   const folder = debugPanel.landmarks.addFolder({
     title: "Goku Statue",
@@ -32,8 +33,6 @@ export const debugGokuStatue = (
       max: 0.5,
       step: 0.001,
     })
-    .on("change", ({ value }) =>
-      vsmCasters.setCasterDepthBiasById("goku-statue", value),
-    );
+    .on("change", ({ value }) => shadow.setDepthBias(value));
   return folder;
 };

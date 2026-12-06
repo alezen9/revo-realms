@@ -7,7 +7,7 @@ import { texture } from "three/tsl";
 import { debugLakePlants } from "./lakePlantsDebug";
 import { LakePlantsMaterial } from "./LakePlantsMaterial";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
-import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
+import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
 
 export class LakePlants {
   private readonly disposers: VoidFunction[] = [];
@@ -54,13 +54,9 @@ export class LakePlants {
       this.disposers.push(material.dispose.bind(material));
       stage.mainScene.add(mesh);
       this.disposers.push(mesh.removeFromParent.bind(mesh));
-      this.disposers.push(
-        vsmCasters.registerMesh(mesh, {
-          id: name,
-          castsShadow: true,
-          opacityNode: texture(diffuse).a,
-        }),
-      );
+      const opacityNode = texture(diffuse).a;
+      const shadow = shadowCasters.add(mesh, { opacityNode });
+      this.disposers.push(shadow.remove);
     }
 
     const folder = debugLakePlants(debugPanel);

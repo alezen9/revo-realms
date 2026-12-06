@@ -147,6 +147,11 @@ export class SkyViewLut {
     this.second = new SkyViewTile(transmittance, multipleScattering);
   }
 
+  invalidate() {
+    this.first.index = Number.NaN;
+    this.second.index = Number.NaN;
+  }
+
   setSunElevation(elevation: number) {
     this.elevation = elevation;
   }

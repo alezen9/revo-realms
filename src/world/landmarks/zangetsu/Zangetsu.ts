@@ -9,7 +9,7 @@ import { config } from "./zangetsuConfig";
 import { debugZangetsu } from "./zangetsuDebug";
 import { ZangetsuMaterial } from "./ZangetsuMaterial";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
-import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
+import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
 
 const shadowSettings = { depthBias: config.SHADOW_DEPTH_BIAS_METERS };
 
@@ -43,9 +43,8 @@ export class Zangetsu {
     this.disposers.push(material.dispose.bind(material));
     stage.mainScene.add(sword);
     this.disposers.push(sword.removeFromParent.bind(sword));
-    this.disposers.push(
-      vsmCasters.registerMesh(sword, { id: "zangetsu", ...shadowSettings }),
-    );
+    const shadow = shadowCasters.add(sword, shadowSettings);
+    this.disposers.push(shadow.remove);
     const physicsCollider = createSwordCollider(
       physicsWorld,
       sword,
@@ -54,7 +53,7 @@ export class Zangetsu {
     this.disposers.push(
       physicsWorld.removeCollider.bind(physicsWorld, physicsCollider),
     );
-    const folder = debugZangetsu(debugPanel, shadowSettings);
+    const folder = debugZangetsu(debugPanel, shadowSettings, shadow);
     this.disposers.push(folder.dispose.bind(folder));
   }
 

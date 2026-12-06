@@ -11,10 +11,10 @@ import {
   uvec2,
   vec2,
 } from "three/tsl";
-import { getPageCoordinate, getPageKey } from "../pages/VSMClipmap";
-import type { VSMPages } from "../pages/VSMPages";
-import type { VSMDepthPool } from "../raster/VSMDepthPool";
-import { VSM_PAGE_TEXELS } from "../vsmConfig";
+import { getPageCoordinate, getPageKey } from "../pages/ShadowClipmap";
+import type { ShadowPages } from "../pages/ShadowPages";
+import type { ShadowPool } from "../raster/ShadowPool";
+import { SHADOW_PAGE_TEXELS } from "../shadowConfig";
 
 type FloatNode = Node<"float">;
 type Vec2Node = Node<"vec2">;
@@ -27,9 +27,9 @@ export type ShadowFilter = {
 };
 
 export type ShadowSources = {
-  pages: VSMPages;
-  staticPool: VSMDepthPool;
-  dynamicPool: VSMDepthPool;
+  pages: ShadowPages;
+  staticPool: ShadowPool;
+  dynamicPool: ShadowPool;
 };
 
 export type ShadowReceiver = {
@@ -57,7 +57,7 @@ const BLOCKER_DIRECTIONS = [
 ];
 
 export const lookupShadowPage = (
-  pages: VSMPages,
+  pages: ShadowPages,
   coordinate: PageCoordinate,
   clipmapIndex: UintNode,
 ) => {
@@ -77,7 +77,7 @@ export const lookupShadowPage = (
 type ShadowPage = ReturnType<typeof lookupShadowPage>;
 
 const lookupTapPage = (
-  pages: VSMPages,
+  pages: ShadowPages,
   coordinate: PageCoordinate,
   clipmapIndex: UintNode,
   center: ShadowPage,
@@ -112,7 +112,7 @@ type ShadowQuery = {
 const getReceiverBias = Fn<[receiver: ShadowReceiver], FloatNode>(
   ([receiver]) => {
     const texelBias = receiver.texelMeters.mul(3);
-    const slopeBias = receiver.distancePerPage.length().div(VSM_PAGE_TEXELS);
+    const slopeBias = receiver.distancePerPage.length().div(SHADOW_PAGE_TEXELS);
     return texelBias.add(slopeBias);
   },
 );
@@ -127,7 +127,7 @@ const getDistanceAt = Fn<
 
 const isTexelLit = Fn<
   [
-    pool: VSMDepthPool,
+    pool: ShadowPool,
     slot: UintNode,
     texel: PageCoordinate,
     distance: FloatNode,
@@ -142,7 +142,7 @@ const isTexelLit = Fn<
 
 const getBlockerGap = Fn<
   [
-    pool: VSMDepthPool,
+    pool: ShadowPool,
     slot: UintNode,
     texel: PageCoordinate,
     distance: FloatNode,
@@ -189,17 +189,19 @@ const compareTexel = Fn<
 const filterTap = Fn<[query: ShadowQuery, offset: Vec2Node], Vec2Node>(
   ([{ sources, center, clipmapIndex, receiver, biasMeters }, offset]) => {
     const pagePosition = receiver.pagePosition
-      .add(offset.div(VSM_PAGE_TEXELS))
+      .add(offset.div(SHADOW_PAGE_TEXELS))
       .toVar();
     const coordinate = getPageCoordinate(pagePosition).toVar();
     const page = lookupTapPage(sources.pages, coordinate, clipmapIndex, center);
     const visibility = float(0).toVar();
     If(page.isResident, () => {
-      const position = pagePosition.fract().mul(VSM_PAGE_TEXELS).sub(0.5);
+      const position = pagePosition.fract().mul(SHADOW_PAGE_TEXELS).sub(0.5);
       const origin = position.floor().toVar();
       const fraction = position.sub(origin).toVar();
-      const first = uvec2(origin.clamp(0, VSM_PAGE_TEXELS - 1)).toVar();
-      const last = uvec2(origin.add(1).clamp(0, VSM_PAGE_TEXELS - 1)).toVar();
+      const first = uvec2(origin.clamp(0, SHADOW_PAGE_TEXELS - 1)).toVar();
+      const last = uvec2(
+        origin.add(1).clamp(0, SHADOW_PAGE_TEXELS - 1),
+      ).toVar();
       const distance = getDistanceAt(receiver, pagePosition).toVar();
       const topLeft = compareTexel(sources, page, first, distance, biasMeters);
       const topRight = compareTexel(
@@ -238,7 +240,7 @@ const filterTap = Fn<[query: ShadowQuery, offset: Vec2Node], Vec2Node>(
 const sampleTent = Fn<[query: ShadowQuery], FloatNode>(
   ([{ sources, center, receiver, biasMeters }]) => {
     const pageUv = receiver.pagePosition.fract().toVar();
-    const position = pageUv.mul(VSM_PAGE_TEXELS).sub(1);
+    const position = pageUv.mul(SHADOW_PAGE_TEXELS).sub(1);
     const origin = position.floor().toVar();
     const fraction = position.sub(origin).toVar();
     const base = uvec2(origin).toVar();
@@ -257,7 +259,7 @@ const sampleTent = Fn<[query: ShadowQuery], FloatNode>(
       const column = tapIndex % 3;
       const row = Math.floor(tapIndex / 3);
       const texel = base.add(uvec2(column, row)).toVar();
-      const texelUv = vec2(texel).add(0.5).div(VSM_PAGE_TEXELS);
+      const texelUv = vec2(texel).add(0.5).div(SHADOW_PAGE_TEXELS);
       const distance = getDistanceAt(
         receiver,
         receiver.pagePosition.floor().add(texelUv),
@@ -284,7 +286,7 @@ const findPenumbraRadius = Fn<
   const distanceSum = float(0).toVar();
   const count = float(0).toVar();
   for (const direction of BLOCKER_DIRECTIONS) {
-    const offset = direction.mul(filter.maxSoftness).div(VSM_PAGE_TEXELS);
+    const offset = direction.mul(filter.maxSoftness).div(SHADOW_PAGE_TEXELS);
     const pagePosition = receiver.pagePosition.add(offset).toVar();
     const coordinate = getPageCoordinate(pagePosition).toVar();
     const page = lookupTapPage(sources.pages, coordinate, clipmapIndex, center);
@@ -292,8 +294,8 @@ const findPenumbraRadius = Fn<
       const texel = uvec2(
         pagePosition
           .fract()
-          .mul(VSM_PAGE_TEXELS)
-          .clamp(0, VSM_PAGE_TEXELS - 1),
+          .mul(SHADOW_PAGE_TEXELS)
+          .clamp(0, SHADOW_PAGE_TEXELS - 1),
       ).toVar();
       const distance = getDistanceAt(receiver, pagePosition).toVar();
       const gap = getBlockerGap(
@@ -352,12 +354,12 @@ export const filterShadow = Fn<
     .toVar();
   const origin = receiver.pagePosition
     .fract()
-    .mul(VSM_PAGE_TEXELS)
+    .mul(SHADOW_PAGE_TEXELS)
     .sub(1)
     .floor();
   const isTentAvailable = center.isResident
     .and(origin.x.min(origin.y).greaterThanEqual(0))
-    .and(origin.x.max(origin.y).lessThanEqual(VSM_PAGE_TEXELS - 3))
+    .and(origin.x.max(origin.y).lessThanEqual(SHADOW_PAGE_TEXELS - 3))
     .toVar();
   const biasMeters = getReceiverBias(receiver).toVar();
   const query = { sources, center, clipmapIndex, receiver, biasMeters };
@@ -376,9 +378,9 @@ export const filterShadow = Fn<
       );
     });
   } else {
-    const texelPosition = receiver.pagePosition.fract().mul(VSM_PAGE_TEXELS);
+    const texelPosition = receiver.pagePosition.fract().mul(SHADOW_PAGE_TEXELS);
     const edgeDistance = texelPosition.min(
-      float(VSM_PAGE_TEXELS).sub(texelPosition),
+      float(SHADOW_PAGE_TEXELS).sub(texelPosition),
     );
     const searchesNeighbors = edgeDistance.x
       .min(edgeDistance.y)

@@ -1,22 +1,20 @@
 import { mix, screenUV, vec4 } from "three/tsl";
 import type { SceneColorPass } from "./SceneColorPass";
 import type { WaterPass } from "./WaterPass";
-import type { VolumetricLightPass } from "./VolumetricLightPass";
+import type { VolumetricFogPass } from "./VolumetricFogPass";
 import { TexturePass } from "./TexturePass";
 
 export class CompositePass extends TexturePass {
   constructor(
     sceneColorPass: SceneColorPass,
     waterPass: WaterPass,
-    volumetricLightPass: VolumetricLightPass,
+    volumetricFogPass: VolumetricFogPass,
   ) {
     const sceneBehindWater = sceneColorPass.output.sample(screenUV);
     const water = waterPass.output.sample(screenUV);
     const waterSurface = vec4(water.rgb, 1);
     const waterColor = mix(sceneBehindWater, waterSurface, water.a);
-    const volumetricLight = volumetricLightPass.output.sample(screenUV);
-    const volumetricRadiance = vec4(volumetricLight.rgb, 0);
-    const compositeColor = waterColor.add(volumetricRadiance);
+    const compositeColor = volumetricFogPass.apply(waterColor, screenUV);
     super("Composite", compositeColor);
   }
 }
@@ -24,12 +22,13 @@ export class CompositePass extends TexturePass {
 export class CompositeWithoutWaterPass extends TexturePass {
   constructor(
     sceneColorPass: SceneColorPass,
-    volumetricLightPass: VolumetricLightPass,
+    volumetricFogPass: VolumetricFogPass,
     compositePass: CompositePass,
   ) {
-    const volumetricLight = volumetricLightPass.output.sample(screenUV);
-    const volumetricRadiance = vec4(volumetricLight.rgb, 0);
-    const compositeColor = sceneColorPass.shadowedColor.add(volumetricRadiance);
+    const compositeColor = volumetricFogPass.apply(
+      sceneColorPass.shadowedColor,
+      screenUV,
+    );
     const { renderTarget } = compositePass;
     super("Composite without water", compositeColor, { renderTarget });
   }

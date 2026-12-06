@@ -1,13 +1,13 @@
 import type { DebugPanel } from "../../engine/debug/DebugPanel";
 
 import { uniforms } from "./lakeRocksConfig";
-import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
+import type { ShadowCaster } from "../../engine/render/shadows/casters/ShadowCasters";
 
 type ShadowSettings = { depthBias: number };
 
 export const debugLakeRocks = (
   debugPanel: DebugPanel,
-  casterIds: string[],
+  shadows: ShadowCaster[],
   shadowSettings: ShadowSettings,
 ) => {
   const folder = debugPanel.world.addFolder({
@@ -33,7 +33,7 @@ export const debugLakeRocks = (
       step: 0.001,
     })
     .on("change", ({ value }) => {
-      for (const id of casterIds) vsmCasters.setCasterDepthBiasById(id, value);
+      for (const shadow of shadows) shadow.setDepthBias(value);
     });
   return folder;
 };

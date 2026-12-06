@@ -1,11 +1,12 @@
 import type { DebugPanel } from "../../../engine/debug/DebugPanel";
 
 import { uniforms } from "./leviathanAxeConfig";
-import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
+import type { ShadowCaster } from "../../../engine/render/shadows/casters/ShadowCasters";
 
 export const debugLeviathanAxe = (
   debugPanel: DebugPanel,
   shadowSettings: { depthBias: number },
+  shadow: ShadowCaster,
 ) => {
   const folder = debugPanel.landmarks.addFolder({
     title: "Leviathan Axe",
@@ -18,9 +19,7 @@ export const debugLeviathanAxe = (
       max: 0.5,
       step: 0.001,
     })
-    .on("change", ({ value }) =>
-      vsmCasters.setCasterDepthBiasById("leviathan-axe", value),
-    );
+    .on("change", ({ value }) => shadow.setDepthBias(value));
   folder.addBinding(uniforms.uDiffuseScale, "value", {
     label: "Diffuse scale",
     min: 0,

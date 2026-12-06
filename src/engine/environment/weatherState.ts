@@ -1,4 +1,4 @@
 export const weatherState = {
-  cloudCover: 0.43,
-  cloudSpeed: 4,
+  cloudCover: 0.3,
+  cloudSpeed: 1.2,
 };

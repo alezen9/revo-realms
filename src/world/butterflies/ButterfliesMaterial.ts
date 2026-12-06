@@ -83,9 +83,7 @@ export class ButterfliesMaterial extends MeshBasicNodeMaterial {
     const { ambient, directSun } = atmosphere.sampleLightingResponse(0.5, 0.65);
     const sunlight = butterflyColor.mul(directSun);
     this.colorNode = butterflyColor.mul(ambient).add(sunlight);
-    this.mrtNode = createShadowOutputs(sunlight, {
-      fogTransmittance: atmosphere.fogTransmittance,
-    });
+    this.mrtNode = createShadowOutputs(sunlight);
     this.opacityNode = diffuse.a;
     this.alphaTest = 0.35;
     this.alphaToCoverage = true;

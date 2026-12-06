@@ -71,9 +71,6 @@ export class RevoStandardMaterial extends MeshStandardNodeMaterial {
     this.mrtNode = createShadowOutputs(
       this.receiveShadow ? sunLight : vec3(0),
       {
-        fogTransmittance: this.fog
-          ? this.atmosphere.fogTransmittance
-          : undefined,
         softShadow: this.softShadowNode,
       },
     );

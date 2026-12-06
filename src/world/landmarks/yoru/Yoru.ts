@@ -9,7 +9,7 @@ import { config } from "./yoruConfig";
 import { debugYoru } from "./yoruDebug";
 import { YoruMaterial } from "./YoruMaterial";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
-import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
+import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
 
 const shadowSettings = { depthBias: config.SHADOW_DEPTH_BIAS_METERS };
 
@@ -37,9 +37,8 @@ export class Yoru {
     this.disposers.push(material.dispose.bind(material));
     stage.mainScene.add(sword);
     this.disposers.push(sword.removeFromParent.bind(sword));
-    this.disposers.push(
-      vsmCasters.registerMesh(sword, { id: "yoru", ...shadowSettings }),
-    );
+    const shadow = shadowCasters.add(sword, shadowSettings);
+    this.disposers.push(shadow.remove);
     const bladeCollider = createSwordCollider(
       physicsWorld,
       sword,
@@ -56,7 +55,7 @@ export class Yoru {
     this.disposers.push(
       physicsWorld.removeCollider.bind(physicsWorld, guardCollider),
     );
-    const folder = debugYoru(debugPanel, shadowSettings);
+    const folder = debugYoru(debugPanel, shadowSettings, shadow);
     this.disposers.push(folder.dispose.bind(folder));
   }
 

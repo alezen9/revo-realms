@@ -3,6 +3,7 @@ import type { TpChangeEvent } from "tweakpane";
 import { debugPanel, type DebugBinding } from "../../debug/DebugPanel";
 import { TOOLING_FLAGS } from "../../debug/toolingFlags";
 import { HOURS_PER_DAY, timeOfDay } from "../../environment/TimeOfDay";
+import { mediumSettings } from "./luts/atmosphereMedium";
 
 const HOURS_PER_RADIAN = HOURS_PER_DAY / (2 * Math.PI);
 const MINUTES_PER_HOUR = 60;
@@ -32,6 +33,25 @@ class TimeDial {
       expanded: false,
     });
     folder.addBinding(timeOfDay, "isRunning", { label: "Run cycle" });
+    const { speeds } = timeOfDay;
+    folder.addBinding(speeds, "day", {
+      label: "Day speed",
+      min: 0.1,
+      max: 10,
+      step: 0.1,
+    });
+    folder.addBinding(speeds, "twilight", {
+      label: "Sunrise and sunset speed",
+      min: 0.1,
+      max: 10,
+      step: 0.1,
+    });
+    folder.addBinding(speeds, "night", {
+      label: "Night speed",
+      min: 0.1,
+      max: 10,
+      step: 0.1,
+    });
     this.binding = folder.addBinding(this.dial, "point", {
       label: formatTime(this.minute),
       picker: "inline",
@@ -81,6 +101,47 @@ class TimeDial {
 export const addAtmosphereTimeBindings = () =>
   TOOLING_FLAGS.debug ? new TimeDial().refresh : ignoreRefresh;
 
+export const addAtmosphereMediumBindings = (onChange: VoidFunction) => {
+  if (!TOOLING_FLAGS.debug) return;
+  const folder = debugPanel.atmosphere.addFolder({
+    title: "Air",
+    expanded: false,
+  });
+  const { ozone, mieScattering, mieAbsorption, mieAnisotropy } = mediumSettings;
+  folder
+    .addBinding(ozone, "value", {
+      label: "Ozone (purple twilight)",
+      min: 0,
+      max: 5,
+      step: 0.05,
+    })
+    .on("change", onChange);
+  folder
+    .addBinding(mieScattering, "value", {
+      label: "Mie scattering (haze glow)",
+      min: 0,
+      max: 0.03,
+      step: 0.0005,
+    })
+    .on("change", onChange);
+  folder
+    .addBinding(mieAbsorption, "value", {
+      label: "Mie absorption (haze darkening)",
+      min: 0,
+      max: 0.02,
+      step: 0.0005,
+    })
+    .on("change", onChange);
+  folder
+    .addBinding(mieAnisotropy, "value", {
+      label: "Mie anisotropy (sun glow tightness)",
+      min: 0,
+      max: 0.95,
+      step: 0.01,
+    })
+    .on("change", onChange);
+};
+
 export const addAtmosphereExposureBindings = (
   exposure: { compensation: number; current: number },
   onChange: VoidFunction,
@@ -93,8 +154,8 @@ export const addAtmosphereExposureBindings = (
   folder
     .addBinding(exposure, "compensation", {
       label: "Exposure compensation",
-      min: -1,
-      max: 1,
+      min: -2,
+      max: 2,
       step: 0.05,
     })
     .on("change", onChange);

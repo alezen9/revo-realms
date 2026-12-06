@@ -2,9 +2,11 @@ import { SkinnedMesh, type Mesh } from "three";
 import { float, texture } from "three/tsl";
 import { RevoLambertMaterial } from "../../materials/RevoLambertMaterial";
 import { RevoStandardMaterial } from "../../materials/RevoStandardMaterial";
-import type { VSMCasterOptions } from "./VSMCasters";
+import type { ShadowCasterOptions } from "./ShadowCasters";
 
-export const getDefaultCaster = (mesh: Mesh): VSMCasterOptions | undefined => {
+export const getDefaultCaster = (
+  mesh: Mesh,
+): ShadowCasterOptions | undefined => {
   const { material } = mesh;
   const isRevoMaterial =
     material instanceof RevoLambertMaterial ||

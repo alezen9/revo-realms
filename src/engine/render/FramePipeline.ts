@@ -3,12 +3,12 @@ import { debugPanel } from "../debug/DebugPanel";
 import { TOOLING_FLAGS } from "../debug/toolingFlags";
 import { renderDevice } from "./RenderDevice";
 import { atmosphere } from "./atmosphere/Atmosphere";
-import { VSMPass } from "./shadows/VSMPass";
+import { ShadowPass } from "./shadows/ShadowPass";
 import { computePass } from "./compute/ComputePass";
 import { MainScenePass } from "./passes/MainScenePass";
 import { SceneColorPass } from "./passes/SceneColorPass";
 import { WaterPass } from "./passes/WaterPass";
-import { VolumetricLightPass } from "./passes/VolumetricLightPass";
+import { VolumetricFogPass } from "./passes/VolumetricFogPass";
 import {
   CompositePass,
   CompositeWithoutWaterPass,
@@ -34,11 +34,12 @@ type PipelinePass = {
 };
 
 export class FramePipeline {
-  vsmPass!: VSMPass;
+  shadowPass!: ShadowPass;
   private mainScenePass!: MainScenePass;
   private sceneColorPass!: SceneColorPass;
   private waterPass!: WaterPass;
   private outputPass!: OutputPass;
+  private volumetricFogPass!: VolumetricFogPass;
   private passes: PipelinePass[] = [];
   private readonly slots = new Map<PassSlot, PipelinePass>();
   private rain?: Rain;
@@ -48,18 +49,18 @@ export class FramePipeline {
     renderDevice.renderer.toneMappingExposure = atmosphere.exposure;
 
     const mainScenePass = new MainScenePass();
-    const vsmPass = new VSMPass(mainScenePass);
-    const sceneColorPass = new SceneColorPass(mainScenePass, vsmPass);
+    const shadowPass = new ShadowPass(mainScenePass);
+    const sceneColorPass = new SceneColorPass(mainScenePass, shadowPass);
     const waterPass = new WaterPass();
-    const volumetricLightPass = new VolumetricLightPass(vsmPass);
+    const volumetricFogPass = new VolumetricFogPass(shadowPass);
     const compositePass = new CompositePass(
       sceneColorPass,
       waterPass,
-      volumetricLightPass,
+      volumetricFogPass,
     );
     const compositeWithoutWaterPass = new CompositeWithoutWaterPass(
       sceneColorPass,
-      volumetricLightPass,
+      volumetricFogPass,
       compositePass,
     );
     const rainPass = new RainPass(compositePass);
@@ -68,13 +69,14 @@ export class FramePipeline {
 
     this.passes = [
       { pass: atmosphere.lutPass },
+      { pass: atmosphere.skyCapture },
       { pass: computePass },
       { slot: "water-ripples" },
       { pass: mainScenePass },
-      { pass: vsmPass },
+      { pass: shadowPass },
       { pass: sceneColorPass, when: this.getIsLakeVisible },
       { pass: waterPass, when: this.getIsLakeVisible },
-      { pass: volumetricLightPass },
+      { pass: volumetricFogPass },
       { pass: compositePass, when: this.getIsLakeVisible },
       { pass: compositeWithoutWaterPass, when: this.getIsLakeHidden },
       { pass: rainPass, when: this.getIsRainVisible },
@@ -84,17 +86,18 @@ export class FramePipeline {
     for (const entry of this.passes)
       if (entry.slot) this.slots.set(entry.slot, entry);
 
-    this.vsmPass = vsmPass;
+    this.shadowPass = shadowPass;
     this.mainScenePass = mainScenePass;
     this.sceneColorPass = sceneColorPass;
     this.waterPass = waterPass;
     this.outputPass = outputPass;
+    this.volumetricFogPass = volumetricFogPass;
 
     if (TOOLING_FLAGS.debug)
       new FramePipelineDebug(debugPanel.rendering, {
         mainScenePass,
-        vsmPass,
-        volumetricLightPass,
+        shadowPass,
+        volumetricFogPass,
         bloomPass,
         outputPass,
       });
@@ -146,6 +149,7 @@ export class FramePipeline {
 
   update(delta: number) {
     atmosphere.update(delta);
+    this.volumetricFogPass.update(delta);
     this.rain?.update(delta);
     this.outputPass.update(delta);
   }

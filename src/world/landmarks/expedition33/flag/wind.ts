@@ -17,46 +17,36 @@ export const getWindAcceleration = Fn<
     velocity: Node<"vec3">,
     direction: Node<"vec2">,
     intensity: Node<"float">,
-    noiseAtlas: TextureNode,
+    noise: TextureNode,
   ],
   Node<"vec3">
->(
-  ([
-    positions,
-    index,
-    coordinates,
-    velocity,
-    direction,
-    intensity,
-    noiseAtlas,
-  ]) => {
-    const widthRatio = coordinates.z;
-    const heightRatio = coordinates.w;
-    const windDirection = vec3(direction.x, 0, direction.y);
+>(([positions, index, coordinates, velocity, direction, intensity, noise]) => {
+  const widthRatio = coordinates.z;
+  const heightRatio = coordinates.w;
+  const windDirection = vec3(direction.x, 0, direction.y);
 
-    const gustTime = gameTime.mul(uniforms.uGustSpeed);
-    const gustU = gustTime.sub(widthRatio.mul(GUST_TRAVEL_ACROSS_WIDTH));
-    const gustV = heightRatio.mul(GUST_BAND_HEIGHT).add(GUST_BAND_OFFSET);
-    const gustUv = vec2(gustU, gustV);
-    const gustNoise = noiseAtlas.sample(gustUv).r;
-    const calmGust = float(1).sub(uniforms.uGustStrength);
-    const strongGust = float(1).add(uniforms.uGustStrength);
-    const gustFactor = mix(calmGust, strongGust, gustNoise);
-    const baseWind = uniforms.uWindStrength.add(intensity);
-    const windSpeed = baseWind.mul(gustFactor).mul(uniforms.uWindSpeed).max(0);
+  const gustTime = gameTime.mul(uniforms.uGustSpeed);
+  const gustU = gustTime.sub(widthRatio.mul(GUST_TRAVEL_ACROSS_WIDTH));
+  const gustV = heightRatio.mul(GUST_BAND_HEIGHT).add(GUST_BAND_OFFSET);
+  const gustUv = vec2(gustU, gustV);
+  const gustNoise = noise.sample(gustUv).r;
+  const calmGust = float(1).sub(uniforms.uGustStrength);
+  const strongGust = float(1).add(uniforms.uGustStrength);
+  const gustFactor = mix(calmGust, strongGust, gustNoise);
+  const baseWind = uniforms.uWindStrength.add(intensity);
+  const windSpeed = baseWind.mul(gustFactor).mul(uniforms.uWindSpeed).max(0);
 
-    const relativeWind = windDirection.mul(windSpeed).sub(velocity);
-    const relativeSpeed = relativeWind.length().max(EPSILON);
-    const normal = getParticleNormal(positions, index);
-    const facing = normal.dot(relativeWind).div(relativeSpeed);
+  const relativeWind = windDirection.mul(windSpeed).sub(velocity);
+  const relativeSpeed = relativeWind.length().max(EPSILON);
+  const normal = getParticleNormal(positions, index);
+  const facing = normal.dot(relativeWind).div(relativeSpeed);
 
-    const dragStrength = facing.abs().mul(relativeSpeed).mul(uniforms.uDrag);
-    const drag = relativeWind.mul(dragStrength);
-    const windAlongNormal = relativeWind.mul(facing.div(relativeSpeed));
-    const acrossWind = normal.sub(windAlongNormal);
-    const relativeSpeedSquared = relativeSpeed.mul(relativeSpeed);
-    const liftStrength = facing.mul(relativeSpeedSquared).mul(uniforms.uLift);
-    const lift = acrossWind.mul(liftStrength);
-    return drag.add(lift);
-  },
-);
+  const dragStrength = facing.abs().mul(relativeSpeed).mul(uniforms.uDrag);
+  const drag = relativeWind.mul(dragStrength);
+  const windAlongNormal = relativeWind.mul(facing.div(relativeSpeed));
+  const acrossWind = normal.sub(windAlongNormal);
+  const relativeSpeedSquared = relativeSpeed.mul(relativeSpeed);
+  const liftStrength = facing.mul(relativeSpeedSquared).mul(uniforms.uLift);
+  const lift = acrossWind.mul(liftStrength);
+  return drag.add(lift);
+});

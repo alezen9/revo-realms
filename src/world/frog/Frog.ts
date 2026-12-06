@@ -28,7 +28,10 @@ import { isWaterAt } from "../water/waterMask";
 import type { WaterRipples } from "../water/WaterRipples";
 import type { FrogMaterial } from "./FrogMaterial";
 import { config, motion } from "./frogsConfig";
-import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
+import {
+  shadowCasters,
+  type ShadowCaster,
+} from "../../engine/render/shadows/casters/ShadowCasters";
 
 const {
   JUMP_CLIP,
@@ -66,6 +69,7 @@ export class Frog {
   private takeoffYaw = 0;
   private arcHeight = 0;
   private shadow: Mesh;
+  private shadowCaster?: ShadowCaster;
   private body: RigidBody;
   private mixer: AnimationMixer;
   private idle: AnimationAction;
@@ -153,7 +157,7 @@ export class Frog {
     body.setEnabled(true);
     this.pose.reset();
     idle.play();
-    vsmCasters.registerCaster(shadow, { type: "dynamic" });
+    this.shadowCaster = shadowCasters.add(shadow, { isDynamic: true });
   }
 
   leapTo(spotId: number) {
@@ -282,7 +286,7 @@ export class Frog {
   }
 
   dispose() {
-    if (!this.isHidden) vsmCasters.unregisterCaster(this.shadow);
+    this.shadowCaster?.remove();
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.mixer.getRoot());
     this.root.removeFromParent();
@@ -290,7 +294,7 @@ export class Frog {
   }
 
   private vanish() {
-    const { root, landing, jump, body, shadow } = this;
+    const { root, landing, jump, body } = this;
     const { x, z } = landing;
     const isDive = isWaterAt(this.assets, x, z);
     if (isDive) this.ripples.splash(landing);
@@ -298,7 +302,7 @@ export class Frog {
     root.visible = false;
     jump.stop();
     body.setEnabled(false);
-    vsmCasters.unregisterCaster(shadow);
+    this.shadowCaster?.remove();
   }
 
   private findGroundHeight(x: number, z: number) {

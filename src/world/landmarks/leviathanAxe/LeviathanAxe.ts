@@ -9,7 +9,7 @@ import { config } from "./leviathanAxeConfig";
 import { debugLeviathanAxe } from "./leviathanAxeDebug";
 import { LeviathanAxeMaterial } from "./LeviathanAxeMaterial";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
-import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
+import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
 
 const shadowSettings = { depthBias: config.SHADOW_DEPTH_BIAS_METERS };
 
@@ -47,14 +47,13 @@ export class LeviathanAxe {
     this.disposers.push(material.dispose.bind(material));
     stage.mainScene.add(axe);
     this.disposers.push(axe.removeFromParent.bind(axe));
-    this.disposers.push(
-      vsmCasters.registerMesh(axe, { id: "leviathan-axe", ...shadowSettings }),
-    );
+    const shadow = shadowCasters.add(axe, shadowSettings);
+    this.disposers.push(shadow.remove);
     for (const collider of createLeviathanAxeColliders(physicsWorld, axe))
       this.disposers.push(
         physicsWorld.removeCollider.bind(physicsWorld, collider),
       );
-    const folder = debugLeviathanAxe(debugPanel, shadowSettings);
+    const folder = debugLeviathanAxe(debugPanel, shadowSettings, shadow);
     this.disposers.push(folder.dispose.bind(folder));
   }
 

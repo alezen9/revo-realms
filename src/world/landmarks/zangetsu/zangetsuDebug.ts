@@ -2,11 +2,12 @@ import type { DebugPanel } from "../../../engine/debug/DebugPanel";
 
 import { getSwordGraveyardFolder } from "../swordGraveyardDebug";
 import { uniforms } from "./zangetsuConfig";
-import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
+import type { ShadowCaster } from "../../../engine/render/shadows/casters/ShadowCasters";
 
 export const debugZangetsu = (
   debugPanel: DebugPanel,
   shadowSettings: { depthBias: number },
+  shadow: ShadowCaster,
 ) => {
   const folder = getSwordGraveyardFolder(debugPanel).addFolder({
     title: "Zangetsu",
@@ -19,9 +20,7 @@ export const debugZangetsu = (
       max: 0.5,
       step: 0.001,
     })
-    .on("change", ({ value }) =>
-      vsmCasters.setCasterDepthBiasById("zangetsu", value),
-    );
+    .on("change", ({ value }) => shadow.setDepthBias(value));
   folder.addBinding(uniforms.uDiffuseScale, "value", {
     label: "Diffuse scale",
     min: 0,

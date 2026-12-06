@@ -9,7 +9,7 @@ export const rippleConfig = {
 };
 
 export const uniforms = {
-  uRippleShading: uniform(0.2),
+  uRippleShading: uniform(1),
   uRippleRefraction: uniform(0.16),
   uPlayerRippleRefraction: uniform(0.03),
   uPlayerRefractionReach: uniform(1.5),

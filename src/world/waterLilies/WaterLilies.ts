@@ -30,7 +30,7 @@ import {
 } from "./WaterLilyPadsMaterial";
 import { WaterLilyStemsMaterial } from "./WaterLilyStemsMaterial";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
-import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
+import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
 
 const {
   FROG_SPOT_Z,
@@ -157,26 +157,20 @@ export class WaterLilies {
     this.disposers.push(padMaterial.dispose.bind(padMaterial));
     stage.mainScene.add(this.pads);
     this.disposers.push(this.pads.removeFromParent.bind(this.pads));
-    this.disposers.push(
-      vsmCasters.registerMesh(this.pads, {
-        id: "lily-pad",
-        castsShadow: true,
-        type: "dynamic",
-        opacityNode: padMaterial.shadowOpacity,
-        positionNode: lilyPosition,
-      }),
-    );
+    const padShadow = shadowCasters.add(this.pads, {
+      isDynamic: true,
+      opacityNode: padMaterial.shadowOpacity,
+      positionNode: lilyPosition,
+    });
+    this.disposers.push(padShadow.remove);
     this.disposers.push(stemMaterial.dispose.bind(stemMaterial));
     stage.mainScene.add(this.stems);
     this.disposers.push(this.stems.removeFromParent.bind(this.stems));
-    this.disposers.push(
-      vsmCasters.registerMesh(this.stems, {
-        id: "lily-stem",
-        castsShadow: true,
-        type: "dynamic",
-        positionNode: lilyPosition,
-      }),
-    );
+    const stemShadow = shadowCasters.add(this.stems, {
+      isDynamic: true,
+      positionNode: lilyPosition,
+    });
+    this.disposers.push(stemShadow.remove);
     this.updateFrogSpots();
 
     const bodies = this.lilies.map(({ body }) => body);

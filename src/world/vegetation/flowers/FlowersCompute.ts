@@ -111,7 +111,7 @@ export class FlowersCompute {
       .div(TILE_SIZE)
       .abs();
 
-    const noise = texture(this.assets.resources.noiseAtlas, tileUv);
+    const noise = texture(this.assets.resources.noise, tileUv);
     data.assign(setNoise(data, noise));
     const noiseX = noise.r.mul(99.37);
     const noiseZ = noise.g.mul(49.71);

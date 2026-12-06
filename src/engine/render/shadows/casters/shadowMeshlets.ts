@@ -7,15 +7,15 @@ import {
 } from "three";
 import { MeshoptClusterizer } from "meshoptimizer/clusterizer";
 
-export const VSM_CLUSTER_TRIANGLES = 64;
-export const VSM_CLUSTER_VERTICES = VSM_CLUSTER_TRIANGLES * 3;
-export const VSM_MASK_SIZE = 256;
-export const VSM_MASK_WORDS = VSM_MASK_SIZE ** 2 / 32;
-export const VSM_UV_STEPS = 4096;
+export const SHADOW_CLUSTER_TRIANGLES = 64;
+export const SHADOW_CLUSTER_VERTICES = SHADOW_CLUSTER_TRIANGLES * 3;
+export const SHADOW_MASK_SIZE = 256;
+export const SHADOW_MASK_WORDS = SHADOW_MASK_SIZE ** 2 / 32;
+export const SHADOW_UV_STEPS = 4096;
 
 type GeometryRange = { start: number; count: number };
 
-export type VSMPreparedGeometry = {
+export type ShadowPreparedGeometry = {
   vertices: Float32Array;
   clusterData: Uint32Array;
   clusters: { offset: number; vertexCount: number; triangleCount: number }[];
@@ -27,10 +27,10 @@ export const nextBufferCapacity = (length: number) =>
   2 ** Math.ceil(Math.log2(Math.max(length, 1)));
 
 const packUv = (u: number, v: number) => {
-  const max = VSM_UV_STEPS - 1;
+  const max = SHADOW_UV_STEPS - 1;
   const packedU = Math.round(MathUtils.clamp(u, 0, 1) * max);
   const packedV = Math.round(MathUtils.clamp(v, 0, 1) * max);
-  return packedU + packedV * VSM_UV_STEPS;
+  return packedU + packedV * SHADOW_UV_STEPS;
 };
 
 const buildGeometry = (
@@ -65,9 +65,9 @@ const buildGeometry = (
     indices,
     position.array,
     position.itemSize,
-    VSM_CLUSTER_VERTICES,
-    VSM_CLUSTER_TRIANGLES,
-    VSM_CLUSTER_TRIANGLES,
+    SHADOW_CLUSTER_VERTICES,
+    SHADOW_CLUSTER_TRIANGLES,
+    SHADOW_CLUSTER_TRIANGLES,
   );
 
   const uv = geometry.getAttribute("uv");
@@ -75,7 +75,7 @@ const buildGeometry = (
   const vertexValues = new Float32Array(
     Math.min(position.count, meshlets.vertices.length) * 4,
   );
-  const clusters: VSMPreparedGeometry["clusters"] = [];
+  const clusters: ShadowPreparedGeometry["clusters"] = [];
   const clusterBounds = new Float32Array(meshlets.meshletCount * 8);
   const clusterData = new Uint32Array(
     meshlets.vertices.length + indices.length / 3,
@@ -140,7 +140,7 @@ const getAttributeVersion = (
 };
 
 type GeometryEntry = {
-  prepared: VSMPreparedGeometry;
+  prepared: ShadowPreparedGeometry;
   position: ReturnType<BufferGeometry["getAttribute"]>;
   positionVersion: number;
   index: BufferGeometry["index"];
@@ -149,7 +149,7 @@ type GeometryEntry = {
   uvVersion: number;
 };
 
-export class VSMGeometryCache {
+export class ShadowGeometryCache {
   private geometries = new WeakMap<
     BufferGeometry,
     Map<string, GeometryEntry>

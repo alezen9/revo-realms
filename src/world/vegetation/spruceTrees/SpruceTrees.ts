@@ -17,7 +17,7 @@ import {
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
-import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
+import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
 
 const WIND_RESPONSE = 8;
 const barkShadow = { depthBias: spruceShadowConfig.barkBiasMeters };
@@ -88,25 +88,20 @@ export class SpruceTrees {
     this.disposers.push(barkMaterial.dispose.bind(barkMaterial));
     stage.mainScene.add(barkMesh);
     this.disposers.push(barkMesh.removeFromParent.bind(barkMesh));
-    this.disposers.push(
-      vsmCasters.registerMesh(barkMesh, {
-        id: "spruce-bark",
-        placements: this.compute.placements,
-        ...barkShadow,
-      }),
-    );
+    const barkCaster = shadowCasters.add(barkMesh, {
+      placements: this.compute.placements,
+      ...barkShadow,
+    });
+    this.disposers.push(barkCaster.remove);
     this.disposers.push(canopyMaterial.dispose.bind(canopyMaterial));
     stage.mainScene.add(canopyMesh);
     this.disposers.push(canopyMesh.removeFromParent.bind(canopyMesh));
-    this.disposers.push(
-      vsmCasters.registerMesh(canopyMesh, {
-        id: "spruce-canopy",
-        placements: this.compute.placements,
-        castsShadow: true,
-        ...canopyShadow,
-        opacityNode: canopyMaterial.shadowOpacity,
-      }),
-    );
+    const canopyCaster = shadowCasters.add(canopyMesh, {
+      placements: this.compute.placements,
+      ...canopyShadow,
+      opacityNode: canopyMaterial.shadowOpacity,
+    });
+    this.disposers.push(canopyCaster.remove);
 
     this.colliders = new SpruceTreeColliders(
       physicsWorld,
@@ -115,7 +110,13 @@ export class SpruceTrees {
     );
     this.disposers.push(this.colliders.dispose);
 
-    const folder = debugSpruceTrees(debugPanel, barkShadow, canopyShadow);
+    const folder = debugSpruceTrees(
+      debugPanel,
+      barkShadow,
+      canopyShadow,
+      barkCaster,
+      canopyCaster,
+    );
     this.disposers.push(folder.dispose.bind(folder));
   }
 

@@ -11,25 +11,25 @@ import {
   uvec2,
 } from "three/tsl";
 import {
-  VSM_DYNAMIC_CAPACITY,
-  VSM_LEVEL_COUNT,
-  VSM_PAGES_PER_LEVEL,
-  VSM_POOL_CAPACITY,
-} from "../vsmConfig";
+  SHADOW_DYNAMIC_CAPACITY,
+  SHADOW_LEVEL_COUNT,
+  SHADOW_PAGES_PER_LEVEL,
+  SHADOW_POOL_CAPACITY,
+} from "../shadowConfig";
 import {
   countOneBits,
   createPageBits,
   resetPageBits,
   setPageBit,
-} from "./requestPages";
-import type { VSMPageStorage } from "./VSMPages";
+} from "./pageRequests";
+import type { ShadowPageStorage } from "./ShadowPages";
 
-const WORDS_PER_LEVEL = VSM_POOL_CAPACITY / 32;
-const TOUCH_WORD_COUNT = VSM_LEVEL_COUNT * WORDS_PER_LEVEL;
+const WORDS_PER_LEVEL = SHADOW_POOL_CAPACITY / 32;
+const TOUCH_WORD_COUNT = SHADOW_LEVEL_COUNT * WORDS_PER_LEVEL;
 
-export class VSMDynamicPageJobs {
+export class ShadowDynamicPageJobs {
   private readonly bits = createPageBits(
-    "VSM dynamic page touches",
+    "Shadow dynamic page touches",
     TOUCH_WORD_COUNT,
   );
   private readonly ranksAttribute = new StorageBufferAttribute(
@@ -45,19 +45,19 @@ export class VSMDynamicPageJobs {
   readonly nodes;
   readonly requestedCount = this.ranks.element(TOUCH_WORD_COUNT);
   readonly allocatedCount = this.requestedCount
-    .lessThan(VSM_DYNAMIC_CAPACITY)
-    .select(this.requestedCount, uint(VSM_DYNAMIC_CAPACITY));
+    .lessThan(SHADOW_DYNAMIC_CAPACITY)
+    .select(this.requestedCount, uint(SHADOW_DYNAMIC_CAPACITY));
 
-  constructor(private readonly pages: VSMPageStorage) {
-    this.ranksAttribute.name = "VSM dynamic page ranks";
+  constructor(private readonly pages: ShadowPageStorage) {
+    this.ranksAttribute.name = "Shadow dynamic page ranks";
     this.resetNode = resetPageBits(this.bits.node)
       .compute(TOUCH_WORD_COUNT)
-      .setName("VSM reset dynamic touches");
+      .setName("Shadow reset dynamic touches");
     this.nodes = [
-      this.rankTouchedSlots().compute(1).setName("VSM rank dynamic pages"),
+      this.rankTouchedSlots().compute(1).setName("Shadow rank dynamic pages"),
       this.assignPages()
         .compute(TOUCH_WORD_COUNT)
-        .setName("VSM allocate dynamic pages"),
+        .setName("Shadow allocate dynamic pages"),
     ];
   }
 
@@ -67,10 +67,10 @@ export class VSMDynamicPageJobs {
       const [slot, isResident] = this.pages.findStaticPage(key, coordinate);
       const isActive = slotState.element(slot).x.equal(activeFrame);
       If(isResident.and(isActive), () => {
-        const clipmapIndex = key.div(VSM_PAGES_PER_LEVEL);
+        const clipmapIndex = key.div(SHADOW_PAGES_PER_LEVEL);
         setPageBit(
           this.bits.node,
-          clipmapIndex.mul(VSM_POOL_CAPACITY).add(slot),
+          clipmapIndex.mul(SHADOW_POOL_CAPACITY).add(slot),
         );
       });
     },
@@ -83,12 +83,16 @@ export class VSMDynamicPageJobs {
     const ranks = new Uint32Array(await read(this.ranksAttribute));
     const requested = ranks[TOUCH_WORD_COUNT];
     const byLevel = [];
-    for (let clipmapIndex = 0; clipmapIndex < VSM_LEVEL_COUNT; clipmapIndex++) {
+    for (
+      let clipmapIndex = 0;
+      clipmapIndex < SHADOW_LEVEL_COUNT;
+      clipmapIndex++
+    ) {
       const start = ranks[clipmapIndex * WORDS_PER_LEVEL];
       const end = ranks[(clipmapIndex + 1) * WORDS_PER_LEVEL];
       const admitted =
-        Math.min(end, VSM_DYNAMIC_CAPACITY) -
-        Math.min(start, VSM_DYNAMIC_CAPACITY);
+        Math.min(end, SHADOW_DYNAMIC_CAPACITY) -
+        Math.min(start, SHADOW_DYNAMIC_CAPACITY);
       byLevel.push({
         requested: end - start,
         admitted,
@@ -97,7 +101,7 @@ export class VSMDynamicPageJobs {
     }
     return {
       requested,
-      allocated: Math.min(requested, VSM_DYNAMIC_CAPACITY),
+      allocated: Math.min(requested, SHADOW_DYNAMIC_CAPACITY),
       byLevel,
     };
   }
@@ -134,7 +138,7 @@ export class VSMDynamicPageJobs {
         .mul(32)
         .toVar();
       Loop({ start: 0, end: 32, type: "uint" }, ({ i: bitIndex }) => {
-        If(dynamicSlot.greaterThanEqual(VSM_DYNAMIC_CAPACITY), () => {
+        If(dynamicSlot.greaterThanEqual(SHADOW_DYNAMIC_CAPACITY), () => {
           Break();
         });
         If(marks.shiftRight(bitIndex).bitAnd(1).notEqual(0), () => {

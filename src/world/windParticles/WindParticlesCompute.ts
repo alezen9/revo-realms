@@ -121,7 +121,7 @@ export class WindParticlesCompute {
     const flowUv = worldPosition.xz
       .mul(0.018)
       .add(vec2(gameTime.mul(0.035), gameTime.mul(0.021)));
-    const flow = texture(this.assets.resources.noiseAtlas, flowUv);
+    const flow = texture(this.assets.resources.noise, flowUv);
     const forwardVelocity = float(PARTICLE_SPEED)
       .mul(uniforms.uSpeed)
       .mul(mix(0.78, 1.42, seed))

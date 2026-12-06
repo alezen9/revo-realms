@@ -14,25 +14,25 @@ import {
   getPageKey,
   getPageSize,
   getWindowCenter,
-  type VSMLightBasis,
-} from "../pages/VSMClipmap";
-import type { VSMJobSource, VSMPages } from "../pages/VSMPages";
+  type ShadowLightBasis,
+} from "../pages/ShadowClipmap";
+import type { ShadowJobSource, ShadowPages } from "../pages/ShadowPages";
 import {
-  VSM_LEVEL_COUNT,
-  VSM_PAGE_GRID_SIZE,
-  VSM_PAGES_PER_LEVEL,
-} from "../vsmConfig";
-import type { VSMWorkQueue } from "./VSMWorkQueue";
+  SHADOW_LEVEL_COUNT,
+  SHADOW_PAGE_GRID_SIZE,
+  SHADOW_PAGES_PER_LEVEL,
+} from "../shadowConfig";
+import type { RasterWorkQueue } from "./RasterWorkQueue";
 
 const getClippedRectangle = Fn<
   [bounds: Node<"vec4">, center: Node<"uvec2">, pageSize: Node<"float">],
   Node<"uvec4">
 >(([bounds, center, pageSize]) => {
   const minimum = vec2(getPageCoordinate(bounds.xy.div(pageSize))).max(
-    vec2(center.sub(VSM_PAGE_GRID_SIZE / 2)),
+    vec2(center.sub(SHADOW_PAGE_GRID_SIZE / 2)),
   );
   const maximum = vec2(getPageCoordinate(bounds.zw.div(pageSize))).min(
-    vec2(center.add(VSM_PAGE_GRID_SIZE / 2 - 1)),
+    vec2(center.add(SHADOW_PAGE_GRID_SIZE / 2 - 1)),
   );
   return uvec4(uvec2(minimum), uvec2(maximum));
 });
@@ -50,14 +50,14 @@ const getRectangleArea = Fn<[rectangle: Node<"uvec4">], Node<"uint">>(
 type ClusterQuery = [
   bounds: Node<"vec4">,
   cameraPosition: Node<"vec3">,
-  lightBasis: VSMLightBasis,
+  lightBasis: ShadowLightBasis,
 ];
 
 const countClusterPages = Fn<ClusterQuery, Node<"uint">>(
   ([bounds, cameraPosition, lightBasis]) => {
     const count = uint(0).toVar();
     Loop(
-      { start: 0, end: VSM_LEVEL_COUNT, type: "uint" },
+      { start: 0, end: SHADOW_LEVEL_COUNT, type: "uint" },
       ({ i: clipmapIndex }) => {
         const center = getWindowCenter(
           cameraPosition,
@@ -83,7 +83,7 @@ type PageVisitor = {
 const visitClusterPages = Fn<[...ClusterQuery, visit: PageVisitor], void>(
   ([bounds, cameraPosition, lightBasis, { visit }]) => {
     Loop(
-      { start: 0, end: VSM_LEVEL_COUNT, type: "uint" },
+      { start: 0, end: SHADOW_LEVEL_COUNT, type: "uint" },
       ({ i: clipmapIndex }) => {
         const level = clipmapIndex.toVar();
         const center = getWindowCenter(cameraPosition, lightBasis, level);
@@ -110,11 +110,11 @@ const visitClusterPages = Fn<[...ClusterQuery, visit: PageVisitor], void>(
 );
 
 export type ClusterBinSource = {
-  lightBasis: VSMLightBasis;
+  lightBasis: ShadowLightBasis;
   cameraPosition: Node<"vec3">;
-  pages: VSMPages;
-  jobs: VSMJobSource;
-  queue: VSMWorkQueue;
+  pages: ShadowPages;
+  jobs: ShadowJobSource;
+  queue: RasterWorkQueue;
   clusterBounds: StorageBufferNode<"vec4">;
   pageJobs: StorageBufferNode<"uvec4">;
   isDynamic: boolean;
@@ -124,7 +124,7 @@ const hasPageOverlap = Fn<
   [bounds: Node<"vec4">, job: Node<"uvec4">],
   Node<"bool">
 >(([bounds, job]) => {
-  const size = getPageSize(job.x.div(VSM_PAGES_PER_LEVEL));
+  const size = getPageSize(job.x.div(SHADOW_PAGES_PER_LEVEL));
   const first = getPageCoordinate(bounds.xy.div(size));
   const last = getPageCoordinate(bounds.zw.div(size));
   return job.z

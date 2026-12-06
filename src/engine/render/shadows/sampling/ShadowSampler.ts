@@ -29,21 +29,21 @@ import {
   getPageSize,
   getReceiverLevel,
   getSoftReceiverLevel,
-  type VSMClipmap,
-} from "../pages/VSMClipmap";
-import type { VSMPages } from "../pages/VSMPages";
-import type { VSMDepthPool } from "../raster/VSMDepthPool";
+  type ShadowClipmap,
+} from "../pages/ShadowClipmap";
+import type { ShadowPages } from "../pages/ShadowPages";
+import type { ShadowPool } from "../raster/ShadowPool";
 import {
-  VSM_LEVEL_COUNT,
-  VSM_PAGE_TEXELS,
-  VSM_SOFT_RECEIVER_THRESHOLD,
-} from "../vsmConfig";
+  SHADOW_LEVEL_COUNT,
+  SHADOW_PAGE_TEXELS,
+  SHADOW_SOFT_RECEIVER_THRESHOLD,
+} from "../shadowConfig";
 import {
   filterShadow,
   lookupShadowPage,
   type ShadowFilter,
   type ShadowSources,
-} from "./filterShadow";
+} from "./shadowFilter";
 
 type FloatNode = Node<"float">;
 type Vec2Node = Node<"vec2">;
@@ -78,7 +78,7 @@ const getReceiverSlope = Fn<
 
 const getPointVisibility = Fn<
   [
-    pool: VSMDepthPool,
+    pool: ShadowPool,
     slot: Node<"uint">,
     texel: Node<"uvec2">,
     lightDistance: FloatNode,
@@ -101,19 +101,19 @@ const getDitheredSoftLevel = Fn<
   const softLevel = getSoftReceiverLevel(viewDistance, softness);
   const noise = interleavedGradientNoise(screenCoordinate.xy);
   const ditheredLevel = softLevel.add(noise).floor();
-  return uint(ditheredLevel.min(VSM_LEVEL_COUNT - 1));
+  return uint(ditheredLevel.min(SHADOW_LEVEL_COUNT - 1));
 });
 
-export class VSMSampler {
+export class ShadowSampler {
   readonly filter: ShadowFilter;
   private readonly sources: ShadowSources;
 
   constructor(
-    private readonly clipmap: VSMClipmap,
-    pages: VSMPages,
+    private readonly clipmap: ShadowClipmap,
+    pages: ShadowPages,
     private readonly scene: MainScenePass,
-    staticPool: VSMDepthPool,
-    dynamicPool: VSMDepthPool,
+    staticPool: ShadowPool,
+    dynamicPool: ShadowPool,
     maxSoftness: UniformNode<"float", number>,
   ) {
     this.sources = { pages, staticPool, dynamicPool };
@@ -125,7 +125,7 @@ export class VSMSampler {
     Node<"uint">
   >(([uv, viewDistance]) => {
     const softness = this.getSoftness(uv).toVar();
-    const isSoftReceiver = softness.greaterThan(VSM_SOFT_RECEIVER_THRESHOLD);
+    const isSoftReceiver = softness.greaterThan(SHADOW_SOFT_RECEIVER_THRESHOLD);
     return isSoftReceiver.select(
       getDitheredSoftLevel(viewDistance, softness),
       getReceiverLevel(viewDistance),
@@ -153,7 +153,7 @@ export class VSMSampler {
       lightDistance,
     ).toVar();
     const visibility = float(1).toVar();
-    If(softness.greaterThan(VSM_SOFT_RECEIVER_THRESHOLD), () => {
+    If(softness.greaterThan(SHADOW_SOFT_RECEIVER_THRESHOLD), () => {
       visibility.assign(this.resolveSoftSurfaces(uv, softness));
     }).Else(() => {
       const shadow = this.computeVisibility(
@@ -266,7 +266,7 @@ export class VSMSampler {
     const lightDistance = worldPosition.dot(this.clipmap.sunDirection).toVar();
     const visibility = float(1).toVar();
     Loop(
-      { start: level, end: uint(VSM_LEVEL_COUNT), type: "uint" },
+      { start: level, end: uint(SHADOW_LEVEL_COUNT), type: "uint" },
       ({ i: candidateLevel }) => {
         const pagePosition = lightPosition.div(getPageSize(candidateLevel));
         const pageCoordinate = getPageCoordinate(pagePosition);
@@ -276,8 +276,11 @@ export class VSMSampler {
           candidateLevel,
         );
         If(page.isResident, () => {
-          const pageTexel = pagePosition.fract().mul(VSM_PAGE_TEXELS).floor();
-          const texel = uvec2(pageTexel.clamp(0, VSM_PAGE_TEXELS - 1));
+          const pageTexel = pagePosition
+            .fract()
+            .mul(SHADOW_PAGE_TEXELS)
+            .floor();
+          const texel = uvec2(pageTexel.clamp(0, SHADOW_PAGE_TEXELS - 1));
           visibility.assign(
             getPointVisibility(
               this.sources.staticPool,
@@ -334,7 +337,7 @@ export class VSMSampler {
           pagePosition: lightPosition.div(pageSize).toVar(),
           lightDistance: worldPosition.dot(this.clipmap.sunDirection).toVar(),
           texelMeters: getPageSize(getReceiverLevel(viewDistance))
-            .div(VSM_PAGE_TEXELS)
+            .div(SHADOW_PAGE_TEXELS)
             .toVar(),
           distancePerPage: slope.mul(pageSize).toVar(),
         };

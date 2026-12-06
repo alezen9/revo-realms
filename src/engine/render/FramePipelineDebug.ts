@@ -1,16 +1,17 @@
+import { AgXToneMapping, NeutralToneMapping } from "three";
 import type { Node } from "three/webgpu";
-import { screenUV, vec3, vec4 } from "three/tsl";
+import { float, screenUV, vec3, vec4 } from "three/tsl";
 import type { DebugBinding, DebugFolder } from "../debug/DebugPanel";
 import type { MainScenePass } from "./passes/MainScenePass";
-import type { VSMPass } from "./shadows/VSMPass";
-import type { VolumetricLightPass } from "./passes/VolumetricLightPass";
+import type { ShadowPass } from "./shadows/ShadowPass";
+import type { VolumetricFogPass } from "./passes/VolumetricFogPass";
 import type { BloomPass } from "./passes/BloomPass";
 import type { OutputPass } from "./passes/OutputPass";
 
 type DebuggedPasses = {
   mainScenePass: MainScenePass;
-  vsmPass: VSMPass;
-  volumetricLightPass: VolumetricLightPass;
+  shadowPass: ShadowPass;
+  volumetricFogPass: VolumetricFogPass;
   bloomPass: BloomPass;
   outputPass: OutputPass;
 };
@@ -28,22 +29,30 @@ export class FramePipelineDebug {
   ) {
     const {
       mainScenePass,
-      vsmPass,
-      volumetricLightPass,
+      shadowPass,
+      volumetricFogPass,
       bloomPass,
       outputPass,
     } = passes;
     const directSun = mainScenePass.directSun.sample(screenUV);
     const softShadow = mainScenePass.softShadow.sample(screenUV);
-    const volumetricLight = volumetricLightPass.output.sample(screenUV);
+    const { viewDistance } = shadowPass.sampler.getReceiver(screenUV);
+    const fog = volumetricFogPass.sampleFog(screenUV, viewDistance);
+    const fogTransmittance = volumetricFogPass.sampleFog(
+      screenUV,
+      float(1e4),
+    ).a;
     this.views = {
       Scene: outputPass.toneMapped,
+      "Scene with AgX": outputPass.toneMapWith(AgXToneMapping),
+      "Scene with Khronos Neutral": outputPass.toneMapWith(NeutralToneMapping),
       "Direct sun": vec4(directSun.rgb, 1),
       "Shadow softness": vec4(vec3(softShadow.r), 1),
-      ...vsmPass.createDebugOutputs(),
-      "Volumetric light": vec4(volumetricLight.rgb, 1),
+      ...shadowPass.createDebugOutputs(),
+      "Volumetric fog light": vec4(fog.rgb, 1),
+      "Volumetric fog transmittance": vec4(vec3(fogTransmittance), 1),
     };
-    this.legends = vsmPass.createDebugLegends();
+    this.legends = shadowPass.createDebugLegends();
 
     const output = rendering.addFolder({ title: "Output", expanded: false });
     const viewOptions: Record<string, string> = {};
@@ -65,20 +74,25 @@ export class FramePipelineDebug {
       expanded: false,
     });
     bloomPass.addBindings(bloomFolder);
+    const fogFolder = rendering.addFolder({
+      title: "Volumetric fog",
+      expanded: false,
+    });
+    volumetricFogPass.addBindings(fogFolder);
     const shadowsFolder = rendering.addFolder({
       title: "Shadows",
       expanded: false,
     });
-    vsmPass.addBindings(shadowsFolder);
+    shadowPass.addBindings(shadowsFolder);
     this.selectView();
   }
 
   private selectView = () => {
     const { target } = this.view;
-    const { outputPass, vsmPass } = this.passes;
+    const { outputPass, shadowPass } = this.passes;
     const view = this.views[target] ?? this.views.Scene;
     outputPass.show(view);
-    vsmPass.setDebugView(target);
+    shadowPass.setDebugView(target);
     const legend = this.legends[target];
     this.legend.text = legend ?? "";
     this.legendBinding.hidden = !legend;

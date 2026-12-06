@@ -27,14 +27,14 @@ import {
 } from "three/tsl";
 import { MAIN_SCENE_PASS_SAMPLES } from "../../passes/MainScenePass";
 import {
-  VSM_LEVEL_COUNT,
-  VSM_PAGE_COUNT,
-  VSM_PAGE_GRID_SIZE,
-  VSM_PAGE_TEXELS,
-  VSM_SOFT_RECEIVER_THRESHOLD,
-} from "../vsmConfig";
+  SHADOW_LEVEL_COUNT,
+  SHADOW_PAGE_COUNT,
+  SHADOW_PAGE_GRID_SIZE,
+  SHADOW_PAGE_TEXELS,
+  SHADOW_SOFT_RECEIVER_THRESHOLD,
+} from "../shadowConfig";
 import {
-  type VSMClipmap,
+  type ShadowClipmap,
   getLightPosition,
   getPageCoordinate,
   getPageKey,
@@ -43,13 +43,13 @@ import {
   getSoftReceiverLevel,
   getWindowCenter,
   isPageInWindow,
-} from "./VSMClipmap";
+} from "./ShadowClipmap";
 
 const REQUEST_PIXEL_STRIDE = 2;
 const REQUEST_WORKGROUP_SIZE = 8;
-const PAGE_ROW_WORDS = VSM_PAGE_GRID_SIZE / 32;
-const PAGE_ROW_COUNT = VSM_LEVEL_COUNT * VSM_PAGE_GRID_SIZE;
-export const PAGE_WORD_COUNT = VSM_PAGE_COUNT / 32;
+const PAGE_ROW_WORDS = SHADOW_PAGE_GRID_SIZE / 32;
+const PAGE_ROW_COUNT = SHADOW_LEVEL_COUNT * SHADOW_PAGE_GRID_SIZE;
+export const PAGE_WORD_COUNT = SHADOW_PAGE_COUNT / 32;
 
 export const createPageBits = (label: string, wordCount = PAGE_WORD_COUNT) => {
   const attribute = new StorageBufferAttribute(new Uint32Array(wordCount), 1);
@@ -79,7 +79,7 @@ export const setPageBit = Fn<
 
 const requestFootprint = Fn<
   [
-    clipmap: VSMClipmap,
+    clipmap: ShadowClipmap,
     bits: StorageBufferNode<"uint">,
     level: Node<"uint">,
     lightPosition: Node<"vec2">,
@@ -90,7 +90,7 @@ const requestFootprint = Fn<
   const { cameraPosition, lightBasis } = clipmap;
   const pageSize = getPageSize(level).toVar();
   const texelRadius = filterRadius.max(1.5).add(0.5);
-  const margin = pageSize.mul(texelRadius.div(VSM_PAGE_TEXELS));
+  const margin = pageSize.mul(texelRadius.div(SHADOW_PAGE_TEXELS));
   const firstPage = getPageCoordinate(
     lightPosition.sub(margin).div(pageSize),
   ).toVar();
@@ -110,7 +110,7 @@ const requestFootprint = Fn<
 
 const requestSurface = Fn<
   [
-    clipmap: VSMClipmap,
+    clipmap: ShadowClipmap,
     bits: StorageBufferNode<"uint">,
     uv: Node<"vec2">,
     depth: Node<"float">,
@@ -128,12 +128,14 @@ const requestSurface = Fn<
     const world = clipmap.cameraWorldMatrix.mul(vec4(view, 1)).xyz;
     const lightPosition = getLightPosition(world, clipmap.lightBasis).toVar();
     const distance = view.length().toVar();
-    const isSoft = softness.greaterThan(VSM_SOFT_RECEIVER_THRESHOLD);
+    const isSoft = softness.greaterThan(SHADOW_SOFT_RECEIVER_THRESHOLD);
     const softLevel = getSoftReceiverLevel(distance, softness).floor().toVar();
     const clipmapIndex = isSoft
       .select(uint(softLevel), getReceiverLevel(distance))
       .toVar();
-    const upperIndex = uint(softLevel.add(1).min(VSM_LEVEL_COUNT - 1)).toVar();
+    const upperIndex = uint(
+      softLevel.add(1).min(SHADOW_LEVEL_COUNT - 1),
+    ).toVar();
     requestFootprint(clipmap, bits, clipmapIndex, lightPosition, filterRadius);
     If(isSoft.and(upperIndex.notEqual(clipmapIndex)), () => {
       requestFootprint(clipmap, bits, upperIndex, lightPosition, filterRadius);
@@ -143,7 +145,7 @@ const requestSurface = Fn<
 
 const requestVisiblePages = Fn<
   [
-    clipmap: VSMClipmap,
+    clipmap: ShadowClipmap,
     bits: StorageBufferNode<"uint">,
     depth: TextureNode,
     softReceiver: TextureNode,
@@ -160,7 +162,7 @@ const requestVisiblePages = Fn<
     const uv = vec2(pixel).add(0.5).div(size).toVar();
     const firstDepth = textureLoad(depth, pixel).level(uint(0)).r.toVar();
     const softness = textureLoad(softReceiver, pixel).level(uint(0)).r.toVar();
-    If(softness.greaterThan(VSM_SOFT_RECEIVER_THRESHOLD), () => {
+    If(softness.greaterThan(SHADOW_SOFT_RECEIVER_THRESHOLD), () => {
       const nearDepth = float(firstDepth).toVar();
       const farDepth = float(firstDepth).toVar();
       for (
@@ -184,22 +186,22 @@ const requestVisiblePages = Fn<
   });
 });
 
-export class VSMPageRequests {
-  readonly bits = createPageBits("VSM page requests");
+export class ShadowPageRequests {
+  readonly bits = createPageBits("Shadow page requests");
   private size = uniform(new Vector2(1, 1));
   private dispatchSize = [1, 1, 1];
   readonly resetNode;
   readonly requestNode;
 
   constructor(
-    clipmap: VSMClipmap,
+    clipmap: ShadowClipmap,
     depth: Texture,
     softReceiver: Texture,
     filterRadiusTexels: Node<"float"> = float(4.5),
   ) {
     this.resetNode = resetPageBits(this.bits.node)
       .compute(PAGE_WORD_COUNT)
-      .setName("VSM request reset");
+      .setName("Shadow request reset");
     this.requestNode = requestVisiblePages(
       clipmap,
       this.bits.node,
@@ -209,7 +211,7 @@ export class VSMPageRequests {
       filterRadiusTexels,
     )
       .computeKernel([REQUEST_WORKGROUP_SIZE, REQUEST_WORKGROUP_SIZE])
-      .setName("VSM page requests");
+      .setName("Shadow page requests");
     this.requestNode.dispatchSize = this.dispatchSize;
   }
 
@@ -250,9 +252,9 @@ const countRows = Fn<
 });
 
 const prefixRows = Fn<[rows: StorageBufferNode<"uint">], void>(([rows]) => {
-  const offset = instanceIndex.mul(VSM_PAGE_GRID_SIZE).toVar();
+  const offset = instanceIndex.mul(SHADOW_PAGE_GRID_SIZE).toVar();
   const prefix = uint(0).toVar();
-  Loop({ start: 0, end: VSM_PAGE_GRID_SIZE, type: "uint" }, ({ i }) => {
+  Loop({ start: 0, end: SHADOW_PAGE_GRID_SIZE, type: "uint" }, ({ i }) => {
     const rowIndex = offset.add(i).toVar();
     const count = rows.element(rowIndex).toVar();
     rows.element(rowIndex).assign(prefix);
@@ -263,29 +265,31 @@ const prefixRows = Fn<[rows: StorageBufferNode<"uint">], void>(([rows]) => {
 
 const prefixLevels = Fn<[rows: StorageBufferNode<"uint">], void>(([rows]) => {
   const prefix = uint(0).toVar();
-  Loop({ start: 0, end: VSM_LEVEL_COUNT, type: "uint" }, ({ i }) => {
+  Loop({ start: 0, end: SHADOW_LEVEL_COUNT, type: "uint" }, ({ i }) => {
     const index = i.add(PAGE_ROW_COUNT).toVar();
     const count = rows.element(index).toVar();
     rows.element(index).assign(prefix);
     prefix.addAssign(count);
   });
-  rows.element(PAGE_ROW_COUNT + VSM_LEVEL_COUNT).assign(prefix);
+  rows.element(PAGE_ROW_COUNT + SHADOW_LEVEL_COUNT).assign(prefix);
 });
 
 export const createPageRanks = (
   bits: StorageBufferNode<"uint">,
   label: string,
 ) => {
-  const length = PAGE_ROW_COUNT + VSM_LEVEL_COUNT + 1;
+  const length = PAGE_ROW_COUNT + SHADOW_LEVEL_COUNT + 1;
   const attribute = new StorageBufferAttribute(new Uint32Array(length), 1);
   attribute.name = label;
   const rows = storage(attribute, "uint", length);
   const nodes = [
     countRows(bits, rows)
       .compute(PAGE_ROW_COUNT)
-      .setName("VSM count page rows"),
-    prefixRows(rows).compute(VSM_LEVEL_COUNT).setName("VSM rank page rows"),
-    prefixLevels(rows).compute(1).setName("VSM rank page levels"),
+      .setName("Shadow count page rows"),
+    prefixRows(rows)
+      .compute(SHADOW_LEVEL_COUNT)
+      .setName("Shadow rank page rows"),
+    prefixLevels(rows).compute(1).setName("Shadow rank page levels"),
   ];
   return { attribute, rows, nodes };
 };
@@ -299,7 +303,7 @@ export const getPageLevelRequests = (
 };
 
 export const getPageTotal = Fn<[rows: StorageBufferNode<"uint">], Node<"uint">>(
-  ([rows]) => rows.element(PAGE_ROW_COUNT + VSM_LEVEL_COUNT),
+  ([rows]) => rows.element(PAGE_ROW_COUNT + SHADOW_LEVEL_COUNT),
 );
 
 export const getPageWordRank = Fn<
@@ -311,7 +315,7 @@ export const getPageWordRank = Fn<
   Node<"uint">
 >(([bits, rows, wordIndex]) => {
   const row = wordIndex.div(PAGE_ROW_WORDS).toVar();
-  const level = row.div(VSM_PAGE_GRID_SIZE);
+  const level = row.div(SHADOW_PAGE_GRID_SIZE);
   const firstWordInRow = row.mul(PAGE_ROW_WORDS);
   const rank = rows
     .element(row)

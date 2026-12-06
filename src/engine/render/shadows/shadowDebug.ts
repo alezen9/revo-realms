@@ -8,22 +8,22 @@ import {
   getPageSize,
   isPageInWindow,
   getWindowCenter,
-  vsmResolutionBias,
-  vsmSoftReceiverLevelBias,
-  type VSMClipmap,
-} from "./pages/VSMClipmap";
-import type { VSMPages } from "./pages/VSMPages";
-import type { VSMSampler } from "./sampling/VSMSampler";
+  shadowResolutionBias,
+  shadowSoftReceiverLevelBias,
+  type ShadowClipmap,
+} from "./pages/ShadowClipmap";
+import type { ShadowPages } from "./pages/ShadowPages";
+import type { ShadowSampler } from "./sampling/ShadowSampler";
 import {
-  VSM_LEVEL_COUNT,
-  VSM_MIN_TEXEL_METERS,
-  VSM_PAGE_TEXELS,
-} from "./vsmConfig";
+  SHADOW_LEVEL_COUNT,
+  SHADOW_MIN_TEXEL_METERS,
+  SHADOW_PAGE_TEXELS,
+} from "./shadowConfig";
 
 export const isShadowDebugView = (view: string) =>
   view === "Shadow" || view === "Pages";
 
-const shadowDebug = Fn<[sampler: VSMSampler], Node<"vec4">>(([sampler]) => {
+const shadowDebug = Fn<[sampler: ShadowSampler], Node<"vec4">>(([sampler]) => {
   const { depth, worldPosition, viewDistance } = sampler.getReceiver(screenUV);
   const visibility = sampler.resolveVisibility(
     screenUV,
@@ -35,7 +35,7 @@ const shadowDebug = Fn<[sampler: VSMSampler], Node<"vec4">>(([sampler]) => {
 });
 
 const pagesDebug = Fn<
-  [clipmap: VSMClipmap, pages: VSMPages, sampler: VSMSampler],
+  [clipmap: ShadowClipmap, pages: ShadowPages, sampler: ShadowSampler],
   Node<"vec4">
 >(([clipmap, pages, sampler]) => {
   const { depth, worldPosition, viewDistance } = sampler.getReceiver(screenUV);
@@ -70,9 +70,9 @@ const pagesDebug = Fn<
 });
 
 export const createShadowDebugOutputs = (
-  clipmap: VSMClipmap,
-  pages: VSMPages,
-  sampler: VSMSampler,
+  clipmap: ShadowClipmap,
+  pages: ShadowPages,
+  sampler: ShadowSampler,
 ) => ({
   Pages: pagesDebug(clipmap, pages, sampler),
   Shadow: shadowDebug(sampler),
@@ -80,8 +80,13 @@ export const createShadowDebugOutputs = (
 
 export const createShadowDebugLegends = (): Record<string, string> => {
   const widths: string[] = [];
-  for (let clipmapIndex = 0; clipmapIndex < VSM_LEVEL_COUNT; clipmapIndex++) {
-    const width = VSM_MIN_TEXEL_METERS * VSM_PAGE_TEXELS * 2 ** clipmapIndex;
+  for (
+    let clipmapIndex = 0;
+    clipmapIndex < SHADOW_LEVEL_COUNT;
+    clipmapIndex++
+  ) {
+    const width =
+      SHADOW_MIN_TEXEL_METERS * SHADOW_PAGE_TEXELS * 2 ** clipmapIndex;
     widths.push(`${clipmapIndex}: ${width} m`);
   }
   return {
@@ -97,7 +102,7 @@ export const createShadowDebugLegends = (): Record<string, string> => {
 export const addShadowBindings = (
   folder: DebugFolder,
   intensity: UniformNode<"float", number>,
-  filter: VSMSampler["filter"],
+  filter: ShadowSampler["filter"],
 ) => {
   folder.addBinding(intensity, "value", {
     label: "Intensity",
@@ -117,13 +122,13 @@ export const addShadowBindings = (
     max: 16,
     step: 0.5,
   });
-  folder.addBinding(vsmSoftReceiverLevelBias, "value", {
+  folder.addBinding(shadowSoftReceiverLevelBias, "value", {
     label: "Soft receiver level bias",
     min: 0,
     max: 4,
     step: 1,
   });
-  folder.addBinding(vsmResolutionBias, "value", {
+  folder.addBinding(shadowResolutionBias, "value", {
     label: "Resolution bias",
     min: 0,
     max: 4,

@@ -9,7 +9,7 @@ import { config } from "./gokuStatueConfig";
 import { debugGokuStatue } from "./gokuStatueDebug";
 import { GokuStatueMaterial } from "./GokuStatueMaterial";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
-import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
+import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
 
 const shadowSettings = { depthBias: config.SHADOW_DEPTH_BIAS_METERS };
 
@@ -45,14 +45,13 @@ export class GokuStatue {
     this.disposers.push(material.dispose.bind(material));
     stage.mainScene.add(statue);
     this.disposers.push(statue.removeFromParent.bind(statue));
-    this.disposers.push(
-      vsmCasters.registerMesh(statue, { id: "goku-statue", ...shadowSettings }),
-    );
+    const shadow = shadowCasters.add(statue, shadowSettings);
+    this.disposers.push(shadow.remove);
     const physicsCollider = createGokuStatueCollider(physicsWorld, collider);
     this.disposers.push(
       physicsWorld.removeCollider.bind(physicsWorld, physicsCollider),
     );
-    const folder = debugGokuStatue(debugPanel, shadowSettings);
+    const folder = debugGokuStatue(debugPanel, shadowSettings, shadow);
     this.disposers.push(folder.dispose.bind(folder));
   }
 

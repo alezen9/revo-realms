@@ -20,45 +20,41 @@ import {
   workgroupId,
 } from "three/tsl";
 import type {
-  VSMCasterBucket,
-  VSMRasterEntry,
-} from "../casters/VSMCasterBucket";
+  ShadowCasterBucket,
+  ShadowRasterEntry,
+} from "../casters/ShadowCasterBucket";
 import {
-  VSM_CLUSTER_TRIANGLES,
-  VSM_CLUSTER_VERTICES,
+  SHADOW_CLUSTER_TRIANGLES,
+  SHADOW_CLUSTER_VERTICES,
 } from "../casters/shadowMeshlets";
 import {
   getLightPosition,
   getPageSize,
-  type VSMLightBasis,
-} from "../pages/VSMClipmap";
-import { VSM_PAGE_OFFSET, VSM_PAGE_TEXELS } from "../vsmConfig";
-import type { VSMWorkQueue } from "./VSMWorkQueue";
-import {
-  DEPTH_SCALE,
-  PAGE_TEXEL_COUNT,
-  type VSMDepthPool,
-} from "./VSMDepthPool";
+  type ShadowLightBasis,
+} from "../pages/ShadowClipmap";
+import { SHADOW_PAGE_OFFSET, SHADOW_PAGE_TEXELS } from "../shadowConfig";
+import type { RasterWorkQueue } from "./RasterWorkQueue";
+import { DEPTH_SCALE, PAGE_TEXEL_COUNT, type ShadowPool } from "./ShadowPool";
 
 const createProjectedVertices = () =>
-  workgroupArray("vec3", VSM_CLUSTER_VERTICES);
+  workgroupArray("vec3", SHADOW_CLUSTER_VERTICES);
 const TRIANGLES_PER_MASK = 32;
 const TRIANGLE_MASK_COUNT = Math.ceil(
-  VSM_CLUSTER_TRIANGLES / TRIANGLES_PER_MASK,
+  SHADOW_CLUSTER_TRIANGLES / TRIANGLES_PER_MASK,
 );
 const createLargeTriangles = () =>
   workgroupArray("uint", TRIANGLE_MASK_COUNT).toAtomic();
-const createTriangleUvs = () => workgroupArray("vec2", VSM_CLUSTER_VERTICES);
+const createTriangleUvs = () => workgroupArray("vec2", SHADOW_CLUSTER_VERTICES);
 const COOPERATIVE_TEXEL_COUNT = 48;
 
 type RasterArgs = [
-  bucket: VSMCasterBucket,
-  depth: VSMDepthPool["depthNode"],
+  bucket: ShadowCasterBucket,
+  depth: ShadowPool["depthNode"],
   casterFlagBase: Node<"uint">,
   projectedVertices: ReturnType<typeof createProjectedVertices>,
   triangleUvs: ReturnType<typeof createTriangleUvs>,
   largeTriangles: ReturnType<typeof createLargeTriangles>,
-  lightBasis: VSMLightBasis,
+  lightBasis: ShadowLightBasis,
   sunDirection: Node<"vec3">,
   minimumDistance: Node<"float">,
   maximumDistance: Node<"float">,
@@ -74,10 +70,10 @@ const getEdgeValue = Fn<
 });
 
 type TriangleRaster = {
-  bucket: VSMCasterBucket;
-  depth: VSMDepthPool["depthNode"];
+  bucket: ShadowCasterBucket;
+  depth: ShadowPool["depthNode"];
   casterFlagBase: Node<"uint">;
-  entry: VSMRasterEntry;
+  entry: ShadowRasterEntry;
   pageBase: Node<"uint">;
   projectedVertices: ReturnType<typeof createProjectedVertices>;
   triangleUvs: ReturnType<typeof createTriangleUvs>;
@@ -116,14 +112,16 @@ const rasterizeTriangle = Fn<
     const minimum = first.xy.min(second.xy).min(third.xy).sub(0.5);
     const maximum = first.xy.max(second.xy).max(third.xy).sub(0.5);
     const isPastPageStart = maximum.x.min(maximum.y).greaterThanEqual(0);
-    const isBeforePageEnd = minimum.x.max(minimum.y).lessThan(VSM_PAGE_TEXELS);
+    const isBeforePageEnd = minimum.x
+      .max(minimum.y)
+      .lessThan(SHADOW_PAGE_TEXELS);
     const hasArea = area.abs().greaterThan(1e-8);
     const isOnPage = isPastPageStart.and(isBeforePageEnd).and(hasArea);
     const firstTexel = uvec2(
-      minimum.ceil().clamp(0, VSM_PAGE_TEXELS - 1),
+      minimum.ceil().clamp(0, SHADOW_PAGE_TEXELS - 1),
     ).toVar();
     const lastTexel = uvec2(
-      maximum.floor().clamp(0, VSM_PAGE_TEXELS - 1),
+      maximum.floor().clamp(0, SHADOW_PAGE_TEXELS - 1),
     ).toVar();
     const width = lastTexel.x.sub(firstTexel.x).add(1).toVar();
     const height = lastTexel.y.sub(firstTexel.y).add(1);
@@ -150,7 +148,7 @@ const rasterizeTriangle = Fn<
         start: firstLane,
         end: rasterCount,
         type: "uint",
-        update: isSingleLanePass ? 1 : VSM_CLUSTER_TRIANGLES,
+        update: isSingleLanePass ? 1 : SHADOW_CLUSTER_TRIANGLES,
       },
       ({ i: texelIndex }) => {
         const x = firstTexel.x.add(texelIndex.mod(width)).toVar();
@@ -189,7 +187,7 @@ const rasterizeTriangle = Fn<
             .add(second.z.mul(secondWeight))
             .add(third.z.mul(thirdWeight));
           const texelDepth = weightedDepth.clamp(0, 1);
-          const depthIndex = pageBase.add(y.mul(VSM_PAGE_TEXELS)).add(x);
+          const depthIndex = pageBase.add(y.mul(SHADOW_PAGE_TEXELS)).add(x);
           const storedDepth = uint(texelDepth.mul(DEPTH_SCALE));
           atomicMin(depth.element(depthIndex), storedDepth);
         });
@@ -226,7 +224,7 @@ const rasterizeClusters = Fn<RasterArgs, void>(
         const triangleCount = entry.triangleCount;
         const pageSize = getPageSize(entry.level).toVar();
         const pageOrigin = vec2(entry.pageCoordinate)
-          .sub(VSM_PAGE_OFFSET)
+          .sub(SHADOW_PAGE_OFFSET)
           .toVar();
         const depthRange = maximumDistance.sub(minimumDistance);
         If(threadIndex.lessThan(TRIANGLE_MASK_COUNT), () => {
@@ -237,7 +235,7 @@ const rasterizeClusters = Fn<RasterArgs, void>(
             start: threadIndex,
             end: entry.vertexCount,
             type: "uint",
-            update: VSM_CLUSTER_TRIANGLES,
+            update: SHADOW_CLUSTER_TRIANGLES,
           },
           ({ i: localVertex }) => {
             const vertexIndex = bucket
@@ -249,7 +247,7 @@ const rasterizeClusters = Fn<RasterArgs, void>(
             const texel = lightPosition
               .div(pageSize)
               .sub(pageOrigin)
-              .mul(VSM_PAGE_TEXELS);
+              .mul(SHADOW_PAGE_TEXELS);
             const vertexDistance = world.dot(sunDirection).add(casterVertex.w);
             const vertexDepth = vertexDistance
               .sub(minimumDistance)
@@ -307,11 +305,11 @@ const rasterizeClusters = Fn<RasterArgs, void>(
 );
 
 export const createRasterNode = (
-  bucket: VSMCasterBucket,
-  pool: VSMDepthPool,
-  lightBasis: VSMLightBasis,
+  bucket: ShadowCasterBucket,
+  pool: ShadowPool,
+  lightBasis: ShadowLightBasis,
   sunDirection: Node<"vec3">,
-  dispatchSize: VSMWorkQueue["attribute"],
+  dispatchSize: RasterWorkQueue["attribute"],
   label: string,
 ) => {
   const node = rasterizeClusters(
@@ -325,7 +323,7 @@ export const createRasterNode = (
     sunDirection,
     pool.minimumDistance,
     pool.maximumDistance,
-  ).computeKernel([VSM_CLUSTER_TRIANGLES]);
+  ).computeKernel([SHADOW_CLUSTER_TRIANGLES]);
   Object.assign(node, { dispatchSize });
   node.name = `${label} raster`;
   return node;

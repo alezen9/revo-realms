@@ -10,7 +10,10 @@ import { config } from "./lakeRocksConfig";
 import { debugLakeRocks } from "./lakeRocksDebug";
 import { LakeRocksMaterial } from "./LakeRocksMaterial";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
-import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
+import {
+  shadowCasters,
+  type ShadowCaster,
+} from "../../engine/render/shadows/casters/ShadowCasters";
 
 const { ROCKS } = config;
 const shadowSettings = { depthBias: 0 };
@@ -91,12 +94,13 @@ export class LakeRocks {
       this.meshes.push(mesh);
     }
     this.disposers.push(material.dispose.bind(material));
+    const shadows: ShadowCaster[] = [];
     for (const mesh of this.meshes) {
       stage.mainScene.add(mesh);
       this.disposers.push(mesh.removeFromParent.bind(mesh));
-      this.disposers.push(
-        vsmCasters.registerMesh(mesh, { id: mesh.name, ...shadowSettings }),
-      );
+      const shadow = shadowCasters.add(mesh, shadowSettings);
+      this.disposers.push(shadow.remove);
+      shadows.push(shadow);
       if (mesh instanceof InstancedMesh)
         this.disposers.push(mesh.dispose.bind(mesh));
     }
@@ -109,11 +113,7 @@ export class LakeRocks {
       physicsWorld.removeCollider.bind(physicsWorld, physicsCollider),
     );
     this.addFrogSpots();
-    const folder = debugLakeRocks(
-      debugPanel,
-      this.meshes.map(({ name }) => name),
-      shadowSettings,
-    );
+    const folder = debugLakeRocks(debugPanel, shadows, shadowSettings);
     this.disposers.push(folder.dispose.bind(folder));
   }
 

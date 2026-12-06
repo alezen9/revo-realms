@@ -6,12 +6,13 @@ import {
   playerConfig as config,
   playerUniforms,
 } from "./playerConfig";
-import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
+import type { ShadowCaster } from "../../engine/render/shadows/casters/ShadowCasters";
 
 export const debugPlayer = (
   debugPanel: DebugPanel,
   collider: Collider,
   shadowSettings: { depthBias: number },
+  shadow: ShadowCaster,
 ) => {
   const folder = debugPanel.player;
 
@@ -163,9 +164,7 @@ export const debugPlayer = (
       max: 0.5,
       step: 0.001,
     })
-    .on("change", ({ value }) =>
-      vsmCasters.setCasterDepthBiasById("player", value),
-    );
+    .on("change", ({ value }) => shadow.setDepthBias(value));
   material.addBinding(playerUniforms.uSpinBlurMax, "value", {
     label: "Spin blur max",
     min: 0,

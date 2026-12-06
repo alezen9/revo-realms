@@ -133,7 +133,6 @@ export class GrassMaterial extends SpriteNodeMaterial {
     this.mrtNode = createShadowOutputs(
       mix(shadedDirectSun, vec3(0), uniforms.uLodDebugEnabled),
       {
-        fogTransmittance: atmosphere.fogTransmittance,
         softShadow: varying(bladeGrowth),
       },
     );

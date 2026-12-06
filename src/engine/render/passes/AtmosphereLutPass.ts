@@ -22,6 +22,11 @@ export class AtmosphereLutPass {
     this.skyView.render(renderer);
   }
 
+  invalidate() {
+    this.hasRenderedStaticLuts = false;
+    this.skyView.invalidate();
+  }
+
   warmup() {
     this.render();
   }

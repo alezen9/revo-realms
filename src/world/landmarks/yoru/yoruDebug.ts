@@ -2,11 +2,12 @@ import type { DebugPanel } from "../../../engine/debug/DebugPanel";
 
 import { getSwordGraveyardFolder } from "../swordGraveyardDebug";
 import { uniforms } from "./yoruConfig";
-import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
+import type { ShadowCaster } from "../../../engine/render/shadows/casters/ShadowCasters";
 
 export const debugYoru = (
   debugPanel: DebugPanel,
   shadowSettings: { depthBias: number },
+  shadow: ShadowCaster,
 ) => {
   const folder = getSwordGraveyardFolder(debugPanel).addFolder({
     title: "Yoru",
@@ -19,9 +20,7 @@ export const debugYoru = (
       max: 0.5,
       step: 0.001,
     })
-    .on("change", ({ value }) =>
-      vsmCasters.setCasterDepthBiasById("yoru", value),
-    );
+    .on("change", ({ value }) => shadow.setDepthBias(value));
   folder.addBinding(uniforms.uDiffuseScale, "value", {
     label: "Diffuse scale",
     min: 0,

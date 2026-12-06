@@ -24,25 +24,31 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { getLightPosition, type VSMLightBasis } from "../pages/VSMClipmap";
-import type { VSMJobSource, VSMPages } from "../pages/VSMPages";
+import {
+  getLightPosition,
+  type ShadowLightBasis,
+} from "../pages/ShadowClipmap";
+import type { ShadowJobSource, ShadowPages } from "../pages/ShadowPages";
 import {
   binClusterPages,
   markClusterPages,
   type ClusterBinSource,
 } from "../raster/clusterPageBinning";
-import { VSM_WORK_CAPACITY, VSMWorkQueue } from "../raster/VSMWorkQueue";
-import { VSM_PAGES_PER_LEVEL } from "../vsmConfig";
-import { readCasterMatrix, type VSMCaster } from "./VSMCasters";
-import type { VSMBucketContent } from "./vsmBucketContent";
+import {
+  SHADOW_WORK_CAPACITY,
+  RasterWorkQueue,
+} from "../raster/RasterWorkQueue";
+import { SHADOW_PAGES_PER_LEVEL } from "../shadowConfig";
+import { readCasterMatrix, type CasterEntry } from "./ShadowCasters";
+import type { ShadowBucketContent } from "./bucketContent";
 import {
   nextBufferCapacity,
-  VSM_MASK_SIZE,
-  VSM_MASK_WORDS,
-  VSM_UV_STEPS,
+  SHADOW_MASK_SIZE,
+  SHADOW_MASK_WORDS,
+  SHADOW_UV_STEPS,
 } from "./shadowMeshlets";
 
-export type VSMRasterEntry = {
+export type ShadowRasterEntry = {
   slot: Node<"uint">;
   level: Node<"uint">;
   pageCoordinate: Node<"uvec2">;
@@ -54,15 +60,15 @@ export type VSMRasterEntry = {
 };
 
 type BucketOptions = {
-  lightBasis: VSMLightBasis;
+  lightBasis: ShadowLightBasis;
   cameraPosition: Node<"vec3">;
-  pages: VSMPages;
-  jobs: VSMJobSource;
-  queue: VSMWorkQueue;
+  pages: ShadowPages;
+  jobs: ShadowJobSource;
+  queue: RasterWorkQueue;
   label: string;
 };
 
-export class VSMCasterBucket {
+export class ShadowCasterBucket {
   readonly hasMasks;
   private readonly storageAttributes: StorageBufferAttribute[] = [];
   private vertices;
@@ -96,14 +102,14 @@ export class VSMCasterBucket {
   private readonly bakeNodes: ComputeNode[] = [];
   private hasPendingBake = true;
   private hasDirtyBounds = true;
-  private instances: VSMBucketContent["instances"] = [];
-  private readonly matrixVersions = new Map<VSMCaster, number>();
+  private instances: ShadowBucketContent["instances"] = [];
+  private readonly matrixVersions = new Map<CasterEntry, number>();
 
   constructor(
     private readonly options: BucketOptions,
-    private readonly source: VSMCaster,
-    private readonly masks: VSMBucketContent["masks"],
-    content: VSMBucketContent,
+    private readonly source: CasterEntry,
+    private readonly masks: ShadowBucketContent["masks"],
+    content: ShadowBucketContent,
   ) {
     const { label, jobs } = options;
     const { mesh, positionNode, getMaxPositionDisplacement } = source;
@@ -114,7 +120,7 @@ export class VSMCasterBucket {
         ? uniform(mesh.matrixWorld)
         : undefined;
     this.hasMasks = masks.length > 0;
-    this.maskWords = masks.length * VSM_MASK_WORDS;
+    this.maskWords = masks.length * SHADOW_MASK_WORDS;
     this.rowCapacity = nextBufferCapacity(content.rows.length / 4);
     this.vertices = this.addAttribute(
       new Float32Array(
@@ -191,17 +197,17 @@ export class VSMCasterBucket {
     for (let index = 0; index < masks.length; index++) {
       const { opacityNode, alphaTest } = masks[index];
       const node = this.bakeOpacity(
-        uint(index * VSM_MASK_WORDS),
+        uint(index * SHADOW_MASK_WORDS),
         opacityNode,
         float(alphaTest),
-      ).compute(VSM_MASK_WORDS, [64]);
-      node.name = "VSM opacity mask";
+      ).compute(SHADOW_MASK_WORDS, [64]);
+      node.name = "Shadow opacity mask";
       this.bakeNodes.push(node);
     }
     this.writeContent(content);
   }
 
-  setContent(content: VSMBucketContent) {
+  setContent(content: ShadowBucketContent) {
     if (this.masks.length !== content.masks.length) return false;
     for (let index = 0; index < this.masks.length; index++) {
       const current = this.masks[index];
@@ -279,12 +285,12 @@ export class VSMCasterBucket {
     return uvec2(queue.getJob(index), queue.getCluster(index));
   });
 
-  unpackEntry(pair: Node<"uvec2">): VSMRasterEntry {
+  unpackEntry(pair: Node<"uvec2">): ShadowRasterEntry {
     const job = this.getJob(pair.x).toVar();
     const row = this.readRows.element(pair.y).toVar();
     return {
       slot: job.y,
-      level: job.x.div(VSM_PAGES_PER_LEVEL),
+      level: job.x.div(SHADOW_PAGES_PER_LEVEL),
       pageCoordinate: job.zw,
       dataOffset: row.y,
       vertexCount: row.w.shiftRight(8).bitAnd(255),
@@ -294,11 +300,11 @@ export class VSMCasterBucket {
     };
   }
 
-  getVertexIndex(entry: VSMRasterEntry, localIndex: Node<"uint">) {
+  getVertexIndex(entry: ShadowRasterEntry, localIndex: Node<"uint">) {
     return this.readData.element(entry.dataOffset.add(localIndex));
   }
 
-  getTriangle(entry: VSMRasterEntry, triangleIndex: Node<"uint">) {
+  getTriangle(entry: ShadowRasterEntry, triangleIndex: Node<"uint">) {
     const packed = this.readData
       .element(entry.dataOffset.add(entry.vertexCount).add(triangleIndex))
       .toVar();
@@ -309,7 +315,7 @@ export class VSMCasterBucket {
     };
   }
 
-  getVertex = Fn<[entry: VSMRasterEntry, index: Node<"uint">], Node<"vec4">>(
+  getVertex = Fn<[entry: ShadowRasterEntry, index: Node<"uint">], Node<"vec4">>(
     ([entry, index]) => {
       const local = this.readVertices.element(index).xyz;
       const depthBias = this.readMatrices.element(
@@ -321,21 +327,21 @@ export class VSMCasterBucket {
 
   getUv = Fn<[index: Node<"uint">], Node<"vec2">>(([index]) => {
     const packed = this.readVertices.element(index).w;
-    const v = packed.div(VSM_UV_STEPS).floor();
-    return vec2(packed.sub(v.mul(VSM_UV_STEPS)), v).div(VSM_UV_STEPS - 1);
+    const v = packed.div(SHADOW_UV_STEPS).floor();
+    return vec2(packed.sub(v.mul(SHADOW_UV_STEPS)), v).div(SHADOW_UV_STEPS - 1);
   });
 
-  isMaskSolid = Fn<[entry: VSMRasterEntry, uv: Node<"vec2">], Node<"bool">>(
+  isMaskSolid = Fn<[entry: ShadowRasterEntry, uv: Node<"vec2">], Node<"bool">>(
     ([entry, uv]) => {
       if (!this.hasMasks) return bool(true);
       const texel = uvec2(
         uv
           .clamp(0, 1)
-          .mul(VSM_MASK_SIZE)
-          .min(VSM_MASK_SIZE - 1),
+          .mul(SHADOW_MASK_SIZE)
+          .min(SHADOW_MASK_SIZE - 1),
       );
-      const index = texel.y.mul(VSM_MASK_SIZE).add(texel.x).toVar();
-      const base = entry.maskId.sub(1).mul(VSM_MASK_WORDS);
+      const index = texel.y.mul(SHADOW_MASK_SIZE).add(texel.x).toVar();
+      const base = entry.maskId.sub(1).mul(SHADOW_MASK_WORDS);
       const word = this.readData.element(base.add(index.shiftRight(5)));
       return word.shiftRight(index.bitAnd(31)).bitAnd(1).notEqual(0);
     },
@@ -366,7 +372,7 @@ export class VSMCasterBucket {
     bounds,
     rows,
     instances,
-  }: VSMBucketContent) {
+  }: ShadowBucketContent) {
     this.vertices.array.set(vertices);
     this.data.array.set(data, this.maskWords);
     this.clusterBounds.array.set(bounds);
@@ -385,10 +391,10 @@ export class VSMCasterBucket {
     this.boundsNode.count = count;
     this.markNode.count = count;
     const clustersPerBatch = Math.floor(
-      VSM_WORK_CAPACITY / this.options.jobs.maxCount,
+      SHADOW_WORK_CAPACITY / this.options.jobs.maxCount,
     );
     if (!clustersPerBatch)
-      throw new Error("VSM work capacity must cover one cluster");
+      throw new Error("Shadow work capacity must cover one cluster");
     const batchCount = Math.ceil(count / clustersPerBatch);
     while (this.binNodes.length > batchCount) this.binNodes.pop()?.dispose();
     for (let batchIndex = 0; batchIndex < batchCount; batchIndex++) {
@@ -529,11 +535,11 @@ export class VSMCasterBucket {
     Loop({ start: 0, end: 32, type: "uint" }, ({ i: bit }) => {
       const texel = firstTexel.add(bit);
       const coordinate = vec2(
-        texel.mod(VSM_MASK_SIZE),
-        texel.div(VSM_MASK_SIZE),
+        texel.mod(SHADOW_MASK_SIZE),
+        texel.div(SHADOW_MASK_SIZE),
       )
         .add(0.5)
-        .div(VSM_MASK_SIZE);
+        .div(SHADOW_MASK_SIZE);
       const alpha = opacity.context({
         forceUVContext: true,
         getUV: () => coordinate,

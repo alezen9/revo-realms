@@ -327,7 +327,7 @@ export class PerformanceMonitor {
     let sceneTriangles = this.lastSceneTriangles;
     if (grass)
       sceneTriangles += grass.renderedTriangles - grass.allocatedTriangles;
-    const shadowPages = { ...framePipeline.vsmPass.stats };
+    const shadowPages = { ...framePipeline.shadowPass.stats };
 
     const snapshot: MonitoringSnapshot = {
       fps: {

@@ -99,7 +99,7 @@ export class TerrainMaterial extends RevoLambertMaterial {
       mapUv,
       waterDepth,
       waterMask,
-      texture(this.assets.resources.noiseAtlas),
+      texture(this.assets.resources.noise),
     );
     const shallowBoost = smoothstep(0, 1.5, waterDepth);
     const sandHighlight = vec3(1, 0.9, 0.7).mul(0.1).mul(shallowBoost);

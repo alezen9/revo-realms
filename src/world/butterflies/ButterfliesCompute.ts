@@ -240,10 +240,7 @@ export class ButterfliesCompute {
     const noiseOrigin = vec2(noiseOriginU, noiseOriginV);
     const noiseDrift = gameTime.mul(WANDER_NOISE_SPEED);
     const wanderNoiseUv = noiseOrigin.add(noiseDrift);
-    const wanderNoise = texture(
-      this.assets.resources.noiseAtlas,
-      wanderNoiseUv,
-    ).g;
+    const wanderNoise = texture(this.assets.resources.noise, wanderNoiseUv).g;
     const wanderWeight = mix(1, FLEE.wanderWeight, nextFear);
     const wanderTurnRate = wanderNoise
       .sub(0.5)

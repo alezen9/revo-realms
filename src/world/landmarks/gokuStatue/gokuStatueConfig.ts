@@ -6,4 +6,4 @@ export const uniforms = {
   uUvScale: uniform(4.75),
 };
 
-export const config = { SHADOW_DEPTH_BIAS_METERS: 0 };
+export const config = { SHADOW_DEPTH_BIAS_METERS: 0.275 };

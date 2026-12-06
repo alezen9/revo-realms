@@ -67,7 +67,6 @@ export class FlowersMaterial extends MeshBasicNodeMaterial {
     const sunlight = flowerColor.mul(directSun);
     this.colorNode = flowerColor.mul(ambient).add(sunlight);
     this.mrtNode = createShadowOutputs(sunlight, {
-      fogTransmittance: atmosphere.fogTransmittance,
       softShadow: float(1),
     });
 

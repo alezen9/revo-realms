@@ -7,7 +7,7 @@ import { CampfireFire } from "./CampfireFire";
 import { createCampfireColliders } from "./campfireCollider";
 import { CampfireMaterial } from "./CampfireMaterial";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
-import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
+import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
 
 type CampfireDependencies = {
   assets: Assets;
@@ -50,7 +50,8 @@ export class Campfire {
     this.disposers.push(material.dispose.bind(material));
     stage.mainScene.add(campfire);
     this.disposers.push(campfire.removeFromParent.bind(campfire));
-    this.disposers.push(vsmCasters.registerMesh(campfire, { id: "campfire" }));
+    const shadow = shadowCasters.add(campfire);
+    this.disposers.push(shadow.remove);
 
     const fire = new CampfireFire(stage, fireSprites);
     fire.position.copy(campfire.position).setY(-0.15);

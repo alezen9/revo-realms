@@ -9,7 +9,7 @@ import { config } from "./dragonSlayerSwordConfig";
 import { debugDragonSlayerSword } from "./dragonSlayerSwordDebug";
 import { DragonSlayerSwordMaterial } from "./DragonSlayerSwordMaterial";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
-import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
+import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
 
 const shadowSettings = { depthBias: config.SHADOW_DEPTH_BIAS_METERS };
 
@@ -49,12 +49,8 @@ export class DragonSlayerSword {
     this.disposers.push(material.dispose.bind(material));
     stage.mainScene.add(sword);
     this.disposers.push(sword.removeFromParent.bind(sword));
-    this.disposers.push(
-      vsmCasters.registerMesh(sword, {
-        id: "dragon-slayer",
-        ...shadowSettings,
-      }),
-    );
+    const shadow = shadowCasters.add(sword, shadowSettings);
+    this.disposers.push(shadow.remove);
     const physicsCollider = createDragonSlayerSwordCollider(
       physicsWorld,
       sword,
@@ -62,7 +58,7 @@ export class DragonSlayerSword {
     this.disposers.push(
       physicsWorld.removeCollider.bind(physicsWorld, physicsCollider),
     );
-    const folder = debugDragonSlayerSword(debugPanel, shadowSettings);
+    const folder = debugDragonSlayerSword(debugPanel, shadowSettings, shadow);
     this.disposers.push(folder.dispose.bind(folder));
   }
 

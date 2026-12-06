@@ -1,6 +1,8 @@
 import {
   CompressedTexture,
+  Data3DTexture,
   LinearFilter,
+  LinearMipmapLinearFilter,
   SRGBColorSpace,
   Texture,
   type MagnificationTextureFilter,
@@ -71,12 +73,14 @@ import spruceCanopyDiffuseUrl from "/textures/new-world/spruce/spruce-canopy-dif
 import spruceBarkDiffuseUrl from "/textures/new-world/spruce/spruce-bark-diffuse.ktx2?url";
 import spruceBarkNormalUrl from "/textures/new-world/spruce/spruce-bark-normal.ktx2?url";
 import butterfliesDiffuseUrl from "/textures/new-world/butterflies/butterflies-diffuse.ktx2?url";
-import noiseAtlasUrl from "/textures/new-world/noise/noise-atlas.ktx2?url";
+import noiseUrl from "/textures/new-world/noise/noise.ktx2?url";
+import volumeNoiseUrl from "/textures/new-world/noise/volume-noise.ktx2?url";
 
 export type ResourceType = {
   texture: Texture;
   gltf: GLTF;
   ktx2: CompressedTexture;
+  volume: Data3DTexture;
   binary: Uint8Array;
 };
 
@@ -103,6 +107,12 @@ type CompressedTextureResourceRaw = Omit<TextureResourceRaw, "type"> & {
   type: "ktx2";
 };
 
+type VolumeResourceRaw = {
+  name: string;
+  url: string;
+  type: "volume";
+};
+
 type BinaryResourceRaw = {
   name: string;
   url: string;
@@ -113,6 +123,7 @@ export type ResourceRaw =
   | TextureResourceRaw
   | GLTFResourceRaw
   | CompressedTextureResourceRaw
+  | VolumeResourceRaw
   | BinaryResourceRaw;
 
 export const manifest = [
@@ -147,10 +158,18 @@ export const manifest = [
   },
   { name: "sprucePlacements", url: sprucePlacementsUrl, type: "binary" },
   {
-    name: "noiseAtlas", // super_noise_low / super_perlin / grainy / cracks
-    url: noiseAtlasUrl,
+    name: "noise", // super_noise_low / super_perlin / grainy / cracks
+    url: noiseUrl,
     type: "ktx2",
     wrap: true,
+    flipY: false,
+    minFilter: LinearMipmapLinearFilter,
+    magFilter: LinearFilter,
+  },
+  {
+    name: "volumeNoise", // perlin-worley billows / worley detail, 64^3 tileable
+    url: volumeNoiseUrl,
+    type: "volume",
   },
 
   {

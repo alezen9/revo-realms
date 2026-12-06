@@ -15,16 +15,16 @@ import {
   uniform,
   workgroupId,
 } from "three/tsl";
-import type { VSMJobSource } from "../pages/VSMPages";
-import { VSM_PAGE_TEXELS } from "../vsmConfig";
+import type { ShadowJobSource } from "../pages/ShadowPages";
+import { SHADOW_PAGE_TEXELS } from "../shadowConfig";
 
-export const PAGE_TEXEL_COUNT = VSM_PAGE_TEXELS ** 2;
+export const PAGE_TEXEL_COUNT = SHADOW_PAGE_TEXELS ** 2;
 export const DEPTH_SCALE = 16777215;
 const CLEAR_WORKGROUP_SIZE = 256;
 const CLEAR_WORKGROUPS = 128;
 const createDepthNode = (attribute: StorageBufferAttribute) =>
   storage(attribute, "uint", attribute.count).toAtomic();
-const createJobReadNode = ({ attribute, length }: VSMJobSource) =>
+const createJobReadNode = ({ attribute, length }: ShadowJobSource) =>
   storage(attribute, "uvec4", length).toReadOnly();
 type DepthNode = ReturnType<typeof createDepthNode>;
 type PageJobsNode = ReturnType<typeof createJobReadNode>;
@@ -67,7 +67,7 @@ const clearPages = Fn<
   );
 });
 
-export class VSMDepthPool {
+export class ShadowPool {
   readonly minimumDistance = uniform(-8);
   readonly maximumDistance = uniform(64);
   readonly isReady = uniform(0);
@@ -79,7 +79,7 @@ export class VSMDepthPool {
 
   constructor(
     capacity: number,
-    readonly jobs: VSMJobSource,
+    readonly jobs: ShadowJobSource,
     label: string,
   ) {
     this.casterFlagBase = capacity * PAGE_TEXEL_COUNT;
@@ -117,7 +117,7 @@ export class VSMDepthPool {
     ([slot, texel]) => {
       const depthIndex = slot
         .mul(PAGE_TEXEL_COUNT)
-        .add(texel.y.mul(VSM_PAGE_TEXELS))
+        .add(texel.y.mul(SHADOW_PAGE_TEXELS))
         .add(texel.x);
       return float(this.readDepthNode.element(depthIndex)).div(DEPTH_SCALE);
     },

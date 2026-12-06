@@ -20,7 +20,7 @@ import { debugExpedition33Flag } from "./expedition33FlagDebug";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { computeBuffers } from "../../../engine/render/compute/ComputeBuffers";
-import { vsmCasters } from "../../../engine/render/shadows/casters/VSMCasters";
+import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
 
 const {
   SEGMENTS_X,
@@ -92,9 +92,8 @@ export class Expedition33Flag {
     this.disposers.push(staffMaterial.dispose.bind(staffMaterial));
     stage.mainScene.add(staff);
     this.disposers.push(staff.removeFromParent.bind(staff));
-    this.disposers.push(
-      vsmCasters.registerMesh(staff, { id: "expedition-33-staff" }),
-    );
+    const staffShadow = shadowCasters.add(staff);
+    this.disposers.push(staffShadow.remove);
     const physicsCollider = createExpedition33FlagCollider(
       physicsWorld,
       this.origin,
@@ -163,14 +162,11 @@ export class Expedition33Flag {
     this.disposers.push(this.flagMaterial.dispose.bind(this.flagMaterial));
     stage.mainScene.add(flag);
     this.disposers.push(flag.removeFromParent.bind(flag));
-    this.disposers.push(
-      vsmCasters.registerMesh(flag, {
-        id: "expedition-33-flag",
-        castsShadow: true,
-        type: "dynamic",
-        positionNode: particlePosition,
-      }),
-    );
+    const flagShadow = shadowCasters.add(flag, {
+      isDynamic: true,
+      positionNode: particlePosition,
+    });
+    this.disposers.push(flagShadow.remove);
   }
 
   private consumePendingStep = () => {

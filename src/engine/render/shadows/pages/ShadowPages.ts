@@ -10,17 +10,17 @@ import { Fn, storage, uint, uniform, uvec4 } from "three/tsl";
 import { TOOLING_FLAGS } from "../../../debug/toolingFlags";
 import type { ShadowPageStats } from "../../../debug/monitoring/monitoringTypes";
 import {
-  VSM_DYNAMIC_CAPACITY,
-  VSM_PAGE_COUNT,
-  VSM_POOL_CAPACITY,
-} from "../vsmConfig";
-import { VSMDynamicPageJobs } from "./dynamicPageJobs";
-import { VSMPageRequests } from "./requestPages";
-import { VSMStaticPageJobs } from "./staticPageJobs";
-import type { VSMClipmap } from "./VSMClipmap";
+  SHADOW_DYNAMIC_CAPACITY,
+  SHADOW_PAGE_COUNT,
+  SHADOW_POOL_CAPACITY,
+} from "../shadowConfig";
+import { ShadowDynamicPageJobs } from "./dynamicPageJobs";
+import { ShadowPageRequests } from "./pageRequests";
+import { ShadowStaticPageJobs } from "./staticPageJobs";
+import type { ShadowClipmap } from "./ShadowClipmap";
 
-const DYNAMIC_JOB_OFFSET = VSM_POOL_CAPACITY;
-const JOB_COUNT = DYNAMIC_JOB_OFFSET + VSM_DYNAMIC_CAPACITY;
+const DYNAMIC_JOB_OFFSET = SHADOW_POOL_CAPACITY;
+const JOB_COUNT = DYNAMIC_JOB_OFFSET + SHADOW_DYNAMIC_CAPACITY;
 const READBACK_INTERVAL_MS = 1000;
 
 type PageInputs = {
@@ -35,7 +35,7 @@ type PageJob = {
   coordinate: Node<"uvec2">;
 };
 
-export type VSMJobSource = {
+export type ShadowJobSource = {
   attribute: StorageBufferAttribute;
   length: number;
   offset: number;
@@ -43,8 +43,8 @@ export type VSMJobSource = {
   count: Node<"uint">;
 };
 
-export type VSMPageStorage = {
-  clipmap: VSMClipmap;
+export type ShadowPageStorage = {
+  clipmap: ShadowClipmap;
   activeFrame: Node<"uint">;
   pageSlots: StorageBufferNode<"uint">;
   slotPages: StorageBufferNode<"uvec4">;
@@ -59,7 +59,7 @@ export type VSMPageStorage = {
 
 type LevelStats = { requested: number; admitted: number; dropped: number };
 
-type VSMPageStats = ShadowPageStats & {
+type PageStats = ShadowPageStats & {
   staticRendered: number;
   dynamicTouched: number;
   dynamicDropped: number;
@@ -67,13 +67,13 @@ type VSMPageStats = ShadowPageStats & {
   dynamicByLevel: LevelStats[];
 };
 
-export class VSMPages {
-  readonly stats: VSMPageStats = {
+export class ShadowPages {
+  readonly stats: PageStats = {
     needed: 0,
-    capacity: VSM_POOL_CAPACITY,
+    capacity: SHADOW_POOL_CAPACITY,
     missing: 0,
     dynamic: 0,
-    dynamicCapacity: VSM_DYNAMIC_CAPACITY,
+    dynamicCapacity: SHADOW_DYNAMIC_CAPACITY,
     staticRendered: 0,
     dynamicTouched: 0,
     dynamicDropped: 0,
@@ -81,16 +81,16 @@ export class VSMPages {
     dynamicByLevel: [],
   };
   private readonly tableAttribute = new StorageBufferAttribute(
-    new Uint32Array(VSM_PAGE_COUNT),
+    new Uint32Array(SHADOW_PAGE_COUNT),
     1,
   );
   private readonly slotPagesAttribute = new StorageBufferAttribute(
-    new Uint32Array(VSM_POOL_CAPACITY * 4),
+    new Uint32Array(SHADOW_POOL_CAPACITY * 4),
     4,
   );
   // active generation, dynamic frame, dynamic slot + 1, static redraw job + 1
   private readonly slotStateAttribute = new StorageBufferAttribute(
-    new Uint32Array(VSM_POOL_CAPACITY * 4),
+    new Uint32Array(SHADOW_POOL_CAPACITY * 4),
     4,
   );
   private readonly jobsAttribute = new StorageBufferAttribute(
@@ -101,38 +101,38 @@ export class VSMPages {
   private readonly pageSlots = storage(
     this.tableAttribute,
     "uint",
-    VSM_PAGE_COUNT,
+    SHADOW_PAGE_COUNT,
   );
   private readonly slotPages = storage(
     this.slotPagesAttribute,
     "uvec4",
-    VSM_POOL_CAPACITY,
+    SHADOW_POOL_CAPACITY,
   );
   private readonly slotState = storage(
     this.slotStateAttribute,
     "uvec4",
-    VSM_POOL_CAPACITY,
+    SHADOW_POOL_CAPACITY,
   );
   private readonly requests;
   private readonly staticJobs;
   private readonly dynamicPageJobs;
-  readonly allocatedJobs: VSMJobSource;
-  readonly dynamicJobs: VSMJobSource;
+  readonly allocatedJobs: ShadowJobSource;
+  readonly dynamicJobs: ShadowJobSource;
   private isReadingStats = false;
   private hasDispatchedResidency = false;
   private nextReadbackTime = 0;
 
   constructor(
     private readonly renderer: WebGPURenderer,
-    private readonly clipmap: VSMClipmap,
+    private readonly clipmap: ShadowClipmap,
     { depth, softReceiver, filterRadiusTexels }: PageInputs,
   ) {
-    this.tableAttribute.name = "VSM page slots";
-    this.slotPagesAttribute.name = "VSM slot coordinates and generation";
-    this.slotStateAttribute.name = "VSM slot activity and dynamic slots";
-    this.jobsAttribute.name = "VSM page jobs";
+    this.tableAttribute.name = "Shadow page slots";
+    this.slotPagesAttribute.name = "Shadow slot coordinates and generation";
+    this.slotStateAttribute.name = "Shadow slot activity and dynamic slots";
+    this.jobsAttribute.name = "Shadow page jobs";
     const pageJobs = storage(this.jobsAttribute, "uvec4", JOB_COUNT);
-    const pageStorage: VSMPageStorage = {
+    const pageStorage: ShadowPageStorage = {
       clipmap,
       activeFrame: this.activeFrame,
       pageSlots: this.pageSlots,
@@ -144,25 +144,25 @@ export class VSMPages {
       dynamicOffset: DYNAMIC_JOB_OFFSET,
       findStaticPage: this.findStaticPage,
     };
-    this.requests = new VSMPageRequests(
+    this.requests = new ShadowPageRequests(
       clipmap,
       depth,
       softReceiver,
       filterRadiusTexels,
     );
-    this.staticJobs = new VSMStaticPageJobs(
+    this.staticJobs = new ShadowStaticPageJobs(
       pageStorage,
       this.requests.bits.node,
     );
-    this.dynamicPageJobs = new VSMDynamicPageJobs(pageStorage);
+    this.dynamicPageJobs = new ShadowDynamicPageJobs(pageStorage);
     this.allocatedJobs = this.createJobSource(
       0,
-      VSM_POOL_CAPACITY,
+      SHADOW_POOL_CAPACITY,
       this.staticJobs.allocatedCount,
     );
     this.dynamicJobs = this.createJobSource(
       DYNAMIC_JOB_OFFSET,
-      VSM_DYNAMIC_CAPACITY,
+      SHADOW_DYNAMIC_CAPACITY,
       this.dynamicPageJobs.allocatedCount,
     );
   }

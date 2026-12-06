@@ -14,7 +14,7 @@ import { debugPlayer } from "./playerDebug";
 import { PlayerDeformation } from "./PlayerDeformation";
 import { PlayerMaterial } from "./PlayerMaterial";
 import { PlayerMovement } from "./PlayerMovement";
-import { vsmCasters } from "../../engine/render/shadows/casters/VSMCasters";
+import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
 
 const ZERO_VELOCITY = { x: 0, y: 0, z: 0 };
 const IDENTITY_ROTATION = new Quaternion();
@@ -59,9 +59,8 @@ export class Player {
     this.mesh = this.createCharacterMesh(assets);
     this.visualRoot = this.createVisualRoot(this.mesh);
     stage.mainScene.add(this.visualRoot);
-    vsmCasters.registerCaster(this.mesh, {
-      id: "player",
-      type: "dynamic",
+    const shadow = shadowCasters.add(this.mesh, {
+      isDynamic: true,
       depthBias: shadowSettings.depthBias,
     });
 
@@ -83,7 +82,7 @@ export class Player {
       physicsWorld,
       input,
     );
-    debugPlayer(debugPanel, this.collider, shadowSettings);
+    debugPlayer(debugPanel, this.collider, shadowSettings, shadow);
   }
 
   private createCharacterMesh(assets: Assets) {

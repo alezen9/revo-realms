@@ -105,7 +105,7 @@ export class GrassCompute {
   readonly computeCompact;
   readonly computeResetInstanceCount;
   private readonly terrainMasks;
-  private readonly noiseAtlas;
+  private readonly noise;
 
   constructor(
     private readonly assets: Assets,
@@ -124,7 +124,7 @@ export class GrassCompute {
     this.data6.value.name = "grass.visibleIndices";
 
     this.terrainMasks = texture(assets.resources.terrainMasks);
-    this.noiseAtlas = texture(assets.resources.noiseAtlas);
+    this.noise = texture(assets.resources.noise);
     const workgroup = [WORKGROUP_SIZE];
     this.computeInit = this.initClumps().compute(CLUMP_COUNT, workgroup);
     this.computeUpdate = this.updateClumps().compute(CLUMP_COUNT, workgroup);
@@ -142,7 +142,7 @@ export class GrassCompute {
       this.data2,
       rootXZ,
       this.terrainMasks,
-      this.noiseAtlas,
+      this.noise,
       texture(this.assets.resources.heightfield.texture),
     );
   });
@@ -167,7 +167,7 @@ export class GrassCompute {
         this.data2,
         computeClumpRoot(uniforms.uPlayerPosition.xz),
         this.terrainMasks,
-        this.noiseAtlas,
+        this.noise,
         texture(this.assets.resources.heightfield.texture),
       );
       visibility.assign(uint(0));

@@ -1,98 +1,89 @@
-import { Color, MathUtils, Vector3 } from "three";
-import { computeSolarDirections } from "../../environment/solarOrbit";
+import { Color, MathUtils } from "three";
+import { SUN_ENERGY } from "./luts/atmosphereMedium";
 
-const NIGHT_SKY = new Color(0.019, 0.029, 0.058);
-const TWILIGHT_SKY = new Color(0.27, 0.19, 0.27);
-const DAY_SKY = new Color(0.53, 0.49, 0.42);
-const NIGHT_GROUND = new Color(0.011, 0.013, 0.018);
-const TWILIGHT_GROUND = new Color(0.19, 0.12, 0.092);
-const DAY_GROUND = new Color(0.32, 0.25, 0.16);
-const NIGHT_FOG = new Color(0.009, 0.016, 0.034);
-const TWILIGHT_FOG = new Color(0.42, 0.265, 0.2);
-const DAY_FOG = new Color(0.54, 0.49, 0.4);
-const DAY_SUN_TINT = new Color(1, 0.92, 0.74);
-const DAY_EXPOSURE_REDUCTION_STOPS = 0.3;
-const MAX_SUN_INTENSITY = 1.4;
-const EXPOSURE_REFERENCE_HOUR = 6 + 10 / 60;
-
-export const createLightingState = () => ({
-  sunColor: new Color(),
-  sunIntensity: 0,
-  skyColor: new Color(),
-  groundColor: new Color(),
-  ambientIntensity: 0.65,
-  fogColor: new Color(),
-});
-
-export type LightingState = ReturnType<typeof createLightingState>;
-
-export const sampleLighting = (sunHeight: number, state: LightingState) => {
-  const elevation = Math.asin(MathUtils.clamp(sunHeight, -1, 1));
-  const elevationDegrees = MathUtils.radToDeg(elevation);
-  const sunVisibility = MathUtils.smoothstep(elevationDegrees, 0, 3.5);
-  const twilight = MathUtils.smoothstep(elevationDegrees, -16, -1);
-  const daylight = MathUtils.smoothstep(elevationDegrees, 3, 25);
-
-  // kasten-young optical air mass keeps the path finite at the horizon
-  const airMass =
-    1 /
-    (Math.max(0, sunHeight) +
-      0.50572 * Math.pow(6.07995 + Math.max(0, elevationDegrees), -1.6364));
-  state.sunColor.setRGB(
-    Math.exp(-0.025 * airMass) * MathUtils.lerp(1, DAY_SUN_TINT.r, daylight),
-    Math.exp(-0.085 * airMass) * MathUtils.lerp(1, DAY_SUN_TINT.g, daylight),
-    Math.exp(-0.19 * airMass) * MathUtils.lerp(1, DAY_SUN_TINT.b, daylight),
-  );
-  state.sunIntensity = MAX_SUN_INTENSITY * sunVisibility;
-  state.skyColor
-    .copy(NIGHT_SKY)
-    .lerp(TWILIGHT_SKY, twilight)
-    .lerp(DAY_SKY, daylight);
-  state.groundColor
-    .copy(NIGHT_GROUND)
-    .lerp(TWILIGHT_GROUND, twilight)
-    .lerp(DAY_GROUND, daylight);
-  state.fogColor
-    .copy(NIGHT_FOG)
-    .lerp(TWILIGHT_FOG, twilight)
-    .lerp(DAY_FOG, daylight);
-  return daylight;
-};
+const GROUND_ALBEDO = new Color(0.22, 0.2, 0.15);
+const SUN_SET_DEGREES = 3.5;
+const MOON_ENERGY = 0.35;
+const GOLDEN_HOUR_SATURATION = 0.15;
+const DAYLIGHT_IRRADIANCE = 7;
+const DAYLIGHT_EXPOSURE = 0.2;
+const MAX_EXPOSURE = 2;
+// half adaptation: darker light still reads darker, just not as much
+const EXPOSURE_ADAPTATION = 0.5;
 
 const getLuminance = ({ r, g, b }: Color) =>
   r * 0.2126 + g * 0.7152 + b * 0.0722;
 
-const getLightingBrightness = ({
-  skyColor,
-  groundColor,
-  ambientIntensity,
-  sunColor,
-  sunIntensity,
-}: LightingState) => {
-  const ambient =
-    getLuminance(skyColor) * 0.75 + getLuminance(groundColor) * 0.25;
-  const direct = getLuminance(sunColor) * sunIntensity;
-  return ambient * ambientIntensity + direct * 0.25;
+export const createLightingState = () => ({
+  sunColor: new Color(),
+  skyColor: new Color(),
+  fogColor: new Color(),
+  cloudSunlight: 1,
+});
+
+export type LightingState = ReturnType<typeof createLightingState>;
+
+export const readSkyCapture = (
+  pixels: ArrayLike<number>,
+  state: LightingState,
+) => {
+  state.sunColor.fromArray(pixels, 0);
+  state.skyColor.fromArray(pixels, 4);
+  state.fogColor.fromArray(pixels, 8);
+  state.cloudSunlight = pixels[12];
 };
 
-const getExposureReferenceBrightness = () => {
-  const sunDirection = new Vector3();
-  computeSolarDirections(EXPOSURE_REFERENCE_HOUR, sunDirection, new Vector3());
-  const state = createLightingState();
-  sampleLighting(sunDirection.y, state);
-  return getLightingBrightness(state);
-};
-
-const EXPOSURE_REFERENCE_BRIGHTNESS = getExposureReferenceBrightness();
-
-export const getExposureStops = (state: LightingState, daylight: number) => {
-  const relativeBrightness =
-    getLightingBrightness(state) / EXPOSURE_REFERENCE_BRIGHTNESS;
-  const daylightExposure = 2 ** (-DAY_EXPOSURE_REDUCTION_STOPS * daylight);
-  const exposure = MathUtils.clamp(
-    (2 * daylightExposure) / Math.sqrt(relativeBrightness),
-    0.75,
-    3,
+export const blendLighting = (
+  current: LightingState,
+  target: LightingState,
+  blend: number,
+) => {
+  current.sunColor.lerp(target.sunColor, blend);
+  current.skyColor.lerp(target.skyColor, blend);
+  current.fogColor.lerp(target.fogColor, blend);
+  current.cloudSunlight = MathUtils.lerp(
+    current.cloudSunlight,
+    target.cloudSunlight,
+    blend,
   );
+};
+
+const getHorizonFade = (height: number) => {
+  const elevation = MathUtils.radToDeg(Math.asin(height));
+  return MathUtils.smoothstep(elevation, 0, SUN_SET_DEGREES);
+};
+
+export const getSunIntensity = (sunHeight: number) =>
+  SUN_ENERGY * getHorizonFade(sunHeight);
+
+export const getGoldenHourSaturation = (sunHeight: number) => {
+  const elevation = MathUtils.radToDeg(Math.asin(sunHeight));
+  const duskRise = MathUtils.smoothstep(elevation, -12, -6);
+  const dayFade = 1 - MathUtils.smoothstep(elevation, 6, 15);
+  return 1 + GOLDEN_HOUR_SATURATION * duskRise * dayFade;
+};
+
+export const getMoonIntensity = (moonHeight: number) =>
+  MOON_ENERGY * getHorizonFade(moonHeight);
+
+export const getGroundIrradiance = (
+  { sunColor, skyColor, cloudSunlight }: LightingState,
+  sunIntensity: number,
+  sunHeight: number,
+  result: Color,
+) => {
+  const sunOnGround = sunIntensity * Math.max(sunHeight, 0) * cloudSunlight;
+  return result.copy(sunColor).multiplyScalar(sunOnGround).add(skyColor);
+};
+
+export const getGroundBounce = (groundIrradiance: Color, result: Color) =>
+  result.copy(groundIrradiance).multiply(GROUND_ALBEDO);
+
+export const getExposureStops = (groundIrradiance: Color) => {
+  const luminance = Math.max(getLuminance(groundIrradiance), 1e-6);
+  const relativeDarkness = DAYLIGHT_IRRADIANCE / luminance;
+  const adaptedExposure =
+    DAYLIGHT_EXPOSURE * relativeDarkness ** EXPOSURE_ADAPTATION;
+  const exposure = Math.min(adaptedExposure, MAX_EXPOSURE);
   return Math.log2(exposure);
 };
