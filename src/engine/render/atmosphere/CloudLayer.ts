@@ -174,7 +174,7 @@ export class CloudLayer {
     return cloud;
   });
 
-  readonly visibility = Fn<
+  readonly traceSunlight = Fn<
     [position: Node<"vec3">, sun: Node<"vec3">],
     Node<"float">
   >(([position, sun]) => {

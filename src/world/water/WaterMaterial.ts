@@ -227,7 +227,7 @@ export class WaterMaterial extends MeshBasicNodeMaterial {
     const highlights = atmosphere.sunRadiance.rgb
       .mul(uniforms.uHighlightTint.rgb)
       .mul(sunGlint)
-      .mul(atmosphere.cloudVisibility(positionWorld));
+      .mul(atmosphere.sunlightThroughClouds(positionWorld));
     return color.add(highlights);
   });
 }

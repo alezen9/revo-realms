@@ -195,14 +195,15 @@ export class VSMPass {
       );
       If(depth.lessThan(1), () => {
         const directSun = this.mainScenePass.directSun.sample(uv).rgb;
-        const cloudVisibility = atmosphere.cloudVisibility(worldPosition);
+        const sunlightThroughClouds =
+          atmosphere.sunlightThroughClouds(worldPosition);
         const shadowVisibility = mix(
           float(1),
           visibility,
           this.shadowIntensity,
         );
         const sunOcclusion = float(1).sub(
-          shadowVisibility.mul(cloudVisibility),
+          shadowVisibility.mul(sunlightThroughClouds),
         );
         result.assign(
           sceneColor.sub(vec4(directSun.mul(sunOcclusion), 0)).max(0),

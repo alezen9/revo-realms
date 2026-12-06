@@ -231,8 +231,8 @@ export class Atmosphere {
     };
   }
 
-  cloudVisibility = Fn<[position: Node<"vec3">], Node<"float">>(([position]) =>
-    this.clouds.visibility(position, this.sunDirection),
+  sunlightThroughClouds = Fn<[position: Node<"vec3">], Node<"float">>(
+    ([position]) => this.clouds.traceSunlight(position, this.sunDirection),
   );
 
   private sampleBackground = Fn<SkyRay, Node<"vec3">>(([origin, direction]) => {

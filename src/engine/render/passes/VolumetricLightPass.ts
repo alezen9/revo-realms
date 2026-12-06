@@ -115,9 +115,10 @@ export class VolumetricLightPass {
         stepPosition,
         level,
       );
-      const clouds = atmosphere.cloudVisibility(stepPosition);
+      const sunlightThroughClouds =
+        atmosphere.sunlightThroughClouds(stepPosition);
       const stepLight = transmittance.mul(stepScattering).mul(shadow);
-      scattering.addAssign(stepLight.mul(clouds));
+      scattering.addAssign(stepLight.mul(sunlightThroughClouds));
       transmittance.mulAssign(stepTransmittance);
     });
 
