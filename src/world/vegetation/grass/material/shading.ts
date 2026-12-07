@@ -203,7 +203,7 @@ export class GrassLighting {
         widthCoordinate: float(widthCoordinate),
         viewSide,
       });
-      const signedNdotL = grassNormal.dot(this.atmosphere.sunDirection);
+      const signedNdotL = grassNormal.dot(this.atmosphere.uSunDirection);
       const angles = this.lightAngles({
         normal: grassNormal,
         viewDirection,
@@ -217,9 +217,9 @@ export class GrassLighting {
     }
     const sampleWeight = 1 / GROUND_WIDTH_SAMPLES.length;
 
-    const { sunDirection } = this.atmosphere;
-    const detailSunFacing = normal.dot(sunDirection).max(0);
-    const surfaceSunFacing = geometryNormal.dot(sunDirection).max(0.05);
+    const { uSunDirection } = this.atmosphere;
+    const detailSunFacing = normal.dot(uSunDirection).max(0);
+    const surfaceSunFacing = geometryNormal.dot(uSunDirection).max(0.05);
     const sunRelief = detailSunFacing.div(surfaceSunFacing).clamp(0, 2);
 
     return this.shadeSurface({

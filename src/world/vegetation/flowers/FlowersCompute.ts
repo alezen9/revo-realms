@@ -171,7 +171,7 @@ export class FlowersCompute {
     const isVisible = isEnvironmentSphereVisible(
       center,
       boundsRadius,
-      this.stage.uFrustumPlanes,
+      this.stage.uMainCameraFrustumPlanes,
     );
 
     If(isVisible.equal(0), () => {

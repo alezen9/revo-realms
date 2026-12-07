@@ -109,7 +109,7 @@ export class SpruceTreesCompute {
     const isVisible = computeSphereFrustumVisibility(
       worldCenter,
       radius,
-      this.stage.uFrustumPlanes,
+      this.stage.uMainCameraFrustumPlanes,
     );
     If(isVisible.equal(0), () => {
       Return();

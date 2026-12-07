@@ -23,8 +23,6 @@ const { PADS_PER_SIDE, PAD_SEED, SWELL_FREQUENCY, SWELL_SPEED, DIP_RADIUS } =
   config;
 
 export class WaterLilyPadsMaterial extends RevoStandardMaterial {
-  readonly shadowOpacity;
-
   constructor(
     atmosphere: Atmosphere,
     waterLilyDiffuse: Texture,
@@ -40,8 +38,7 @@ export class WaterLilyPadsMaterial extends RevoStandardMaterial {
     this.colorNode = diffuse.rgb
       .mul(uniforms.uTint)
       .mul(uniforms.uDiffuseScale);
-    this.shadowOpacity = diffuse.a;
-    this.opacityNode = this.shadowOpacity;
+    this.opacityNode = diffuse.a;
     this.alphaTest = 0.5;
 
     const normalSpecular = texture(waterLilyNormal, padUv);

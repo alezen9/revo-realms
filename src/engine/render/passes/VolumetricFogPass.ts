@@ -89,9 +89,6 @@ const createVolume = () => {
 };
 
 export class VolumetricFogPass {
-  private readonly projectionInverse = uniform(new Matrix4());
-  private readonly cameraWorld = uniform(new Matrix4());
-  private readonly cameraPosition = uniform(new Vector3());
   private readonly previousViewProjection = uniform(new Matrix4());
   private readonly previousCameraPosition = uniform(new Vector3());
   private readonly jitterOffset = uniform(new Vector2());
@@ -108,6 +105,7 @@ export class VolumetricFogPass {
   private readonly injections: ComputeNode[];
   private readonly integrations: ComputeNode[];
   private readonly viewProjection = new Matrix4();
+  private readonly cameraPosition = new Vector3();
   private readonly mistDrift = new Vector2();
   private camera?: Camera;
   private jumpRevision = -1;
@@ -128,7 +126,9 @@ export class VolumetricFogPass {
 
   apply = Fn<[color: Node<"vec4">, uv: Node<"vec2">], Node<"vec4">>(
     ([color, uv]) => {
-      const { depth, viewDistance } = this.shadowPass.sampler.getReceiver(uv);
+      const { sampler } = this.shadowPass;
+      const depth = sampler.sampleDepth(uv).toVar();
+      const viewDistance = sampler.getReceiver(uv, depth).w;
       const fog = this.sampleFog(uv, viewDistance);
       const fogged = vec4(color.rgb.mul(fog.a).add(fog.rgb), color.a);
       const isSurface = depth.lessThan(1);
@@ -146,8 +146,8 @@ export class VolumetricFogPass {
   );
 
   render() {
-    const camera = stage.renderCamera;
-    const isPlayerCamera = camera === stage.playerCamera;
+    const camera = stage.currentCamera;
+    const isPlayerCamera = camera === stage.mainCamera;
     this.fogAmount.value = isPlayerCamera ? 1 : 0;
     if (!isPlayerCamera) {
       this.camera = undefined;
@@ -162,14 +162,9 @@ export class VolumetricFogPass {
     this.historyWeight.value = isSameView ? HISTORY_WEIGHT : 0;
 
     this.previousViewProjection.value.copy(this.viewProjection);
-    this.previousCameraPosition.value.copy(this.cameraPosition.value);
-    camera.getWorldPosition(this.cameraPosition.value);
-    this.cameraWorld.value.copy(camera.matrixWorld);
-    this.projectionInverse.value.copy(camera.projectionMatrixInverse);
-    this.viewProjection.multiplyMatrices(
-      camera.projectionMatrix,
-      camera.matrixWorldInverse,
-    );
+    this.previousCameraPosition.value.copy(this.cameraPosition);
+    this.cameraPosition.copy(stage.uCurrentCameraPosition.value);
+    this.viewProjection.copy(stage.uMainCameraViewProjection.value);
     this.frame = (this.frame + 1) % JITTER_FRAMES;
     this.jitterOffset.value
       .copy(JITTER_TEXEL_STRIDE)
@@ -226,9 +221,11 @@ export class VolumetricFogPass {
   }
 
   private getRayDirection = Fn<[uv: Node<"vec2">], Node<"vec3">>(([uv]) => {
-    const viewPoint = getViewPosition(uv, float(0.5), this.projectionInverse);
+    const projectionInverse = stage.uCurrentCameraProjectionInverse;
+    const viewPoint = getViewPosition(uv, float(0.5), projectionInverse);
     const viewDirection = vec4(viewPoint.normalize(), 0);
-    return this.cameraWorld.mul(viewDirection).xyz.normalize();
+    const worldDirection = stage.uCurrentCameraWorldMatrix.mul(viewDirection);
+    return worldDirection.xyz.normalize();
   });
 
   private sampleMedium = Fn<[position: Node<"vec3">], Node<"float">>(
@@ -264,7 +261,7 @@ export class VolumetricFogPass {
       const jitter = noise.load(jitterTexel).b;
       const distance = getSliceDistance(float(z).add(jitter)).toVar();
       const rayDirection = this.getRayDirection(uv).toVar();
-      const position = this.cameraPosition
+      const position = stage.uCurrentCameraPosition
         .add(rayDirection.mul(distance))
         .toVar();
 
@@ -278,7 +275,7 @@ export class VolumetricFogPass {
           level,
         );
         const clouds = atmosphere.sunlightThroughClouds(position);
-        const cosTheta = rayDirection.dot(atmosphere.sunDirection);
+        const cosTheta = rayDirection.dot(atmosphere.uSunDirection);
         const phase = getPhase(cosTheta);
         const visibleSun = phase.mul(shadow).mul(clouds);
         const sunRadiance = atmosphere.sunRadiance.mul(visibleSun);
@@ -289,7 +286,8 @@ export class VolumetricFogPass {
       const medium = vec4(scattering, density);
 
       const centerDistance = getSliceDistance(float(z).add(0.5));
-      const center = this.cameraPosition.add(rayDirection.mul(centerDistance));
+      const centerOffset = rayDirection.mul(centerDistance);
+      const center = stage.uCurrentCameraPosition.add(centerOffset);
       const previousClip = this.previousViewProjection.mul(vec4(center, 1));
       const previousNdc = previousClip.xy.div(previousClip.w);
       const previousUv = previousNdc.mul(vec2(0.5, -0.5)).add(0.5);

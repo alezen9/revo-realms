@@ -136,7 +136,7 @@ export class Frogs {
       const isOutsideAlert = playerDistanceSquared > ALERT_RADIUS ** 2;
       if (!isOutsideAlert || this.isSpotTaken(spotId)) continue;
       this.respawnBounds.center.copy(spot);
-      const isInView = this.stage.isInPlayerFrustum(this.respawnBounds);
+      const isInView = this.stage.isInMainCameraFrustum(this.respawnBounds);
       if (isInView) continue;
 
       hiddenSpotCount++;

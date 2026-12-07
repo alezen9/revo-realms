@@ -1,12 +1,5 @@
-import {
-  Matrix4,
-  Quaternion,
-  Vector2,
-  Vector3,
-  type Box3,
-  type Camera,
-} from "three";
-import type { Node, UniformNode, WebGPURenderer } from "three/webgpu";
+import { Matrix4, Quaternion, Vector2, Vector3, type Box3 } from "three";
+import type { Node } from "three/webgpu";
 import {
   ceil,
   float,
@@ -16,12 +9,17 @@ import {
   uint,
   uniform,
   uvec2,
+  uvec4,
   vec2,
 } from "three/tsl";
+import { atmosphere } from "../../atmosphere/Atmosphere";
+import { renderDevice } from "../../RenderDevice";
+import { stage } from "../../Stage";
 import {
   SHADOW_FIRST_LEVEL,
   SHADOW_FIRST_PAGE_SIZE,
   SHADOW_LEVEL_COUNT,
+  SHADOW_MIN_TEXEL_METERS,
   SHADOW_PAGE_GRID_SIZE,
   SHADOW_PAGE_OFFSET,
   SHADOW_PAGES_PER_LEVEL,
@@ -29,43 +27,113 @@ import {
 
 const SHADOW_PAGE_WINDOW_HALF = SHADOW_PAGE_GRID_SIZE / 2;
 const RECEIVER_LEVEL_FADE = 0.25;
+const CAMERA_MOVE_EPSILON_SQUARED = 0.002 ** 2;
+const CAMERA_TURN_DOT_THRESHOLD = 1 - Math.cos(0.0005 / 2);
+const SUN_REPROJECTION_DISTANCE_METERS = 8;
+const SUN_DIRECTION_THRESHOLD_SQUARED =
+  (SHADOW_MIN_TEXEL_METERS / SUN_REPROJECTION_DISTANCE_METERS) ** 2;
 
-export const shadowResolutionBias = uniform(1);
-export const shadowSoftReceiverLevelBias = uniform(4);
+export class ShadowClipmap {
+  readonly uShadowDirection = uniform(new Vector3());
+  readonly uLightX = uniform(new Vector3(1, 0, 0));
+  readonly uLightY = uniform(new Vector3(0, 1, 0));
+  readonly uResolutionBias = uniform(1);
+  readonly uSoftReceiverLevelBias = uniform(4);
+  readonly drawingBufferSize = new Vector2();
+  private readonly sunRayDirection = new Vector3();
+  private readonly cameraPosition = new Vector3();
+  private readonly cameraQuaternion = new Quaternion();
+  private readonly previous = {
+    camera: stage.currentCamera,
+    cameraPosition: new Vector3(),
+    cameraQuaternion: new Quaternion(),
+    projectionMatrix: new Matrix4(),
+    drawingBufferSize: new Vector2(),
+    shadowDirection: new Vector3(),
+    resolutionBias: -1,
+    softReceiverLevelBias: -1,
+  };
 
-export type ShadowLightBasis = {
-  x: Node<"vec3">;
-  y: Node<"vec3">;
-};
+  // the snapped direction moves only past a texel-sized threshold, since each move redraws every static page
+  update(isForced: boolean) {
+    const { previous, drawingBufferSize, cameraPosition, cameraQuaternion } =
+      this;
+    const shadowDirection = this.uShadowDirection.value;
+    const sunRayDirection = this.sunRayDirection
+      .copy(atmosphere.uSunDirection.value)
+      .negate();
+    const sunMove = shadowDirection.distanceToSquared(sunRayDirection);
+    if (isForced || sunMove >= SUN_DIRECTION_THRESHOLD_SQUARED)
+      shadowDirection.copy(sunRayDirection);
 
-export const computeLightBasis = (
-  sunDirection: Vector3,
-  lightX: Vector3,
-  lightY: Vector3,
-) => {
-  const horizontalLength = Math.hypot(sunDirection.x, sunDirection.z);
-  if (horizontalLength < 0.0001) lightX.set(1, 0, 0);
-  else
-    lightX.set(
-      sunDirection.z / horizontalLength,
-      0,
-      -sunDirection.x / horizontalLength,
-    );
-  lightY.crossVectors(sunDirection, lightX).normalize();
-};
+    const camera = stage.currentCamera;
+    renderDevice.renderer.getDrawingBufferSize(drawingBufferSize);
+    cameraPosition.copy(stage.uCurrentCameraPosition.value);
+    camera.getWorldQuaternion(cameraQuaternion);
+    const hasCameraMoved =
+      cameraPosition.distanceToSquared(previous.cameraPosition) >
+      CAMERA_MOVE_EPSILON_SQUARED;
+    const cameraTurn =
+      1 - Math.abs(cameraQuaternion.dot(previous.cameraQuaternion));
+    const hasCameraTurned = cameraTurn > CAMERA_TURN_DOT_THRESHOLD;
+    const hasViewChanged =
+      camera !== previous.camera ||
+      hasCameraMoved ||
+      hasCameraTurned ||
+      !previous.projectionMatrix.equals(camera.projectionMatrix) ||
+      !previous.drawingBufferSize.equals(drawingBufferSize);
+    const resolutionBias = this.uResolutionBias.value;
+    const softReceiverLevelBias = this.uSoftReceiverLevelBias.value;
+    const hasLevelBiasChanged =
+      previous.resolutionBias !== resolutionBias ||
+      previous.softReceiverLevelBias !== softReceiverLevelBias;
+    const hasSunChanged = !previous.shadowDirection.equals(shadowDirection);
 
-export const getLightPosition = Fn<
-  [worldPosition: Node<"vec3">, lightBasis: ShadowLightBasis],
-  Node<"vec2">
->(([worldPosition, lightBasis]) =>
-  vec2(worldPosition.dot(lightBasis.x), worldPosition.dot(lightBasis.y)),
+    previous.camera = camera;
+    if (hasViewChanged) {
+      previous.cameraPosition.copy(cameraPosition);
+      previous.cameraQuaternion.copy(cameraQuaternion);
+    }
+    previous.projectionMatrix.copy(camera.projectionMatrix);
+    previous.drawingBufferSize.copy(drawingBufferSize);
+    previous.resolutionBias = resolutionBias;
+    previous.softReceiverLevelBias = softReceiverLevelBias;
+    if (hasSunChanged) {
+      previous.shadowDirection.copy(shadowDirection);
+      this.updateLightBasis();
+    }
+    return { hasSunChanged, hasViewChanged, hasLevelBiasChanged };
+  }
+
+  private updateLightBasis() {
+    const direction = this.uShadowDirection.value;
+    const lightX = this.uLightX.value;
+    const horizontalLength = Math.hypot(direction.x, direction.z);
+    if (horizontalLength < 0.0001) lightX.set(1, 0, 0);
+    else
+      lightX.set(
+        direction.z / horizontalLength,
+        0,
+        -direction.x / horizontalLength,
+      );
+    this.uLightY.value.crossVectors(direction, lightX).normalize();
+  }
+}
+
+export const shadowClipmap = new ShadowClipmap();
+
+export const getLightPosition = Fn<[worldPosition: Node<"vec3">], Node<"vec2">>(
+  ([worldPosition]) => {
+    const { uLightX, uLightY } = shadowClipmap;
+    return vec2(worldPosition.dot(uLightX), worldPosition.dot(uLightY));
+  },
 );
 
 export const getReceiverLevel = Fn<[viewDistance: Node<"float">], Node<"uint">>(
   ([viewDistance]) => {
     const distanceLevel = ceil(log2(viewDistance.max(0.0001)));
     const biasedLevel = distanceLevel
-      .add(shadowResolutionBias)
+      .add(shadowClipmap.uResolutionBias)
       .sub(SHADOW_FIRST_LEVEL);
     return uint(biasedLevel.clamp(0, SHADOW_LEVEL_COUNT - 1));
   },
@@ -77,7 +145,7 @@ export const getReceiverLevelFade = Fn<
   Node<"float">
 >(([viewDistance]) => {
   const distanceLevel = log2(viewDistance.max(0.0001))
-    .add(shadowResolutionBias)
+    .add(shadowClipmap.uResolutionBias)
     .sub(SHADOW_FIRST_LEVEL);
   const level = ceil(distanceLevel);
   const levelProgress = distanceLevel.sub(level).add(1);
@@ -92,10 +160,11 @@ export const getSoftReceiverLevel = Fn<
   [viewDistance: Node<"float">, softness: Node<"float">],
   Node<"float">
 >(([viewDistance, softness]) => {
+  const { uResolutionBias, uSoftReceiverLevelBias } = shadowClipmap;
   const distanceLevel = log2(viewDistance.max(0.0001)).add(0.5);
-  const softnessBias = softness.mul(shadowSoftReceiverLevelBias);
+  const softnessBias = softness.mul(uSoftReceiverLevelBias);
   const biasedLevel = distanceLevel
-    .add(shadowResolutionBias)
+    .add(uResolutionBias)
     .add(softnessBias)
     .sub(SHADOW_FIRST_LEVEL);
   return biasedLevel.clamp(0, SHADOW_LEVEL_COUNT - 1);
@@ -123,17 +192,13 @@ export const getPageCoordinate = Fn<
   Node<"uvec2">
 >(([pagePosition]) => pagePosition.floor().add(SHADOW_PAGE_OFFSET).toUVec2());
 
-export const getWindowCenter = Fn<
-  [
-    cameraPosition: Node<"vec3">,
-    lightBasis: ShadowLightBasis,
-    level: Node<"uint">,
-  ],
-  Node<"uvec2">
->(([cameraPosition, lightBasis, level]) => {
-  const lightPosition = getLightPosition(cameraPosition, lightBasis);
-  return getPageCoordinate(lightPosition.div(getPageSize(level)));
-});
+export const getWindowCenter = Fn<[level: Node<"uint">], Node<"uvec2">>(
+  ([level]) => {
+    const lightPosition = getLightPosition(stage.uCurrentCameraPosition);
+    const pageSize = getPageSize(level);
+    return getPageCoordinate(lightPosition.div(pageSize));
+  },
+);
 
 export const getWindowPage = Fn<
   [pageKey: Node<"uint">, windowCenter: Node<"uvec2">],
@@ -168,6 +233,32 @@ export const isPageInWindow = Fn<
   return isPastWindowStart.and(isBeforeWindowEnd);
 });
 
+// xy -> first page, zw -> last page, of light bounds clipped to the level window
+export const getWindowRectangle = Fn<
+  [bounds: Node<"vec4">, level: Node<"uint">],
+  Node<"uvec4">
+>(([bounds, level]) => {
+  const pageSize = getPageSize(level).toVar();
+  const center = getWindowCenter(level).toVar();
+  const windowStart = vec2(center.sub(SHADOW_PAGE_WINDOW_HALF));
+  const windowEnd = vec2(center.add(SHADOW_PAGE_WINDOW_HALF - 1));
+  const first = getPageCoordinate(bounds.xy.div(pageSize));
+  const last = getPageCoordinate(bounds.zw.div(pageSize));
+  const clippedFirst = uvec2(vec2(first).max(windowStart));
+  const clippedLast = uvec2(vec2(last).min(windowEnd));
+  return uvec4(clippedFirst, clippedLast);
+});
+
+export const getRectangleArea = Fn<[rectangle: Node<"uvec4">], Node<"uint">>(
+  ([rectangle]) => {
+    const isNonempty = rectangle.z
+      .greaterThanEqual(rectangle.x)
+      .and(rectangle.w.greaterThanEqual(rectangle.y));
+    const size = rectangle.zw.sub(rectangle.xy).add(1);
+    return isNonempty.select(size.x.mul(size.y), uint(0));
+  },
+);
+
 export const EMPTY_PAGE_RANGE = [0xffffffff, 0xffffffff, 0, 0];
 const boxCorner = new Vector3();
 
@@ -175,10 +266,10 @@ export const growPageRanges = (
   ranges: Uint32Array,
   offset: number,
   box: Box3,
-  lightX: Vector3,
-  lightY: Vector3,
 ) => {
   const { min, max } = box;
+  const lightX = shadowClipmap.uLightX.value;
+  const lightY = shadowClipmap.uLightY.value;
   let minimumX = Infinity;
   let minimumY = Infinity;
   let maximumX = -Infinity;
@@ -208,98 +299,3 @@ export const growPageRanges = (
     ranges[rangeOffset + 3] = Math.max(ranges[rangeOffset + 3], lastPageY);
   }
 };
-
-const CAMERA_MOVE_EPSILON_SQUARED = 0.002 ** 2;
-const CAMERA_TURN_DOT_THRESHOLD = 1 - Math.cos(0.0005 / 2);
-
-export class ShadowClipmap {
-  readonly frame = uniform(0, "uint");
-  readonly pageGeneration = uniform(1, "uint");
-  readonly cameraPosition = uniform(new Vector3());
-  readonly projectionMatrixInverse = uniform(new Matrix4());
-  readonly cameraWorldMatrix = uniform(new Matrix4());
-  readonly lightBasis = {
-    x: uniform(new Vector3(1, 0, 0)),
-    y: uniform(new Vector3(0, 1, 0)),
-  };
-  readonly drawingBufferSize = new Vector2();
-  private hasPageInvalidation = true;
-  private cameraQuaternion = new Quaternion();
-  private previous = {
-    camera: undefined as Camera | undefined,
-    cameraPosition: new Vector3(),
-    cameraQuaternion: new Quaternion(),
-    projectionMatrix: new Matrix4(),
-    drawingBufferSize: new Vector2(),
-    sunDirection: new Vector3(),
-    resolutionBias: -1,
-    softReceiverLevelBias: -1,
-  };
-
-  constructor(
-    private readonly renderer: WebGPURenderer,
-    readonly sunDirection: UniformNode<"vec3", Vector3>,
-  ) {}
-
-  setCamera(camera: Camera) {
-    this.projectionMatrixInverse.value = camera.projectionMatrixInverse;
-    this.cameraWorldMatrix.value = camera.matrixWorld;
-  }
-
-  beginFrame(camera: Camera, shadowDirection: Vector3) {
-    const { previous, cameraPosition, cameraQuaternion, drawingBufferSize } =
-      this;
-    this.renderer.getDrawingBufferSize(drawingBufferSize);
-    camera.getWorldPosition(cameraPosition.value);
-    camera.getWorldQuaternion(cameraQuaternion);
-    const hasCameraMoved =
-      cameraPosition.value.distanceToSquared(previous.cameraPosition) >
-      CAMERA_MOVE_EPSILON_SQUARED;
-    const hasCameraTurned =
-      1 - Math.abs(cameraQuaternion.dot(previous.cameraQuaternion)) >
-      CAMERA_TURN_DOT_THRESHOLD;
-    const hasViewChanged =
-      camera !== previous.camera ||
-      hasCameraMoved ||
-      hasCameraTurned ||
-      !previous.projectionMatrix.equals(camera.projectionMatrix) ||
-      !previous.drawingBufferSize.equals(drawingBufferSize);
-    const hasLevelBiasChanged =
-      previous.resolutionBias !== shadowResolutionBias.value ||
-      previous.softReceiverLevelBias !== shadowSoftReceiverLevelBias.value;
-    const hasSunChanged = !previous.sunDirection.equals(shadowDirection);
-    const hasFrameWrapped = this.frame.value === 0xffffffff;
-
-    previous.camera = camera;
-    if (hasViewChanged) {
-      previous.cameraPosition.copy(cameraPosition.value);
-      previous.cameraQuaternion.copy(cameraQuaternion);
-    }
-    previous.projectionMatrix.copy(camera.projectionMatrix);
-    previous.drawingBufferSize.copy(drawingBufferSize);
-    previous.resolutionBias = shadowResolutionBias.value;
-    previous.softReceiverLevelBias = shadowSoftReceiverLevelBias.value;
-    if (hasSunChanged) {
-      previous.sunDirection.copy(shadowDirection);
-      computeLightBasis(
-        shadowDirection,
-        this.lightBasis.x.value,
-        this.lightBasis.y.value,
-      );
-    }
-    this.frame.value = hasFrameWrapped ? 1 : this.frame.value + 1;
-    if (hasSunChanged || hasFrameWrapped) this.invalidateAllPages();
-    return { hasSunChanged, hasViewChanged, hasLevelBiasChanged };
-  }
-
-  invalidateAllPages() {
-    this.pageGeneration.value = (this.pageGeneration.value + 1) >>> 0 || 1;
-    this.hasPageInvalidation = true;
-  }
-
-  takePageInvalidation() {
-    const hasPageInvalidation = this.hasPageInvalidation;
-    this.hasPageInvalidation = false;
-    return hasPageInvalidation;
-  }
-}

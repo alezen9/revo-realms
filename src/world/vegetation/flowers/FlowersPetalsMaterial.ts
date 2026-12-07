@@ -77,8 +77,8 @@ export class FlowersPetalsMaterial extends MeshBasicNodeMaterial {
     const shade = mix(0.8, 1, shadeSeed);
     const towardTipShade = mix(0.85, 1, uv().y);
     const facing = varying(rotate(vec3(0, 0, 1), rotation));
-    const { sunDirection } = atmosphere;
-    const sunFacing = facing.dot(sunDirection).abs();
+    const { uSunDirection } = atmosphere;
+    const sunFacing = facing.dot(uSunDirection).abs();
     const glint = sunFacing.pow(GLINT_SHARPNESS).mul(petalUniforms.uGlint);
     this.colorNode = speciesColor
       .mul(shade)

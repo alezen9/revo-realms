@@ -12,7 +12,7 @@ export class WaterPass {
   private readonly projectionView = new Matrix4();
 
   constructor() {
-    this.passNode = pass(stage.waterScene, stage.renderCamera, {
+    this.passNode = pass(stage.waterScene, stage.currentCamera, {
       samples: 0,
       depthBuffer: false,
     });
@@ -22,7 +22,7 @@ export class WaterPass {
   }
 
   hasVisibleSurface() {
-    const camera = stage.renderCamera;
+    const camera = stage.currentCamera;
     camera.updateWorldMatrix(true, false);
     this.projectionView.multiplyMatrices(
       camera.projectionMatrix,
@@ -46,7 +46,7 @@ export class WaterPass {
   }
 
   render() {
-    const camera = stage.renderCamera;
+    const camera = stage.currentCamera;
     if (this.passNode.camera !== camera) {
       this.passNode.camera = camera;
       this.passNode.needsUpdate = true;

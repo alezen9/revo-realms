@@ -57,5 +57,5 @@ export class CampfireFire extends InstancedMesh<
     super.dispose();
   }
 
-  private isVisibleInView = () => this.stage.isInPlayerFrustum(this);
+  private isVisibleInView = () => this.stage.isInMainCameraFrustum(this);
 }

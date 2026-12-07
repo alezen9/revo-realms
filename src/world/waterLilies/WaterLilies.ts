@@ -159,7 +159,6 @@ export class WaterLilies {
     this.disposers.push(this.pads.removeFromParent.bind(this.pads));
     const padShadow = shadowCasters.add(this.pads, {
       isDynamic: true,
-      opacityNode: padMaterial.shadowOpacity,
       positionNode: lilyPosition,
     });
     this.disposers.push(padShadow.remove);

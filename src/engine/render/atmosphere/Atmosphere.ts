@@ -74,7 +74,7 @@ type SkyRay = [origin: Node<"vec3">, direction: Node<"vec3">];
 
 export class Atmosphere {
   // the key light: the sun by day, the moon once the sun is below the horizon
-  readonly sunDirection = uniform(new Vector3(0, 1, 0));
+  readonly uSunDirection = uniform(new Vector3(0, 1, 0));
   readonly sunDirectionXZ = uniform(new Vector2());
   readonly sunColor = uniform(new Color());
   readonly sunIntensity = uniform(0);
@@ -157,7 +157,7 @@ export class Atmosphere {
     this.lastJumpRevision = jumpRevision;
     if (hasTimeJumped) this.skyCapture.requestCapture();
     this.skyCapture.update(delta);
-    this.captureOrigin.value.copy(stage.renderCamera.position);
+    this.captureOrigin.value.copy(stage.currentCamera.position);
 
     const { isSnapPending } = this;
     this.isSnapPending = false;
@@ -217,7 +217,7 @@ export class Atmosphere {
     const moon = this.moon.value;
     computeSolarDirections(hour, solar, moon);
     const isNight = solar.y < 0;
-    const direction = this.sunDirection.value.copy(isNight ? moon : solar);
+    const direction = this.uSunDirection.value.copy(isNight ? moon : solar);
     this.sunDirectionXZ.value.set(direction.x, direction.z).normalize();
     this.lutPass.skyView.setSunElevation(Math.asin(solar.y));
     this.sunlight.position.copy(direction).multiplyScalar(SUN_LIGHT_DISTANCE);
@@ -227,7 +227,7 @@ export class Atmosphere {
 
   private syncLighting() {
     const { lightingState, sunlight, hemisphere, groundIrradiance } = this;
-    const sunHeight = this.sunDirection.value.y;
+    const sunHeight = this.uSunDirection.value.y;
     const isNight = this.solarDirection.value.y < 0;
     const sunIntensity = isNight
       ? getMoonIntensity(sunHeight)
@@ -267,7 +267,7 @@ export class Atmosphere {
   sampleLighting(normalWorld: Node<"vec3">) {
     return this.sampleLightingResponse(
       normalWorld.y.mul(0.5).add(0.5),
-      normalWorld.dot(this.sunDirection).max(0),
+      normalWorld.dot(this.uSunDirection).max(0),
     );
   }
 
@@ -282,7 +282,7 @@ export class Atmosphere {
   }
 
   sunlightThroughClouds = Fn<[position: Node<"vec3">], Node<"float">>(
-    ([position]) => this.clouds.traceSunlight(position, this.sunDirection),
+    ([position]) => this.clouds.traceSunlight(position, this.uSunDirection),
   );
 
   private sampleBackground = Fn<SkyRay, Node<"vec3">>(([origin, direction]) => {
@@ -321,7 +321,7 @@ export class Atmosphere {
       .toVar();
     const keyTransmittance = this.lutPass.transmittance.sample(
       float(OBSERVER_ALTITUDE),
-      this.sunDirection.y,
+      this.uSunDirection.y,
     );
     const keyTint = sun.y.lessThan(0).select(MOON_TINT, vec3(1));
     const keyColor = keyTransmittance.mul(keyTint);

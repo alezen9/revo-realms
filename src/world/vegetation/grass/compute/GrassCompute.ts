@@ -199,7 +199,7 @@ export class GrassCompute {
     const isInFrustum = isEnvironmentSphereVisible(
       clumpPosition,
       boundsRadius,
-      this.stage.uFrustumPlanes,
+      this.stage.uMainCameraFrustumPlanes,
     );
     const hasGrass = step(MIN_VISIBLE_SCALE, maxBladeScale);
 
@@ -218,12 +218,12 @@ export class GrassCompute {
       .mul(edgeDensity)
       .toVar();
     const cameraOffset = clumpPosition
-      .sub(this.stage.uPlayerCameraPosition)
+      .sub(this.stage.uMainCameraPosition)
       .toVar();
     const inverseCameraDistance = inverseSqrt(
       max(cameraOffset.dot(cameraOffset), EPSILON),
     );
-    const projectedHeightBase = this.stage.uFy
+    const projectedHeightBase = this.stage.uMainCameraFy
       .mul(BLADE_HEIGHT)
       .mul(inverseCameraDistance)
       .toVar();

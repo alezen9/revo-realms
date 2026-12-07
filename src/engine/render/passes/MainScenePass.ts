@@ -24,7 +24,7 @@ export class MainScenePass {
   private readonly frame = new NodeFrame();
 
   constructor() {
-    this.passNode = pass(stage.mainScene, stage.renderCamera, {
+    this.passNode = pass(stage.mainScene, stage.currentCamera, {
       samples: MAIN_SCENE_PASS_SAMPLES,
       storeMultisampledColorBuffer: false,
     });
@@ -56,7 +56,7 @@ export class MainScenePass {
   }
 
   render() {
-    const camera = stage.renderCamera;
+    const camera = stage.currentCamera;
     if (this.passNode.camera !== camera) {
       this.passNode.camera = camera;
       this.passNode.needsUpdate = true;

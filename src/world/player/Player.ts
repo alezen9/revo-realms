@@ -55,7 +55,7 @@ export class Player {
     this.material = new PlayerMaterial(assets);
 
     const shadowSettings = { depthBias: config.SHADOW_DEPTH_BIAS_METERS };
-    this.camera = new PlayerCamera(stage.playerCamera);
+    this.camera = new PlayerCamera(stage.mainCamera);
     this.mesh = this.createCharacterMesh(assets);
     this.visualRoot = this.createVisualRoot(this.mesh);
     stage.mainScene.add(this.visualRoot);

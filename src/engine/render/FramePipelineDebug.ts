@@ -36,7 +36,9 @@ export class FramePipelineDebug {
     } = passes;
     const directSun = mainScenePass.directSun.sample(screenUV);
     const softShadow = mainScenePass.softShadow.sample(screenUV);
-    const { viewDistance } = shadowPass.sampler.getReceiver(screenUV);
+    const { sampler } = shadowPass;
+    const depth = sampler.sampleDepth(screenUV);
+    const viewDistance = sampler.getReceiver(screenUV, depth).w;
     const fog = volumetricFogPass.sampleFog(screenUV, viewDistance);
     const fogTransmittance = volumetricFogPass.sampleFog(
       screenUV,

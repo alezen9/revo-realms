@@ -13,11 +13,11 @@ export class DebugCameraControls {
   private readonly offResize: VoidFunction;
 
   constructor() {
-    this.cameraHelper = new CameraHelper(stage.playerCamera);
+    this.cameraHelper = new CameraHelper(stage.mainCamera);
     this.cameraHelper.visible = false;
     stage.mainScene.add(this.cameraHelper);
 
-    this.orbitCamera = stage.playerCamera.clone();
+    this.orbitCamera = stage.mainCamera.clone();
     this.orbitCamera.near = 0.01;
     this.orbitCamera.far = 5000;
 
@@ -61,27 +61,27 @@ export class DebugCameraControls {
   };
 
   private onPlayerCameraChange = () => {
-    stage.playerCamera.updateProjectionMatrix();
+    stage.mainCamera.updateProjectionMatrix();
     this.cameraHelper.update();
   };
 
   private onOrbitToggle = (isOrbitEnabled: boolean) => {
-    stage.renderCamera = stage.playerCamera;
-    if (isOrbitEnabled) stage.renderCamera = this.orbitCamera;
+    stage.currentCamera = stage.mainCamera;
+    if (isOrbitEnabled) stage.currentCamera = this.orbitCamera;
     this.cameraHelper.visible = isOrbitEnabled;
     eventBus.emit("engine-camera-change");
   };
 
   private debug() {
     const { controls } = this;
-    const { playerCamera } = stage;
+    const { mainCamera } = stage;
     const folder = debugPanel.engine.addFolder({
       title: "Cameras",
       expanded: false,
     });
     const player = folder.addFolder({ title: "Player" });
     player
-      .addBinding(playerCamera, "near", {
+      .addBinding(mainCamera, "near", {
         label: "Near plane",
         min: 0.01,
         max: 5,
@@ -89,7 +89,7 @@ export class DebugCameraControls {
       })
       .on("change", this.onPlayerCameraChange);
     player
-      .addBinding(playerCamera, "far", {
+      .addBinding(mainCamera, "far", {
         label: "Far plane",
         min: 20,
         max: 300,

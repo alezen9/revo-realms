@@ -35,7 +35,7 @@ export class Game {
   update(delta: number, alpha: number) {
     const { player, realm } = this;
     player.update(delta, alpha);
-    stage.syncPlayerCameraUniforms();
+    stage.syncCameraUniforms();
     wind.update(delta, player.position);
     updateEnvironmentWind(delta, wind.uDirection.value);
     realm.update(delta, player, alpha);

@@ -89,7 +89,7 @@ export class GrassMaterial extends SpriteNodeMaterial {
       widthCoordinate: bladeUv.x.mul(2).sub(1),
       viewSide: getGrassViewSide(viewDirectionXZ),
     });
-    const signedNdotL = normal.dot(atmosphere.sunDirection);
+    const signedNdotL = normal.dot(atmosphere.uSunDirection);
     const lightAngles = lighting.lightAngles({
       normal,
       viewDirection,

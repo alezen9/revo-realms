@@ -113,8 +113,10 @@ export class Grass {
 
   update(delta: number, playerPosition: Vector3, isGrounded: boolean) {
     uniforms.uPlayerPosition.value.copy(playerPosition);
-    uniforms.uRenderCameraPosition.value.copy(this.stage.renderCamera.position);
-    const camera = this.stage.playerCamera;
+    uniforms.uRenderCameraPosition.value.copy(
+      this.stage.currentCamera.position,
+    );
+    const camera = this.stage.mainCamera;
     renderDevice.renderer.getDrawingBufferSize(this.drawingBufferSize);
     uniforms.uLodPixelScale.value =
       camera.projectionMatrix.elements[5] * this.drawingBufferSize.y * 0.5;

@@ -4,15 +4,12 @@ import type { DebugFolder } from "../../debug/DebugPanel";
 import {
   getLightPosition,
   getPageCoordinate,
-  getPageKey,
   getPageSize,
-  isPageInWindow,
   getWindowCenter,
-  shadowResolutionBias,
-  shadowSoftReceiverLevelBias,
-  type ShadowClipmap,
+  isPageInWindow,
+  shadowClipmap,
 } from "./pages/ShadowClipmap";
-import type { ShadowPages } from "./pages/ShadowPages";
+import type { ShadowFilter } from "./sampling/ShadowFilter";
 import type { ShadowSampler } from "./sampling/ShadowSampler";
 import {
   SHADOW_LEVEL_COUNT,
@@ -24,42 +21,28 @@ export const isShadowDebugView = (view: string) =>
   view === "Shadow" || view === "Pages";
 
 const shadowDebug = Fn<[sampler: ShadowSampler], Node<"vec4">>(([sampler]) => {
-  const { depth, worldPosition, viewDistance } = sampler.getReceiver(screenUV);
-  const visibility = sampler.resolveVisibility(
-    screenUV,
-    depth,
-    worldPosition,
-    viewDistance,
-  );
+  const depth = sampler.sampleDepth(screenUV).toVar();
+  const receiver = sampler.getReceiver(screenUV, depth).toVar();
+  const visibility = sampler.resolveVisibility(screenUV, depth, receiver);
   return vec4(vec3(visibility), 1);
 });
 
-const pagesDebug = Fn<
-  [clipmap: ShadowClipmap, pages: ShadowPages, sampler: ShadowSampler],
-  Node<"vec4">
->(([clipmap, pages, sampler]) => {
-  const { depth, worldPosition, viewDistance } = sampler.getReceiver(screenUV);
-  const clipmapIndex = sampler
-    .getSurfaceClipmapIndex(screenUV, viewDistance)
-    .toVar();
-  const pagePosition = getLightPosition(worldPosition, clipmap.lightBasis)
-    .div(getPageSize(clipmapIndex))
-    .toVar();
+const pagesDebug = Fn<[sampler: ShadowSampler], Node<"vec4">>(([sampler]) => {
+  const { filter } = sampler;
+  const depth = sampler.sampleDepth(screenUV).toVar();
+  const receiver = sampler.getReceiver(screenUV, depth).toVar();
+  const level = sampler.getSurfaceLevel(screenUV, receiver).toVar();
+  const lightPosition = getLightPosition(receiver.xyz);
+  const pagePosition = lightPosition.div(getPageSize(level)).toVar();
   const pageCoordinate = getPageCoordinate(pagePosition).toVar();
-  const pageKey = getPageKey(clipmapIndex, pageCoordinate);
-  const windowCenter = getWindowCenter(
-    clipmap.cameraPosition,
-    clipmap.lightBasis,
-    clipmapIndex,
-  );
-  const page = pages.resolvePage(pageKey, pageCoordinate);
-  const isResident = page.isResident.and(
-    isPageInWindow(pageCoordinate, windowCenter),
-  );
+  const windowCenter = getWindowCenter(level);
+  const page = filter.lookupPage(pageCoordinate, level);
+  const isInWindow = isPageInWindow(pageCoordinate, windowCenter);
+  const isResident = filter.isPageResident(page).and(isInWindow);
   const pageUv = pagePosition.fract();
   const edgeDistance = pageUv.min(float(1).sub(pageUv));
   const pageColor = vec3(0.37, 0.61, 0.83)
-    .mul(float(clipmapIndex))
+    .mul(float(level))
     .fract()
     .mul(0.6)
     .add(0.3);
@@ -69,12 +52,8 @@ const pagesDebug = Fn<
   return vec4(depth.lessThan(1).select(color, vec3(0)), 1);
 });
 
-export const createShadowDebugOutputs = (
-  clipmap: ShadowClipmap,
-  pages: ShadowPages,
-  sampler: ShadowSampler,
-) => ({
-  Pages: pagesDebug(clipmap, pages, sampler),
+export const createShadowDebugOutputs = (sampler: ShadowSampler) => ({
+  Pages: pagesDebug(sampler),
   Shadow: shadowDebug(sampler),
 });
 
@@ -102,7 +81,7 @@ export const createShadowDebugLegends = (): Record<string, string> => {
 export const addShadowBindings = (
   folder: DebugFolder,
   intensity: UniformNode<"float", number>,
-  filter: ShadowSampler["filter"],
+  filter: ShadowFilter,
 ) => {
   folder.addBinding(intensity, "value", {
     label: "Intensity",
@@ -110,25 +89,25 @@ export const addShadowBindings = (
     max: 1,
     step: 0.05,
   });
-  folder.addBinding(filter.lightSize, "value", {
+  folder.addBinding(filter.uLightSize, "value", {
     label: "Light size",
     min: 0,
     max: 0.1,
     step: 0.001,
   });
-  folder.addBinding(filter.maxSoftness, "value", {
+  folder.addBinding(filter.uMaxSoftness, "value", {
     label: "Max softness",
     min: 0,
     max: 16,
     step: 0.5,
   });
-  folder.addBinding(shadowSoftReceiverLevelBias, "value", {
+  folder.addBinding(shadowClipmap.uSoftReceiverLevelBias, "value", {
     label: "Soft receiver level bias",
     min: 0,
     max: 4,
     step: 1,
   });
-  folder.addBinding(shadowResolutionBias, "value", {
+  folder.addBinding(shadowClipmap.uResolutionBias, "value", {
     label: "Resolution bias",
     min: 0,
     max: 4,

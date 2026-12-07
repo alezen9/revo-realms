@@ -19,16 +19,13 @@ import { computeGust } from "../../environment/wind";
 import { uniforms } from "./spruceTreesConfig";
 
 export class SpruceTreesCanopyMaterial extends RevoLambertMaterial {
-  readonly shadowOpacity;
-
   constructor(atmosphere: Atmosphere, spruceDiffuse: Texture) {
     super(atmosphere);
     this.forceSinglePass = true;
 
     const diffuse = texture(spruceDiffuse, uv());
     this.colorNode = diffuse.rgb.mul(uniforms.uCanopyDiffuseScale);
-    this.shadowOpacity = diffuse.a;
-    this.opacityNode = this.shadowOpacity;
+    this.opacityNode = diffuse.a;
     this.alphaTest = 0.35;
     this.alphaToCoverage = true;
 

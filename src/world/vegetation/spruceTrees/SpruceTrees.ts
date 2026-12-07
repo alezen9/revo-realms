@@ -89,7 +89,7 @@ export class SpruceTrees {
     stage.mainScene.add(barkMesh);
     this.disposers.push(barkMesh.removeFromParent.bind(barkMesh));
     const barkCaster = shadowCasters.add(barkMesh, {
-      placements: this.compute.placements,
+      instanceMatrix: this.compute.placements,
       ...barkShadow,
     });
     this.disposers.push(barkCaster.remove);
@@ -97,9 +97,8 @@ export class SpruceTrees {
     stage.mainScene.add(canopyMesh);
     this.disposers.push(canopyMesh.removeFromParent.bind(canopyMesh));
     const canopyCaster = shadowCasters.add(canopyMesh, {
-      placements: this.compute.placements,
+      instanceMatrix: this.compute.placements,
       ...canopyShadow,
-      opacityNode: canopyMaterial.shadowOpacity,
     });
     this.disposers.push(canopyCaster.remove);
 

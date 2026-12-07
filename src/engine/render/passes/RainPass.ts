@@ -9,7 +9,7 @@ export class RainPass {
     const { renderer } = renderDevice;
     const previousRenderTarget = renderer.getRenderTarget();
     renderer.setRenderTarget(this.compositePass.renderTarget);
-    await renderer.compileAsync(stage.rainScene, stage.renderCamera);
+    await renderer.compileAsync(stage.rainScene, stage.currentCamera);
     renderer.setRenderTarget(previousRenderTarget);
   }
 
@@ -19,7 +19,7 @@ export class RainPass {
     const previousRenderTarget = renderer.getRenderTarget();
     renderer.autoClear = false;
     renderer.setRenderTarget(this.compositePass.renderTarget);
-    renderer.render(stage.rainScene, stage.renderCamera);
+    renderer.render(stage.rainScene, stage.currentCamera);
     renderer.setRenderTarget(previousRenderTarget);
     renderer.autoClear = autoClear;
   }

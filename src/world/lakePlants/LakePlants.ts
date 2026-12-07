@@ -2,7 +2,6 @@ import type { Stage } from "../../engine/render/Stage";
 import type { Assets } from "../../engine/assets/Assets";
 import type { DebugPanel } from "../../engine/debug/DebugPanel";
 import { InstancedMesh, Matrix4 } from "three";
-import { texture } from "three/tsl";
 
 import { debugLakePlants } from "./lakePlantsDebug";
 import { LakePlantsMaterial } from "./LakePlantsMaterial";
@@ -54,8 +53,7 @@ export class LakePlants {
       this.disposers.push(material.dispose.bind(material));
       stage.mainScene.add(mesh);
       this.disposers.push(mesh.removeFromParent.bind(mesh));
-      const opacityNode = texture(diffuse).a;
-      const shadow = shadowCasters.add(mesh, { opacityNode });
+      const shadow = shadowCasters.add(mesh);
       this.disposers.push(shadow.remove);
     }
 

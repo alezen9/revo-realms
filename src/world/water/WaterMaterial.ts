@@ -182,7 +182,7 @@ export class WaterMaterial extends MeshBasicNodeMaterial {
       .add(tsnHighlights.z.mul(uniforms.uNworld))
       .normalize();
     const reflectedLight = reflect(
-      atmosphere.sunDirection.negate(),
+      atmosphere.uSunDirection.negate(),
       normalHighlights,
     );
     const align = max(dot(reflectedLight, viewDir), 0);

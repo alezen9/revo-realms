@@ -37,8 +37,8 @@ export class DragonBallsMaterial extends RevoLambertMaterial {
     const borderColor = uniforms.uBorderColor.mul(uniforms.uBorderDiffuseScale);
     this.colorNode = mix(tint, borderColor, border);
 
-    const { sunDirection, sunRadiance } = atmosphere;
-    const halfway = sunDirection.sub(viewRay).normalize();
+    const { uSunDirection, sunRadiance } = atmosphere;
+    const halfway = uSunDirection.sub(viewRay).normalize();
     const highlight = outward
       .dot(halfway)
       .saturate()
