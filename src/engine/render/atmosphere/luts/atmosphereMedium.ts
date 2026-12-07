@@ -14,10 +14,10 @@ const ISOTROPIC_PHASE = 1 / (4 * Math.PI);
 
 // earth ozone is 1; more ozone pushes twilight toward purple
 export const mediumSettings = {
-  ozone: uniform(2),
-  mieScattering: uniform(0.007),
-  mieAbsorption: uniform(0.0044),
-  mieAnisotropy: uniform(0.72),
+  ozone: uniform(3.25),
+  mieScattering: uniform(0.0245),
+  mieAbsorption: uniform(0.02),
+  mieAnisotropy: uniform(0.65),
 };
 
 export const sampleScattering = Fn<[altitude: Node<"float">], Node<"vec4">>(

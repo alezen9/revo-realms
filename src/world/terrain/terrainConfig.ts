@@ -6,7 +6,7 @@ export const config = {
 };
 
 export const uniforms = {
-  uGrassGroundColor: uniform(new Color(0.29, 0.31, 0.21).convertSRGBToLinear()),
+  uGrassGroundColor: uniform(new Color(0.24, 0.31, 0.23).convertSRGBToLinear()),
   uDirtColor: uniform(new Color(0.89, 0.85, 0.75).convertSRGBToLinear()),
   uGravelColor: uniform(new Color(1, 1, 1).convertSRGBToLinear()),
   uSandColor: uniform(new Color(0.95, 0.87, 0.68).convertSRGBToLinear()),
