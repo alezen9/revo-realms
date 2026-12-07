@@ -1,4 +1,3 @@
-import type { Stage } from "../../../engine/render/Stage";
 import { Box3, Sphere, type Mesh } from "three";
 import {
   Fn,
@@ -18,6 +17,7 @@ import {
 
 import { computeSphereFrustumVisibility } from "../../../engine/render/shaderLibrary/frustum";
 import { MAX_CANOPY_SWAY } from "./spruceTreesConfig";
+import { stage } from "../../../engine/render/Stage";
 
 // indexCount, instanceCount, firstIndex, baseVertex, firstInstance
 const DRAW_ARGUMENTS_STRIDE = 5;
@@ -38,12 +38,7 @@ export class SpruceTreesCompute {
   private localCenter;
   private localRadius;
 
-  constructor(
-    private readonly stage: Stage,
-    matrices: Float32Array,
-    bark: Mesh,
-    canopy: Mesh,
-  ) {
+  constructor(matrices: Float32Array, bark: Mesh, canopy: Mesh) {
     const barkIndex = bark.geometry.index;
     const canopyIndex = canopy.geometry.index;
     if (!barkIndex || !canopyIndex)
@@ -109,7 +104,7 @@ export class SpruceTreesCompute {
     const isVisible = computeSphereFrustumVisibility(
       worldCenter,
       radius,
-      this.stage.uMainCameraFrustumPlanes,
+      stage.uMainCameraFrustumPlanes,
     );
     If(isVisible.equal(0), () => {
       Return();

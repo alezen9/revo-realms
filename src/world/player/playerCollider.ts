@@ -3,11 +3,11 @@ import {
   ColliderDesc,
   RigidBodyDesc,
 } from "@dimforge/rapier3d";
-import type { Physics } from "../../engine/physics/Physics";
 import { getCollisionGroups } from "../../engine/physics/colliderTypes";
 import { playerConfig as config } from "./playerConfig";
+import { physics } from "../../engine/physics/Physics";
 
-export const createPlayerCollider = (physics: Physics) => {
+export const createPlayerCollider = () => {
   const { x, y, z } = config.PLAYER_INITIAL_POSITION;
   const rigidBodyDesc = RigidBodyDesc.dynamic()
     .setTranslation(x, y, z)

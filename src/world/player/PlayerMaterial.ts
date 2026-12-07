@@ -1,4 +1,3 @@
-import type { Assets } from "../../engine/assets/Assets";
 import {
   float,
   mix,
@@ -12,10 +11,11 @@ import {
 import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import { playerConfig as config, playerUniforms } from "./playerConfig";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
+import { assets } from "../../engine/assets/Assets";
 
 export class PlayerMaterial extends RevoLambertMaterial {
-  constructor(private readonly assets: Assets) {
-    super(atmosphere);
+  constructor() {
+    super();
     this.createMaterial();
   }
 
@@ -28,7 +28,7 @@ export class PlayerMaterial extends RevoLambertMaterial {
 
     const blurAmount = uSpinFactor.mul(uSpinBlurMax);
 
-    const baseColor = texture(this.assets.resources.playerDiffuse, uv())
+    const baseColor = texture(assets.resources.playerDiffuse, uv())
       .blur(blurAmount)
       .mul(uDiffuseScale);
     const { uSunDirection, sunColor } = atmosphere;
@@ -36,7 +36,7 @@ export class PlayerMaterial extends RevoLambertMaterial {
     const sunTint = mix(vec3(1), sunColor, sunFacing.mul(uSunTintStrength));
     this.colorNode = baseColor.mul(sunTint);
 
-    const normal = texture(this.assets.resources.playerNormal, uv()).blur(
+    const normal = texture(assets.resources.playerNormal, uv()).blur(
       blurAmount,
     );
     const normalScale = mix(

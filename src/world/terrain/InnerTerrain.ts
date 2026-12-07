@@ -1,32 +1,20 @@
-import type { Assets } from "../../engine/assets/Assets";
-import type { Stage } from "../../engine/render/Stage";
-import type { Physics } from "../../engine/physics/Physics";
 import { BatchedMesh, Mesh } from "three/webgpu";
 
 import { createInnerTerrainCollider } from "./innerTerrainCollider";
 import type { TerrainMaterial } from "./TerrainMaterial";
+import { assets } from "../../engine/assets/Assets";
+import { stage } from "../../engine/render/Stage";
 
 export class InnerTerrain {
-  constructor(
-    private readonly assets: Assets,
-    stage: Stage,
-    physicsWorld: Physics,
-    terrainMaterial: TerrainMaterial,
-  ) {
+  constructor(terrainMaterial: TerrainMaterial) {
     const innerTerrain = this.createInnerTerrainMesh();
     innerTerrain.material = terrainMaterial;
     stage.mainScene.add(innerTerrain);
-    createInnerTerrainCollider(
-      physicsWorld,
-      assets.resources.heightfield.samples,
-    );
+    createInnerTerrainCollider(assets.resources.heightfield.samples);
   }
 
   private createInnerTerrainMesh() {
-    const terrain = this.assets.getObject(
-      "terrain",
-      this.assets.resources.terrainModel,
-    );
+    const terrain = assets.getObject("terrain", assets.resources.terrainModel);
     terrain.updateMatrixWorld(true);
 
     const tiles: Mesh[] = [];

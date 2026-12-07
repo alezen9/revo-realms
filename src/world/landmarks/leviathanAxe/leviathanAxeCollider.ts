@@ -1,11 +1,8 @@
-import type { Physics } from "../../../engine/physics/Physics";
 import { ColliderDesc } from "@dimforge/rapier3d";
 import { Quaternion, Vector3, type Mesh } from "three";
+import { physics } from "../../../engine/physics/Physics";
 
-export const createLeviathanAxeColliders = (
-  physicsWorld: Physics,
-  axe: Mesh,
-) => {
+export const createLeviathanAxeColliders = (axe: Mesh) => {
   const scale = axe.scale.x;
   const headPosition = new Vector3(0.1, 0.05, 0)
     .multiplyScalar(scale)
@@ -22,7 +19,7 @@ export const createLeviathanAxeColliders = (
     .setTranslation(...headPosition.toArray())
     .setRotation(headRotation)
     .setRestitution(0.4);
-  const headCollider = physicsWorld.addCollider(headColliderDesc);
+  const headCollider = physics.addCollider(headColliderDesc);
 
   const handlePosition = new Vector3(-1.5, -0.75, 0)
     .multiplyScalar(scale)
@@ -35,6 +32,6 @@ export const createLeviathanAxeColliders = (
     .setTranslation(...handlePosition.toArray())
     .setRotation(handleRotation)
     .setRestitution(0.4);
-  const handleCollider = physicsWorld.addCollider(handleColliderDesc);
+  const handleCollider = physics.addCollider(handleColliderDesc);
   return [headCollider, handleCollider];
 };

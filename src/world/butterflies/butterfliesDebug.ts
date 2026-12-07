@@ -1,8 +1,7 @@
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
-
 import { uniforms } from "./butterfliesConfig";
+import { debugPanel } from "../../engine/debug/DebugPanel";
 
-export const debugButterflies = (debugPanel: DebugPanel) => {
+export const debugButterflies = () => {
   const folder = debugPanel.world.addFolder({
     title: "Butterflies",
     expanded: false,

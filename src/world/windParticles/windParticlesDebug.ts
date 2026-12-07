@@ -1,8 +1,7 @@
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
-
 import { uniforms } from "./windParticlesConfig";
+import { debugPanel } from "../../engine/debug/DebugPanel";
 
-export const debugWindParticles = (debugPanel: DebugPanel) => {
+export const debugWindParticles = () => {
   const folder = debugPanel.world.addFolder({
     title: "Wind particles",
     expanded: false,

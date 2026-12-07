@@ -1,11 +1,6 @@
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
 import { MathUtils, Mesh, Object3D, Quaternion, Vector3 } from "three";
 import type { Collider, RigidBody } from "@dimforge/rapier3d";
-import type { Assets } from "../../engine/assets/Assets";
-import type { Input } from "../../engine/input/Input";
-import type { Physics } from "../../engine/physics/Physics";
 import type { BodyPose } from "../../engine/physics/BodyPoses";
-import type { Stage } from "../../engine/render/Stage";
 import { PlayerBuoyancy } from "./PlayerBuoyancy";
 import { PlayerCamera } from "./PlayerCamera";
 import { createPlayerCollider } from "./playerCollider";
@@ -15,23 +10,17 @@ import { PlayerDeformation } from "./PlayerDeformation";
 import { PlayerMaterial } from "./PlayerMaterial";
 import { PlayerMovement } from "./PlayerMovement";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
+import { assets } from "../../engine/assets/Assets";
+import { stage } from "../../engine/render/Stage";
+import { physics } from "../../engine/physics/Physics";
 
 const ZERO_VELOCITY = { x: 0, y: 0, z: 0 };
 const IDENTITY_ROTATION = new Quaternion();
-
-type PlayerDependencies = {
-  assets: Assets;
-  stage: Stage;
-  physicsWorld: Physics;
-  input: Input;
-  debugPanel: DebugPanel;
-};
 
 export class Player {
   private mesh: Mesh;
   private visualRoot: Object3D;
   private rigidBody: RigidBody;
-  private readonly physicsWorld: Physics;
   private readonly pose: BodyPose;
   private collider: Collider;
 
@@ -45,18 +34,12 @@ export class Player {
   readonly physicsVelocity = new Vector3();
   private bodyRotation = new Quaternion();
 
-  constructor({
-    assets,
-    stage,
-    physicsWorld,
-    input,
-    debugPanel,
-  }: PlayerDependencies) {
-    this.material = new PlayerMaterial(assets);
+  constructor() {
+    this.material = new PlayerMaterial();
 
     const shadowSettings = { depthBias: config.SHADOW_DEPTH_BIAS_METERS };
     this.camera = new PlayerCamera(stage.mainCamera);
-    this.mesh = this.createCharacterMesh(assets);
+    this.mesh = this.createCharacterMesh();
     this.visualRoot = this.createVisualRoot(this.mesh);
     stage.mainScene.add(this.visualRoot);
     const shadow = shadowCasters.add(this.mesh, {
@@ -64,11 +47,10 @@ export class Player {
       depthBias: shadowSettings.depthBias,
     });
 
-    const { rigidBody, collider } = createPlayerCollider(physicsWorld);
+    const { rigidBody, collider } = createPlayerCollider();
     this.rigidBody = rigidBody;
     this.collider = collider;
-    this.physicsWorld = physicsWorld;
-    this.pose = physicsWorld.bindPose(rigidBody);
+    this.pose = physics.bindPose(rigidBody);
 
     this.deformation = new PlayerDeformation(
       this.visualRoot,
@@ -76,16 +58,11 @@ export class Player {
       rigidBody,
     );
     this.buoyancy = new PlayerBuoyancy(rigidBody, assets.resources.waterMask);
-    this.movement = new PlayerMovement(
-      rigidBody,
-      this.buoyancy,
-      physicsWorld,
-      input,
-    );
-    debugPlayer(debugPanel, this.collider, shadowSettings, shadow);
+    this.movement = new PlayerMovement(rigidBody, this.buoyancy);
+    debugPlayer(this.collider, shadowSettings, shadow);
   }
 
-  private createCharacterMesh(assets: Assets) {
+  private createCharacterMesh() {
     const mesh = assets
       .getMesh("football", assets.resources.footballModel)
       .clone();
@@ -157,7 +134,7 @@ export class Player {
   teleport(position: Vector3) {
     this.rigidBody.setLinvel(ZERO_VELOCITY, false);
     this.rigidBody.setAngvel(ZERO_VELOCITY, false);
-    this.physicsWorld.teleport(this.rigidBody, position, IDENTITY_ROTATION);
+    physics.teleport(this.rigidBody, position, IDENTITY_ROTATION);
     this.physicsVelocity.set(0, 0, 0);
     this.bodyRotation.identity();
     this.visualRoot.position.copy(position);

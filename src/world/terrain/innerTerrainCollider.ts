@@ -1,4 +1,3 @@
-import type { Physics } from "../../engine/physics/Physics";
 import {
   CoefficientCombineRule,
   ColliderDesc,
@@ -6,13 +5,11 @@ import {
 } from "@dimforge/rapier3d";
 
 import { realmConfig } from "../realmConfig";
+import { physics } from "../../engine/physics/Physics";
 
 const { HEIGHTMAP_GRID_SIZE, MAP_SIZE } = realmConfig;
 
-export const createInnerTerrainCollider = (
-  physicsWorld: Physics,
-  heights: Float32Array,
-) => {
+export const createInnerTerrainCollider = (heights: Float32Array) => {
   const cellCount = HEIGHTMAP_GRID_SIZE - 1;
   const colliderDesc = ColliderDesc.heightfield(
     cellCount,
@@ -28,5 +25,5 @@ export const createInnerTerrainCollider = (
     .setFriction(1)
     .setFrictionCombineRule(CoefficientCombineRule.Max)
     .setRestitution(0.2);
-  physicsWorld.addCollider(colliderDesc);
+  physics.addCollider(colliderDesc);
 };

@@ -1,6 +1,3 @@
-import type { Assets } from "../../../engine/assets/Assets";
-import type { Wind } from "../../Wind";
-import type { Stage } from "../../../engine/render/Stage";
 import {
   atomicAdd,
   atomicStore,
@@ -36,6 +33,9 @@ import { wrapEnvironmentOffset } from "../../environment/placement";
 import { isEnvironmentSphereVisible } from "../../environment/culling";
 import { config, uniforms } from "./flowersConfig";
 import type { FlowersPetalsCompute } from "./FlowersPetalsCompute";
+import { assets } from "../../../engine/assets/Assets";
+import { stage } from "../../../engine/render/Stage";
+import { wind } from "../../Wind";
 
 const {
   COUNT,
@@ -69,9 +69,6 @@ export class FlowersCompute {
   private readonly petalsCompute: FlowersPetalsCompute;
 
   constructor(
-    private readonly assets: Assets,
-    private readonly wind: Wind,
-    private readonly stage: Stage,
     visibleCount: StorageArrayElementNode<"uint">,
     petalsCompute: FlowersPetalsCompute,
   ) {
@@ -111,7 +108,7 @@ export class FlowersCompute {
       .div(TILE_SIZE)
       .abs();
 
-    const noise = texture(this.assets.resources.noise, tileUv);
+    const noise = texture(assets.resources.noise, tileUv);
     data.assign(setNoise(data, noise));
     const noiseX = noise.r.mul(99.37);
     const noiseZ = noise.g.mul(49.71);
@@ -136,9 +133,9 @@ export class FlowersCompute {
     const mapUv = computeMapUvByPosition(worldPos.xz);
     const yOffset = sampleTerrainHeight(
       worldPos.xz,
-      texture(this.assets.resources.heightfield.texture),
+      texture(assets.resources.heightfield.texture),
     );
-    const masks = texture(this.assets.resources.terrainMasks, mapUv);
+    const masks = texture(assets.resources.terrainMasks, mapUv);
     const grassScale = masks.g
       .sub(0.5)
       .div(1 - 0.5)
@@ -163,7 +160,7 @@ export class FlowersCompute {
       .mul(MAX_AMBIENT_SWAY_FACTOR)
       .add(
         uniforms.uWindDirectionalStrength
-          .mul(this.wind.uIntensityDirectional)
+          .mul(wind.uIntensityDirectional)
           .mul(MAX_DIRECTIONAL_SWAY_FACTOR),
       )
       .mul(growthBound);
@@ -171,7 +168,7 @@ export class FlowersCompute {
     const isVisible = isEnvironmentSphereVisible(
       center,
       boundsRadius,
-      this.stage.uMainCameraFrustumPlanes,
+      stage.uMainCameraFrustumPlanes,
     );
 
     If(isVisible.equal(0), () => {
@@ -181,7 +178,7 @@ export class FlowersCompute {
     data.assign(setYOffset(data, yOffset, this.heightRange));
 
     const grassVisibility = step(0.05, grassScale);
-    const fields = texture(this.assets.resources.terrainFields, mapUv);
+    const fields = texture(assets.resources.terrainFields, mapUv);
     const whiteShare = fields.r;
     const yellowShare = whiteShare.add(fields.g);
     const lilacShare = yellowShare.add(fields.b);

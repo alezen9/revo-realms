@@ -1,4 +1,3 @@
-import type { Wind } from "../../../Wind";
 import {
   Fn,
   If,
@@ -79,7 +78,7 @@ export class Expedition33PetalsCompute {
     "expedition-33-flag-positions",
   );
 
-  constructor(private readonly wind: Wind) {
+  constructor() {
     this.data1.value.name = "flagPetals.petals";
     this.data2.value.name = "flagPetals.motions";
     const workgroup = [WORKGROUP_SIZE];
@@ -103,7 +102,7 @@ export class Expedition33PetalsCompute {
 
     const column = float(instanceIndex).mod(POINTS_X);
     const isShedBand = step(MIN_SHED_WIDTH_RATIO, column.div(SEGMENTS_X));
-    const shedRate = this.wind.uIntensityDirectional
+    const shedRate = wind.uIntensityDirectional
       .mul(petalUniforms.uWindShedRate)
       .add(petalUniforms.uCalmShedRate);
     const shedChance = isShedBand.mul(shedRate).mul(petalUniforms.uDelta);
@@ -129,14 +128,10 @@ export class Expedition33PetalsCompute {
     const isFlying = age.lessThan(getLifetime(instanceIndex));
 
     If(isFlying, () => {
-      const windDirection = vec3(
-        this.wind.uDirection.x,
-        0,
-        this.wind.uDirection.y,
-      );
+      const windDirection = vec3(wind.uDirection.x, 0, wind.uDirection.y);
       const windCatchSeed = getPetalSeed(instanceIndex, SEED_STREAMS.windCatch);
       const windSpeed = uniforms.uWindStrength
-        .add(this.wind.uIntensityDirectional)
+        .add(wind.uIntensityDirectional)
         .mul(petalUniforms.uWindSpeed)
         .mul(mix(0.7, 1.3, windCatchSeed));
       const fallSeed = getPetalSeed(instanceIndex, SEED_STREAMS.fall);
@@ -194,3 +189,4 @@ const getSwayPhase = Fn<
   return age.mul(frequency).add(offset);
 });
 import { GpuResources } from "../../../../engine/render/compute/GpuResources";
+import { wind } from "../../../Wind";

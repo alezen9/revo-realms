@@ -1,15 +1,12 @@
-import type { DebugPanel } from "../../../engine/debug/DebugPanel";
-
 import { getSwordGraveyardFolder } from "../swordGraveyardDebug";
 import { uniforms } from "./dragonSlayerSwordConfig";
 import type { ShadowCaster } from "../../../engine/render/shadows/casters/ShadowCasters";
 
 export const debugDragonSlayerSword = (
-  debugPanel: DebugPanel,
   shadowSettings: { depthBias: number },
   shadow: ShadowCaster,
 ) => {
-  const folder = getSwordGraveyardFolder(debugPanel).addFolder({
+  const folder = getSwordGraveyardFolder().addFolder({
     title: "Dragon Slayer",
     expanded: false,
   });

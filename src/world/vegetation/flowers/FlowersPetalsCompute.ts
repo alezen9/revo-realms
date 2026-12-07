@@ -1,4 +1,3 @@
-import type { Wind } from "../../Wind";
 import {
   Fn,
   If,
@@ -22,6 +21,7 @@ import type { Node } from "three/webgpu";
 
 import { gameTime } from "../../../engine/loop/gameTime";
 import { petalConfig, petalUniforms } from "./flowersPetalsConfig";
+import { wind } from "../../Wind";
 
 const {
   COUNT,
@@ -96,7 +96,7 @@ export class FlowersPetalsCompute {
   readonly computeInit;
   readonly computeUpdate;
 
-  constructor(private readonly wind: Wind) {
+  constructor() {
     this.data1.value.name = "flowersPetals.petals";
     this.data2.value.name = "flowersPetals.motions";
     const workgroup = [WORKGROUP_SIZE];
@@ -127,12 +127,12 @@ export class FlowersPetalsCompute {
       .mul(kickShare)
       .mul(petalUniforms.uPetalsPerFlower);
 
-    const downwind = playerOffset.xz.dot(this.wind.uDirection);
+    const downwind = playerOffset.xz.dot(wind.uDirection);
     const gustPhase = downwind
       .mul(GUST_WAVES_PER_METER)
       .sub(gameTime.mul(GUST_WAVE_SPEED));
     const gustWave = smoothstep(0.3, 0.9, sin(gustPhase).mul(0.5).add(0.5));
-    const gustRate = this.wind.uIntensityDirectional
+    const gustRate = wind.uIntensityDirectional
       .mul(petalUniforms.uGustShedRate)
       .add(CALM_SHED_RATE);
     const gustChance = gustWave.mul(gustRate).mul(petalUniforms.uDelta);
@@ -198,13 +198,9 @@ export class FlowersPetalsCompute {
     const isFlying = age.lessThan(getLifetime(instanceIndex));
 
     If(isFlying, () => {
-      const windDirection = vec3(
-        this.wind.uDirection.x,
-        0,
-        this.wind.uDirection.y,
-      );
+      const windDirection = vec3(wind.uDirection.x, 0, wind.uDirection.y);
       const windCatchSeed = getPetalSeed(instanceIndex, SEED_STREAMS.windCatch);
-      const windSpeed = this.wind.uIntensityDirectional
+      const windSpeed = wind.uIntensityDirectional
         .add(CALM_WIND)
         .mul(WIND_SPEED)
         .mul(mix(0.7, 1.3, windCatchSeed));

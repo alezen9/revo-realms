@@ -1,5 +1,3 @@
-import type { Assets } from "../../../../engine/assets/Assets";
-import type { Wind } from "../../../Wind";
 import {
   Fn,
   texture,
@@ -61,10 +59,7 @@ export class Expedition33FlagCompute {
   readonly computeInit;
   readonly computeUpdate;
 
-  constructor(
-    private readonly assets: Assets,
-    private readonly wind: Wind,
-  ) {
+  constructor() {
     const workgroup = [WORKGROUP_SIZE];
     this.computeInit = this.initParticles().compute(COUNT, workgroup);
     this.computeUpdate = this.simulateSteps().compute(
@@ -75,11 +70,7 @@ export class Expedition33FlagCompute {
 
   private initParticles = Fn(() => {
     const coordinates = getGridCoordinates(instanceIndex);
-    const windDirection = vec3(
-      this.wind.uDirection.x,
-      0,
-      this.wind.uDirection.y,
-    );
+    const windDirection = vec3(wind.uDirection.x, 0, wind.uDirection.y);
     const distanceFromStaff = coordinates.z.mul(uniforms.uFlagWidth);
     const restPosition = getStaffAnchor(coordinates.w).add(
       windDirection.mul(distanceFromStaff),
@@ -125,9 +116,9 @@ export class Expedition33FlagCompute {
       index,
       coordinates,
       displacement.div(STEP_SECONDS),
-      this.wind.uDirection,
-      this.wind.uIntensityDirectional,
-      texture(this.assets.resources.noise),
+      wind.uDirection,
+      wind.uIntensityDirectional,
+      texture(assets.resources.noise),
     );
     const acceleration = gravity.add(windAcceleration);
     const predicted = position
@@ -145,3 +136,5 @@ const getOwnedParticleIndex = Fn<[slot: Node<"uint">], Node<"uint">>(([slot]) =>
   invocationLocalIndex.add(slot.mul(WORKGROUP_SIZE)),
 );
 import { GpuResources } from "../../../../engine/render/compute/GpuResources";
+import { assets } from "../../../../engine/assets/Assets";
+import { wind } from "../../../Wind";

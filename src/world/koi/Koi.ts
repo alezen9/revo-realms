@@ -1,6 +1,3 @@
-import type { Stage } from "../../engine/render/Stage";
-import type { Assets } from "../../engine/assets/Assets";
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
 import { InstancedMesh, MathUtils, Object3D, Sphere, Vector3 } from "three";
 
 import { config } from "./koiConfig";
@@ -12,8 +9,9 @@ import {
   type KoiLake,
   type KoiLakeField,
 } from "./koiSteering";
-import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
+import { assets } from "../../engine/assets/Assets";
+import { stage } from "../../engine/render/Stage";
 
 const {
   FISH_COUNT,
@@ -40,7 +38,7 @@ export class Koi {
   private mesh: InstancedMesh;
   private material: KoiMaterial;
 
-  constructor(assets: Assets, stage: Stage, debugPanel: DebugPanel) {
+  constructor() {
     const { koiModel, koiLakeField } = assets.resources;
     const { geometry } = assets.getMesh("koi", koiModel);
     geometry.computeBoundingBox();
@@ -63,7 +61,6 @@ export class Koi {
     };
 
     const material = new KoiMaterial(
-      atmosphere,
       assets.resources.koiDiffuse,
       bounds.max.z,
       bodyLength,
@@ -127,7 +124,7 @@ export class Koi {
     this.lake = { fishes, field };
     this.layFishes();
 
-    const folder = debugKoi(debugPanel);
+    const folder = debugKoi();
     this.disposers.push(folder.dispose.bind(folder));
   }
 

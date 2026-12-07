@@ -1,4 +1,3 @@
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
 import type { Collider } from "@dimforge/rapier3d";
 
 import {
@@ -7,9 +6,9 @@ import {
   playerUniforms,
 } from "./playerConfig";
 import type { ShadowCaster } from "../../engine/render/shadows/casters/ShadowCasters";
+import { debugPanel } from "../../engine/debug/DebugPanel";
 
 export const debugPlayer = (
-  debugPanel: DebugPanel,
   collider: Collider,
   shadowSettings: { depthBias: number },
   shadow: ShadowCaster,

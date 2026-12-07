@@ -1,5 +1,3 @@
-import type { Assets } from "../../../../engine/assets/Assets";
-import type { Stage } from "../../../../engine/render/Stage";
 import {
   EPSILON,
   Fn,
@@ -49,6 +47,8 @@ import {
 import { computeGust } from "../../../environment/wind";
 import { computeAmbientPush, computeWindPush } from "./wind";
 import { selectClumpLod } from "./lod";
+import { assets } from "../../../../engine/assets/Assets";
+import { stage } from "../../../../engine/render/Stage";
 
 const {
   LOD_DRAW_PROFILES,
@@ -107,10 +107,7 @@ export class GrassCompute {
   private readonly terrainMasks;
   private readonly noise;
 
-  constructor(
-    private readonly assets: Assets,
-    private readonly stage: Stage,
-  ) {
+  constructor() {
     if (BLADE_COUNT > visibilityLayout.offsetMask + 1) {
       throw new Error("[Grass] blade capacity exceeds the packed draw offset");
     }
@@ -143,7 +140,7 @@ export class GrassCompute {
       rootXZ,
       this.terrainMasks,
       this.noise,
-      texture(this.assets.resources.heightfield.texture),
+      texture(assets.resources.heightfield.texture),
     );
   });
 
@@ -168,7 +165,7 @@ export class GrassCompute {
         computeClumpRoot(uniforms.uPlayerPosition.xz),
         this.terrainMasks,
         this.noise,
-        texture(this.assets.resources.heightfield.texture),
+        texture(assets.resources.heightfield.texture),
       );
       visibility.assign(uint(0));
       crush.assign(0);
@@ -199,7 +196,7 @@ export class GrassCompute {
     const isInFrustum = isEnvironmentSphereVisible(
       clumpPosition,
       boundsRadius,
-      this.stage.uMainCameraFrustumPlanes,
+      stage.uMainCameraFrustumPlanes,
     );
     const hasGrass = step(MIN_VISIBLE_SCALE, maxBladeScale);
 
@@ -217,13 +214,11 @@ export class GrassCompute {
     const densityKeep = computeDensityKeep(playerDistanceSquared)
       .mul(edgeDensity)
       .toVar();
-    const cameraOffset = clumpPosition
-      .sub(this.stage.uMainCameraPosition)
-      .toVar();
+    const cameraOffset = clumpPosition.sub(stage.uMainCameraPosition).toVar();
     const inverseCameraDistance = inverseSqrt(
       max(cameraOffset.dot(cameraOffset), EPSILON),
     );
-    const projectedHeightBase = this.stage.uMainCameraFy
+    const projectedHeightBase = stage.uMainCameraFy
       .mul(BLADE_HEIGHT)
       .mul(inverseCameraDistance)
       .toVar();

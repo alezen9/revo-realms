@@ -1,17 +1,11 @@
-import type { Atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { normalMap, texture, uv } from "three/tsl";
 import type { Texture } from "three";
 import { RevoStandardMaterial } from "../../../engine/render/materials/RevoStandardMaterial";
 import { uniforms } from "./yoruConfig";
 
 export class YoruMaterial extends RevoStandardMaterial {
-  constructor(
-    atmosphere: Atmosphere,
-    yoruDiffuse: Texture,
-    yoruNormal: Texture,
-    yoruARM: Texture,
-  ) {
-    super(atmosphere);
+  constructor(yoruDiffuse: Texture, yoruNormal: Texture, yoruARM: Texture) {
+    super();
     const diffuse = texture(yoruDiffuse, uv());
     this.colorNode = diffuse.rgb.mul(uniforms.uDiffuseScale);
     const normal = texture(yoruNormal, uv());

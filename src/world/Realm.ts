@@ -1,8 +1,3 @@
-import type { Wind } from "./Wind";
-import type { DebugPanel } from "../engine/debug/DebugPanel";
-import type { Physics } from "../engine/physics/Physics";
-import type { EventBus } from "../engine/events/EventBus";
-import type { PipelineWarmup } from "../engine/render/PipelineWarmup";
 import type { Vector3 } from "three";
 import { Terrain } from "./terrain/Terrain";
 import { GrassLighting } from "./vegetation/grass/material/shading";
@@ -24,21 +19,7 @@ import { Expedition33Flag } from "./landmarks/expedition33/Expedition33Flag";
 import { Campfire } from "./landmarks/campfire/Campfire";
 import { getAnchorPosition } from "./landmarks/placeAtAnchor";
 import type { Player } from "./player/Player";
-import type { Assets } from "../engine/assets/Assets";
-import type { Stage } from "../engine/render/Stage";
-import type { Landmarks } from "./Landmarks";
-import { atmosphere } from "../engine/render/atmosphere/Atmosphere";
-
-type RealmDependencies = {
-  assets: Assets;
-  wind: Wind;
-  stage: Stage;
-  debugPanel: DebugPanel;
-  physicsWorld: Physics;
-  eventBus: EventBus;
-  pipelineWarmup: PipelineWarmup;
-  landmarks: Landmarks;
-};
+import { landmarks } from "./Landmarks";
 
 export class Realm {
   private readonly terrain: Terrain;
@@ -53,75 +34,24 @@ export class Realm {
   private readonly flag: Expedition33Flag;
   private readonly landmarkProps: { dispose: VoidFunction }[];
 
-  constructor(
-    {
-      assets,
-      wind,
-      stage,
-      debugPanel,
-      physicsWorld,
-      eventBus,
-      pipelineWarmup,
-      landmarks,
-    }: RealmDependencies,
-    initialPosition: Vector3,
-  ) {
-    this.flowers = new Flowers({ assets, wind, stage, debugPanel });
-    this.butterflies = new Butterflies(assets, stage, debugPanel);
-    this.windParticles = new WindParticles({
-      assets,
-      wind,
-      stage,
-      debugPanel,
-      pipelineWarmup,
-    });
-    this.windStreaks = new WindStreaks({
-      assets,
-      wind,
-      stage,
-      debugPanel,
-      eventBus,
-      pipelineWarmup,
-    });
-    this.dragonBalls = new DragonBalls(assets, stage, debugPanel);
-    this.spruce = new SpruceTrees({
-      assets,
-      wind,
-      stage,
-      debugPanel,
-      physicsWorld,
-    });
+  constructor(initialPosition: Vector3) {
+    this.flowers = new Flowers();
+    this.butterflies = new Butterflies();
+    this.windParticles = new WindParticles();
+    this.windStreaks = new WindStreaks();
+    this.dragonBalls = new DragonBalls();
+    this.spruce = new SpruceTrees();
     this.spruce.colliders.update(initialPosition);
-    this.lake = new Lake({
-      assets,
-      stage,
-      debugPanel,
-      physicsWorld,
-      pipelineWarmup,
-      landmarks,
-    });
+    this.lake = new Lake();
 
-    const grassLighting = new GrassLighting(atmosphere);
-    this.terrain = new Terrain(
-      {
-        assets,
-        stage,
-        debugPanel,
-        physicsWorld,
-        atmosphere: atmosphere,
-      },
-      grassLighting,
-    );
-    this.grass = new Grass(
-      { assets, wind, stage, debugPanel },
-      initialPosition,
-      grassLighting,
-    );
-    new FootballPitch(landmarks);
-    const campfire = getAnchorPosition(assets, "campfire");
-    const ironReach = getAnchorPosition(assets, "dragon-slayer");
-    const statue = getAnchorPosition(assets, "goku-statue");
-    const flag = getAnchorPosition(assets, "expedition-33-flag");
+    const grassLighting = new GrassLighting();
+    this.terrain = new Terrain(grassLighting);
+    this.grass = new Grass(initialPosition, grassLighting);
+    new FootballPitch();
+    const campfire = getAnchorPosition("campfire");
+    const ironReach = getAnchorPosition("dragon-slayer");
+    const statue = getAnchorPosition("goku-statue");
+    const flag = getAnchorPosition("expedition-33-flag");
     landmarks.register({
       name: "Ember Nook",
       icon: "fire",
@@ -146,21 +76,14 @@ export class Realm {
       position: flag,
       arrivalRadius: 15,
     });
-
-    const landmarkDependencies = {
-      assets,
-      stage,
-      debugPanel,
-      physicsWorld,
-    };
-    this.flag = new Expedition33Flag({ ...landmarkDependencies, wind });
+    this.flag = new Expedition33Flag();
     this.landmarkProps = [
-      new Campfire(landmarkDependencies),
-      new LeviathanAxe(landmarkDependencies),
-      new DragonSlayerSword(landmarkDependencies),
-      new Yoru(landmarkDependencies),
-      new Zangetsu(landmarkDependencies),
-      new GokuStatue(landmarkDependencies),
+      new Campfire(),
+      new LeviathanAxe(),
+      new DragonSlayerSword(),
+      new Yoru(),
+      new Zangetsu(),
+      new GokuStatue(),
       this.flag,
     ];
   }

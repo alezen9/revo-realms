@@ -5,8 +5,8 @@ import {
   type Node,
 } from "three/webgpu";
 import { vec3 } from "three/tsl";
-import type { Atmosphere } from "../atmosphere/Atmosphere";
 import { createShadowOutputs } from "./shadowOutputs";
+import { atmosphere } from "../atmosphere/Atmosphere";
 
 type LightingBuilder = Parameters<LightingModel["start"]>[0];
 type DirectLight = Parameters<LightingModel["direct"]>[0] & {
@@ -19,16 +19,13 @@ type DirectLight = Parameters<LightingModel["direct"]>[0] & {
 class DirectSunPhongLightingModel extends PhongLightingModel {
   readonly directSun = vec3().toVar("directSun");
 
-  constructor(private readonly atmosphere: Atmosphere) {
+  constructor() {
     super(false);
   }
 
   direct(lightData: DirectLight, builder: LightingBuilder) {
     const { lightNode, reflectedLight } = lightData;
-    if (
-      !("light" in lightNode) ||
-      !this.atmosphere.isSunLight(lightNode.light)
-    ) {
+    if (!("light" in lightNode) || !atmosphere.isSunLight(lightNode.light)) {
       super.direct(lightData, builder);
       return;
     }
@@ -47,15 +44,12 @@ class DirectSunPhongLightingModel extends PhongLightingModel {
 export class RevoLambertMaterial extends MeshLambertNodeMaterial {
   readonly receiveShadow: boolean;
 
-  constructor(
-    private readonly atmosphere: Atmosphere,
-    {
-      receiveShadow = true,
-      ...parameters
-    }: NonNullable<ConstructorParameters<typeof MeshLambertNodeMaterial>[0]> & {
-      receiveShadow?: boolean;
-    } = {},
-  ) {
+  constructor({
+    receiveShadow = true,
+    ...parameters
+  }: NonNullable<ConstructorParameters<typeof MeshLambertNodeMaterial>[0]> & {
+    receiveShadow?: boolean;
+  } = {}) {
     super(parameters);
     this.receiveShadow = receiveShadow;
   }
@@ -65,7 +59,7 @@ export class RevoLambertMaterial extends MeshLambertNodeMaterial {
   declare emissiveNode: Node<"vec3"> | null;
 
   setupLightingModel() {
-    const lightingModel = new DirectSunPhongLightingModel(this.atmosphere);
+    const lightingModel = new DirectSunPhongLightingModel();
     let sunLight: Node<"vec3"> = lightingModel.directSun;
     if (this.extraDirectSunNode)
       sunLight = sunLight.add(this.extraDirectSunNode);

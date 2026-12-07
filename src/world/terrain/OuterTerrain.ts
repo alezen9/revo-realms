@@ -1,6 +1,3 @@
-import type { Assets } from "../../engine/assets/Assets";
-import type { Stage } from "../../engine/render/Stage";
-import type { Physics } from "../../engine/physics/Physics";
 import { Mesh, Vector3 } from "three/webgpu";
 import {
   CoefficientCombineRule,
@@ -11,6 +8,9 @@ import {
 import { realmConfig } from "../realmConfig";
 
 import type { TerrainMaterial } from "./TerrainMaterial";
+import { assets } from "../../engine/assets/Assets";
+import { stage } from "../../engine/render/Stage";
+import { physics } from "../../engine/physics/Physics";
 
 const {
   HALF_FLOOR_THICKNESS,
@@ -23,12 +23,7 @@ export class OuterTerrain {
   private outerTerrain: Mesh;
   private kintoun: RigidBody;
   private kintounPosition = new Vector3();
-  constructor(
-    private readonly assets: Assets,
-    stage: Stage,
-    private readonly physicsWorld: Physics,
-    terrainMaterial: TerrainMaterial,
-  ) {
+  constructor(terrainMaterial: TerrainMaterial) {
     this.outerTerrain = this.createOuterTerrainMesh();
     this.outerTerrain.material = terrainMaterial;
     this.kintoun = this.createKintoun();
@@ -36,9 +31,9 @@ export class OuterTerrain {
   }
 
   private createOuterTerrainMesh() {
-    const outerTerrain = this.assets.getMesh(
+    const outerTerrain = assets.getMesh(
       "terrain-outer",
-      this.assets.resources.terrainModel,
+      assets.resources.terrainModel,
     );
     outerTerrain.geometry.computeBoundingSphere();
     outerTerrain.geometry.computeBoundingBox();
@@ -51,7 +46,7 @@ export class OuterTerrain {
       -20,
       0,
     );
-    const rigidBody = this.physicsWorld.addBody(rigidBodyDesc);
+    const rigidBody = physics.addBody(rigidBodyDesc);
     const halfSize = 2;
     const colliderDesc = ColliderDesc.cuboid(
       halfSize,
@@ -61,7 +56,7 @@ export class OuterTerrain {
       .setFriction(1)
       .setFrictionCombineRule(CoefficientCombineRule.Max)
       .setRestitution(0.2);
-    this.physicsWorld.addCollider(colliderDesc, rigidBody);
+    physics.addCollider(colliderDesc, rigidBody);
     return rigidBody;
   }
 

@@ -1,8 +1,7 @@
-import type { Assets } from "../../engine/assets/Assets";
-
 import { realmConfig } from "../realmConfig";
+import { assets } from "../../engine/assets/Assets";
 
-export const isWaterAt = (assets: Assets, x: number, z: number) => {
+export const isWaterAt = (x: number, z: number) => {
   const { HALF_MAP_SIZE, MAP_SIZE } = realmConfig;
   const bits = assets.resources.waterMask;
   const resolution = Math.sqrt(bits.length * 8);

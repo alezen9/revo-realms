@@ -1,4 +1,3 @@
-import type { Assets } from "../../engine/assets/Assets";
 import { Matrix4, NoBlending } from "three";
 import {
   cameraFar,
@@ -36,10 +35,10 @@ import type { WaterRipples } from "./WaterRipples";
 import { MeshBasicNodeMaterial } from "three/webgpu";
 import { framePipeline } from "../../engine/render/FramePipeline";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
+import { assets } from "../../engine/assets/Assets";
 
 export class WaterMaterial extends MeshBasicNodeMaterial {
   constructor(
-    private readonly assets: Assets,
     surfaceMatrixWorld: Matrix4,
     private ripples: WaterRipples,
   ) {
@@ -74,9 +73,9 @@ export class WaterMaterial extends MeshBasicNodeMaterial {
     const speed = gameTime.mul(uniforms.uSpeed);
     const frequency = uniforms.uNoiseScrollDir.mul(speed);
     const nUV1 = uv().add(frequency).mul(uniforms.uUvScale.mul(1.37)).fract();
-    const tex1 = texture(this.assets.resources.normVeinWater, nUV1);
+    const tex1 = texture(assets.resources.normVeinWater, nUV1);
     const nUV2 = uv().sub(frequency).mul(uniforms.uUvScale.mul(0.73)).fract();
-    const tex2 = texture(this.assets.resources.normVeinWater, nUV2);
+    const tex2 = texture(assets.resources.normVeinWater, nUV2);
     // the blend normalizes its result and is homogeneous in both inputs
     const blendedTsn = blendRNM(tex1.rgb.mul(2).sub(1), tex2.rgb.mul(2).sub(1));
     const rippleSlope = this.ripples.sampleSlope(positionWorld.xz);

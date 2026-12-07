@@ -1,5 +1,3 @@
-import type { Assets } from "../../engine/assets/Assets";
-import type { Wind } from "../Wind";
 import {
   float,
   floor,
@@ -23,6 +21,8 @@ import {
   sampleTerrainHeight,
 } from "../environment/terrain";
 import { config, uniforms } from "./windParticlesConfig";
+import { assets } from "../../engine/assets/Assets";
+import { wind } from "../Wind";
 
 const {
   PARTICLE_COUNT,
@@ -47,10 +47,7 @@ export class WindParticlesCompute {
   readonly computeUpdate;
   private readonly maxTerrainHeight;
 
-  constructor(
-    private readonly assets: Assets,
-    private readonly wind: Wind,
-  ) {
+  constructor() {
     this.data1.value.name = "windParticles.particles";
     const maxTerrainHeight = Math.ceil(assets.resources.heightfield.maxHeight);
     this.maxTerrainHeight = float(maxTerrainHeight);
@@ -80,9 +77,9 @@ export class WindParticlesCompute {
     const mapUv = computeMapUvByPosition(worldPosition.xz);
     const terrainHeight = sampleTerrainHeight(
       worldPosition.xz,
-      texture(this.assets.resources.heightfield.texture),
+      texture(assets.resources.heightfield.texture),
     );
-    const grassMapValue = texture(this.assets.resources.terrainMasks, mapUv).g;
+    const grassMapValue = texture(assets.resources.terrainMasks, mapUv).g;
     const isSpawnValid = step(0.25, grassMapValue);
     const heightOffset = mix(0.25, uniforms.uHeight.mul(0.85), variation);
     const spawnHeight = terrainHeight.add(heightOffset).mul(isSpawnValid);
@@ -96,10 +93,7 @@ export class WindParticlesCompute {
     const particleIndex = float(instanceIndex);
     const seed = hash(particleIndex);
     const variation = hash(particleIndex.add(VARIATION_SEED_OFFSET));
-    const sideDirection = vec2(
-      this.wind.uDirection.y.negate(),
-      this.wind.uDirection.x,
-    );
+    const sideDirection = vec2(wind.uDirection.y.negate(), wind.uDirection.x);
     const age = data.w.add(uniforms.uDelta.mul(uniforms.uSpeed));
     const isAlive = step(0, age);
     const lifetime = mix(
@@ -121,20 +115,20 @@ export class WindParticlesCompute {
     const flowUv = worldPosition.xz
       .mul(0.018)
       .add(vec2(gameTime.mul(0.035), gameTime.mul(0.021)));
-    const flow = texture(this.assets.resources.noise, flowUv);
+    const flow = texture(assets.resources.noise, flowUv);
     const forwardVelocity = float(PARTICLE_SPEED)
       .mul(uniforms.uSpeed)
       .mul(mix(0.78, 1.42, seed))
       .mul(mix(0.78, 1.22, flow.b))
-      .mul(mix(0.6, 1.15, this.wind.uIntensityDirectional));
+      .mul(mix(0.6, 1.15, wind.uIntensityDirectional));
     const sideVelocity = flow.r
       .mul(2)
       .sub(1)
       .mul(mix(5, 13, variation))
       .mul(uniforms.uTurbulence)
       .mul(uniforms.uSpeed)
-      .mul(mix(0.4, 1, this.wind.uIntensityDirectional));
-    const travel = this.wind.uDirection
+      .mul(mix(0.4, 1, wind.uIntensityDirectional));
+    const travel = wind.uDirection
       .mul(forwardVelocity)
       .add(sideDirection.mul(sideVelocity))
       .mul(uniforms.uDelta)
@@ -151,7 +145,7 @@ export class WindParticlesCompute {
     const isSpawnValid = step(0.001, data.y);
     const verticalFlow = flow.g.mul(2).sub(1);
     const seedResponse = mix(0.35, 0.9, seed);
-    const windResponse = mix(0.45, 1.1, this.wind.uIntensityDirectional);
+    const windResponse = mix(0.45, 1.1, wind.uIntensityDirectional);
     const verticalVelocity = verticalFlow
       .mul(seedResponse)
       .mul(uniforms.uTurbulence)
@@ -180,7 +174,7 @@ export class WindParticlesCompute {
         .div(PARTICLES_PER_SIDE)
         .mul(FIELD_SIZE)
         .sub(FIELD_HALF_SIZE);
-      const spawnPosition = this.wind.uDirection
+      const spawnPosition = wind.uDirection
         .mul(spawnForward)
         .add(sideDirection.mul(spawnSide));
       const spawnWorldPosition = vec3(spawnPosition.x, 0, spawnPosition.y).add(
@@ -189,10 +183,10 @@ export class WindParticlesCompute {
       const spawnMapUv = computeMapUvByPosition(spawnWorldPosition.xz);
       const terrainHeight = sampleTerrainHeight(
         spawnWorldPosition.xz,
-        texture(this.assets.resources.heightfield.texture),
+        texture(assets.resources.heightfield.texture),
       );
       const spawnGrassMapValue = texture(
-        this.assets.resources.terrainMasks,
+        assets.resources.terrainMasks,
         spawnMapUv,
       ).g;
       const isSpawnValid = step(0.25, spawnGrassMapValue);

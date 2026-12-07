@@ -1,8 +1,7 @@
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
-
 import { rippleConfig, uniforms } from "./waterConfig";
+import { debugPanel } from "../../engine/debug/DebugPanel";
 
-export const debugWater = (debugPanel: DebugPanel) => {
+export const debugWater = () => {
   const folder = debugPanel.world.addFolder({
     title: "Water",
     expanded: false,

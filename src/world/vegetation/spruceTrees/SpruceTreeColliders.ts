@@ -1,6 +1,6 @@
 import { ColliderDesc, type Collider } from "@dimforge/rapier3d";
 import { Matrix4, Quaternion, Vector3 } from "three";
-import type { Physics } from "../../../engine/physics/Physics";
+import { physics } from "../../../engine/physics/Physics";
 
 const COLLIDER_TILE_METERS = 128;
 const COLLIDER_RETAIN_METERS = 32;
@@ -15,11 +15,7 @@ type ColliderTile = {
 export class SpruceTreeColliders {
   private readonly tiles = new Map<string, ColliderTile>();
 
-  constructor(
-    private readonly physics: Physics,
-    colliderMatrix: Matrix4,
-    matrices: Float32Array,
-  ) {
+  constructor(colliderMatrix: Matrix4, matrices: Float32Array) {
     const position = new Vector3();
     const quaternion = new Quaternion();
     const size = new Vector3();
@@ -67,14 +63,14 @@ export class SpruceTreeColliders {
       if (isActive && !isNear) this.remove(tile);
       if (isActive || !isNear) continue;
       for (const descriptor of descriptors) {
-        const collider = this.physics.addCollider(descriptor);
+        const collider = physics.addCollider(descriptor);
         colliders.push(collider);
       }
     }
   }
 
   private remove({ colliders }: ColliderTile) {
-    for (const collider of colliders) this.physics.removeCollider(collider);
+    for (const collider of colliders) physics.removeCollider(collider);
     colliders.length = 0;
   }
 

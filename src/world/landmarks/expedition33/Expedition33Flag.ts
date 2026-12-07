@@ -1,8 +1,3 @@
-import type { Assets } from "../../../engine/assets/Assets";
-import type { Wind } from "../../Wind";
-import type { Stage } from "../../../engine/render/Stage";
-import type { DebugPanel } from "../../../engine/debug/DebugPanel";
-import type { Physics } from "../../../engine/physics/Physics";
 import { Box3, Mesh, PlaneGeometry, Sphere, Vector3 } from "three";
 import { positionLocal } from "three/tsl";
 
@@ -17,10 +12,12 @@ import { createExpedition33FlagCollider } from "./expedition33FlagCollider";
 import { Expedition33FlagMaterial } from "./flag/Expedition33FlagMaterial";
 import { Expedition33Petals } from "./petals/Expedition33Petals";
 import { debugExpedition33Flag } from "./expedition33FlagDebug";
-import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { computeBuffers } from "../../../engine/render/compute/ComputeBuffers";
 import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
+import { assets } from "../../../engine/assets/Assets";
+import { stage } from "../../../engine/render/Stage";
+import { physics } from "../../../engine/physics/Physics";
 
 const {
   SEGMENTS_X,
@@ -30,14 +27,6 @@ const {
   MAX_CATCH_UP_SECONDS,
   STEP_SECONDS,
 } = config;
-
-type Expedition33FlagDependencies = {
-  assets: Assets;
-  wind: Wind;
-  stage: Stage;
-  debugPanel: DebugPanel;
-  physicsWorld: Physics;
-};
 
 export class Expedition33Flag {
   private readonly disposers: VoidFunction[] = [];
@@ -50,15 +39,9 @@ export class Expedition33Flag {
   private pendingSeconds = 0;
   private hasPendingStep = false;
 
-  constructor({
-    assets,
-    wind,
-    stage,
-    debugPanel,
-    physicsWorld,
-  }: Expedition33FlagDependencies) {
-    this.compute = new Expedition33FlagCompute(assets, wind);
-    const staffMaterial = new RevoStandardMaterial(atmosphere, {
+  constructor() {
+    this.compute = new Expedition33FlagCompute();
+    const staffMaterial = new RevoStandardMaterial({
       color: 0x8a8f98,
       metalness: 0.9,
       roughness: 0.35,
@@ -71,7 +54,7 @@ export class Expedition33Flag {
     const flag = assets.getMesh("expedition-33-flag", expedition33FlagModel);
     const staffBounds = getModelBounds(staff);
     const flagBounds = getModelBounds(flag);
-    placeAtAnchor(assets, "expedition-33-flag", [staff]);
+    placeAtAnchor("expedition-33-flag", [staff]);
     const anchorScale = staff.scale.x;
     const staffSize = staffBounds
       .getSize(new Vector3())
@@ -95,15 +78,12 @@ export class Expedition33Flag {
     const staffShadow = shadowCasters.add(staff);
     this.disposers.push(staffShadow.remove);
     const physicsCollider = createExpedition33FlagCollider(
-      physicsWorld,
       this.origin,
       staff.quaternion,
       staffAxis,
       staffSize,
     );
-    this.disposers.push(
-      physicsWorld.removeCollider.bind(physicsWorld, physicsCollider),
-    );
+    this.disposers.push(physics.removeCollider.bind(physics, physicsCollider));
 
     this.computeTask = new ComputeTask({
       label: "Expedition33",
@@ -112,11 +92,10 @@ export class Expedition33Flag {
       resources: this.compute.resources,
     });
     this.flagMaterial = new Expedition33FlagMaterial(
-      atmosphere,
       this.compute.data1,
       expedition33FlagDiffuse,
     );
-    this.createFlag(stage);
+    this.createFlag();
     this.disposers.push(
       computePass.add(this.computeTask, {
         phase: "simulation",
@@ -126,9 +105,9 @@ export class Expedition33Flag {
     this.disposers.push(
       computeBuffers.add("expedition-33-flag-positions", this.compute.data1),
     );
-    this.petals = new Expedition33Petals(wind, stage, this.origin);
+    this.petals = new Expedition33Petals(this.origin);
     this.disposers.push(this.petals.dispose.bind(this.petals));
-    const folder = debugExpedition33Flag(debugPanel);
+    const folder = debugExpedition33Flag();
     this.disposers.push(folder.dispose.bind(folder));
   }
 
@@ -137,7 +116,7 @@ export class Expedition33Flag {
     this.disposers.length = 0;
   }
 
-  private createFlag(stage: Stage) {
+  private createFlag() {
     const geometry = new PlaneGeometry(1, 1, SEGMENTS_X, SEGMENTS_Y);
     const attachTop = uniforms.uAttachTop.value;
     const reach = uniforms.uFlagWidth.value * TETHER_SLACK;

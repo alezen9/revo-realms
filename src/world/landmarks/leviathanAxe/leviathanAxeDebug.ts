@@ -1,10 +1,8 @@
-import type { DebugPanel } from "../../../engine/debug/DebugPanel";
-
 import { uniforms } from "./leviathanAxeConfig";
 import type { ShadowCaster } from "../../../engine/render/shadows/casters/ShadowCasters";
+import { debugPanel } from "../../../engine/debug/DebugPanel";
 
 export const debugLeviathanAxe = (
-  debugPanel: DebugPanel,
   shadowSettings: { depthBias: number },
   shadow: ShadowCaster,
 ) => {

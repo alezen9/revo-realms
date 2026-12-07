@@ -1,7 +1,4 @@
-import type { Assets } from "../../engine/assets/Assets";
-import type { Stage } from "../../engine/render/Stage";
 import type { BodyPose } from "../../engine/physics/BodyPoses";
-import type { Physics } from "../../engine/physics/Physics";
 import type { FrogSpots } from "../FrogSpots";
 import {
   ColliderDesc,
@@ -32,6 +29,9 @@ import {
   shadowCasters,
   type ShadowCaster,
 } from "../../engine/render/shadows/casters/ShadowCasters";
+import { assets } from "../../engine/assets/Assets";
+import { stage } from "../../engine/render/Stage";
+import { physics } from "../../engine/physics/Physics";
 
 const {
   JUMP_CLIP,
@@ -47,13 +47,6 @@ const {
 type FrogTraits = (typeof config)["BIG_FROG"];
 
 type FrogState = "hidden" | "sitting" | "leaping";
-
-type FrogDependencies = {
-  assets: Assets;
-  stage: Stage;
-  physicsWorld: Physics;
-  frogSpots: FrogSpots;
-};
 
 export class Frog {
   readonly root = new Group();
@@ -78,19 +71,15 @@ export class Frog {
   private kick = new Vector3();
   private downwardRay = new Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
 
-  private readonly assets: Assets;
-  private readonly physicsWorld: Physics;
   private readonly frogSpots: FrogSpots;
 
   constructor(
-    { assets, stage, physicsWorld, frogSpots }: FrogDependencies,
+    frogSpots: FrogSpots,
     { size, maxLeap }: FrogTraits,
     material: FrogMaterial,
     shadowGeometry: SphereGeometry,
     water: Water,
   ) {
-    this.assets = assets;
-    this.physicsWorld = physicsWorld;
     this.frogSpots = frogSpots;
 
     this.size = size;
@@ -123,7 +112,7 @@ export class Frog {
     this.shadowCaster = shadowCasters.add(shadow, { isDynamic: true });
 
     this.body = this.createBody();
-    this.pose = physicsWorld.bindPose(this.body);
+    this.pose = physics.bindPose(this.body);
     this.mixer = new AnimationMixer(model);
     this.idle = this.mixer.clipAction(idleClip);
     this.jump = this.mixer.clipAction(jumpClip).setLoop(LoopOnce, 1);
@@ -170,7 +159,7 @@ export class Frog {
     landing.subVectors(position, playerPosition).setY(0).normalize();
     landing.multiplyScalar(this.maxLeap).add(position);
     const { x, z } = landing;
-    const isOverWater = isWaterAt(this.assets, x, z);
+    const isOverWater = isWaterAt(x, z);
     const diveHeight = this.surfaceHeight - DIVE_DEPTH;
     landing.y = isOverWater ? diveHeight : this.findGroundHeight(x, z);
     this.startLeap(null);
@@ -204,12 +193,12 @@ export class Frog {
   private createBody() {
     const { size } = this;
     const bodyDesc = RigidBodyDesc.kinematicPositionBased().setEnabled(false);
-    const body = this.physicsWorld.addBody(bodyDesc);
+    const body = physics.addBody(bodyDesc);
     const collisionGroups = getCollisionGroups("frog");
     const colliderDesc = ColliderDesc.ball(COLLIDER_RADIUS * size)
       .setTranslation(0, COLLIDER_HEIGHT * size, 0)
       .setCollisionGroups(collisionGroups);
-    this.physicsWorld.addCollider(colliderDesc, body);
+    physics.addCollider(colliderDesc, body);
     return body;
   }
 
@@ -237,11 +226,9 @@ export class Frog {
     origin.x = position.x;
     origin.y = position.y + KICK_RAY_REACH;
     origin.z = position.z;
-    const hit = this.physicsWorld.raycast(
-      this.downwardRay,
-      KICK_RAY_REACH * 2,
-      { flags: QueryFilterFlags.ONLY_DYNAMIC },
-    );
+    const hit = physics.raycast(this.downwardRay, KICK_RAY_REACH * 2, {
+      flags: QueryFilterFlags.ONLY_DYNAMIC,
+    });
     const body = hit?.collider.parent();
     if (!body) return;
     const kickImpulse = KICK_SPEED * body.mass();
@@ -288,13 +275,13 @@ export class Frog {
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.mixer.getRoot());
     this.root.removeFromParent();
-    this.physicsWorld.removeBody(this.body);
+    physics.removeBody(this.body);
   }
 
   private vanish() {
     const { root, landing, jump, body } = this;
     const { x, z } = landing;
-    const isDive = isWaterAt(this.assets, x, z);
+    const isDive = isWaterAt(x, z);
     if (isDive) this.ripples.splash(landing);
     this.state = "hidden";
     root.scale.setScalar(0);
@@ -307,11 +294,9 @@ export class Frog {
     origin.x = x;
     origin.y = GROUND_RAY_HEIGHT;
     origin.z = z;
-    const hit = this.physicsWorld.raycast(
-      this.downwardRay,
-      GROUND_RAY_HEIGHT * 2,
-      { flags: QueryFilterFlags.ONLY_FIXED },
-    );
+    const hit = physics.raycast(this.downwardRay, GROUND_RAY_HEIGHT * 2, {
+      flags: QueryFilterFlags.ONLY_FIXED,
+    });
     if (!hit) throw new Error(`Frog escape found no ground at ${x}, ${z}`);
     return GROUND_RAY_HEIGHT - hit.timeOfImpact;
   }

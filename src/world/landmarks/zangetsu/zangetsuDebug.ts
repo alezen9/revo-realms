@@ -1,15 +1,12 @@
-import type { DebugPanel } from "../../../engine/debug/DebugPanel";
-
 import { getSwordGraveyardFolder } from "../swordGraveyardDebug";
 import { uniforms } from "./zangetsuConfig";
 import type { ShadowCaster } from "../../../engine/render/shadows/casters/ShadowCasters";
 
 export const debugZangetsu = (
-  debugPanel: DebugPanel,
   shadowSettings: { depthBias: number },
   shadow: ShadowCaster,
 ) => {
-  const folder = getSwordGraveyardFolder(debugPanel).addFolder({
+  const folder = getSwordGraveyardFolder().addFolder({
     title: "Zangetsu",
     expanded: false,
   });

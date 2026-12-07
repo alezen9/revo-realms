@@ -1,12 +1,10 @@
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
-
 import { uniforms } from "./lakeRocksConfig";
 import type { ShadowCaster } from "../../engine/render/shadows/casters/ShadowCasters";
+import { debugPanel } from "../../engine/debug/DebugPanel";
 
 type ShadowSettings = { depthBias: number };
 
 export const debugLakeRocks = (
-  debugPanel: DebugPanel,
   shadows: ShadowCaster[],
   shadowSettings: ShadowSettings,
 ) => {

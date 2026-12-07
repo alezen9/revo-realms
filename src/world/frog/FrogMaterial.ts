@@ -1,4 +1,3 @@
-import type { Atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { DoubleSide, type Texture } from "three";
 import { normalMap, texture, uv } from "three/tsl";
 
@@ -6,12 +5,8 @@ import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandard
 import { uniforms } from "./frogsConfig";
 
 export class FrogMaterial extends RevoStandardMaterial {
-  constructor(
-    atmosphere: Atmosphere,
-    frogDiffuse: Texture,
-    frogNormal: Texture,
-  ) {
-    super(atmosphere);
+  constructor(frogDiffuse: Texture, frogNormal: Texture) {
+    super();
     const frogUv = uv();
     const diffuse = texture(frogDiffuse, frogUv).rgb;
     const normal = texture(frogNormal, frogUv);

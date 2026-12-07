@@ -1,12 +1,9 @@
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
 import type { RigidBody } from "@dimforge/rapier3d";
 
 import { motion, uniforms } from "./waterLiliesConfig";
+import { debugPanel } from "../../engine/debug/DebugPanel";
 
-export const debugWaterLilies = (
-  debugPanel: DebugPanel,
-  bodies: RigidBody[],
-) => {
+export const debugWaterLilies = (bodies: RigidBody[]) => {
   const folder = debugPanel.world.addFolder({
     title: "Water lilies",
     expanded: false,

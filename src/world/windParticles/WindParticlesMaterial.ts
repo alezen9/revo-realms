@@ -1,14 +1,14 @@
-import type { Wind } from "../Wind";
 import { float, hash, instanceIndex, mix, smoothstep, step } from "three/tsl";
 
 import { config, uniforms } from "./windParticlesConfig";
 import type { WindParticlesCompute } from "./WindParticlesCompute";
 import { SpriteNodeMaterial } from "three/webgpu";
+import { wind } from "../Wind";
 
 const { VARIATION_SEED_OFFSET, PARTICLE_LIFETIME } = config;
 
 export class WindParticlesMaterial extends SpriteNodeMaterial {
-  constructor(wind: Wind, particlesCompute: WindParticlesCompute) {
+  constructor(particlesCompute: WindParticlesCompute) {
     super();
 
     this.transparent = false;

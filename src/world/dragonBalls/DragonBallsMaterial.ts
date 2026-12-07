@@ -1,7 +1,4 @@
-import {
-  type Atmosphere,
-  atmosphere,
-} from "../../engine/render/atmosphere/Atmosphere";
+import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import {
   Fn,
   attribute,
@@ -27,7 +24,7 @@ const { BALL_COUNT, SHARD_MAX_DELAY, SHARD_SPREAD, STAR_STAGGER } = config;
 
 export class DragonBallsMaterial extends RevoLambertMaterial {
   constructor() {
-    super(atmosphere);
+    super();
     const outward = normalWorld;
     const viewRay = positionWorld.sub(cameraPosition).normalize();
     const facing = outward.dot(viewRay).abs();
@@ -56,8 +53,8 @@ export class DragonBallsMaterial extends RevoLambertMaterial {
 }
 
 export class DragonBallStarsMaterial extends RevoLambertMaterial {
-  constructor(atmosphere: Atmosphere) {
-    super(atmosphere);
+  constructor() {
+    super();
     this.colorNode = uniforms.uStarColor.mul(uniforms.uStarDiffuseScale);
   }
 }
@@ -93,8 +90,8 @@ export class DragonBallShardsMaterial extends DragonBallsMaterial {
 }
 
 export class DragonBallFlyingStarsMaterial extends DragonBallStarsMaterial {
-  constructor(atmosphere: Atmosphere) {
-    super(atmosphere);
+  constructor() {
+    super();
     const { uFlightStart, uFlightEnd, uFlightHeight, uFlightProgress } =
       uniforms;
     const starDelay = float(instanceIndex).mul(STAR_STAGGER);

@@ -1,4 +1,3 @@
-import type { Assets } from "../../engine/assets/Assets";
 import { type Box3, HalfFloatType, Vector2, Vector3 } from "three";
 import {
   float,
@@ -23,6 +22,7 @@ import {
 import { realmConfig } from "../realmConfig";
 import { rippleConfig, uniforms } from "./waterConfig";
 import { renderDevice } from "../../engine/render/RenderDevice";
+import { assets } from "../../engine/assets/Assets";
 
 const STEP_SECONDS = 1 / 60;
 const MAX_STEPS_PER_FRAME = 4;
@@ -35,7 +35,7 @@ const isWet = (bits: Uint8Array, size: number, x: number, z: number) => {
   return (bits[index >> 3] & (1 << (index & 7))) !== 0;
 };
 
-const createLakeGrid = (assets: Assets, { min, max }: Box3) => {
+const createLakeGrid = ({ min, max }: Box3) => {
   const { MAP_SIZE, HALF_MAP_SIZE } = realmConfig;
   const bits = assets.resources.waterMask;
   const size = Math.sqrt(bits.length * 8);
@@ -114,8 +114,8 @@ export class WaterRipples {
   private pendingSplashStrength = 0;
   private readIndex = 0;
 
-  constructor(assets: Assets, lakeBounds: Box3) {
-    const grid = createLakeGrid(assets, lakeBounds);
+  constructor(lakeBounds: Box3) {
+    const grid = createLakeGrid(lakeBounds);
     this.grid = grid;
     const first = createHeightTexture(grid.width, grid.height);
     const second = createHeightTexture(grid.width, grid.height);

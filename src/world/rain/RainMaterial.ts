@@ -1,4 +1,3 @@
-import type { Assets } from "../../engine/assets/Assets";
 import { DoubleSide, Vector2 } from "three";
 import { NodeMaterial, type TextureNode } from "three/webgpu";
 import {
@@ -31,6 +30,7 @@ import {
   sampleTerrainHeight,
 } from "../environment/terrain";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
+import { assets } from "../../engine/assets/Assets";
 
 const FIELD_RADIUS = 24;
 const FALL_HEIGHT = 18;
@@ -46,7 +46,6 @@ export class RainMaterial extends NodeMaterial {
   private water = varyingProperty("float");
 
   constructor(
-    private readonly assets: Assets,
     private uniforms: ReturnType<typeof createRainUniforms>,
     private sceneDepth: TextureNode,
     private waterCoverage: TextureNode,
@@ -85,9 +84,9 @@ export class RainMaterial extends NodeMaterial {
     const mapUv = computeMapUvByPosition(landingXZ);
     const groundHeight = sampleTerrainHeight(
       landingXZ,
-      texture(this.assets.resources.heightfield.texture),
+      texture(assets.resources.heightfield.texture),
     ).toVar();
-    const waterMask = texture(this.assets.resources.terrainMasks, mapUv).level(
+    const waterMask = texture(assets.resources.terrainMasks, mapUv).level(
       float(0),
     ).b;
     const isWater = waterMask

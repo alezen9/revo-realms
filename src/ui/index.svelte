@@ -7,30 +7,17 @@
 	import WindIcon from "./components/WindIcon.svelte"
 	import RadialMenu from "./components/RadialMenu.svelte"
 	import WipBadge from "./components/WipBadge.svelte"
-	import type { EventBus } from "../engine/events/EventBus"
-	import type { GameClock } from "../engine/loop/GameClock"
-	import type { Landmarks } from "../world/Landmarks"
-	import type { Wind } from "../world/Wind"
-
-	type Props = {
-		eventBus: EventBus
-		gameClock: GameClock
-		landmarks: Landmarks
-		wind: Wind
-	}
-
-	const { eventBus, gameClock, landmarks, wind }: Props = $props()
 </script>
 
 <div class="ui-root">
-	<Toggles {gameClock} />
-	<MonitoringPanel {eventBus} />
+	<Toggles />
+	<MonitoringPanel />
 	<WipBadge />
-	<Compass {eventBus} />
+	<Compass />
 	<KeyboardHints />
-	<LoadingScreen {eventBus} />
-	<WindIcon {eventBus} />
-	<RadialMenu {eventBus} {gameClock} {landmarks} {wind} />
+	<LoadingScreen />
+	<WindIcon />
+	<RadialMenu />
 </div>
 
 <style>

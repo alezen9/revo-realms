@@ -1,9 +1,3 @@
-import type { Assets } from "../../engine/assets/Assets";
-import type { Wind } from "../Wind";
-import type { Stage } from "../../engine/render/Stage";
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
-import type { EventBus } from "../../engine/events/EventBus";
-import type { PipelineWarmup } from "../../engine/render/PipelineWarmup";
 import { InstancedMesh, PlaneGeometry, type Vector3 } from "three/webgpu";
 import { ComputeTask } from "../../engine/render/compute/ComputeTask";
 
@@ -12,17 +6,12 @@ import { WindStreaksCompute } from "./WindStreaksCompute";
 import { debugWindStreaks } from "./windStreaksDebug";
 import { WindStreaksMaterial } from "./WindStreaksMaterial";
 import { computePass } from "../../engine/render/compute/ComputePass";
+import { stage } from "../../engine/render/Stage";
+import { wind } from "../Wind";
+import { eventBus } from "../../engine/events/EventBus";
+import { pipelineWarmup } from "../../engine/render/PipelineWarmup";
 
 const { SEGMENT_COUNT, STREAK_COUNT, MAX_UPDATE_DELTA } = config;
-
-type WindStreaksDependencies = {
-  assets: Assets;
-  wind: Wind;
-  stage: Stage;
-  debugPanel: DebugPanel;
-  eventBus: EventBus;
-  pipelineWarmup: PipelineWarmup;
-};
 
 export class WindStreaks {
   private streaksCompute;
@@ -32,22 +21,10 @@ export class WindStreaks {
   private elapsedSinceUpdate = 0;
   private isResetPending = false;
   private isDispatchPending = false;
-  private readonly wind: Wind;
-  private readonly pipelineWarmup: PipelineWarmup;
 
-  constructor({
-    assets,
-    wind,
-    stage,
-    debugPanel,
-    eventBus,
-    pipelineWarmup,
-  }: WindStreaksDependencies) {
-    this.wind = wind;
-    this.pipelineWarmup = pipelineWarmup;
-
-    this.streaksCompute = new WindStreaksCompute(assets, wind);
-    this.material = new WindStreaksMaterial(wind, this.streaksCompute);
+  constructor() {
+    this.streaksCompute = new WindStreaksCompute();
+    this.material = new WindStreaksMaterial(this.streaksCompute);
 
     this.computeTask = new ComputeTask({
       label: "WindStreaks",
@@ -63,7 +40,7 @@ export class WindStreaks {
     });
     this.registerPrewarmTask();
     eventBus.on("game-wind-start", this.onWindStart);
-    debugWindStreaks(debugPanel);
+    debugWindStreaks();
   }
 
   private createMesh() {
@@ -78,7 +55,7 @@ export class WindStreaks {
   }
 
   private registerPrewarmTask() {
-    this.pipelineWarmup.registerTask({
+    pipelineWarmup.registerTask({
       prepare: async () => {
         this.mesh.visible = true;
         await this.computeTask.init();
@@ -98,7 +75,7 @@ export class WindStreaks {
   update(delta: number, playerPosition: Vector3) {
     uniforms.uPlayerPosition.value.copy(playerPosition);
 
-    const isWindActive = this.wind.uIntensityDirectional.value > 0;
+    const isWindActive = wind.uIntensityDirectional.value > 0;
     this.mesh.visible = isWindActive;
     if (!isWindActive && !this.isResetPending) {
       this.elapsedSinceUpdate = 0;

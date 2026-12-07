@@ -1,8 +1,4 @@
-import type { Stage } from "../../engine/render/Stage";
-import type { Assets } from "../../engine/assets/Assets";
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
 import type { BodyPose } from "../../engine/physics/BodyPoses";
-import type { Physics } from "../../engine/physics/Physics";
 import type { FrogSpots } from "../FrogSpots";
 import {
   ColliderDesc,
@@ -29,8 +25,10 @@ import {
   WaterLilyPadsMaterial,
 } from "./WaterLilyPadsMaterial";
 import { WaterLilyStemsMaterial } from "./WaterLilyStemsMaterial";
-import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
+import { assets } from "../../engine/assets/Assets";
+import { stage } from "../../engine/render/Stage";
+import { physics } from "../../engine/physics/Physics";
 
 const {
   FROG_SPOT_Z,
@@ -58,14 +56,6 @@ type Lily = {
   frogSpotOffset: Vector3;
 };
 
-type WaterLiliesDependencies = {
-  assets: Assets;
-  stage: Stage;
-  debugPanel: DebugPanel;
-  physicsWorld: Physics;
-  frogSpots: FrogSpots;
-};
-
 export class WaterLilies {
   private readonly disposers: VoidFunction[] = [];
 
@@ -88,22 +78,9 @@ export class WaterLilies {
   private renderRotation = new Quaternion();
   private hasMovedLastStep = false;
 
-  private readonly assets: Assets;
-  private readonly physicsWorld: Physics;
   private readonly frogSpots: FrogSpots;
 
-  constructor(
-    {
-      assets,
-      stage,
-      debugPanel,
-      physicsWorld,
-      frogSpots,
-    }: WaterLiliesDependencies,
-    ripples: WaterRipples,
-  ) {
-    this.assets = assets;
-    this.physicsWorld = physicsWorld;
+  constructor(frogSpots: FrogSpots, ripples: WaterRipples) {
     this.frogSpots = frogSpots;
 
     const markers = assets.getObject(
@@ -119,8 +96,8 @@ export class WaterLilies {
       const { x: size } = scale;
       const colliderRadius = size * COLLIDER_RADIUS;
       const body = this.createLilyBody(position, rotation, colliderRadius);
-      this.disposers.push(physicsWorld.removeBody.bind(physicsWorld, body));
-      const pose = physicsWorld.bindPose(body);
+      this.disposers.push(physics.removeBody.bind(physics, body));
+      const pose = physics.bindPose(body);
       const frogSpotId = frogSpots.register(position);
       const frogSpotOffset = new Vector3(0, 0, FROG_SPOT_Z * size);
       const instanceId = this.lilies.length;
@@ -142,12 +119,11 @@ export class WaterLilies {
     const rippleHeight = ripples.sampleHeight(positionLocal.xz);
     const lilyPosition = getLilyPosition(positionLocal, rippleHeight);
     const padMaterial = new WaterLilyPadsMaterial(
-      atmosphere,
       assets.resources.waterLilyDiffuse,
       assets.resources.waterLilyNormal,
       lilyPosition,
     );
-    const stemMaterial = new WaterLilyStemsMaterial(atmosphere, lilyPosition);
+    const stemMaterial = new WaterLilyStemsMaterial(lilyPosition);
     this.pads = this.createLilyMesh("lily-pad", padMaterial);
     this.stems = this.createLilyMesh("lily-stem", stemMaterial);
     this.updateLilyMatrices(1);
@@ -173,7 +149,7 @@ export class WaterLilies {
     this.updateFrogSpots();
 
     const bodies = this.lilies.map(({ body }) => body);
-    const folder = debugWaterLilies(debugPanel, bodies);
+    const folder = debugWaterLilies(bodies);
     this.disposers.push(folder.dispose.bind(folder));
   }
 
@@ -198,7 +174,7 @@ export class WaterLilies {
       .setAngularDamping(motion.spinDrag)
       .setCanSleep(false)
       .setSleeping(true);
-    const body = this.physicsWorld.addBody(bodyDesc);
+    const body = physics.addBody(bodyDesc);
     const collisionGroups = getCollisionGroups("lily");
     const colliderDesc = ColliderDesc.cylinder(
       COLLIDER_HALF_THICKNESS,
@@ -206,15 +182,12 @@ export class WaterLilies {
     )
       .setFriction(COLLIDER_FRICTION)
       .setCollisionGroups(collisionGroups);
-    this.physicsWorld.addCollider(colliderDesc, body);
+    physics.addCollider(colliderDesc, body);
     return body;
   }
 
   private createLilyMesh(name: string, material: Material) {
-    const { geometry } = this.assets.getMesh(
-      name,
-      this.assets.resources.waterLilyModel,
-    );
+    const { geometry } = assets.getMesh(name, assets.resources.waterLilyModel);
     const mesh = new InstancedMesh(geometry, material, this.lilies.length);
     mesh.name = name;
     mesh.frustumCulled = false;

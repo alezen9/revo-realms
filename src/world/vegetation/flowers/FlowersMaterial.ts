@@ -1,5 +1,3 @@
-import type { Assets } from "../../../engine/assets/Assets";
-import type { Wind } from "../../Wind";
 import {
   float,
   Fn,
@@ -28,9 +26,11 @@ import {
   getYOffset,
 } from "./FlowersCompute";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
+import { assets } from "../../../engine/assets/Assets";
+import { wind } from "../../Wind";
 
 export class FlowersMaterial extends MeshBasicNodeMaterial {
-  constructor(assets: Assets, wind: Wind, flowersCompute: FlowersCompute) {
+  constructor(flowersCompute: FlowersCompute) {
     super();
     this.stencilWrite = false;
     this.forceSinglePass = true;

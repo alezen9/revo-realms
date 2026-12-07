@@ -1,5 +1,3 @@
-import type { Wind } from "../../../Wind";
-import type { Stage } from "../../../../engine/render/Stage";
 import { InstancedMesh, PlaneGeometry, Sphere, type Vector3 } from "three";
 
 import { petalConfig, petalUniforms } from "./expedition33PetalsConfig";
@@ -7,6 +5,7 @@ import { Expedition33PetalsCompute } from "./Expedition33PetalsCompute";
 import { Expedition33PetalsMaterial } from "./Expedition33PetalsMaterial";
 import { computePass } from "../../../../engine/render/compute/ComputePass";
 import { ComputeTask } from "../../../../engine/render/compute/ComputeTask";
+import { stage } from "../../../../engine/render/Stage";
 
 const { REACH, COUNT, MAX_LIFE_SECONDS } = petalConfig;
 const SHED_SEED_STEP = 0x9e3779b1;
@@ -18,8 +17,8 @@ export class Expedition33Petals {
   private hasPendingUpdate = false;
   private remainingLifeSeconds = 0;
 
-  constructor(wind: Wind, stage: Stage, origin: Vector3) {
-    this.compute = new Expedition33PetalsCompute(wind);
+  constructor(origin: Vector3) {
+    this.compute = new Expedition33PetalsCompute();
     const material = new Expedition33PetalsMaterial(this.compute);
     petalUniforms.uFlagOrigin.value.copy(origin);
     const computeTask = new ComputeTask({

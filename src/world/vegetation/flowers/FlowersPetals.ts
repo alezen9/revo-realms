@@ -1,5 +1,3 @@
-import type { Wind } from "../../Wind";
-import type { Stage } from "../../../engine/render/Stage";
 import { InstancedMesh, PlaneGeometry, Vector3 } from "three";
 
 import { petalConfig, petalUniforms } from "./flowersPetalsConfig";
@@ -7,6 +5,7 @@ import { FlowersPetalsCompute } from "./FlowersPetalsCompute";
 import { FlowersPetalsMaterial } from "./FlowersPetalsMaterial";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
+import { stage } from "../../../engine/render/Stage";
 
 const { COUNT, MAX_STEP_DISTANCE } = petalConfig;
 const SHED_SEED_STEP = 0x9e3779b1;
@@ -19,8 +18,8 @@ export class FlowersPetals {
   private previousPlayerPosition = new Vector3();
   private hasPreviousPosition = false;
 
-  constructor(wind: Wind, stage: Stage) {
-    this.compute = new FlowersPetalsCompute(wind);
+  constructor() {
+    this.compute = new FlowersPetalsCompute();
     this.material = new FlowersPetalsMaterial(this.compute);
 
     const computeTask = new ComputeTask({

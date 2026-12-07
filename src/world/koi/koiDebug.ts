@@ -1,8 +1,7 @@
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
-
 import { uniforms } from "./koiConfig";
+import { debugPanel } from "../../engine/debug/DebugPanel";
 
-export const debugKoi = (debugPanel: DebugPanel) => {
+export const debugKoi = () => {
   const folder = debugPanel.world.addFolder({
     title: "Koi",
     expanded: false,

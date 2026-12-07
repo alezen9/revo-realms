@@ -1,11 +1,8 @@
-import type { Physics } from "../../../engine/physics/Physics";
 import { ColliderDesc } from "@dimforge/rapier3d";
 import { Vector3, type Mesh } from "three";
+import { physics } from "../../../engine/physics/Physics";
 
-export const createDragonSlayerSwordCollider = (
-  physicsWorld: Physics,
-  sword: Mesh,
-) => {
+export const createDragonSlayerSwordCollider = (sword: Mesh) => {
   sword.geometry.computeBoundingBox();
   const bounds = sword.geometry.boundingBox;
   if (!bounds) throw new Error("Dragon Slayer has no bounding box");
@@ -25,6 +22,6 @@ export const createDragonSlayerSwordCollider = (
     .setTranslation(...colliderCenter.toArray())
     .setRotation(sword.quaternion)
     .setRestitution(0.4);
-  const collider = physicsWorld.addCollider(colliderDesc);
+  const collider = physics.addCollider(colliderDesc);
   return collider;
 };

@@ -1,13 +1,11 @@
 <script lang="ts">
 	import { onMount } from "svelte"
 	import { fade } from "svelte/transition"
-	import type { EventBus } from "../../engine/events/EventBus"
+	import { eventBus } from "../../engine/events/EventBus"
 	import type {
 		MonitoringSnapshot,
 		ResourceEntry,
 	} from "../../engine/debug/monitoring/monitoringTypes"
-
-	const { eventBus }: { eventBus: EventBus } = $props()
 
 	const REVEAL = { duration: 220 }
 	const SLOWEST_PASS_COUNT = 3

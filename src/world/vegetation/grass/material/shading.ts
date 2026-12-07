@@ -11,8 +11,8 @@ import {
   vec4,
 } from "three/tsl";
 import type { ArrayNode, Node } from "three/webgpu";
-import type { Atmosphere } from "../../../../engine/render/atmosphere/Atmosphere";
 import { uniforms } from "../grassConfig";
+import { atmosphere } from "../../../../engine/render/atmosphere/Atmosphere";
 
 type GrassNormalInput = {
   clumpRadial: Node<"vec2">;
@@ -117,17 +117,13 @@ export const getGrassDiffuseSunResponse = Fn<
 );
 
 export class GrassLighting {
-  constructor(private readonly atmosphere: Atmosphere) {}
-
   readonly lightAngles = Fn<GrassLightInput, Node<"vec4">>((input) => {
     const { normal, viewDirection, viewDirectionXZ, signedNdotL } = input;
     const skyFacing = normal.y.mul(0.5).add(0.5);
     const viewFacing = normal.dot(viewDirection).abs().clamp();
     const grazing = float(1).sub(viewFacing);
     const backlight = saturate(signedNdotL.negate());
-    const viewSunDot = viewDirectionXZ.dot(
-      this.atmosphere.sunDirectionXZ.negate(),
-    );
+    const viewSunDot = viewDirectionXZ.dot(atmosphere.sunDirectionXZ.negate());
     const viewSunAlignment = viewSunDot.mul(0.5).add(0.5).clamp();
 
     return vec4(skyFacing, grazing, backlight, viewSunAlignment);
@@ -157,7 +153,6 @@ export class GrassLighting {
       .mul(sheenAlignment)
       .mul(uniforms.uHighlightStrength)
       .mul(detailStrength);
-    const { atmosphere } = this;
     const { sunRadiance, sunColor, sunIntensity } = atmosphere;
     const sheen = sunRadiance.mul(sheenStrength);
 
@@ -203,7 +198,7 @@ export class GrassLighting {
         widthCoordinate: float(widthCoordinate),
         viewSide,
       });
-      const signedNdotL = grassNormal.dot(this.atmosphere.uSunDirection);
+      const signedNdotL = grassNormal.dot(atmosphere.uSunDirection);
       const angles = this.lightAngles({
         normal: grassNormal,
         viewDirection,
@@ -217,7 +212,7 @@ export class GrassLighting {
     }
     const sampleWeight = 1 / GROUND_WIDTH_SAMPLES.length;
 
-    const { uSunDirection } = this.atmosphere;
+    const { uSunDirection } = atmosphere;
     const detailSunFacing = normal.dot(uSunDirection).max(0);
     const surfaceSunFacing = geometryNormal.dot(uSunDirection).max(0.05);
     const sunRelief = detailSunFacing.div(surfaceSunFacing).clamp(0, 2);

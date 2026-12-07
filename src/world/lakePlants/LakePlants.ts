@@ -1,17 +1,15 @@
-import type { Stage } from "../../engine/render/Stage";
-import type { Assets } from "../../engine/assets/Assets";
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
 import { InstancedMesh, Matrix4 } from "three";
 
 import { debugLakePlants } from "./lakePlantsDebug";
 import { LakePlantsMaterial } from "./LakePlantsMaterial";
-import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
+import { assets } from "../../engine/assets/Assets";
+import { stage } from "../../engine/render/Stage";
 
 export class LakePlants {
   private readonly disposers: VoidFunction[] = [];
 
-  constructor(assets: Assets, stage: Stage, debugPanel: DebugPanel) {
+  constructor() {
     const {
       reedsModel,
       reedsPlacements,
@@ -44,7 +42,7 @@ export class LakePlants {
       const { buffer, byteOffset, byteLength } = placements;
       const matrices = new Float32Array(buffer, byteOffset, byteLength / 4);
 
-      const material = new LakePlantsMaterial(atmosphere, diffuse, tintVariety);
+      const material = new LakePlantsMaterial(diffuse, tintVariety);
       const mesh = new InstancedMesh(geometry, material, matrices.length / 16);
       for (let index = 0; index < mesh.count; index++)
         mesh.setMatrixAt(index, matrix.fromArray(matrices, index * 16));
@@ -57,7 +55,7 @@ export class LakePlants {
       this.disposers.push(shadow.remove);
     }
 
-    const folder = debugLakePlants(debugPanel);
+    const folder = debugLakePlants();
     this.disposers.push(folder.dispose.bind(folder));
   }
 

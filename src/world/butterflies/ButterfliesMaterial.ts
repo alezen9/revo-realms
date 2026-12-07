@@ -1,4 +1,3 @@
-import type { Assets } from "../../engine/assets/Assets";
 import {
   abs,
   cos,
@@ -20,11 +19,12 @@ import { MeshBasicNodeMaterial, DoubleSide } from "three/webgpu";
 import { config, uniforms } from "./butterfliesConfig";
 import type { ButterfliesCompute } from "./ButterfliesCompute";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
+import { assets } from "../../engine/assets/Assets";
 
 const { ATLAS_COLUMNS } = config;
 
 export class ButterfliesMaterial extends MeshBasicNodeMaterial {
-  constructor(assets: Assets, butterfliesCompute: ButterfliesCompute) {
+  constructor(butterfliesCompute: ButterfliesCompute) {
     super();
     this.side = DoubleSide;
     this.forceSinglePass = true;

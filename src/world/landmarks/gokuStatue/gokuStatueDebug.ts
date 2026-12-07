@@ -1,12 +1,10 @@
-import type { DebugPanel } from "../../../engine/debug/DebugPanel";
-
 import { uniforms } from "./gokuStatueConfig";
 import type { ShadowCaster } from "../../../engine/render/shadows/casters/ShadowCasters";
+import { debugPanel } from "../../../engine/debug/DebugPanel";
 
 type ShadowSettings = { depthBias: number };
 
 export const debugGokuStatue = (
-  debugPanel: DebugPanel,
   shadowSettings: ShadowSettings,
   shadow: ShadowCaster,
 ) => {

@@ -1,7 +1,3 @@
-import type { Assets } from "../../engine/assets/Assets";
-import type { Stage } from "../../engine/render/Stage";
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
-import type { Physics } from "../../engine/physics/Physics";
 import type { FrogSpots } from "../FrogSpots";
 import { Sphere, SphereGeometry, type Vector3 } from "three";
 
@@ -10,17 +6,10 @@ import { Frog } from "./Frog";
 import { FrogMaterial } from "./FrogMaterial";
 import { config } from "./frogsConfig";
 import { debugFrogs } from "./frogsDebug";
-import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
+import { assets } from "../../engine/assets/Assets";
+import { stage } from "../../engine/render/Stage";
 
 const { BIG_FROG, SMALL_FROG, ALERT_RADIUS } = config;
-
-type FrogsDependencies = {
-  assets: Assets;
-  stage: Stage;
-  debugPanel: DebugPanel;
-  physicsWorld: Physics;
-  frogSpots: FrogSpots;
-};
 
 export class Frogs {
   private readonly disposers: VoidFunction[] = [];
@@ -28,30 +17,25 @@ export class Frogs {
   private frogs: Frog[];
   private respawnBounds = new Sphere();
 
-  private readonly stage: Stage;
   private readonly frogSpots: FrogSpots;
 
-  constructor(
-    { assets, stage, debugPanel, physicsWorld, frogSpots }: FrogsDependencies,
-    water: Water,
-  ) {
-    this.stage = stage;
+  constructor(frogSpots: FrogSpots, water: Water) {
     this.frogSpots = frogSpots;
 
     const { frogDiffuse, frogNormal } = assets.resources;
-    const material = new FrogMaterial(atmosphere, frogDiffuse, frogNormal);
+    const material = new FrogMaterial(frogDiffuse, frogNormal);
     const shadowGeometry = new SphereGeometry(1, 8, 6);
     this.disposers.push(material.dispose.bind(material));
     this.disposers.push(shadowGeometry.dispose.bind(shadowGeometry));
     const bigFrog = new Frog(
-      { assets, stage, physicsWorld, frogSpots },
+      frogSpots,
       BIG_FROG,
       material,
       shadowGeometry,
       water,
     );
     const smallFrog = new Frog(
-      { assets, stage, physicsWorld, frogSpots },
+      frogSpots,
       SMALL_FROG,
       material,
       shadowGeometry,
@@ -60,7 +44,7 @@ export class Frogs {
     this.frogs = [bigFrog, smallFrog];
     for (const frog of this.frogs) this.disposers.push(frog.dispose.bind(frog));
 
-    const folder = debugFrogs(debugPanel, this.frogs);
+    const folder = debugFrogs(this.frogs);
     this.disposers.push(folder.dispose.bind(folder));
   }
 
@@ -136,7 +120,7 @@ export class Frogs {
       const isOutsideAlert = playerDistanceSquared > ALERT_RADIUS ** 2;
       if (!isOutsideAlert || this.isSpotTaken(spotId)) continue;
       this.respawnBounds.center.copy(spot);
-      const isInView = this.stage.isInMainCameraFrustum(this.respawnBounds);
+      const isInView = stage.isInMainCameraFrustum(this.respawnBounds);
       if (isInView) continue;
 
       hiddenSpotCount++;

@@ -1,10 +1,8 @@
 <script lang="ts">
 	import { onMount } from "svelte"
 	import Button from "./Button.svelte"
-	import type { GameClock } from "../../engine/loop/GameClock"
+	import { gameClock } from "../../engine/loop/GameClock"
 	import CreditsDialog from "./CreditsDialog.svelte"
-
-	const { gameClock }: { gameClock: GameClock } = $props()
 
 	let isCreditsDialogOpen = $state(false)
 

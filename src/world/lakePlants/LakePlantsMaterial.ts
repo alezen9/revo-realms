@@ -1,4 +1,3 @@
-import type { Atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { DoubleSide, type Texture } from "three";
 import {
   float,
@@ -15,8 +14,8 @@ import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMa
 import { uniforms } from "./lakePlantsConfig";
 
 export class LakePlantsMaterial extends RevoLambertMaterial {
-  constructor(atmosphere: Atmosphere, diffuse: Texture, tintVariety: number) {
-    super(atmosphere);
+  constructor(diffuse: Texture, tintVariety: number) {
+    super();
     this.side = DoubleSide;
 
     const tintRoll = varying(hash(instanceIndex)).mul(tintVariety);

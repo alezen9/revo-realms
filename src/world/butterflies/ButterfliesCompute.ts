@@ -1,4 +1,3 @@
-import type { Assets } from "../../engine/assets/Assets";
 import {
   Fn,
   Loop,
@@ -26,6 +25,7 @@ import { gameDeltaTime, gameTime } from "../../engine/loop/gameTime";
 import { sampleTerrainHeight } from "../environment/terrain";
 import { realmConfig } from "../realmConfig";
 import { config, uniforms } from "./butterfliesConfig";
+import { assets } from "../../engine/assets/Assets";
 
 const {
   COUNT,
@@ -77,7 +77,7 @@ export class ButterfliesCompute {
   // wander noise origin v
   private readonly data5 = instancedArray(COUNT, "float");
 
-  constructor(private readonly assets: Assets) {
+  constructor() {
     this.computeInit = this.initButterflies().compute(COUNT);
     this.computeUpdate = this.updateButterflies().compute(COUNT);
   }
@@ -91,7 +91,7 @@ export class ButterfliesCompute {
       const candidateU = hash(attempt);
       const candidateV = hash(attemptForV);
       const candidateUv = vec2(candidateU, candidateV);
-      const fields = texture(this.assets.resources.terrainFields, candidateUv);
+      const fields = texture(assets.resources.terrainFields, candidateUv);
       const bloom = fields.r.add(fields.g).add(fields.b).add(fields.a);
       const isFlowerSpot = step(SPAWN.bloom, bloom);
       spawnUv.assign(mix(candidateUv, spawnUv, hasSpawned));
@@ -102,7 +102,7 @@ export class ButterfliesCompute {
       .sub(realmConfig.HALF_MAP_SIZE);
     const terrainHeight = sampleTerrainHeight(
       spawnPosition,
-      texture(this.assets.resources.heightfield.texture),
+      texture(assets.resources.heightfield.texture),
     );
     const groundHeight = max(terrainHeight, 0);
 
@@ -240,7 +240,7 @@ export class ButterfliesCompute {
     const noiseOrigin = vec2(noiseOriginU, noiseOriginV);
     const noiseDrift = gameTime.mul(WANDER_NOISE_SPEED);
     const wanderNoiseUv = noiseOrigin.add(noiseDrift);
-    const wanderNoise = texture(this.assets.resources.noise, wanderNoiseUv).g;
+    const wanderNoise = texture(assets.resources.noise, wanderNoiseUv).g;
     const wanderWeight = mix(1, FLEE.wanderWeight, nextFear);
     const wanderTurnRate = wanderNoise
       .sub(0.5)
@@ -275,7 +275,7 @@ export class ButterfliesCompute {
     const nextPositionXZ = positionXZ.add(travel);
     const terrainHeight = sampleTerrainHeight(
       nextPositionXZ,
-      texture(this.assets.resources.heightfield.texture),
+      texture(assets.resources.heightfield.texture),
     );
     const groundHeight = max(terrainHeight, 0);
     const driftTime = gameTime.mul(HEIGHT_DRIFT.speed);

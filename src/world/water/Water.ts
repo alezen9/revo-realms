@@ -1,8 +1,4 @@
-import type { Assets } from "../../engine/assets/Assets";
-import type { Stage } from "../../engine/render/Stage";
-import type { DebugFolder, DebugPanel } from "../../engine/debug/DebugPanel";
-import type { PipelineWarmup } from "../../engine/render/PipelineWarmup";
-import type { Landmarks } from "../Landmarks";
+import type { DebugFolder } from "../../engine/debug/DebugPanel";
 import { Box3, Mesh, type Vector3 } from "three";
 
 import { uniforms } from "./waterConfig";
@@ -10,14 +6,10 @@ import { debugWater } from "./waterDebug";
 import { WaterMaterial } from "./WaterMaterial";
 import { WaterRipples } from "./WaterRipples";
 import { framePipeline } from "../../engine/render/FramePipeline";
-
-type WaterDependencies = {
-  assets: Assets;
-  stage: Stage;
-  debugPanel: DebugPanel;
-  pipelineWarmup: PipelineWarmup;
-  landmarks: Landmarks;
-};
+import { assets } from "../../engine/assets/Assets";
+import { stage } from "../../engine/render/Stage";
+import { pipelineWarmup } from "../../engine/render/PipelineWarmup";
+import { landmarks } from "../Landmarks";
 
 export class Water {
   private lakeSurface: Mesh;
@@ -27,13 +19,7 @@ export class Water {
   private readonly debugFolder: DebugFolder;
   private readonly stopSimulation: VoidFunction;
 
-  constructor({
-    assets,
-    stage,
-    debugPanel,
-    pipelineWarmup,
-    landmarks,
-  }: WaterDependencies) {
+  constructor() {
     const lakeSurface = assets.getMesh(
       "lake-surface",
       assets.resources.terrainModel,
@@ -42,23 +28,19 @@ export class Water {
 
     const lakeBounds = new Box3().setFromObject(lakeSurface, true);
     this.surfaceHeight = lakeBounds.min.y;
-    this.ripples = new WaterRipples(assets, lakeBounds);
+    this.ripples = new WaterRipples(lakeBounds);
     pipelineWarmup.registerTask({
       prepare: this.ripples.compileAsync,
       restore: () => {},
     });
-    this.material = new WaterMaterial(
-      assets,
-      lakeSurface.matrixWorld,
-      this.ripples,
-    );
+    this.material = new WaterMaterial(lakeSurface.matrixWorld, this.ripples);
     this.stopSimulation = framePipeline.setPass(
       "water-ripples",
       this.ripples,
       this.ripples.getIsRippling,
     );
     lakeSurface.material = this.material;
-    this.debugFolder = debugWater(debugPanel);
+    this.debugFolder = debugWater();
 
     const { boundingSphere } = lakeSurface.geometry;
     if (!boundingSphere) throw new Error("Lake surface has no bounding sphere");

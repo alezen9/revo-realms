@@ -1,4 +1,3 @@
-import type { Stage } from "../../../engine/render/Stage";
 import {
   InstancedMesh,
   PlaneGeometry,
@@ -12,6 +11,7 @@ import { CampfireFireCompute } from "./CampfireFireCompute";
 import { CampfireFireMaterial } from "./CampfireFireMaterial";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
+import { stage } from "../../../engine/render/Stage";
 
 const { COUNT, HEIGHT, RADIUS, SCALE } = config;
 const MAX_PARTICLE_RADIUS_METERS = RADIUS * 1.05 + 1.25;
@@ -21,10 +21,7 @@ export class CampfireFire extends InstancedMesh<
   CampfireFireMaterial
 > {
   private readonly unschedule: VoidFunction;
-  constructor(
-    private readonly stage: Stage,
-    fireSprites: Texture,
-  ) {
+  constructor(fireSprites: Texture) {
     super(new PlaneGeometry(), undefined, COUNT);
     const fireCompute = new CampfireFireCompute();
     const task = new ComputeTask({
@@ -57,5 +54,5 @@ export class CampfireFire extends InstancedMesh<
     super.dispose();
   }
 
-  private isVisibleInView = () => this.stage.isInMainCameraFrustum(this);
+  private isVisibleInView = () => stage.isInMainCameraFrustum(this);
 }

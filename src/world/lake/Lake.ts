@@ -1,10 +1,4 @@
-import type { Assets } from "../../engine/assets/Assets";
-import type { Stage } from "../../engine/render/Stage";
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
-import type { Physics } from "../../engine/physics/Physics";
-import type { PipelineWarmup } from "../../engine/render/PipelineWarmup";
 import { FrogSpots } from "../FrogSpots";
-import type { Landmarks } from "../Landmarks";
 import type { Vector3 } from "three";
 import { Water } from "../water/Water";
 import { LakeRocks } from "../lakeRocks/LakeRocks";
@@ -12,15 +6,6 @@ import { Koi } from "../koi/Koi";
 import { WaterLilies } from "../waterLilies/WaterLilies";
 import { Frogs } from "../frog/Frogs";
 import { LakePlants } from "../lakePlants/LakePlants";
-
-type LakeDependencies = {
-  assets: Assets;
-  stage: Stage;
-  debugPanel: DebugPanel;
-  physicsWorld: Physics;
-  pipelineWarmup: PipelineWarmup;
-  landmarks: Landmarks;
-};
 
 export class Lake {
   private readonly water;
@@ -30,35 +15,15 @@ export class Lake {
   private readonly lilies: WaterLilies;
   private readonly frogs: Frogs;
 
-  constructor({
-    assets,
-    stage,
-    debugPanel,
-    physicsWorld,
-    pipelineWarmup,
-    landmarks,
-  }: LakeDependencies) {
-    const water = new Water({
-      assets,
-      stage,
-      debugPanel,
-      pipelineWarmup,
-      landmarks,
-    });
+  constructor() {
+    const water = new Water();
     this.water = water;
     const frogSpots = new FrogSpots();
-    const dependencies = {
-      assets,
-      stage,
-      debugPanel,
-      physicsWorld,
-      frogSpots,
-    };
-    this.rocks = new LakeRocks(dependencies);
-    this.koi = new Koi(assets, stage, debugPanel);
-    this.lilies = new WaterLilies(dependencies, water.ripples);
-    this.frogs = new Frogs(dependencies, water);
-    this.plants = new LakePlants(assets, stage, debugPanel);
+    this.rocks = new LakeRocks(frogSpots);
+    this.koi = new Koi();
+    this.lilies = new WaterLilies(frogSpots, water.ripples);
+    this.frogs = new Frogs(frogSpots, water);
+    this.plants = new LakePlants();
   }
 
   dispose() {

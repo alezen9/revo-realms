@@ -1,4 +1,3 @@
-import type { Atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { color, normalMap, texture, uv } from "three/tsl";
 import type { Texture } from "three";
 import { RevoStandardMaterial } from "../../../engine/render/materials/RevoStandardMaterial";
@@ -6,12 +5,11 @@ import { uniforms } from "./leviathanAxeConfig";
 
 export class LeviathanAxeMaterial extends RevoStandardMaterial {
   constructor(
-    atmosphere: Atmosphere,
     leviathanAxeDiffuseEmissive: Texture,
     leviathanAxeNormal: Texture,
     leviathanAxeORM: Texture,
   ) {
-    super(atmosphere);
+    super();
 
     const diffuseEmission = texture(leviathanAxeDiffuseEmissive, uv());
     this.colorNode = diffuseEmission.rgb.mul(uniforms.uDiffuseScale);

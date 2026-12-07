@@ -1,7 +1,3 @@
-import type { Assets } from "../../../engine/assets/Assets";
-import type { Wind } from "../../Wind";
-import type { Stage } from "../../../engine/render/Stage";
-import type { DebugPanel } from "../../../engine/debug/DebugPanel";
 import { storage } from "three/tsl";
 import {
   BufferAttribute,
@@ -18,25 +14,19 @@ import { FlowersMaterial } from "./FlowersMaterial";
 import { debugFlowers } from "./flowersDebug";
 import { FlowersPetals } from "./FlowersPetals";
 import { computePass } from "../../../engine/render/compute/ComputePass";
+import { stage } from "../../../engine/render/Stage";
 
 const { COUNT } = config;
 
 const FLOWER_INDICES = new Uint8Array([0, 2, 1, 0, 3, 2, 0, 4, 3, 0, 1, 4]);
-
-type FlowersDependencies = {
-  assets: Assets;
-  wind: Wind;
-  stage: Stage;
-  debugPanel: DebugPanel;
-};
 
 export class Flowers {
   private mesh: Mesh;
   private computeTask: ComputeTask;
   private petals;
 
-  constructor({ assets, wind, stage, debugPanel }: FlowersDependencies) {
-    this.petals = new FlowersPetals(wind, stage);
+  constructor() {
+    this.petals = new FlowersPetals();
 
     const geometry = this.createGeometry();
     geometry.rotateX(-Math.PI / 2);
@@ -58,13 +48,10 @@ export class Flowers {
     geometry.setIndirect(indirectDrawAttribute);
 
     const flowersCompute = new FlowersCompute(
-      assets,
-      wind,
-      stage,
       atomicCounter,
       this.petals.compute,
     );
-    const material = new FlowersMaterial(assets, wind, flowersCompute);
+    const material = new FlowersMaterial(flowersCompute);
     const mesh = new Mesh(geometry, material);
 
     this.mesh = mesh;
@@ -83,7 +70,7 @@ export class Flowers {
       afterUpdate: this.finishUpdate,
     });
 
-    debugFlowers(debugPanel);
+    debugFlowers();
   }
 
   private createGeometry() {

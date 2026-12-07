@@ -1,9 +1,8 @@
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
-
 import { srgbColorTarget } from "../../engine/debug/tweakpaneColor";
 import { uniforms } from "./terrainConfig";
+import { debugPanel } from "../../engine/debug/DebugPanel";
 
-export const debugTerrain = (debugPanel: DebugPanel) => {
+export const debugTerrain = () => {
   const folder = debugPanel.world.addFolder({
     title: "Terrain",
     expanded: false,

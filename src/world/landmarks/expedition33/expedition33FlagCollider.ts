@@ -1,9 +1,8 @@
-import type { Physics } from "../../../engine/physics/Physics";
 import { ColliderDesc } from "@dimforge/rapier3d";
 import type { Quaternion, Vector3 } from "three";
+import { physics } from "../../../engine/physics/Physics";
 
 export const createExpedition33FlagCollider = (
-  physicsWorld: Physics,
   origin: Vector3,
   staffQuaternion: Quaternion,
   staffAxis: Vector3,
@@ -16,6 +15,6 @@ export const createExpedition33FlagCollider = (
     .setTranslation(translation.x, translation.y, translation.z)
     .setRotation(staffQuaternion)
     .setRestitution(0.4);
-  const collider = physicsWorld.addCollider(colliderDesc);
+  const collider = physics.addCollider(colliderDesc);
   return collider;
 };

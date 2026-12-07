@@ -1,9 +1,4 @@
 import { GpuResources } from "../../../engine/render/compute/GpuResources";
-import type { Assets } from "../../../engine/assets/Assets";
-import type { Wind } from "../../Wind";
-import type { Stage } from "../../../engine/render/Stage";
-import type { DebugPanel } from "../../../engine/debug/DebugPanel";
-import type { Physics } from "../../../engine/physics/Physics";
 import { InstancedMesh, MathUtils, type Mesh } from "three";
 
 import { SpruceTreeColliders } from "./SpruceTreeColliders";
@@ -14,22 +9,16 @@ import {
   SpruceTreesBarkMaterial,
   SpruceTreesCanopyMaterial,
 } from "./SpruceTreesMaterial";
-import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
 import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
+import { assets } from "../../../engine/assets/Assets";
+import { stage } from "../../../engine/render/Stage";
+import { wind } from "../../Wind";
 
 const WIND_RESPONSE = 8;
 const barkShadow = { depthBias: spruceShadowConfig.barkBiasMeters };
 const canopyShadow = { depthBias: spruceShadowConfig.canopyBiasMeters };
-
-type SpruceTreesDependencies = {
-  assets: Assets;
-  wind: Wind;
-  stage: Stage;
-  debugPanel: DebugPanel;
-  physicsWorld: Physics;
-};
 
 export class SpruceTrees {
   private readonly disposers: VoidFunction[] = [];
@@ -37,17 +26,7 @@ export class SpruceTrees {
   readonly colliders: SpruceTreeColliders;
   private compute: SpruceTreesCompute;
 
-  private readonly wind: Wind;
-
-  constructor({
-    assets,
-    wind,
-    stage,
-    debugPanel,
-    physicsWorld,
-  }: SpruceTreesDependencies) {
-    this.wind = wind;
-
+  constructor() {
     const { spruceModel } = assets.resources;
     const { sprucePlacements } = assets.resources;
     const canopy = assets.getMesh("spruce-canopy", spruceModel);
@@ -56,7 +35,7 @@ export class SpruceTrees {
     const { buffer, byteOffset, byteLength } = sprucePlacements;
     const matrices = new Float32Array(buffer, byteOffset, byteLength / 4);
 
-    this.compute = new SpruceTreesCompute(stage, matrices, bark, canopy);
+    this.compute = new SpruceTreesCompute(matrices, bark, canopy);
     const computeTask = new ComputeTask({
       label: "Spruce trees",
       resources: new GpuResources(
@@ -73,12 +52,10 @@ export class SpruceTrees {
     this.disposers.push(computePass.add(computeTask, { phase: "visibility" }));
 
     const barkMaterial = new SpruceTreesBarkMaterial(
-      atmosphere,
       assets.resources.spruceBarkDiffuse,
       assets.resources.spruceBarkNormal,
     );
     const canopyMaterial = new SpruceTreesCanopyMaterial(
-      atmosphere,
       assets.resources.spruceCanopyDiffuse,
     );
     const barkMesh = this.createInstancedMesh(bark, barkMaterial, 0);
@@ -102,15 +79,10 @@ export class SpruceTrees {
     });
     this.disposers.push(canopyCaster.remove);
 
-    this.colliders = new SpruceTreeColliders(
-      physicsWorld,
-      collider.matrix,
-      matrices,
-    );
+    this.colliders = new SpruceTreeColliders(collider.matrix, matrices);
     this.disposers.push(this.colliders.dispose);
 
     const folder = debugSpruceTrees(
-      debugPanel,
       barkShadow,
       canopyShadow,
       barkCaster,
@@ -144,8 +116,8 @@ export class SpruceTrees {
 
   update = (delta: number) => {
     const { value: canopyWind } = uniforms.uCanopyWind;
-    const { value: direction } = this.wind.uDirection;
-    const { value: intensity } = this.wind.uIntensityDirectional;
+    const { value: direction } = wind.uDirection;
+    const { value: intensity } = wind.uIntensityDirectional;
     const targetX = direction.x * intensity;
     const targetZ = direction.y * intensity;
     const windX = MathUtils.damp(canopyWind.x, targetX, WIND_RESPONSE, delta);

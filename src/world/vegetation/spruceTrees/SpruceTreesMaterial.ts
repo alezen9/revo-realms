@@ -1,5 +1,4 @@
 import type { Texture } from "three";
-import type { Atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import {
   float,
   mix,
@@ -19,8 +18,8 @@ import { computeGust } from "../../environment/wind";
 import { uniforms } from "./spruceTreesConfig";
 
 export class SpruceTreesCanopyMaterial extends RevoLambertMaterial {
-  constructor(atmosphere: Atmosphere, spruceDiffuse: Texture) {
-    super(atmosphere);
+  constructor(spruceDiffuse: Texture) {
+    super();
     this.forceSinglePass = true;
 
     const diffuse = texture(spruceDiffuse, uv());
@@ -57,12 +56,8 @@ export class SpruceTreesCanopyMaterial extends RevoLambertMaterial {
 }
 
 export class SpruceTreesBarkMaterial extends RevoLambertMaterial {
-  constructor(
-    atmosphere: Atmosphere,
-    spruceDiffuse: Texture,
-    spruceNormal: Texture,
-  ) {
-    super(atmosphere);
+  constructor(spruceDiffuse: Texture, spruceNormal: Texture) {
+    super();
     this.forceSinglePass = true;
     const barkUv = uv().mul(uniforms.uBarkUvScale);
     const diffuse = texture(spruceDiffuse, barkUv);

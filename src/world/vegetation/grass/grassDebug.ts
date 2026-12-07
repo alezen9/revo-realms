@@ -1,14 +1,9 @@
-import type { DebugPanel } from "../../../engine/debug/DebugPanel";
-
 import { gustUniforms } from "../../environment/wind";
 import { srgbColorTarget } from "../../../engine/debug/tweakpaneColor";
 import type { GrassConfig, GrassUniforms } from "./grassConfig";
+import { debugPanel } from "../../../engine/debug/DebugPanel";
 
-export const debugGrass = (
-  debugPanel: DebugPanel,
-  uniforms: GrassUniforms,
-  config: GrassConfig,
-) => {
+export const debugGrass = (uniforms: GrassUniforms, config: GrassConfig) => {
   const folder = debugPanel.world.addFolder({
     title: "Grass",
     expanded: false,

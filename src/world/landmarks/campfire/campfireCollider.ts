@@ -1,9 +1,8 @@
-import type { Physics } from "../../../engine/physics/Physics";
 import { ColliderDesc } from "@dimforge/rapier3d";
 import type { Mesh } from "three";
+import { physics } from "../../../engine/physics/Physics";
 
 export const createCampfireColliders = (
-  physicsWorld: Physics,
   fireColliderMesh: Mesh,
   shortLogColliderMesh: Mesh,
   longLogColliderMesh: Mesh,
@@ -17,7 +16,7 @@ export const createCampfireColliders = (
     .setTranslation(...fireColliderMesh.position.toArray())
     .setRotation(fireColliderMesh.quaternion)
     .setRestitution(0.4);
-  const fireCollider = physicsWorld.addCollider(fireColliderDesc);
+  const fireCollider = physics.addCollider(fireColliderDesc);
 
   const shortLogColliderBounds = shortLogColliderMesh.geometry.boundingBox;
   if (!shortLogColliderBounds)
@@ -40,7 +39,7 @@ export const createCampfireColliders = (
     .setTranslation(...shortLogColliderMesh.position.toArray())
     .setRotation(shortLogColliderMesh.quaternion)
     .setRestitution(0.5);
-  const shortLogCollider = physicsWorld.addCollider(shortLogColliderDesc);
+  const shortLogCollider = physics.addCollider(shortLogColliderDesc);
 
   const longLogColliderBounds = longLogColliderMesh.geometry.boundingBox;
   if (!longLogColliderBounds)
@@ -61,6 +60,6 @@ export const createCampfireColliders = (
     .setTranslation(...longLogColliderMesh.position.toArray())
     .setRotation(longLogColliderMesh.quaternion)
     .setRestitution(0.5);
-  const longLogCollider = physicsWorld.addCollider(longLogColliderDesc);
+  const longLogCollider = physics.addCollider(longLogColliderDesc);
   return [fireCollider, shortLogCollider, longLogCollider];
 };

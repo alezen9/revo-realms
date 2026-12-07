@@ -1,9 +1,8 @@
-import type { DebugPanel } from "../../../engine/debug/DebugPanel";
-
 import { uniforms } from "./flag/expedition33FlagConfig";
 import { petalUniforms } from "./petals/expedition33PetalsConfig";
+import { debugPanel } from "../../../engine/debug/DebugPanel";
 
-export const debugExpedition33Flag = (debugPanel: DebugPanel) => {
+export const debugExpedition33Flag = () => {
   const folder = debugPanel.landmarks.addFolder({
     title: "Expedition 33",
     expanded: false,

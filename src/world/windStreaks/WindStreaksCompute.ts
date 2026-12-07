@@ -1,5 +1,3 @@
-import type { Assets } from "../../engine/assets/Assets";
-import type { Wind } from "../Wind";
 import {
   exp,
   float,
@@ -24,6 +22,8 @@ import type { Node } from "three/webgpu";
 import { gameTime } from "../../engine/loop/gameTime";
 import { sampleTerrainHeight } from "../environment/terrain";
 import { config, uniforms } from "./windStreaksConfig";
+import { assets } from "../../engine/assets/Assets";
+import { wind } from "../Wind";
 
 const {
   FORWARD_BIAS,
@@ -57,10 +57,7 @@ export class WindStreaksCompute {
   readonly data2 = instancedArray(TOTAL_SPINE_POINT_COUNT, "vec4");
   readonly computeUpdate;
 
-  constructor(
-    private readonly assets: Assets,
-    private readonly wind: Wind,
-  ) {
+  constructor() {
     this.data1.value.name = "windStreaks.streaks";
     this.data2.value.name = "windStreaks.spinePoints";
     this.computeUpdate = this.updateStreaks().compute(STREAK_COUNT, [
@@ -77,31 +74,24 @@ export class WindStreaksCompute {
 
     const speedVariation = mix(0.88, 1.12, seed);
     const speed = float(STREAK_SPEED).mul(uniforms.uSpeed).mul(speedVariation);
-    const arcStep = speed
-      .mul(this.wind.uIntensityDirectional)
-      .mul(uniforms.uDelta);
+    const arcStep = speed.mul(wind.uIntensityDirectional).mul(uniforms.uDelta);
     const arc = streak.z.add(arcStep);
 
-    const headXZ = getCurveXZ(origin, arc, seed, this.wind.uDirection);
-    const headOffset = headXZ.sub(getFieldCenter(this.wind.uDirection));
-    const alongDistance = headOffset.dot(this.wind.uDirection);
+    const headXZ = getCurveXZ(origin, arc, seed, wind.uDirection);
+    const headOffset = headXZ.sub(getFieldCenter(wind.uDirection));
+    const alongDistance = headOffset.dot(wind.uDirection);
     const isRecycling = step(RECYCLE_DISTANCE, alongDistance);
     const shouldReset = uniforms.uReset.max(isRecycling).toVar();
     const nextOrigin = mix(
       origin,
-      getSpawnOrigin(streakIndex, this.wind.uDirection),
+      getSpawnOrigin(streakIndex, wind.uDirection),
       shouldReset,
     );
     const nextArc = mix(arc, float(0), shouldReset);
-    const nextHeadXZ = getCurveXZ(
-      nextOrigin,
-      nextArc,
-      seed,
-      this.wind.uDirection,
-    );
+    const nextHeadXZ = getCurveXZ(nextOrigin, nextArc, seed, wind.uDirection);
     const headTerrainHeight = sampleTerrainHeight(
       nextHeadXZ,
-      texture(this.assets.resources.heightfield.texture),
+      texture(assets.resources.heightfield.texture),
     );
     const heightVariation = mix(0.05, 0.9, variation.mul(variation));
     const hoverHeight = uniforms.uHeight.mul(heightVariation);
@@ -123,11 +113,11 @@ export class WindStreaksCompute {
         nextOrigin,
         pointArc,
         seed,
-        this.wind.uDirection,
+        wind.uDirection,
       );
       const terrainHeight = sampleTerrainHeight(
         positionXZ,
-        texture(this.assets.resources.heightfield.texture),
+        texture(assets.resources.heightfield.texture),
       );
       const clearedTerrainHeight = terrainHeight.add(GROUND_CLEARANCE);
       const height = nextHeight.max(clearedTerrainHeight);
@@ -135,8 +125,8 @@ export class WindStreaksCompute {
       const visibility = getVisibility(
         position,
         nextArc,
-        this.wind.uDirection,
-        this.wind.uIntensityDirectional,
+        wind.uDirection,
+        wind.uIntensityDirectional,
       );
 
       this.data2

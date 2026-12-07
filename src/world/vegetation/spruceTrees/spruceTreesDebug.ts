@@ -1,10 +1,8 @@
-import type { DebugPanel } from "../../../engine/debug/DebugPanel";
-
 import { canopySway, uniforms } from "./spruceTreesConfig";
 import type { ShadowCaster } from "../../../engine/render/shadows/casters/ShadowCasters";
+import { debugPanel } from "../../../engine/debug/DebugPanel";
 
 export const debugSpruceTrees = (
-  debugPanel: DebugPanel,
   barkShadow: { depthBias: number },
   canopyShadow: { depthBias: number },
   barkCaster: ShadowCaster,

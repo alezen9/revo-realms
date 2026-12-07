@@ -1,8 +1,7 @@
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
-
 import { uniforms } from "./lakePlantsConfig";
+import { debugPanel } from "../../engine/debug/DebugPanel";
 
-export const debugLakePlants = (debugPanel: DebugPanel) => {
+export const debugLakePlants = () => {
   const folder = debugPanel.world.addFolder({
     title: "Lake plants",
     expanded: false,

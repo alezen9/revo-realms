@@ -1,4 +1,3 @@
-import type { Atmosphere } from "../../../../engine/render/atmosphere/Atmosphere";
 import { DoubleSide, type Texture } from "three";
 import {
   faceDirection,
@@ -18,11 +17,10 @@ import { getParticleNormal } from "./data";
 
 export class Expedition33FlagMaterial extends RevoLambertMaterial {
   constructor(
-    atmosphere: Atmosphere,
     particlePositions: Expedition33FlagCompute["data1"],
     diffuse: Texture,
   ) {
-    super(atmosphere);
+    super();
     this.side = DoubleSide;
 
     this.positionNode = particlePositions.element(vertexIndex).xyz;

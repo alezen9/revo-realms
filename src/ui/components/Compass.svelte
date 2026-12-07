@@ -1,12 +1,10 @@
 <script lang="ts">
 	import { onMount } from "svelte"
 	import { MathUtils } from "three"
-	import type { EventBus } from "../../engine/events/EventBus"
+	import { eventBus } from "../../engine/events/EventBus"
 	import { realmConfig } from "../../world/realmConfig"
 	import compassUrl from "/textures/hud/compass.webp?url"
 	import arrowUrl from "/textures/hud/compassArrow.webp?url"
-
-	const { eventBus }: { eventBus: EventBus } = $props()
 
 	let opacity = $state(0)
 	let arrowYaw = $state(0)

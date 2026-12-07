@@ -11,9 +11,7 @@ import { performanceMonitor } from "../engine/debug/monitoring/PerformanceMonito
 import { physics } from "../engine/physics/Physics";
 import { pipelineWarmup } from "../engine/render/PipelineWarmup";
 import { debugCamera } from "../engine/debug/DebugCameraControls";
-import { stage } from "../engine/render/Stage";
 import { gameClock } from "../engine/loop/GameClock";
-import { landmarks } from "../world/Landmarks";
 import { wind } from "../world/Wind";
 import { mountUi } from "../ui/mountUi";
 import { framePipeline } from "../engine/render/FramePipeline";
@@ -21,7 +19,7 @@ import { renderDevice } from "../engine/render/RenderDevice";
 import { frameLoop } from "../engine/loop/FrameLoop";
 
 export const startGame = async () => {
-  const unmountUi = mountUi({ eventBus, gameClock, landmarks, wind });
+  const unmountUi = mountUi();
   let realm: Realm | undefined;
   let isDisposed = false;
   eventBus.on("engine-device-lost", () => frameLoop.stop());
@@ -71,26 +69,8 @@ export const startGame = async () => {
     framePipeline.init();
     eventBus.emit("engine-loading-core-progress", 75);
 
-    const player = new Player({
-      assets,
-      stage,
-      physicsWorld: physics,
-      input,
-      debugPanel,
-    });
-    realm = new Realm(
-      {
-        assets,
-        wind,
-        stage,
-        debugPanel,
-        physicsWorld: physics,
-        eventBus,
-        pipelineWarmup,
-        landmarks,
-      },
-      player.position,
-    );
+    const player = new Player();
+    realm = new Realm(player.position);
     performanceMonitor.setGrassProvider(realm.readGrassStats);
     const game = new Game(player, realm);
     eventBus.emit("engine-loading-core-progress", 90);

@@ -1,4 +1,3 @@
-import type { Wind } from "../Wind";
 import { AdditiveBlending, DoubleSide } from "three";
 import {
   cameraPosition,
@@ -14,11 +13,12 @@ import {
 import { config, uniforms } from "./windStreaksConfig";
 import type { WindStreaksCompute } from "./WindStreaksCompute";
 import { MeshBasicNodeMaterial } from "three/webgpu";
+import { wind } from "../Wind";
 
 const { SPINE_POINT_COUNT, SEGMENT_COUNT } = config;
 
 export class WindStreaksMaterial extends MeshBasicNodeMaterial {
-  constructor(wind: Wind, streaksCompute: WindStreaksCompute) {
+  constructor(streaksCompute: WindStreaksCompute) {
     super();
 
     this.transparent = true;

@@ -1,11 +1,11 @@
 import { Vector3 } from "three";
 import { Ray, type RigidBody, type Vector } from "@dimforge/rapier3d";
-import type { Input } from "../../engine/input/Input";
-import type { Physics } from "../../engine/physics/Physics";
 import { getCollisionGroups } from "../../engine/physics/colliderTypes";
 import { DOWN, UP } from "../axes";
 import type { PlayerBuoyancy } from "./PlayerBuoyancy";
 import { playerConfig as config } from "./playerConfig";
+import { physics } from "../../engine/physics/Physics";
+import { input } from "../../engine/input/Input";
 
 export class PlayerMovement {
   private yawInRadians = 0;
@@ -28,8 +28,6 @@ export class PlayerMovement {
   constructor(
     private rigidBody: RigidBody,
     private buoyancy: PlayerBuoyancy,
-    private physics: Physics,
-    private input: Input,
   ) {}
 
   update(delta: number) {
@@ -54,13 +52,13 @@ export class PlayerMovement {
     this.groundingLockTimer = 0;
     this.hasJumped = false;
     this.previousYawInRadians = this.yawInRadians;
-    this.wasJumpHeld = this.input.isJumpPressed();
-    this.input.consumeJumpPress();
+    this.wasJumpHeld = input.isJumpPressed();
+    input.consumeJumpPress();
   }
 
   private updateVerticalMovement(delta: number) {
-    const isJumpKeyPressed = this.input.isJumpPressed();
-    const didPressJump = this.input.consumeJumpPress();
+    const isJumpKeyPressed = input.isJumpPressed();
+    const didPressJump = input.consumeJumpPress();
     const didReleaseJump =
       !isJumpKeyPressed && (this.wasJumpHeld || didPressJump);
 
@@ -97,7 +95,7 @@ export class PlayerMovement {
 
     this.applyJumpCut(didReleaseJump, linearVelocity);
     if (!this.isOnGround) {
-      this.applyAirGravity(delta, linearVelocity, this.physics.gravityY);
+      this.applyAirGravity(delta, linearVelocity, physics.gravityY);
     }
 
     const isSlowBounce =
@@ -116,7 +114,7 @@ export class PlayerMovement {
     this.rayOrigin.y -=
       config.RADIUS_IN_METERS - config.GROUND_RAY_START_ABOVE_BOTTOM_IN_METERS;
     const collisionGroups = getCollisionGroups("player");
-    const hit = this.physics.raycast(
+    const hit = physics.raycast(
       this.ray,
       config.GROUND_RAY_MAX_DISTANCE_IN_METERS,
       { groups: collisionGroups, excludeBody: this.rigidBody },
@@ -173,8 +171,8 @@ export class PlayerMovement {
     const { TURN_SPEED_IN_RADIANS_PER_SECOND: turnSpeed } = config;
 
     this.previousYawInRadians = this.yawInRadians;
-    if (this.input.isLeftward()) this.yawInRadians += turnSpeed * delta;
-    if (this.input.isRightward()) this.yawInRadians -= turnSpeed * delta;
+    if (input.isLeftward()) this.yawInRadians += turnSpeed * delta;
+    if (input.isRightward()) this.yawInRadians -= turnSpeed * delta;
 
     this.forwardDirection.set(
       -Math.sin(this.yawInRadians),
@@ -190,8 +188,8 @@ export class PlayerMovement {
   }
 
   private updateHorizontalMovement(delta: number) {
-    const isForward = this.input.isForward();
-    const isBackward = this.input.isBackward();
+    const isForward = input.isForward();
+    const isBackward = input.isBackward();
     if (!isForward && !isBackward) return;
 
     const {

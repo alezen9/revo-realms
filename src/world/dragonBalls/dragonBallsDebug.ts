@@ -1,14 +1,12 @@
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
-
 import { srgbColorTarget } from "../../engine/debug/tweakpaneColor";
 import { uniforms } from "./dragonBallsConfig";
 import type { ShadowCaster } from "../../engine/render/shadows/casters/ShadowCasters";
+import { debugPanel } from "../../engine/debug/DebugPanel";
 
 type ShadowSettings = { depthBias: number };
 type StarSettings = { scale: number };
 
 export const debugDragonBalls = (
-  debugPanel: DebugPanel,
   shadows: ShadowCaster[],
   shadowSettings: ShadowSettings,
   starSettings: StarSettings,

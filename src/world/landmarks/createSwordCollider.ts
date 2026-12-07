@@ -1,6 +1,6 @@
-import type { Physics } from "../../engine/physics/Physics";
 import { ColliderDesc } from "@dimforge/rapier3d";
 import { Vector3, type Mesh } from "three";
+import { physics } from "../../engine/physics/Physics";
 
 type SwordPart = {
   width: number;
@@ -10,11 +10,7 @@ type SwordPart = {
 };
 
 // the blade runs up the sword's own y axis from its tip at the origin
-export const createSwordCollider = (
-  physicsWorld: Physics,
-  sword: Mesh,
-  part: SwordPart,
-) => {
+export const createSwordCollider = (sword: Mesh, part: SwordPart) => {
   const { width, thickness, height, base = 0 } = part;
   const center = new Vector3(0, base + height / 2, 0)
     .applyQuaternion(sword.quaternion)
@@ -23,6 +19,6 @@ export const createSwordCollider = (
     .setTranslation(...center.toArray())
     .setRotation(sword.quaternion)
     .setRestitution(0.4);
-  const collider = physicsWorld.addCollider(colliderDesc);
+  const collider = physics.addCollider(colliderDesc);
   return collider;
 };

@@ -1,5 +1,3 @@
-import type { Assets } from "../../engine/assets/Assets";
-import type { Atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import {
   float,
   Fn,
@@ -29,6 +27,7 @@ import {
 import { gameTime } from "../../engine/loop/gameTime";
 import { computeMapUvByPosition } from "../environment/terrain";
 import { config, uniforms } from "./terrainConfig";
+import { assets } from "../../engine/assets/Assets";
 
 const { GRASS_GROUND_SOFTNESS } = config;
 const DIRT_LAYER = int(0);
@@ -73,19 +72,15 @@ const computeCausticsColor = Fn<CausticsArgs, Node<"vec3">>(
 );
 
 export class TerrainMaterial extends RevoLambertMaterial {
-  constructor(
-    private readonly assets: Assets,
-    atmosphere: Atmosphere,
-    lighting: GrassLighting,
-  ) {
-    super(atmosphere);
+  constructor(lighting: GrassLighting) {
+    super();
     this.createMaterial(lighting);
   }
 
   private createMaterial(lighting: GrassLighting) {
     const worldUv = computeMapUvByPosition(positionWorld.xz);
     const mapUv = varying(worldUv);
-    const terrainMapSample = texture(this.assets.resources.terrainMasks, mapUv);
+    const terrainMapSample = texture(assets.resources.terrainMasks, mapUv);
     const grassDensity = terrainMapSample.r;
     const grassMask = terrainMapSample.g;
     const grassCover = smoothstep(0.05, 0.35, grassMask);
@@ -99,12 +94,12 @@ export class TerrainMaterial extends RevoLambertMaterial {
       mapUv,
       waterDepth,
       waterMask,
-      texture(this.assets.resources.noise),
+      texture(assets.resources.noise),
     );
     const shallowBoost = smoothstep(0, 1.5, waterDepth);
     const sandHighlight = vec3(1, 0.9, 0.7).mul(0.1).mul(shallowBoost);
 
-    const { groundMaterials, terrainGround } = this.assets.resources;
+    const { groundMaterials, terrainGround } = assets.resources;
     const groundWeights = texture(terrainGround, mapUv);
     const dirtUv = mapUv.mul(uniforms.uDirtUvScale);
     const gravelUv = mapUv.mul(uniforms.uGravelUvScale);

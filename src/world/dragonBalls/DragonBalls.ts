@@ -1,6 +1,3 @@
-import type { Assets } from "../../engine/assets/Assets";
-import type { Stage } from "../../engine/render/Stage";
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
 import {
   BufferAttribute,
   IcosahedronGeometry,
@@ -22,11 +19,12 @@ import {
   DragonBallsMaterial,
   DragonBallStarsMaterial,
 } from "./DragonBallsMaterial";
-import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import {
   shadowCasters,
   type ShadowCaster,
 } from "../../engine/render/shadows/casters/ShadowCasters";
+import { assets } from "../../engine/assets/Assets";
+import { stage } from "../../engine/render/Stage";
 
 const {
   BALL_COUNT,
@@ -62,20 +60,16 @@ export class DragonBalls {
   private flyingStars: InstancedMesh;
   private flyingBall: Object3D | null = null;
 
-  constructor(
-    assets: Assets,
-    private readonly stage: Stage,
-    debugPanel: DebugPanel,
-  ) {
+  constructor() {
     const { dragonBallsModel } = assets.resources;
     const star = assets.getMesh("dragon-ball-star", dragonBallsModel);
     const geometry = createShardedIcosphere();
     const ballMaterial = new DragonBallsMaterial();
-    const starMaterial = new DragonBallStarsMaterial(atmosphere);
+    const starMaterial = new DragonBallStarsMaterial();
     for (let ballIndex = 0; ballIndex < BALL_COUNT; ballIndex++) {
       const ball = new Object3D();
       ball.name = `dragon-ball-${ballIndex + 1}`;
-      placeAtAnchor(assets, ball.name, [ball]);
+      placeAtAnchor(ball.name, [ball]);
       ball.updateMatrix();
       this.balls.push(ball);
     }
@@ -98,7 +92,7 @@ export class DragonBalls {
     this.flyingShards.frustumCulled = false;
     this.flyingShards.visible = false;
 
-    const flyingStarsMaterial = new DragonBallFlyingStarsMaterial(atmosphere);
+    const flyingStarsMaterial = new DragonBallFlyingStarsMaterial();
     this.flyingStars = new InstancedMesh(
       star.geometry,
       flyingStarsMaterial,
@@ -111,7 +105,6 @@ export class DragonBalls {
     stage.mainScene.add(this.stars, this.flyingShards, this.flyingStars);
 
     debugDragonBalls(
-      debugPanel,
       [this.ballsShadow],
       this.shadowSettings,
       this.starSettings,
@@ -147,7 +140,7 @@ export class DragonBalls {
       socketName = this.freeSocketNames[socketSlot];
       this.freeSocketNames.splice(socketSlot, 1);
     }
-    const socket = this.stage.mainScene.getObjectByName(socketName);
+    const socket = stage.mainScene.getObjectByName(socketName);
     if (!socket) throw new Error(`Missing socket ${socketName}`);
     socket.updateWorldMatrix(true, false);
     socket.matrixWorld.decompose(socketPosition, socketRotation, socketScale);

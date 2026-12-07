@@ -1,4 +1,3 @@
-import type { Atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { normalMap, texture, uv } from "three/tsl";
 import type { Texture } from "three";
 import { RevoStandardMaterial } from "../../../engine/render/materials/RevoStandardMaterial";
@@ -6,12 +5,11 @@ import { uniforms } from "./zangetsuConfig";
 
 export class ZangetsuMaterial extends RevoStandardMaterial {
   constructor(
-    atmosphere: Atmosphere,
     zangetsuDiffuse: Texture,
     zangetsuNormal: Texture,
     zangetsuARM: Texture,
   ) {
-    super(atmosphere);
+    super();
     const diffuse = texture(zangetsuDiffuse, uv());
     this.colorNode = diffuse.rgb.mul(uniforms.uDiffuseScale);
     const normal = texture(zangetsuNormal, uv());

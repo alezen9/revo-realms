@@ -1,15 +1,15 @@
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
 import type { Group } from "three";
 
 import { srgbColorTarget } from "../../engine/debug/tweakpaneColor";
 import { motion, uniforms } from "./frogsConfig";
+import { debugPanel } from "../../engine/debug/DebugPanel";
 
 type ScalableFrog = {
   root: Group;
   size: number;
 };
 
-export const debugFrogs = (debugPanel: DebugPanel, frogs: ScalableFrog[]) => {
+export const debugFrogs = (frogs: ScalableFrog[]) => {
   const folder = debugPanel.world.addFolder({
     title: "Frogs",
     expanded: false,

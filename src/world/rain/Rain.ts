@@ -1,6 +1,3 @@
-import type { Assets } from "../../engine/assets/Assets";
-import type { Wind } from "../Wind";
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
 import {
   InstancedBufferAttribute,
   InstancedBufferGeometry,
@@ -14,6 +11,8 @@ import { stage } from "../../engine/render/Stage";
 import { weatherState } from "../../engine/environment/weatherState";
 
 import { createRainUniforms, RainMaterial } from "./RainMaterial";
+import { debugPanel } from "../../engine/debug/DebugPanel";
+import { wind } from "../Wind";
 
 const DROP_COUNT = 4096;
 const IMPACT_COUNT = 256;
@@ -25,12 +24,6 @@ const RAIN_FULL_COVER = 1;
 const approach = (value: number, target: number, step: number) =>
   value + MathUtils.clamp(target - value, -step, step);
 
-type RainDependencies = {
-  assets: Assets;
-  wind: Wind;
-  debugPanel: DebugPanel;
-};
-
 export class Rain {
   private settings = { intensity: 0 };
   private uniforms = createRainUniforms();
@@ -40,16 +33,11 @@ export class Rain {
   private bendDirection = new Vector2(0, -1);
   private bendMagnitude = 0;
 
-  private readonly wind: Wind;
-
   constructor(
-    { assets, wind, debugPanel }: RainDependencies,
     sceneDepth: TextureNode,
     waterCoverage: TextureNode,
     waterHeight: number,
   ) {
-    this.wind = wind;
-
     const plane = new PlaneGeometry(1, 1);
     const positions = new Float32Array(DROP_COUNT * 4);
     const lengths = new Float32Array(DROP_COUNT);
@@ -69,7 +57,6 @@ export class Rain {
       positionSeeds,
       lengthSeeds,
       new RainMaterial(
-        assets,
         this.uniforms,
         sceneDepth,
         waterCoverage,
@@ -82,7 +69,6 @@ export class Rain {
       positionSeeds,
       lengthSeeds,
       new RainMaterial(
-        assets,
         this.uniforms,
         sceneDepth,
         waterCoverage,
@@ -136,7 +122,7 @@ export class Rain {
   }
 
   private updateBend(delta: number) {
-    const { uDirection, uIntensityDirectional } = this.wind;
+    const { uDirection, uIntensityDirectional } = wind;
     const direction = uDirection.value;
     if (this.bendMagnitude === 0) this.bendDirection.copy(direction);
     const isSameDirection = direction.dot(this.bendDirection) > 0.999;

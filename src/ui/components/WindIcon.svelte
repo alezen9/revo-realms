@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte"
-	import type { EventBus } from "../../engine/events/EventBus"
-
-	const { eventBus }: { eventBus: EventBus } = $props()
+	import { eventBus } from "../../engine/events/EventBus"
 
 	let animation = $state("")
 

@@ -1,4 +1,3 @@
-import type { Atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { DoubleSide, type Texture } from "three";
 import {
   float,
@@ -24,12 +23,11 @@ const { PADS_PER_SIDE, PAD_SEED, SWELL_FREQUENCY, SWELL_SPEED, DIP_RADIUS } =
 
 export class WaterLilyPadsMaterial extends RevoStandardMaterial {
   constructor(
-    atmosphere: Atmosphere,
     waterLilyDiffuse: Texture,
     waterLilyNormal: Texture,
     lilyPosition: Node<"vec3">,
   ) {
-    super(atmosphere);
+    super();
     this.side = DoubleSide;
     this.metalness = 0;
 

@@ -1,4 +1,3 @@
-import type { Atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { Vector3, type Texture } from "three";
 import {
   float,
@@ -21,13 +20,8 @@ export class KoiMaterial extends RevoLambertMaterial {
   readonly curvatures: number[] = new Array(FISH_COUNT).fill(0);
   readonly sides: Vector3[] = [];
 
-  constructor(
-    atmosphere: Atmosphere,
-    coloring: Texture,
-    headZ: number,
-    bodyLength: number,
-  ) {
-    super(atmosphere);
+  constructor(coloring: Texture, headZ: number, bodyLength: number) {
+    super();
     for (let index = 0; index < FISH_COUNT; index++)
       this.sides.push(new Vector3());
     const coloringLayer = instanceIndex.mod(COLORING_COUNT);

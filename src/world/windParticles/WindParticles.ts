@@ -1,8 +1,3 @@
-import type { Assets } from "../../engine/assets/Assets";
-import type { Wind } from "../Wind";
-import type { Stage } from "../../engine/render/Stage";
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
-import type { PipelineWarmup } from "../../engine/render/PipelineWarmup";
 import { CircleGeometry, InstancedMesh, type Vector3 } from "three/webgpu";
 import { ComputeTask } from "../../engine/render/compute/ComputeTask";
 
@@ -11,16 +6,10 @@ import { WindParticlesCompute } from "./WindParticlesCompute";
 import { debugWindParticles } from "./windParticlesDebug";
 import { WindParticlesMaterial } from "./WindParticlesMaterial";
 import { computePass } from "../../engine/render/compute/ComputePass";
+import { stage } from "../../engine/render/Stage";
+import { pipelineWarmup } from "../../engine/render/PipelineWarmup";
 
 const { PARTICLE_COUNT } = config;
-
-type WindParticlesDependencies = {
-  assets: Assets;
-  wind: Wind;
-  stage: Stage;
-  debugPanel: DebugPanel;
-  pipelineWarmup: PipelineWarmup;
-};
 
 export class WindParticles {
   private particlesCompute;
@@ -28,19 +17,9 @@ export class WindParticles {
   private computeTask: ComputeTask;
   private mesh: InstancedMesh;
 
-  private readonly pipelineWarmup: PipelineWarmup;
-
-  constructor({
-    assets,
-    wind,
-    stage,
-    debugPanel,
-    pipelineWarmup,
-  }: WindParticlesDependencies) {
-    this.pipelineWarmup = pipelineWarmup;
-
-    this.particlesCompute = new WindParticlesCompute(assets, wind);
-    this.material = new WindParticlesMaterial(wind, this.particlesCompute);
+  constructor() {
+    this.particlesCompute = new WindParticlesCompute();
+    this.material = new WindParticlesMaterial(this.particlesCompute);
 
     this.computeTask = new ComputeTask({
       label: "WindParticles",
@@ -54,7 +33,7 @@ export class WindParticles {
       afterUpdate: this.finishUpdate,
     });
     this.registerPrewarmTask();
-    debugWindParticles(debugPanel);
+    debugWindParticles();
   }
 
   private createMesh() {
@@ -69,7 +48,7 @@ export class WindParticles {
   }
 
   private registerPrewarmTask() {
-    this.pipelineWarmup.registerTask({
+    pipelineWarmup.registerTask({
       prepare: async () => {
         this.mesh.visible = true;
         await this.computeTask.init();

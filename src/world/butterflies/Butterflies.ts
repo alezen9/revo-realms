@@ -1,6 +1,3 @@
-import type { Assets } from "../../engine/assets/Assets";
-import type { Stage } from "../../engine/render/Stage";
-import type { DebugPanel } from "../../engine/debug/DebugPanel";
 import { InstancedMesh, PlaneGeometry, type Vector3 } from "three/webgpu";
 
 import { ButterfliesCompute } from "./ButterfliesCompute";
@@ -9,10 +6,11 @@ import { debugButterflies } from "./butterfliesDebug";
 import { ButterfliesMaterial } from "./ButterfliesMaterial";
 import { computePass } from "../../engine/render/compute/ComputePass";
 import { ComputeTask } from "../../engine/render/compute/ComputeTask";
+import { stage } from "../../engine/render/Stage";
 
 export class Butterflies {
-  constructor(assets: Assets, stage: Stage, debugPanel: DebugPanel) {
-    const butterfliesCompute = new ButterfliesCompute(assets);
+  constructor() {
+    const butterfliesCompute = new ButterfliesCompute();
     const computeTask = new ComputeTask({
       label: "Butterflies",
       init: butterfliesCompute.computeInit,
@@ -21,12 +19,12 @@ export class Butterflies {
     computePass.add(computeTask, { phase: "simulation" });
 
     const geometry = new PlaneGeometry(1, 1);
-    const material = new ButterfliesMaterial(assets, butterfliesCompute);
+    const material = new ButterfliesMaterial(butterfliesCompute);
     const mesh = new InstancedMesh(geometry, material, config.COUNT);
     mesh.frustumCulled = false;
     stage.mainScene.add(mesh);
 
-    debugButterflies(debugPanel);
+    debugButterflies();
   }
 
   update(playerPosition: Vector3) {

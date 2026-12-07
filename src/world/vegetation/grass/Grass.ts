@@ -1,7 +1,3 @@
-import type { Assets } from "../../../engine/assets/Assets";
-import type { Wind } from "../../Wind";
-import type { Stage } from "../../../engine/render/Stage";
-import type { DebugPanel } from "../../../engine/debug/DebugPanel";
 import { Mesh, Vector2, type Vector3 } from "three";
 import { ReadbackBuffer } from "three/webgpu";
 
@@ -15,19 +11,14 @@ import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
 import type { GrassMonitoringStats } from "../../../engine/debug/monitoring/monitoringTypes";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { renderDevice } from "../../../engine/render/RenderDevice";
+import { stage } from "../../../engine/render/Stage";
+import { wind } from "../../Wind";
 
 const UINT32_BYTE_SIZE = Uint32Array.BYTES_PER_ELEMENT;
 const INDIRECT_FIRST_INSTANCE_FEATURE = "indirect-first-instance";
 const INDIRECT_DRAW_BYTE_LENGTH =
   config.LOD_COUNT * config.INDIRECT_ARGS_STRIDE * UINT32_BYTE_SIZE;
 const { TRAIL_MAX_SWEEP, WIND_RESPONSE_SECONDS } = config;
-
-type GrassDependencies = {
-  assets: Assets;
-  wind: Wind;
-  stage: Stage;
-  debugPanel: DebugPanel;
-};
 
 export class Grass {
   private compute;
@@ -37,18 +28,8 @@ export class Grass {
   private hasDispatched = false;
   private drawingBufferSize = new Vector2();
 
-  private readonly wind: Wind;
-  private readonly stage: Stage;
-
-  constructor(
-    { assets, wind, stage, debugPanel }: GrassDependencies,
-    initialPosition: Vector3,
-    lighting: GrassLighting,
-  ) {
-    this.wind = wind;
-    this.stage = stage;
-
-    this.compute = new GrassCompute(assets, stage);
+  constructor(initialPosition: Vector3, lighting: GrassLighting) {
+    this.compute = new GrassCompute();
 
     this.validateRequiredFeatures();
     this.materials = config.LOD_DRAW_PROFILES.map(
@@ -76,7 +57,7 @@ export class Grass {
       stage.mainScene.add(this.createMesh(segments, lod));
     });
 
-    debugGrass(debugPanel, uniforms, config);
+    debugGrass(uniforms, config);
   }
 
   private validateRequiredFeatures() {
@@ -113,10 +94,8 @@ export class Grass {
 
   update(delta: number, playerPosition: Vector3, isGrounded: boolean) {
     uniforms.uPlayerPosition.value.copy(playerPosition);
-    uniforms.uRenderCameraPosition.value.copy(
-      this.stage.currentCamera.position,
-    );
-    const camera = this.stage.mainCamera;
+    uniforms.uRenderCameraPosition.value.copy(stage.currentCamera.position);
+    const camera = stage.mainCamera;
     renderDevice.renderer.getDrawingBufferSize(this.drawingBufferSize);
     uniforms.uLodPixelScale.value =
       camera.projectionMatrix.elements[5] * this.drawingBufferSize.y * 0.5;
@@ -133,8 +112,8 @@ export class Grass {
     uniforms.uDirectionalWind.value
       .multiplyScalar(1 - windResponse)
       .addScaledVector(
-        this.wind.uDirection.value,
-        this.wind.uIntensityDirectional.value * windResponse,
+        wind.uDirection.value,
+        wind.uIntensityDirectional.value * windResponse,
       );
     uniforms.uAmbientPhase.value += uniforms.uAmbientSpeed.value * delta;
 

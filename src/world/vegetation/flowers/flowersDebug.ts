@@ -1,10 +1,9 @@
-import type { DebugPanel } from "../../../engine/debug/DebugPanel";
-
 import { srgbColorTarget } from "../../../engine/debug/tweakpaneColor";
 import { uniforms } from "./flowersConfig";
 import { petalUniforms } from "./flowersPetalsConfig";
+import { debugPanel } from "../../../engine/debug/DebugPanel";
 
-export const debugFlowers = (debugPanel: DebugPanel) => {
+export const debugFlowers = () => {
   const folder = debugPanel.world.addFolder({
     title: "Flowers",
     expanded: false,
