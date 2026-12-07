@@ -17,23 +17,34 @@ import { weatherState } from "../../environment/weatherState";
 
 const CLOUD_HEIGHT = 170;
 const CURVATURE = 1 / 20000;
-const COVERAGE_SCALE = 1 / 265;
-const DETAIL_SCALE = 1 / 100;
-const MACRO_SCALE = 1 / 920;
-const MACRO_ANGLE = (31 * Math.PI) / 180;
-const MACRO_COS = Math.cos(MACRO_ANGLE);
-const MACRO_SIN = Math.sin(MACRO_ANGLE);
-const MACRO_LOD_OFFSET = Math.log2(MACRO_SCALE / COVERAGE_SCALE);
-const DETAIL_LOD_OFFSET = Math.log2(DETAIL_SCALE / COVERAGE_SCALE);
+const REGION_SCALE = 1 / 3600;
+const SHAPE_SCALE = 1 / 520;
+const DETAIL_SCALE = 1 / 130;
+const REGION_ANGLE = (31 * Math.PI) / 180;
+const REGION_COS = Math.cos(REGION_ANGLE);
+const REGION_SIN = Math.sin(REGION_ANGLE);
+const REGION_LOD_OFFSET = Math.log2(REGION_SCALE / SHAPE_SCALE);
+const DETAIL_LOD_OFFSET = Math.log2(DETAIL_SCALE / SHAPE_SCALE);
+const SHAPE_FOOTPRINT = 569;
+// the perlin channel sits in a narrow band around its mean, so the layer works in standard deviations
+const NOISE_MEAN = 0.49;
+const NOISE_SPREAD = 0.09;
+const COVER_EDGE = 2.3;
+const REGION_STRENGTH = 0.9;
+const DETAIL_WEIGHT = 0.45;
+const OPTICAL_DEPTH = 2.2;
+const SHADOW_OPTICAL_DEPTH = 1.6;
+const SELF_SHADOW = 0.3;
 const WIND_Z_RATIO = 0.31;
-const SHADOW_OPTICAL_DEPTH = 3;
-const OPTICAL_DEPTH = 3.2;
+const REGION_WIND = 0.5;
+const DETAIL_WIND = 1.5;
+const DETAIL_Z_RATIO = 0.55;
 
 export class CloudLayer {
   private readonly coverage = uniform(weatherState.cloudCover);
-  private readonly drift = uniform(new Vector2());
+  private readonly regionDrift = uniform(new Vector2(0.37, 0.71));
+  private readonly shapeDrift = uniform(new Vector2());
   private readonly detailDrift = uniform(new Vector2(0.13, 0.29));
-  private readonly macroDrift = uniform(new Vector2());
   private readonly noise;
 
   constructor(noise: Texture) {
@@ -61,21 +72,13 @@ export class CloudLayer {
     this.coverage.value = cloudCover;
     const windX = cloudSpeed * delta;
     const windZ = windX * WIND_Z_RATIO;
-    const drift = this.drift.value;
-    const detail = this.detailDrift.value;
-    const macro = this.macroDrift.value;
-    drift.set(
-      (drift.x + windX * COVERAGE_SCALE) % 1,
-      (drift.y + windZ * COVERAGE_SCALE) % 1,
-    );
-    detail.set(
-      (detail.x + windX * DETAIL_SCALE) % 1,
-      (detail.y + windZ * DETAIL_SCALE) % 1,
-    );
-    macro.set(
-      (macro.x + (windX * MACRO_COS - windZ * MACRO_SIN) * MACRO_SCALE) % 1,
-      (macro.y + (windX * MACRO_SIN + windZ * MACRO_COS) * MACRO_SCALE) % 1,
-    );
+    const regionX = (windX * REGION_COS - windZ * REGION_SIN) * REGION_WIND;
+    const regionZ = (windX * REGION_SIN + windZ * REGION_COS) * REGION_WIND;
+    const detailX = windX * DETAIL_WIND;
+    const detailZ = detailX * DETAIL_Z_RATIO;
+    advanceDrift(this.regionDrift.value, regionX, regionZ, REGION_SCALE);
+    advanceDrift(this.shapeDrift.value, windX, windZ, SHAPE_SCALE);
+    advanceDrift(this.detailDrift.value, detailX, detailZ, DETAIL_SCALE);
   }
 
   private layerDistance = Fn<
@@ -96,27 +99,36 @@ export class CloudLayer {
     return difference.mul(2).div(discriminant.sqrt().add(elevation).max(1e-4));
   });
 
-  private broadDensity = Fn<
+  // one field shifting both cover and softness keeps clear and crowded stretches apart
+  private shapeAt = Fn<
     [position: Node<"vec2">, lod: Node<"float">],
     Node<"vec3">
   >(([position, lod]) => {
     const rotated = vec2(
-      position.x.mul(MACRO_COS).sub(position.y.mul(MACRO_SIN)),
-      position.x.mul(MACRO_SIN).add(position.y.mul(MACRO_COS)),
+      position.x.mul(REGION_COS).sub(position.y.mul(REGION_SIN)),
+      position.x.mul(REGION_SIN).add(position.y.mul(REGION_COS)),
     );
-    const macroUv = rotated.mul(MACRO_SCALE).sub(this.macroDrift);
-    const variation = this.noise
-      .sample(macroUv)
-      .level(lod.add(MACRO_LOD_OFFSET).max(0))
-      .rg.sub(0.5)
-      .toVar();
-    const warped = position.add(variation.mul(140));
-    const uv = warped.mul(COVERAGE_SCALE).sub(this.drift);
-    const broad = this.noise.sample(uv).level(lod).rg;
-    const threshold = float(0.79)
-      .sub(this.coverage.mul(0.65))
-      .add(variation.x.mul(0.2));
-    return vec3(broad, threshold);
+    const regionUv = rotated.mul(REGION_SCALE).sub(this.regionDrift);
+    const regionLod = lod.add(REGION_LOD_OFFSET).max(0);
+    const regionNoise = this.noise.sample(regionUv).level(regionLod).g;
+    const region = regionNoise.sub(NOISE_MEAN).div(NOISE_SPREAD).toVar();
+    const shapeUv = position.mul(SHAPE_SCALE).sub(this.shapeDrift);
+    const shapeNoise = this.noise.sample(shapeUv).level(lod).g;
+    const shape = shapeNoise.sub(NOISE_MEAN).div(NOISE_SPREAD);
+    const threshold = float(COVER_EDGE)
+      .sub(this.coverage.mul(2 * COVER_EDGE))
+      .sub(region.mul(REGION_STRENGTH));
+    const softness = float(1.5).sub(region.mul(0.4)).clamp(0.9, 2.2);
+    return vec3(shape, threshold, softness);
+  });
+
+  // squared onset keeps the edge soft, the linear tail lets big clouds block more light
+  private opticalDepth = Fn<
+    [body: Node<"float">, shape: Node<"vec3">],
+    Node<"float">
+  >(([body, shape]) => {
+    const thickness = body.sub(shape.y).max(0).div(shape.z);
+    return thickness.mul(thickness).div(thickness.add(1));
   });
 
   readonly sample = Fn<
@@ -139,32 +151,24 @@ export class CloudLayer {
         const distance = this.layerDistance(origin, direction).toVar();
         const point = origin.xz.add(direction.xz.mul(distance)).toVar();
         // a low ray crosses the layer at a grazing angle, so one pixel covers more noise
-        const footprint = distance.div(direction.y.mul(290));
-        const lod = footprint.max(1).log2();
-        const broad = this.broadDensity(point, lod).toVar();
-        const warp = broad.rg.sub(0.5).mul(0.4);
-        const detailUv = point
-          .mul(DETAIL_SCALE)
-          .sub(this.detailDrift)
-          .add(warp);
+        const footprint = distance.div(direction.y.mul(SHAPE_FOOTPRINT));
+        const lod = footprint.max(1).log2().toVar();
+        const shape = this.shapeAt(point, lod).toVar();
+        const detailUv = point.mul(DETAIL_SCALE).sub(this.detailDrift);
         const detailLod = lod.add(DETAIL_LOD_OFFSET);
-        const detail = this.noise.sample(detailUv).level(detailLod).g;
-        const body = broad.g.mul(0.82).add(detail.mul(0.18)).sub(broad.z);
-        const density = smoothstep(-0.08, 0.35, body);
+        const detailNoise = this.noise.sample(detailUv).level(detailLod).g;
+        const detail = detailNoise.sub(NOISE_MEAN).div(NOISE_SPREAD);
+        const body = shape.x.add(detail.mul(DETAIL_WEIGHT));
+        const depth = this.opticalDepth(body, shape).toVar();
+        const opacity = float(1).sub(depth.mul(-OPTICAL_DEPTH).exp()).toVar();
         const horizonFade = smoothstep(0.015, 0.12, direction.y);
-        const opacity = float(1).sub(density.mul(-OPTICAL_DEPTH).exp());
         const alpha = opacity.mul(horizonFade);
 
-        const sunlight = this.broadDensity(
-          point.add(sun.xz.mul(24)),
-          lod,
-        ).toVar();
-        const lightPath = smoothstep(-0.055, 0.24, sunlight.g.sub(sunlight.z));
-        const shading = float(1)
-          .sub(lightPath.mul(0.65))
-          .mul(float(1).sub(density.mul(0.23)));
+        const lit = depth.mul(-SELF_SHADOW).exp();
         const facing = direction.dot(sun).max(0);
-        const rim = facing.pow(9).mul(float(1).sub(density).mul(0.65).add(0.2));
+        const silver = facing
+          .pow(8)
+          .mul(float(1).sub(opacity).mul(0.7).add(0.15));
         const day = smoothstep(-0.11, 0.24, sun.y);
         const ambient = mix(
           vec3(0.01, 0.015, 0.027),
@@ -172,8 +176,8 @@ export class CloudLayer {
           day,
         );
         const color = ambient
-          .mul(float(1).sub(density.mul(0.55)))
-          .add(solarTint.mul(shading.mul(0.8).add(rim)));
+          .mul(float(1).sub(opacity.mul(0.45)))
+          .add(solarTint.mul(lit.mul(0.8).add(silver)));
         cloud.assign(vec4(color, alpha));
       },
     );
@@ -195,14 +199,18 @@ export class CloudLayer {
       () => {
         const distance = this.layerDistance(position, sun).toVar();
         const projection = position.xz.add(sun.xz.mul(distance));
-        const distanceFade = smoothstep(700, 1900, distance).toVar();
-        const lod = mix(2.5, 4.25, distanceFade);
-        const broad = this.broadDensity(projection, lod).toVar();
-        const density = smoothstep(-0.04, 0.27, broad.g.sub(broad.z));
-        visibility.assign(density.mul(-SHADOW_OPTICAL_DEPTH).exp());
+        const distanceFade = smoothstep(700, 1900, distance);
+        const lod = mix(1.5, 3.3, distanceFade);
+        const shape = this.shapeAt(projection, lod).toVar();
+        const depth = this.opticalDepth(shape.x, shape);
+        visibility.assign(depth.mul(-SHADOW_OPTICAL_DEPTH).exp());
       },
     );
 
     return visibility;
   });
 }
+
+const advanceDrift = (drift: Vector2, x: number, z: number, scale: number) => {
+  drift.set((drift.x + x * scale) % 1, (drift.y + z * scale) % 1);
+};
