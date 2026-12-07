@@ -13,7 +13,7 @@ import {
   CompositePass,
   CompositeWithoutWaterPass,
 } from "./passes/CompositePass";
-import { RainPass } from "./passes/RainPass";
+// import { RainPass } from "./passes/RainPass";
 import { BloomPass } from "./passes/BloomPass";
 import { OutputPass } from "./passes/OutputPass";
 import { FramePipelineDebug } from "./FramePipelineDebug";
@@ -63,7 +63,7 @@ export class FramePipeline {
       volumetricFogPass,
       compositePass,
     );
-    const rainPass = new RainPass(compositePass);
+    // const rainPass = new RainPass(compositePass);
     const bloomPass = new BloomPass(compositePass);
     const outputPass = new OutputPass(compositePass, bloomPass);
 
@@ -79,7 +79,7 @@ export class FramePipeline {
       { pass: volumetricFogPass },
       { pass: compositePass, when: this.getIsLakeVisible },
       { pass: compositeWithoutWaterPass, when: this.getIsLakeHidden },
-      { pass: rainPass, when: this.getIsRainVisible },
+      // { pass: rainPass, when: this.getIsRainVisible },
       { pass: bloomPass },
       { pass: outputPass },
     ];
