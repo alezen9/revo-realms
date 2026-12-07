@@ -34,11 +34,7 @@ export const config = {
   CRUISE_SWING: 0.07,
   FLEE_SWING: 0.12,
   SIZES: [2.3, 2.65, 3, 1.6, 1.95],
-  COLORINGS: [
-    "koiRedWhiteDiffuse",
-    "koiRedBlackDiffuse",
-    "koiGoldDiffuse",
-  ] as const,
+  COLORING_COUNT: 3,
 };
 
 export const uniforms = {

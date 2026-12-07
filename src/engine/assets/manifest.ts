@@ -58,9 +58,7 @@ import campfireNormalRoughnessUrl from "/textures/new-world/campfire/campfire-no
 import fireSpritesUrl from "/textures/new-world/campfire/fire-sprites.ktx2?url";
 import footballDiffuseUrl from "/textures/new-world/football/football-diffuse.ktx2?url";
 import footballNormalUrl from "/textures/new-world/football/football-normal.ktx2?url";
-import koiRedWhiteDiffuseUrl from "/textures/new-world/koi/koi-red-white-diffuse.ktx2?url";
-import koiRedBlackDiffuseUrl from "/textures/new-world/koi/koi-red-black-diffuse.ktx2?url";
-import koiGoldDiffuseUrl from "/textures/new-world/koi/koi-gold-diffuse.ktx2?url";
+import koiDiffuseUrl from "/textures/new-world/koi/koi-diffuse.ktx2?url";
 import frogDiffuseUrl from "/textures/new-world/frog/frog-diffuse.ktx2?url";
 import frogNormalUrl from "/textures/new-world/frog/frog-normal.ktx2?url";
 import edelweissUrl from "/textures/new-world/edelweiss/edelweiss-diffuse.ktx2?url";
@@ -424,22 +422,8 @@ export const manifest = [
   },
 
   {
-    name: "koiRedWhiteDiffuse",
-    url: koiRedWhiteDiffuseUrl,
-    type: "ktx2",
-    flipY: false,
-    colorSpace: SRGBColorSpace,
-  },
-  {
-    name: "koiRedBlackDiffuse",
-    url: koiRedBlackDiffuseUrl,
-    type: "ktx2",
-    flipY: false,
-    colorSpace: SRGBColorSpace,
-  },
-  {
-    name: "koiGoldDiffuse",
-    url: koiGoldDiffuseUrl,
+    name: "koiDiffuse",
+    url: koiDiffuseUrl,
     type: "ktx2",
     flipY: false,
     colorSpace: SRGBColorSpace,

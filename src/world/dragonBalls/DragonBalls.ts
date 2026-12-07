@@ -7,6 +7,7 @@ import {
   InstancedMesh,
   Matrix4,
   Mesh,
+  Object3D,
   Quaternion,
   Vector3,
 } from "three";
@@ -45,18 +46,21 @@ const socketRotation = new Quaternion();
 const socketScale = new Vector3();
 const shardCorner = new Vector3();
 const shardCenter = new Vector3();
+const hiddenScale = new Vector3();
+const ballMatrix = new Matrix4();
 
 export class DragonBalls {
   private shadowSettings = { depthBias: 0 };
   private starSettings = { scale: 1.5 };
-  private balls: Mesh[] = [];
-  private ballShadows: ShadowCaster[] = [];
+  private balls: Object3D[] = [];
+  private ballsMesh: InstancedMesh;
+  private ballsShadow: ShadowCaster;
   private collectedBallIds = new Set<string>();
   private freeSocketNames: string[] = [];
   private stars: InstancedMesh;
   private flyingShards: Mesh;
   private flyingStars: InstancedMesh;
-  private flyingBall: Mesh | null = null;
+  private flyingBall: Object3D | null = null;
 
   constructor(
     assets: Assets,
@@ -69,15 +73,17 @@ export class DragonBalls {
     const ballMaterial = new DragonBallsMaterial();
     const starMaterial = new DragonBallStarsMaterial(atmosphere);
     for (let ballIndex = 0; ballIndex < BALL_COUNT; ballIndex++) {
-      const ball = new Mesh(geometry, ballMaterial);
+      const ball = new Object3D();
       ball.name = `dragon-ball-${ballIndex + 1}`;
       placeAtAnchor(assets, ball.name, [ball]);
       ball.updateMatrix();
-      stage.mainScene.add(ball);
-      const shadow = shadowCasters.add(ball, this.shadowSettings);
-      this.ballShadows.push(shadow);
       this.balls.push(ball);
     }
+    this.ballsMesh = new InstancedMesh(geometry, ballMaterial, BALL_COUNT);
+    this.ballsMesh.name = "dragon-balls";
+    this.layBalls();
+    stage.mainScene.add(this.ballsMesh);
+    this.ballsShadow = shadowCasters.add(this.ballsMesh, this.shadowSettings);
     for (let socket = 1; socket <= HEXAGON_SOCKET_COUNT; socket++)
       this.freeSocketNames.push(`${SOCKET_NAME_PREFIX}${socket}`);
 
@@ -106,7 +112,7 @@ export class DragonBalls {
 
     debugDragonBalls(
       debugPanel,
-      this.ballShadows,
+      [this.ballsShadow],
       this.shadowSettings,
       this.starSettings,
       this.layStars,
@@ -128,7 +134,7 @@ export class DragonBalls {
     }
   }
 
-  private collect(ball: Mesh) {
+  private collect(ball: Object3D) {
     if (this.flyingBall) this.land(this.flyingBall);
     this.collectedBallIds.add(ball.name);
     const ballIndex = this.balls.indexOf(ball);
@@ -164,15 +170,29 @@ export class DragonBalls {
     ball.position.copy(socketPosition);
     ball.quaternion.copy(socketRotation);
     ball.updateMatrix();
+    this.layBalls();
     this.layStars();
   }
 
-  private land(ball: Mesh) {
+  private land(ball: Object3D) {
     ball.visible = true;
     this.flyingShards.visible = false;
     this.flyingStars.visible = false;
     this.flyingBall = null;
+    this.layBalls();
     this.layStars();
+  }
+
+  private layBalls() {
+    const { ballsMesh, balls } = this;
+    for (let ballIndex = 0; ballIndex < balls.length; ballIndex++) {
+      const ball = balls[ballIndex];
+      ballMatrix.copy(ball.matrix);
+      if (!ball.visible) ballMatrix.scale(hiddenScale);
+      ballsMesh.setMatrixAt(ballIndex, ballMatrix);
+    }
+    ballsMesh.instanceMatrix.needsUpdate = true;
+    ballsMesh.computeBoundingSphere();
   }
 
   private layStars = () => {

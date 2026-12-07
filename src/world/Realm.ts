@@ -15,7 +15,6 @@ import { WindStreaks } from "./windStreaks/WindStreaks";
 import { Lake } from "./lake/Lake";
 import { DragonBalls } from "./dragonBalls/DragonBalls";
 import { FootballPitch } from "./landmarks/footballPitch/FootballPitch";
-import { Rain } from "./rain/Rain";
 import { LeviathanAxe } from "./landmarks/leviathanAxe/LeviathanAxe";
 import { DragonSlayerSword } from "./landmarks/dragonSlayerSword/DragonSlayerSword";
 import { Yoru } from "./landmarks/yoru/Yoru";
@@ -29,7 +28,6 @@ import type { Assets } from "../engine/assets/Assets";
 import type { Stage } from "../engine/render/Stage";
 import type { Landmarks } from "./Landmarks";
 import { atmosphere } from "../engine/render/atmosphere/Atmosphere";
-import { framePipeline } from "../engine/render/FramePipeline";
 
 type RealmDependencies = {
   assets: Assets;
@@ -119,13 +117,6 @@ export class Realm {
       initialPosition,
       grassLighting,
     );
-    const rain = new Rain(
-      { assets, wind, debugPanel },
-      framePipeline.mainSceneDepthNode,
-      framePipeline.mainSceneWaterNode,
-      this.lake.surfaceHeight,
-    );
-    framePipeline.setRain(rain);
     new FootballPitch(landmarks);
     const campfire = getAnchorPosition(assets, "campfire");
     const ironReach = getAnchorPosition(assets, "dragon-slayer");

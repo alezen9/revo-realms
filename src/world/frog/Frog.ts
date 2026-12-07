@@ -68,8 +68,7 @@ export class Frog {
   private landing = new Vector3();
   private takeoffYaw = 0;
   private arcHeight = 0;
-  private shadow: Mesh;
-  private shadowCaster?: ShadowCaster;
+  private readonly shadowCaster: ShadowCaster;
   private body: RigidBody;
   private mixer: AnimationMixer;
   private idle: AnimationAction;
@@ -111,17 +110,17 @@ export class Frog {
 
     const { root } = this;
     root.name = "frog";
-    root.scale.setScalar(size);
-    root.visible = false;
+    root.scale.setScalar(0);
     root.add(model);
     stage.mainScene.add(root);
 
-    this.shadow = new Mesh(shadowGeometry);
-    this.shadow.name = "frog-shadow";
-    this.shadow.position.set(0, 0.1, 0);
-    this.shadow.scale.set(0.22, 0.1, 0.26);
-    this.shadow.visible = false;
-    root.add(this.shadow);
+    const shadow = new Mesh(shadowGeometry);
+    shadow.name = "frog-shadow";
+    shadow.position.set(0, 0.1, 0);
+    shadow.scale.set(0.22, 0.1, 0.26);
+    shadow.visible = false;
+    root.add(shadow);
+    this.shadowCaster = shadowCasters.add(shadow, { isDynamic: true });
 
     this.body = this.createBody();
     this.pose = physicsWorld.bindPose(this.body);
@@ -144,7 +143,7 @@ export class Frog {
   }
 
   appear(spotId: number) {
-    const { root, body, idle, shadow } = this;
+    const { root, body, idle } = this;
     const spot = this.frogSpots.positions[spotId];
     this.state = "sitting";
     this.spotId = spotId;
@@ -152,12 +151,11 @@ export class Frog {
     root.rotation.y = Math.random() * Math.PI * 2;
     this.previousYaw = root.rotation.y;
     this.physicsYaw = root.rotation.y;
-    root.visible = true;
+    root.scale.setScalar(this.size);
     body.setTranslation(spot, true);
     body.setEnabled(true);
     this.pose.reset();
     idle.play();
-    this.shadowCaster = shadowCasters.add(shadow, { isDynamic: true });
   }
 
   leapTo(spotId: number) {
@@ -286,7 +284,7 @@ export class Frog {
   }
 
   dispose() {
-    this.shadowCaster?.remove();
+    this.shadowCaster.remove();
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.mixer.getRoot());
     this.root.removeFromParent();
@@ -299,10 +297,9 @@ export class Frog {
     const isDive = isWaterAt(this.assets, x, z);
     if (isDive) this.ripples.splash(landing);
     this.state = "hidden";
-    root.visible = false;
+    root.scale.setScalar(0);
     jump.stop();
     body.setEnabled(false);
-    this.shadowCaster?.remove();
   }
 
   private findGroundHeight(x: number, z: number) {

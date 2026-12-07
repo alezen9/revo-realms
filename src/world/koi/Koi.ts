@@ -1,7 +1,7 @@
 import type { Stage } from "../../engine/render/Stage";
 import type { Assets } from "../../engine/assets/Assets";
 import type { DebugPanel } from "../../engine/debug/DebugPanel";
-import { MathUtils, Mesh, type Vector3 } from "three";
+import { InstancedMesh, MathUtils, Object3D, Sphere, Vector3 } from "three";
 
 import { config } from "./koiConfig";
 import { debugKoi } from "./koiDebug";
@@ -17,7 +17,6 @@ import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters
 
 const {
   FISH_COUNT,
-  COLORINGS,
   SIZES,
   CRUISE_SPEED,
   FLEE_SPEED,
@@ -38,6 +37,8 @@ export class Koi {
   private readonly disposers: VoidFunction[] = [];
 
   private lake: KoiLake;
+  private mesh: InstancedMesh;
+  private material: KoiMaterial;
 
   constructor(assets: Assets, stage: Stage, debugPanel: DebugPanel) {
     const { koiModel, koiLakeField } = assets.resources;
@@ -61,19 +62,40 @@ export class Koi {
       values: fieldFloats.subarray(HEADER_LENGTH),
     };
 
+    const material = new KoiMaterial(
+      atmosphere,
+      assets.resources.koiDiffuse,
+      bounds.max.z,
+      bodyLength,
+    );
+    this.disposers.push(material.dispose.bind(material));
+    const mesh = new InstancedMesh(geometry, material, FISH_COUNT);
+    mesh.name = "koi";
+    const fieldWidth = (columns - 1) * cellSize;
+    const fieldDepth = (rows - 1) * cellSize;
+    const largestSize = Math.max(...SIZES);
+    const lakeCenter = new Vector3(
+      originX + fieldWidth / 2,
+      swimCeiling,
+      originZ + fieldDepth / 2,
+    );
+    const lakeRadius =
+      Math.hypot(fieldWidth, fieldDepth) / 2 + largestSize * bodyLength;
+    mesh.boundingSphere = new Sphere(lakeCenter, lakeRadius);
+    stage.mainScene.add(mesh);
+    this.disposers.push(mesh.removeFromParent.bind(mesh));
+    this.disposers.push(mesh.dispose.bind(mesh));
+    const shadow = shadowCasters.add(mesh, { isDynamic: true });
+    this.disposers.push(shadow.remove);
+    this.mesh = mesh;
+    this.material = material;
+
     MathUtils.seededRandom(SPAWN_SEED);
     const spawnCells = findSpawnCells(field);
     const fishes: Fish[] = [];
     for (const [index, cell] of spawnCells.entries()) {
-      const coloring = assets.resources[COLORINGS[index % COLORINGS.length]];
-      const material = new KoiMaterial(
-        atmosphere,
-        coloring,
-        bounds.max.z,
-        bodyLength,
-      );
-      const mesh = new Mesh(geometry, material);
-      mesh.scale.setScalar(SIZES[index % SIZES.length]);
+      const body = new Object3D();
+      body.scale.setScalar(SIZES[index % SIZES.length]);
 
       const calmHeightRatio = MathUtils.lerp(
         MIN_CALM_HEIGHT_RATIO,
@@ -83,22 +105,16 @@ export class Koi {
       const column = cell % columns;
       const row = Math.floor(cell / columns);
       const swimFloor = field.values[cell * 2 + 1];
-      mesh.position.set(
+      body.position.set(
         originX + column * cellSize,
         MathUtils.lerp(swimFloor, swimCeiling, calmHeightRatio),
         originZ + row * cellSize,
       );
       const yaw = MathUtils.seededRandom() * Math.PI * 2;
-      mesh.rotation.y = yaw;
-      this.disposers.push(material.dispose.bind(material));
-      stage.mainScene.add(mesh);
-      this.disposers.push(mesh.removeFromParent.bind(mesh));
-      const shadow = shadowCasters.add(mesh, { isDynamic: true });
-      this.disposers.push(shadow.remove);
+      body.rotation.y = yaw;
 
       fishes.push({
-        mesh,
-        material,
+        body,
         speed: CRUISE_SPEED,
         yaw,
         turnRate: 0,
@@ -109,6 +125,7 @@ export class Koi {
       });
     }
     this.lake = { fishes, field };
+    this.layFishes();
 
     const folder = debugKoi(debugPanel);
     this.disposers.push(folder.dispose.bind(folder));
@@ -120,22 +137,37 @@ export class Koi {
   }
 
   update(delta: number, playerPosition: Vector3) {
-    const { lake } = this;
-    for (const fish of lake.fishes) {
+    const { lake, material } = this;
+    const { fishes } = lake;
+    for (let index = 0; index < fishes.length; index++) {
+      const fish = fishes[index];
       steerFish(fish, lake, playerPosition, delta);
 
-      const { material, mesh, speed, turnRate } = fish;
+      const { body, speed, turnRate } = fish;
       const turnSpeed = Math.max(speed, CRUISE_SPEED);
       const beatRate = CRUISE_BEAT_RATE + speed * BEAT_RATE_PER_SPEED;
-      material.uSwimPhase.value += beatRate * delta;
+      material.swimPhases[index] += beatRate * delta;
       const effort = MathUtils.clamp(
         (speed - CRUISE_SPEED) / (FLEE_SPEED - CRUISE_SPEED),
         0,
         1,
       );
-      material.uSwing.value = MathUtils.lerp(CRUISE_SWING, FLEE_SWING, effort);
-      material.uCurvature.value = (turnRate / turnSpeed) * mesh.scale.x;
+      material.swings[index] = MathUtils.lerp(CRUISE_SWING, FLEE_SWING, effort);
+      material.curvatures[index] = (turnRate / turnSpeed) * body.scale.x;
     }
+    this.layFishes();
+  }
+
+  private layFishes() {
+    const { mesh, lake, material } = this;
+    const { fishes } = lake;
+    for (let index = 0; index < fishes.length; index++) {
+      const { body } = fishes[index];
+      body.updateMatrix();
+      mesh.setMatrixAt(index, body.matrix);
+      material.sides[index].setFromMatrixColumn(body.matrix, 0);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
   }
 }
 

@@ -1,6 +1,5 @@
-import { MathUtils, type Mesh, Vector3 } from "three";
+import { MathUtils, type Object3D, Vector3 } from "three";
 import { config } from "./koiConfig";
-import type { KoiMaterial } from "./KoiMaterial";
 
 const {
   CRUISE_SPEED,
@@ -50,8 +49,7 @@ export type KoiLakeField = {
 };
 
 export type Fish = {
-  mesh: Mesh;
-  material: KoiMaterial;
+  body: Object3D;
   speed: number;
   yaw: number;
   turnRate: number;
@@ -72,8 +70,8 @@ export const steerFish = (
   playerPosition: Vector3,
   delta: number,
 ) => {
-  const { mesh } = fish;
-  const { position } = mesh;
+  const { body } = fish;
+  const { position } = body;
   const { fishes, field } = lake;
 
   const isPlayerNear =
@@ -112,7 +110,7 @@ export const steerFish = (
   let depthSeparation = 0;
   for (const other of fishes) {
     if (other === fish) continue;
-    awayFromFish.subVectors(position, other.mesh.position);
+    awayFromFish.subVectors(position, other.body.position);
     const distance = awayFromFish.length();
     const isClose = distance < SEPARATION_RADIUS && distance > 0;
     if (!isClose) continue;
@@ -166,7 +164,7 @@ export const steerFish = (
     delta,
   );
   fish.yaw += fish.turnRate * delta;
-  mesh.rotation.y = fish.yaw;
+  body.rotation.y = fish.yaw;
 
   heading.set(Math.sin(fish.yaw), 0, Math.cos(fish.yaw));
   position.addScaledVector(heading, fish.speed * delta);
