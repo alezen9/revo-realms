@@ -15,7 +15,7 @@ import { ShadowPageRequests } from "./pages/pageRequests";
 import { shadowClipmap } from "./pages/ShadowClipmap";
 import { ShadowRasterizer } from "./raster/ShadowRasterizer";
 import { ShadowFilter } from "./sampling/ShadowFilter";
-import { ShadowSampler } from "./sampling/ShadowSampler";
+import { getReceiverSlope, ShadowSampler } from "./sampling/ShadowSampler";
 import {
   SHADOW_DYNAMIC_CAPACITY,
   SHADOW_PAGE_COUNT,
@@ -35,15 +35,11 @@ export class ShadowPass {
   readonly stats = {
     needed: 0,
     capacity: SHADOW_POOL_CAPACITY,
-    missing: 0,
     dynamic: 0,
     dynamicCapacity: SHADOW_DYNAMIC_CAPACITY,
-    staticRendered: 0,
-    dynamicTouched: 0,
-    dynamicDropped: 0,
   };
   private readonly uShadowIntensity = uniform(0.8);
-  private readonly uMaxSoftness = uniform(4.5);
+  private readonly uMaxSoftness = uniform(5);
   private readonly tableAttribute = createPageTable();
   private readonly requests;
   private readonly touches;
@@ -160,20 +156,6 @@ export class ShadowPass {
 
   addBindings(folder: DebugFolder) {
     addShadowBindings(folder, this.uShadowIntensity, this.sampler.filter);
-    const { stats } = this;
-    folder.addBinding(stats, "missing", { label: "Misses", readonly: true });
-    folder.addBinding(stats, "staticRendered", {
-      label: "Last redraw",
-      readonly: true,
-    });
-    folder.addBinding(stats, "dynamicTouched", {
-      label: "Dynamic touched",
-      readonly: true,
-    });
-    folder.addBinding(stats, "dynamicDropped", {
-      label: "Dynamic dropped",
-      readonly: true,
-    });
   }
 
   createDebugLegends() {
@@ -185,8 +167,7 @@ export class ShadowPass {
   }
 
   private refreshStatsOnInterval() {
-    const isTooling = TOOLING_FLAGS.monitoring || TOOLING_FLAGS.debug;
-    if (!isTooling || this.isReadingStats) return;
+    if (!TOOLING_FLAGS.monitoring || this.isReadingStats) return;
     const now = performance.now();
     if (now < this.nextReadbackTime) return;
     this.isReadingStats = true;
@@ -203,11 +184,7 @@ export class ShadowPass {
       ]);
       const { stats } = this;
       stats.needed = staticCounts.needed;
-      stats.missing = staticCounts.dropped;
-      stats.staticRendered = staticCounts.drawn;
       stats.dynamic = dynamicCounts.drawn;
-      stats.dynamicTouched = dynamicCounts.needed;
-      stats.dynamicDropped = dynamicCounts.dropped;
     } finally {
       this.isReadingStats = false;
     }
@@ -222,9 +199,15 @@ export class ShadowPass {
       const { sampler } = this;
       const depth = sampler.sampleDepth(uv).toVar();
       const receiver = sampler.getReceiver(uv, depth).toVar();
-      const visibility = sampler.resolveVisibility(uv, depth, receiver);
+      const slope = getReceiverSlope(receiver.xyz).toVar();
       If(depth.lessThan(1), () => {
         const directSun = this.mainScenePass.directSun.sample(uv).rgb;
+        const visibility = sampler.resolveVisibility(
+          uv,
+          depth,
+          receiver,
+          slope,
+        );
         const sunlightThroughClouds = atmosphere.sunlightThroughClouds(
           receiver.xyz,
         );

@@ -1,4 +1,14 @@
-import { float, Fn, select, smoothstep, uniform, vec3, vec4 } from "three/tsl";
+import {
+  float,
+  Fn,
+  mix,
+  select,
+  smoothstep,
+  step,
+  uniform,
+  vec3,
+  vec4,
+} from "three/tsl";
 import type { Node } from "three/webgpu";
 
 export const GROUND_RADIUS = 6360;
@@ -11,13 +21,13 @@ const RAYLEIGH = vec3(0.005802, 0.013558, 0.0331);
 const OZONE = vec3(0.00065, 0.001881, 0.000085);
 const MIE_HEIGHT = 1.2;
 const ISOTROPIC_PHASE = 1 / (4 * Math.PI);
+const DIRECT_MIE_SCALE = 0.2;
 
-// earth ozone is 1; more ozone pushes twilight toward purple
 export const mediumSettings = {
-  ozone: uniform(2.5),
-  mieScattering: uniform(0.0165),
-  mieAbsorption: uniform(0.0045),
-  mieAnisotropy: uniform(0.65),
+  ozone: uniform(2),
+  mieScattering: uniform(0.019),
+  mieAbsorption: uniform(0.0119),
+  mieAnisotropy: uniform(0.58),
 };
 
 export const sampleScattering = Fn<[altitude: Node<"float">], Node<"vec4">>(
@@ -126,13 +136,23 @@ export const miePhase = Fn<[cosine: Node<"float">], Node<"float">>(
       .add(1)
       .sub(cosine.mul(anisotropy).mul(2))
       .pow(1.5);
-    return float(1).sub(anisotropySquared).div(falloff).mul(ISOTROPIC_PHASE);
+    return float(1)
+      .sub(anisotropySquared)
+      .div(falloff)
+      .mul(ISOTROPIC_PHASE * DIRECT_MIE_SCALE);
   },
 );
 
 export const segmentIntegral = Fn<
-  [extinction: Node<"vec3">, transmittance: Node<"vec3">],
+  [
+    extinction: Node<"vec3">,
+    transmittance: Node<"vec3">,
+    distance: Node<"float">,
+  ],
   Node<"vec3">
->(([extinction, transmittance]) =>
-  vec3(1).sub(transmittance).div(extinction.max(1e-8)),
-);
+>(([extinction, transmittance, distance]) => {
+  const opticalDepth = extinction.mul(distance);
+  const integrated = vec3(1).sub(transmittance).div(extinction.max(1e-8));
+  const thinSegment = vec3(1).sub(opticalDepth.mul(0.5)).mul(distance);
+  return mix(thinSegment, integrated, step(vec3(1e-3), opticalDepth));
+});

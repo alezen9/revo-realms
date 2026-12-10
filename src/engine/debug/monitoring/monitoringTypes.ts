@@ -66,7 +66,6 @@ export type MonitoringSnapshot = {
 export type ShadowPageStats = {
   needed: number;
   capacity: number;
-  missing: number;
   dynamic: number;
   dynamicCapacity: number;
 };

@@ -95,13 +95,14 @@ export class MultipleScatteringLut {
           .div(altitude.add(GROUND_RADIUS));
         const scattering = sampleScattering(altitude).toVar();
         const extinction = sampleExtinction(altitude, scattering).toVar();
+        const segmentLength = end.sub(start);
         const transmittance = extinction
-          .mul(end.sub(start))
+          .mul(segmentLength)
           .negate()
           .exp()
           .toVar();
         const contribution = throughput
-          .mul(segmentIntegral(extinction, transmittance))
+          .mul(segmentIntegral(extinction, transmittance, segmentLength))
           .mul(scattering.rgb.add(scattering.a));
         firstOrder.addAssign(
           contribution

@@ -172,6 +172,6 @@ export const computeGust = Fn<
     .sub(gustUniforms.uGustTravel)
     .div(gustUniforms.uGustSize.mul(GUST_CELLS_PER_NOISE_TILE));
   const gustNoise = noise.sample(gustUv).g;
-  const gustShape = smoothstep(0.3, 0.7, gustNoise);
+  const gustShape = smoothstep(0.36, 0.61, gustNoise);
   return mix(1, gustShape, gustUniforms.uGustContrast);
 });

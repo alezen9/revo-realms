@@ -10,6 +10,7 @@ import {
   exp,
   float,
   Fn,
+  If,
   max,
   mix,
   normalize,
@@ -49,25 +50,25 @@ const uniforms = {
   uNormalScale: uniform(0.05),
   uRefractionStrength: uniform(0.1),
   uReflectionDistortion: uniform(1),
-  uFresnelScale: uniform(1.5),
+  uFresnelScale: uniform(1),
   uSpeed: uniform(0.03),
   uNoiseScrollDir: uniform(new Vector2(0.1, 0)),
-  uShininess: uniform(150),
+  uShininess: uniform(180),
   uMinDist: uniform(0),
   uMaxDist: uniform(0),
   uHighlightTint: uniform(new Color(1, 1, 1)),
   uTworld: uniform(new Vector3()),
   uBworld: uniform(new Vector3()),
   uNworld: uniform(new Vector3()),
-  uHighlightsGlow: uniform(10),
+  uHighlightsGlow: uniform(1.35),
   uHighlightFresnelInfluence: uniform(0.35),
   uDepthDistance: uniform(20),
-  uAbsorptionRGB: uniform(new Vector3(0.35, 0.1, 0.08)),
-  uInscatterTint: uniform(new Color(0.0, 0.09, 0.09)),
+  uAbsorptionRGB: uniform(new Vector3(0.25, 0.12, 0.14)),
+  uInscatterTint: uniform(new Color(0.025, 0.075, 0.075)),
   uInscatterStrength: uniform(0.25),
   uAbsorptionScale: uniform(15),
   uMinOpacity: uniform(0.5),
-  uHighlightsSpread: uniform(0.3),
+  uHighlightsSpread: uniform(0.23),
   uDepthOpacityScale: uniform(0.1),
   uHighlightsDepthOpacityScale: uniform(0.05),
 };
@@ -417,7 +418,7 @@ class WaterMaterial extends MeshBasicNodeMaterial {
     const transmittance = exp(sigma.negate().mul(waterThickness));
     const tintColor = uniforms.uInscatterTint.rgb
       .mul(uniforms.uInscatterStrength)
-      .mul(atmosphere.ambientLight(1));
+      .mul(atmosphere.uSkyIrradianceUp.rgb);
     const throughWater = mix(tintColor, screenColor, transmittance);
 
     const tsnHighlights = vec3(
@@ -472,10 +473,18 @@ class WaterMaterial extends MeshBasicNodeMaterial {
 
     const shadedWater = mix(throughWater, reflectedColor, fresnelWeight);
     const color = mix(screenColor, shadedWater, opacity);
-    const highlights = atmosphere.sunRadiance.rgb
-      .mul(uniforms.uHighlightTint.rgb)
-      .mul(sunGlint)
-      .mul(atmosphere.sunlightThroughClouds(positionWorld));
+    const highlights = vec3(0).toVar();
+    If(
+      sunGlint.greaterThan(0.0001).and(atmosphere.sunIntensity.greaterThan(0)),
+      () => {
+        const cloudVisibility = atmosphere.sunlightThroughClouds(positionWorld);
+        highlights.assign(
+          atmosphere.sunRadiance.rgb
+            .mul(uniforms.uHighlightTint.rgb)
+            .mul(sunGlint.mul(cloudVisibility)),
+        );
+      },
+    );
     return color.add(highlights);
   });
 }

@@ -143,7 +143,7 @@ export const addAtmosphereMediumBindings = (onChange: VoidFunction) => {
 };
 
 export const addAtmosphereExposureBindings = (
-  exposure: { compensation: number; current: number },
+  exposure: { compensation: number },
   onChange: VoidFunction,
 ) => {
   if (!TOOLING_FLAGS.debug) return;
@@ -159,8 +159,4 @@ export const addAtmosphereExposureBindings = (
       step: 0.05,
     })
     .on("change", onChange);
-  folder.addBinding(exposure, "current", {
-    label: "Current exposure",
-    readonly: true,
-  });
 };

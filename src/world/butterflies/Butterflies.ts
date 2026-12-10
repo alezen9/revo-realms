@@ -137,9 +137,10 @@ class ButterfliesMaterial extends MeshBasicNodeMaterial {
     const butterflyColor = shiftedColor
       .mul(instanceBrightness)
       .mul(butterflyUniforms.uDiffuseScale);
-    const { ambient, directSun } = atmosphere.sampleLightingResponse(0.5, 0.65);
-    const sunlight = butterflyColor.mul(directSun);
-    this.colorNode = butterflyColor.mul(ambient).add(sunlight);
+    const sunlight = butterflyColor.mul(atmosphere.sunRadiance.rgb).mul(0.65);
+    this.colorNode = butterflyColor
+      .mul(atmosphere.uMeanIrradiance.rgb)
+      .add(sunlight);
     this.mrtNode = createShadowOutputs(sunlight);
     this.opacityNode = diffuse.a;
     this.alphaTest = 0.35;

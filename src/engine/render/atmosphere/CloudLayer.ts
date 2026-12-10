@@ -14,8 +14,12 @@ import {
 import type { Node } from "three/webgpu";
 import { debugPanel } from "../../debug/DebugPanel";
 import { weatherState } from "../../environment/weatherState";
+import { OBSERVER_ALTITUDE } from "./luts/atmosphereMedium";
+import type { TransmittanceLut } from "./luts/TransmittanceLut";
 
 const CLOUD_HEIGHT = 170;
+// the cloud layer is in world meters and the atmosphere LUT is in kilometers
+const CLOUD_ALTITUDE = OBSERVER_ALTITUDE + CLOUD_HEIGHT / 1000;
 const CURVATURE = 1 / 20000;
 const REGION_SCALE = 1 / 3600;
 const SHAPE_SCALE = 1 / 520;
@@ -32,8 +36,6 @@ const COVER_EDGE = 2.3;
 const REGION_STRENGTH = 0.9;
 const DETAIL_WEIGHT = 0.45;
 const OPTICAL_DEPTH = 2.2;
-const SHADOW_OPTICAL_DEPTH = 1.6;
-const SELF_SHADOW = 0.3;
 const WIND_Z_RATIO = 0.31;
 const REGION_WIND = 0.5;
 const DETAIL_WIND = 1.5;
@@ -46,7 +48,10 @@ export class CloudLayer {
   private readonly detailDrift = uniform(new Vector2(0.13, 0.29));
   private readonly noise;
 
-  constructor(noise: Texture) {
+  constructor(
+    noise: Texture,
+    private readonly transmittance: TransmittanceLut,
+  ) {
     this.noise = texture(noise);
     const folder = debugPanel.atmosphere.addFolder({
       title: "Clouds",
@@ -113,8 +118,10 @@ export class CloudLayer {
     const shapeUv = position.mul(SHAPE_SCALE).sub(this.shapeDrift);
     const shapeNoise = this.noise.sample(shapeUv).level(lod).g;
     const shape = shapeNoise.sub(NOISE_MEAN).div(NOISE_SPREAD);
+    const overcast = smoothstep(0.75, 1, this.coverage);
     const threshold = float(COVER_EDGE)
       .sub(this.coverage.mul(2 * COVER_EDGE))
+      .sub(overcast.mul(1.7))
       .sub(region.mul(REGION_STRENGTH));
     const softness = float(1.5).sub(region.mul(0.4)).clamp(0.9, 2.2);
     return vec3(shape, threshold, softness);
@@ -132,11 +139,12 @@ export class CloudLayer {
     [
       origin: Node<"vec3">,
       direction: Node<"vec3">,
-      sun: Node<"vec3">,
-      solarTint: Node<"vec3">,
+      lightDirection: Node<"vec3">,
+      lightEnergy: Node<"vec3">,
+      skyRadiance: Node<"vec3">,
     ],
     Node<"vec4">
-  >(([origin, direction, sun, solarTint]) => {
+  >(([origin, direction, lightDirection, lightEnergy, skyRadiance]) => {
     const cloud = vec4(0).toVar();
 
     If(
@@ -157,23 +165,25 @@ export class CloudLayer {
         const body = shape.x.add(detail.mul(DETAIL_WEIGHT));
         const depth = this.opticalDepth(body, shape).toVar();
         const opacity = float(1).sub(depth.mul(-OPTICAL_DEPTH).exp()).toVar();
-        const horizonFade = smoothstep(0.015, 0.12, direction.y);
+        const horizonFade = smoothstep(0.015, 0.085, direction.y);
         const alpha = opacity.mul(horizonFade);
 
-        const lit = depth.mul(-SELF_SHADOW).exp();
-        const facing = direction.dot(sun).max(0);
-        const silver = facing
-          .pow(8)
-          .mul(float(1).sub(opacity).mul(0.7).add(0.15));
-        const day = smoothstep(-0.11, 0.24, sun.y);
-        const ambient = mix(
-          vec3(0.01, 0.015, 0.027),
-          vec3(0.36, 0.42, 0.49),
-          day,
-        );
-        const color = ambient
-          .mul(float(1).sub(opacity.mul(0.45)))
-          .add(solarTint.mul(lit.mul(0.8).add(silver)));
+        const sunwardUv = point
+          .add(lightDirection.xz.mul(42))
+          .mul(SHAPE_SCALE)
+          .sub(this.shapeDrift);
+        const sunwardNoise = this.noise.sample(sunwardUv).level(lod).g;
+        const sunwardShape = sunwardNoise.sub(NOISE_MEAN).div(NOISE_SPREAD);
+        const sunwardDepth = this.opticalDepth(sunwardShape, shape);
+        const lit = depth.mul(-0.36).sub(sunwardDepth.mul(0.42)).exp();
+        const forward = direction.dot(lightDirection).max(0).pow(10);
+        const silver = forward.mul(lit).mul(float(1).sub(opacity));
+        const direct = this.transmittance
+          .sample(float(CLOUD_ALTITUDE), lightDirection.y)
+          .mul(lightEnergy)
+          .mul(lit.mul(0.18).add(silver.mul(0.22)));
+        const indirect = skyRadiance.mul(float(0.64).sub(opacity.mul(0.22)));
+        const color = direct.add(indirect);
         cloud.assign(vec4(color, alpha));
       },
     );
@@ -197,9 +207,10 @@ export class CloudLayer {
         const projection = position.xz.add(sun.xz.mul(distance));
         const distanceFade = smoothstep(700, 1900, distance);
         const lod = mix(1.5, 3.3, distanceFade);
+        // the coarse shape preserves the large shadows without projecting detail noise
         const shape = this.shapeAt(projection, lod).toVar();
         const depth = this.opticalDepth(shape.x, shape);
-        visibility.assign(depth.mul(-SHADOW_OPTICAL_DEPTH).exp());
+        visibility.assign(depth.mul(-OPTICAL_DEPTH).exp());
       },
     );
 

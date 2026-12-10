@@ -39,13 +39,13 @@ import type { ShadowPass } from "../shadows/ShadowPass";
 import type { DebugFolder } from "../../debug/DebugPanel";
 import { renderDevice } from "../RenderDevice";
 
-const GRID_WIDTH = 160;
-const GRID_HEIGHT = 90;
-const SLICE_COUNT = 64;
+const GRID_WIDTH = 80;
+const GRID_HEIGHT = 45;
+const SLICE_COUNT = 48;
 const COLUMN_COUNT = GRID_WIDTH * GRID_HEIGHT;
 const FROXEL_COUNT = COLUMN_COUNT * SLICE_COUNT;
 const NEAR_DISTANCE = 0.5;
-const FAR_DISTANCE = 1000;
+const FAR_DISTANCE = 250;
 const SLICE_GROWTH = Math.log(FAR_DISTANCE / NEAR_DISTANCE);
 const MIST_RISE_START_HOUR = 3;
 const MIST_RISE_END_HOUR = 5.5;
@@ -54,13 +54,14 @@ const MIST_CLEAR_END_HOUR = 9.5;
 const MIST_TILE_METERS = 48;
 const MIST_DRIFT_SCALE = 0.004;
 const ANISOTROPY = 0.6;
-const HISTORY_WEIGHT = 0.9;
+const HISTORY_WEIGHT = 0.94;
 const SEARCH_DISTANCE_SCALE = 4;
 const JITTER_FRAMES = 64;
 const JITTER_TEXEL_STRIDE = new Vector2(59, 97);
 const JITTER_SLICE_STRIDE = vec2(17, 31);
 const NOISE_TEXELS = 512;
-const MIN_EXTINCTION = 1e-6;
+const HUMID_HAZE_DENSITY = 0.0035;
+const HAZE_HEIGHT = 60;
 
 const getSliceDistance = Fn<[slice: Node<"float">], Node<"float">>(([slice]) =>
   exp(slice.div(SLICE_COUNT).mul(SLICE_GROWTH)).mul(NEAR_DISTANCE),
@@ -95,11 +96,12 @@ export class VolumetricFogPass {
   private readonly historyWeight = uniform(0);
   private readonly mistOffset = uniform(new Vector3());
   private readonly fogAmount = uniform(0);
-  private readonly hazeDensity = uniform(0.005);
+  private readonly hazeDensity = uniform(0.0037);
+  private readonly weatherHaze = uniform(0);
   private readonly mistDensity = uniform(0);
-  private readonly mistSettings = { morningDensity: 0.015 };
-  private readonly mistHeight = uniform(4);
-  private readonly sunScattering = uniform(0.55);
+  private readonly mistSettings = { morningDensity: 0.0115 };
+  private readonly mistHeight = uniform(4.5);
+  private readonly sunScattering = uniform(1.5);
   private readonly media = [createVolume(), createVolume()];
   private readonly integrated = createVolume();
   private readonly injections: ComputeNode[];
@@ -109,6 +111,8 @@ export class VolumetricFogPass {
   private readonly mistDrift = new Vector2();
   private camera?: Camera;
   private jumpRevision = -1;
+  private lastCloudCover = 0;
+  private readonly projection = new Matrix4();
   private frame = 0;
 
   constructor(private readonly shadowPass: ShadowPass) {
@@ -128,12 +132,25 @@ export class VolumetricFogPass {
     ([color, uv]) => {
       const { sampler } = this.shadowPass;
       const depth = sampler.sampleDepth(uv).toVar();
-      const viewDistance = sampler.getReceiver(uv, depth).w;
-      const fog = this.sampleFog(uv, viewDistance);
-      const fogged = vec4(color.rgb.mul(fog.a).add(fog.rgb), color.a);
+      const receiver = sampler.getReceiver(uv, depth).toVar();
       const isSurface = depth.lessThan(1);
-      const surfaceFog = isSurface.select(this.fogAmount, 0);
-      return mix(color, fogged, surfaceFog);
+      const viewDistance = isSurface.select(receiver.w, FAR_DISTANCE);
+      const fog = this.sampleFog(uv, viewDistance).toVar();
+      const surface = color.rgb.mul(fog.a).add(fog.rgb);
+      const ray = receiver.xyz.sub(stage.uCurrentCameraPosition).normalize();
+      const phase = getPhase(ray.dot(atmosphere.uSunDirection));
+      const opacity = float(1).sub(fog.a);
+      const unshadowedSun = atmosphere.sunRadiance.g
+        .mul(phase)
+        .mul(this.sunScattering);
+      const unshadowedFog = unshadowedSun
+        .add(atmosphere.horizonFogColor.g)
+        .mul(opacity);
+      const blockedLight = unshadowedFog.sub(fog.g).max(0);
+      const skyTransmission = float(1).div(blockedLight.add(1));
+      const sky = color.rgb.mul(skyTransmission);
+      const fogged = vec4(isSurface.select(surface, sky), color.a);
+      return mix(color, fogged, this.fogAmount);
     },
   );
 
@@ -155,10 +172,19 @@ export class VolumetricFogPass {
     }
 
     const { jumpRevision } = timeOfDay;
+    const { cloudCover } = weatherState;
     const isSameView =
-      camera === this.camera && jumpRevision === this.jumpRevision;
+      camera === this.camera &&
+      camera.projectionMatrix.equals(this.projection) &&
+      this.cameraPosition.distanceToSquared(
+        stage.uCurrentCameraPosition.value,
+      ) < 144 &&
+      jumpRevision === this.jumpRevision &&
+      Math.abs(cloudCover - this.lastCloudCover) < 0.1;
     this.camera = camera;
     this.jumpRevision = jumpRevision;
+    this.lastCloudCover = cloudCover;
+    this.projection.copy(camera.projectionMatrix);
     this.historyWeight.value = isSameView ? HISTORY_WEIGHT : 0;
 
     this.previousViewProjection.value.copy(this.viewProjection);
@@ -178,12 +204,14 @@ export class VolumetricFogPass {
   }
 
   update(delta: number) {
-    const drift = weatherState.cloudSpeed * delta * MIST_DRIFT_SCALE;
+    const { cloudCover, cloudSpeed } = weatherState;
+    const drift = cloudSpeed * delta * MIST_DRIFT_SCALE;
     this.mistDrift.x = (this.mistDrift.x + drift) % 1;
     this.mistDrift.y = (this.mistDrift.y + drift * 0.6) % 1;
     this.mistOffset.value.set(this.mistDrift.x, 0, this.mistDrift.y);
     const morningMist = getMorningMist(timeOfDay.hour);
     this.mistDensity.value = this.mistSettings.morningDensity * morningMist;
+    this.weatherHaze.value = cloudCover * cloudCover * HUMID_HAZE_DENSITY;
   }
 
   addBindings(folder: DebugFolder) {
@@ -223,16 +251,27 @@ export class VolumetricFogPass {
 
   private sampleMedium = Fn<[position: Node<"vec3">], Node<"float">>(
     ([position]) => {
-      const volumeNoise = texture3D(assets.resources.volumeNoise);
-      const noiseCoordinate = position
-        .div(MIST_TILE_METERS)
-        .add(this.mistOffset);
-      const billows = volumeNoise.sample(noiseCoordinate).level(float(0)).r;
-      const mistShape = smoothstep(0.35, 0.8, billows);
-      const heightAboveZero = position.y.max(0);
-      const heightFade = exp(heightAboveZero.div(this.mistHeight.negate()));
-      const mist = mistShape.mul(heightFade).mul(this.mistDensity);
-      return mist.add(this.hazeDensity);
+      const height = position.y.max(0);
+      const haze = this.hazeDensity
+        .add(this.weatherHaze)
+        .mul(exp(height.div(-HAZE_HEIGHT)));
+      const density = haze.toVar();
+      If(
+        this.mistDensity
+          .greaterThan(0)
+          .and(height.lessThan(this.mistHeight.mul(6))),
+        () => {
+          const volumeNoise = texture3D(assets.resources.volumeNoise);
+          const noiseCoordinate = position
+            .div(MIST_TILE_METERS)
+            .add(this.mistOffset);
+          const billows = volumeNoise.sample(noiseCoordinate).level(float(0)).r;
+          const mistShape = smoothstep(0.35, 0.8, billows);
+          const heightFade = exp(height.div(this.mistHeight.negate()));
+          density.addAssign(mistShape.mul(heightFade).mul(this.mistDensity));
+        },
+      );
+      return density;
     },
   );
 
@@ -253,6 +292,7 @@ export class VolumetricFogPass {
       const noise = texture(assets.resources.noise);
       const jitter = noise.load(jitterTexel).b;
       const distance = getSliceDistance(float(z).add(jitter)).toVar();
+      const centerDistance = getSliceDistance(float(z).add(0.5)).toVar();
       const rayDirection = this.getRayDirection(uv).toVar();
       const position = stage.uCurrentCameraPosition
         .add(rayDirection.mul(distance))
@@ -260,25 +300,29 @@ export class VolumetricFogPass {
 
       const density = this.sampleMedium(position).toVar();
       const sunLight = vec3(0).toVar();
-      If(atmosphere.sunIntensity.greaterThan(0), () => {
-        const searchDistance = distance.mul(SEARCH_DISTANCE_SCALE);
-        const level = getReceiverLevel(searchDistance);
-        const shadow = this.shadowPass.sampler.sampleSunVisibility(
-          position,
-          level,
-        );
-        const clouds = atmosphere.sunlightThroughClouds(position);
-        const cosTheta = rayDirection.dot(atmosphere.uSunDirection);
-        const phase = getPhase(cosTheta);
-        const visibleSun = phase.mul(shadow).mul(clouds);
-        const sunRadiance = atmosphere.sunRadiance.mul(visibleSun);
-        sunLight.assign(sunRadiance.mul(this.sunScattering));
-      });
+      If(
+        atmosphere.sunIntensity
+          .greaterThan(0)
+          .and(density.greaterThan(0.00005)),
+        () => {
+          const searchDistance = centerDistance.mul(SEARCH_DISTANCE_SCALE);
+          const level = getReceiverLevel(searchDistance);
+          const shadow = this.shadowPass.sampler.sampleSunVisibility(
+            position,
+            level,
+          );
+          const clouds = atmosphere.sunlightThroughClouds(position);
+          const cosTheta = rayDirection.dot(atmosphere.uSunDirection);
+          const phase = getPhase(cosTheta);
+          const visibleSun = phase.mul(shadow).mul(clouds);
+          const sunRadiance = atmosphere.sunRadiance.mul(visibleSun);
+          sunLight.assign(sunRadiance.mul(this.sunScattering));
+        },
+      );
       const ambient = atmosphere.horizonFogColor.rgb;
       const scattering = ambient.add(sunLight).mul(density);
       const medium = vec4(scattering, density);
 
-      const centerDistance = getSliceDistance(float(z).add(0.5));
       const centerOffset = rayDirection.mul(centerDistance);
       const center = stage.uCurrentCameraPosition.add(centerOffset);
       const previousClip = this.previousViewProjection.mul(vec4(center, 1));
@@ -318,15 +362,17 @@ export class VolumetricFogPass {
         ({ i }) => {
           const froxel = uvec3(x, y, i).toVar();
           const sample = mediumVolume.load(froxel).toVar();
-          const extinction = sample.a.max(MIN_EXTINCTION);
           const near = getSliceDistance(float(i));
-          const far = getSliceDistance(float(i).add(1));
-          const sliceTransmittance = exp(
-            far.sub(near).mul(extinction).negate(),
-          );
-          const sliceScattering = sample.rgb
-            .mul(float(1).sub(sliceTransmittance))
-            .div(extinction);
+          const length = near.mul(Math.exp(SLICE_GROWTH / SLICE_COUNT) - 1);
+          const opticalDepth = length.mul(sample.a);
+          const sliceTransmittance = exp(opticalDepth.negate());
+          const integral = opticalDepth
+            .lessThan(1e-3)
+            .select(
+              length.mul(float(1).sub(opticalDepth.mul(0.5))),
+              float(1).sub(sliceTransmittance).div(sample.a.max(1e-8)),
+            );
+          const sliceScattering = sample.rgb.mul(integral);
           scattering.addAssign(sliceScattering.mul(transmittance));
           transmittance.mulAssign(sliceTransmittance);
           const result = vec4(scattering, transmittance);

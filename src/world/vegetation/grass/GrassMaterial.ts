@@ -12,7 +12,6 @@ import {
   varying,
   vec2,
   vec3,
-  vec4,
 } from "three/tsl";
 import { type ArrayNode, type Node, SpriteNodeMaterial } from "three/webgpu";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
@@ -48,7 +47,6 @@ export class GrassMaterial extends SpriteNodeMaterial {
       playerDistanceSquared,
       worldPosition,
       dryness,
-      scaleY,
       windProjection,
       bendShape,
     } = getGrassPositioning(compute);
@@ -103,7 +101,6 @@ export class GrassMaterial extends SpriteNodeMaterial {
     const diffuseSunResponse = getGrassDiffuseSunResponse(signedNdotL);
 
     const bladeColor = variedColor.mul(faceExposure).mul(bladeTone);
-    const bladeGrowth = scaleY.div(grassUniforms.uBladeMaxScale).clamp();
 
     const bladeEdgeDistance = bladeUv.x.mul(2).sub(1).abs();
 
@@ -124,6 +121,7 @@ export class GrassMaterial extends SpriteNodeMaterial {
     const albedo = getGrassAlbedo(bladeColor, bladeHeight);
     const shaded = lighting.shadeSurface({
       albedo,
+      normal,
       occlusion: detailOcclusion,
       height: bladeHeight,
       diffuseSunResponse,
@@ -137,7 +135,7 @@ export class GrassMaterial extends SpriteNodeMaterial {
     this.mrtNode = createShadowOutputs(
       mix(shadedDirectSun, vec3(0), grassUniforms.uLodDebugEnabled),
       {
-        softShadow: varying(bladeGrowth),
+        softShadow: float(1),
       },
     );
 
@@ -174,11 +172,12 @@ type GrassLightInput = {
 
 type GrassSurfaceInput = {
   albedo: Node<"vec3">;
+  normal: Node<"vec3">;
   occlusion: Node<"float">;
   height: Node<"float">;
   diffuseSunResponse: Node<"float">;
   sunRelief: Node<"float">;
-  lightAngles: Node<"vec4">;
+  lightAngles: Node<"vec3">;
 };
 
 const GROUND_HEIGHT = 0.7;
@@ -251,33 +250,28 @@ const getGrassDiffuseSunResponse = Fn<
 );
 
 export class GrassLighting {
-  readonly lightAngles = Fn<GrassLightInput, Node<"vec4">>((input) => {
+  readonly lightAngles = Fn<GrassLightInput, Node<"vec3">>((input) => {
     const { normal, viewDirection, viewDirectionXZ, signedNdotL } = input;
-    const skyFacing = normal.y.mul(0.5).add(0.5);
     const viewFacing = normal.dot(viewDirection).abs().clamp();
     const grazing = float(1).sub(viewFacing);
     const backlight = saturate(signedNdotL.negate());
     const viewSunDot = viewDirectionXZ.dot(atmosphere.sunDirectionXZ.negate());
     const viewSunAlignment = viewSunDot.mul(0.5).add(0.5).clamp();
 
-    return vec4(skyFacing, grazing, backlight, viewSunAlignment);
+    return vec3(grazing, backlight, viewSunAlignment);
   });
 
   readonly shadeSurface = Fn<GrassSurfaceInput, ArrayNode<"vec3">>((input) => {
     const {
       albedo,
+      normal,
       occlusion,
       height,
       diffuseSunResponse,
       sunRelief,
       lightAngles,
     } = input;
-    const {
-      x: skyFacing,
-      y: grazing,
-      z: backlight,
-      w: viewSunAlignment,
-    } = lightAngles;
+    const { x: grazing, y: backlight, z: viewSunAlignment } = lightAngles;
 
     const detailStrength = smoothstep(0.1, 0.9, height);
 
@@ -301,7 +295,7 @@ export class GrassLighting {
 
     const litAlbedo = albedo.mul(occlusion);
     const ambient = atmosphere
-      .ambientLight(skyFacing)
+      .surfaceIrradiance(normal)
       .mul(grassUniforms.uLightExposure);
     const sunLight = sunRadiance
       .mul(diffuseSunResponse)
@@ -324,7 +318,8 @@ export class GrassLighting {
     const viewSide = getGrassViewSide(viewDirectionXZ);
 
     let diffuseSunResponse: Node<"float"> = float(0);
-    let lightAngles: Node<"vec4"> = vec4(0);
+    let lightAngles: Node<"vec3"> = vec3(0);
+    let skyNormal: Node<"vec3"> = vec3(0);
     for (const widthCoordinate of GROUND_WIDTH_SAMPLES) {
       const grassNormal = getGrassNormal({
         clumpRadial: vec2(0),
@@ -343,6 +338,7 @@ export class GrassLighting {
         getGrassDiffuseSunResponse(signedNdotL),
       );
       lightAngles = lightAngles.add(angles);
+      skyNormal = skyNormal.add(grassNormal);
     }
     const sampleWeight = 1 / GROUND_WIDTH_SAMPLES.length;
 
@@ -353,6 +349,7 @@ export class GrassLighting {
 
     return this.shadeSurface({
       albedo,
+      normal: skyNormal.mul(sampleWeight),
       occlusion: float(1),
       height,
       diffuseSunResponse: diffuseSunResponse.mul(sampleWeight),
@@ -444,7 +441,6 @@ const getGrassPositioning = (compute: GrassCompute) => {
     playerDistanceSquared,
     worldPosition,
     dryness,
-    scaleY,
     windProjection,
     bendShape,
   };

@@ -4,7 +4,8 @@ import {
   type LightingModel,
   type Node,
 } from "three/webgpu";
-import { vec3 } from "three/tsl";
+import { normalWorld, vec3 } from "three/tsl";
+import type { LightingContext } from "three/src/nodes/lighting/LightingContextNode.js";
 import { createShadowOutputs } from "./shadowOutputs";
 import { atmosphere } from "../atmosphere/Atmosphere";
 
@@ -18,6 +19,16 @@ type DirectLight = Parameters<LightingModel["direct"]>[0] & {
 
 class DirectSunPhysicalLightingModel extends PhysicalLightingModel {
   readonly directSun = vec3().toVar("directSun");
+
+  indirect(
+    builder: LightingBuilder & {
+      context: LightingContext & { irradiance: Node<"vec3"> };
+    },
+  ) {
+    const { irradiance } = builder.context;
+    irradiance.addAssign(atmosphere.surfaceIrradiance(normalWorld));
+    super.indirect(builder);
+  }
 
   direct(lightData: DirectLight, builder: LightingBuilder) {
     const { lightNode, reflectedLight } = lightData;

@@ -2,13 +2,16 @@ import { FloatType } from "three";
 import { NodeMaterial, QuadMesh, RenderTarget, type Node } from "three/webgpu";
 import { renderDevice } from "../RenderDevice";
 
-export const SKY_CAPTURE_TEXELS = 4;
-const CAPTURE_INTERVAL_SECONDS = 1;
+import { SKY_SAMPLE_COUNT, SKY_SAMPLE_OFFSET } from "./atmosphereLighting";
 
-type CaptureListener = (
-  pixels: ArrayLike<number>,
-  isRequested: boolean,
-) => void;
+// 0 -> key light transmittance and tint
+// 1 -> horizon radiance
+// 2 -> cloud visibility
+// 3 onward -> sky radiance samples for the SH projection
+export const SKY_CAPTURE_TEXELS = SKY_SAMPLE_OFFSET + SKY_SAMPLE_COUNT;
+const CAPTURE_INTERVAL_SECONDS = 0.75;
+
+type CaptureListener = (pixels: ArrayLike<number>) => void;
 
 export class SkyCapture {
   private readonly target = new RenderTarget(SKY_CAPTURE_TEXELS, 1, {
@@ -20,6 +23,7 @@ export class SkyCapture {
   private secondsSinceCapture = Infinity;
   private isRequested = true;
   private isReading = false;
+  private revision = 0;
 
   constructor(
     color: Node<"vec4">,
@@ -37,6 +41,7 @@ export class SkyCapture {
 
   requestCapture() {
     this.isRequested = true;
+    this.revision++;
   }
 
   update(delta: number) {
@@ -47,34 +52,44 @@ export class SkyCapture {
     if (this.isReading) return;
     const isDue = this.secondsSinceCapture >= CAPTURE_INTERVAL_SECONDS;
     if (!isDue && !this.isRequested) return;
-    void this.capture();
+    void this.capture().catch(this.onReadError);
   }
 
   warmup() {
     return this.capture();
   }
 
+  private onReadError = (error: unknown) => {
+    console.error("Could not read sky lighting", error);
+  };
+
   private async capture() {
     const { renderer } = renderDevice;
-    const { isRequested } = this;
+    const { revision } = this;
     this.isRequested = false;
     this.secondsSinceCapture = 0;
     this.isReading = true;
     const previousTarget = renderer.getRenderTarget();
     const previousMrt = renderer.getMRT();
-    renderer.setMRT(null);
-    renderer.setRenderTarget(this.target);
-    this.quad.render(renderer);
-    renderer.setRenderTarget(previousTarget);
-    renderer.setMRT(previousMrt);
-    const pixels = await renderer.readRenderTargetPixelsAsync(
-      this.target,
-      0,
-      0,
-      SKY_CAPTURE_TEXELS,
-      1,
-    );
-    this.isReading = false;
-    this.onCapture(pixels, isRequested);
+    try {
+      try {
+        renderer.setMRT(null);
+        renderer.setRenderTarget(this.target);
+        this.quad.render(renderer);
+      } finally {
+        renderer.setRenderTarget(previousTarget);
+        renderer.setMRT(previousMrt);
+      }
+      const pixels = await renderer.readRenderTargetPixelsAsync(
+        this.target,
+        0,
+        0,
+        SKY_CAPTURE_TEXELS,
+        1,
+      );
+      if (revision === this.revision) this.onCapture(pixels);
+    } finally {
+      this.isReading = false;
+    }
   }
 }

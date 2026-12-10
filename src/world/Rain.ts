@@ -318,7 +318,7 @@ class RainMaterial extends NodeMaterial {
       );
     });
 
-    const sky = atmosphere.ambientLight(1);
+    const sky = atmosphere.uSkyIrradianceUp.rgb;
     const sun = atmosphere.sunRadiance.rgb;
     const color = sky.mul(1.65).add(sun.mul(0.32));
     return vec4(color, alpha);

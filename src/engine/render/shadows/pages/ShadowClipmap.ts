@@ -26,12 +26,12 @@ import {
 } from "../shadowConfig";
 
 const SHADOW_PAGE_WINDOW_HALF = SHADOW_PAGE_GRID_SIZE / 2;
-const RECEIVER_LEVEL_FADE = 0.25;
 const CAMERA_MOVE_EPSILON_SQUARED = 0.002 ** 2;
 const CAMERA_TURN_DOT_THRESHOLD = 1 - Math.cos(0.0005 / 2);
 const SUN_REPROJECTION_DISTANCE_METERS = 8;
 const SUN_DIRECTION_THRESHOLD_SQUARED =
   (SHADOW_MIN_TEXEL_METERS / SUN_REPROJECTION_DISTANCE_METERS) ** 2;
+const RECEIVER_LEVEL_FADE = 0.25;
 
 export class ShadowClipmap {
   readonly uShadowDirection = uniform(new Vector3());
@@ -138,21 +138,19 @@ export const getReceiverLevel = Fn<[viewDistance: Node<"float">], Node<"uint">>(
   },
 );
 
-// fades toward the next level before the switch, so the penumbra cap never halves in one step
-export const getReceiverLevelFade = Fn<
+export const getBlendedReceiverLevel = Fn<
   [viewDistance: Node<"float">],
   Node<"float">
 >(([viewDistance]) => {
   const distanceLevel = log2(viewDistance.max(0.0001))
     .add(shadowClipmap.uResolutionBias)
-    .sub(SHADOW_FIRST_LEVEL);
-  const level = ceil(distanceLevel);
-  const levelProgress = distanceLevel.sub(level).add(1);
-  const fade = smoothstep(1 - RECEIVER_LEVEL_FADE, 1, levelProgress);
-  const hasNextLevel = level
-    .greaterThanEqual(0)
-    .and(level.lessThan(SHADOW_LEVEL_COUNT - 1));
-  return hasNextLevel.select(fade, float(0));
+    .sub(SHADOW_FIRST_LEVEL)
+    .max(-RECEIVER_LEVEL_FADE)
+    .toVar();
+  const level = ceil(distanceLevel).toVar();
+  const progress = distanceLevel.sub(level).add(1);
+  const fade = smoothstep(1 - RECEIVER_LEVEL_FADE, 1, progress);
+  return level.add(fade).min(SHADOW_LEVEL_COUNT - 1);
 });
 
 export const getSoftReceiverLevel = Fn<

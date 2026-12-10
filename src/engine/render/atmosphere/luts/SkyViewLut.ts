@@ -100,8 +100,9 @@ class SkyViewTile {
         .div(height.add(GROUND_RADIUS));
       const scattering = sampleScattering(height).toVar();
       const extinction = sampleExtinction(height, scattering).toVar();
+      const segmentLength = end.sub(start);
       const transmittance = extinction
-        .mul(end.sub(start))
+        .mul(segmentLength)
         .negate()
         .exp()
         .toVar();
@@ -113,7 +114,7 @@ class SkyViewTile {
         .mul(scattering.rgb.add(scattering.a));
       radiance.addAssign(
         throughput
-          .mul(segmentIntegral(extinction, transmittance))
+          .mul(segmentIntegral(extinction, transmittance, segmentLength))
           .mul(daylight.add(indirect)),
       );
       throughput.mulAssign(transmittance);

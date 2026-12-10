@@ -33,12 +33,11 @@ import {
   SHADOW_SOFT_RECEIVER_THRESHOLD,
 } from "../shadowConfig";
 import {
+  getBlendedReceiverLevel,
   getLightPosition,
   getPageCoordinate,
   getPageKey,
   getPageSize,
-  getReceiverLevel,
-  getReceiverLevelFade,
   getSoftReceiverLevel,
   getWindowCenter,
   isPageInWindow,
@@ -134,19 +133,16 @@ export class ShadowPageRequests {
       const lightPosition = getLightPosition(world).toVar();
       const distance = view.length().toVar();
       const isSoft = softness.greaterThan(SHADOW_SOFT_RECEIVER_THRESHOLD);
-      const softLevel = getSoftReceiverLevel(distance, softness)
-        .floor()
+      const receiverLevel = isSoft
+        .select(
+          getSoftReceiverLevel(distance, softness),
+          getBlendedReceiverLevel(distance),
+        )
         .toVar();
-      const receiverLevel = getReceiverLevel(distance);
-      const level = isSoft.select(uint(softLevel), receiverLevel).toVar();
-      const upperSoftLevel = softLevel.add(1).min(SHADOW_LEVEL_COUNT - 1);
-      const upperLevel = uint(upperSoftLevel).toVar();
+      const level = uint(receiverLevel).toVar();
       this.requestFootprint(level, lightPosition);
-      If(isSoft.and(upperLevel.notEqual(level)), () => {
-        this.requestFootprint(upperLevel, lightPosition);
-      });
-      const isFadingLevel = getReceiverLevelFade(distance).greaterThan(0);
-      If(isSoft.not().and(isFadingLevel), () => {
+      const needsUpperLevel = isSoft.or(receiverLevel.fract().greaterThan(0));
+      If(needsUpperLevel.and(level.lessThan(SHADOW_LEVEL_COUNT - 1)), () => {
         this.requestFootprint(level.add(1), lightPosition);
       });
     });

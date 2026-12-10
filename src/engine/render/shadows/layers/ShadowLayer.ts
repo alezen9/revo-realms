@@ -150,7 +150,6 @@ export class ShadowLayer {
     return {
       needed: values[NEEDED],
       drawn,
-      dropped: values[ALLOCATED] - drawn,
     };
   }
 

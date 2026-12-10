@@ -21,7 +21,7 @@ import {
 } from "../pages/ShadowClipmap";
 import { SHADOW_PAGE_TEXELS } from "../shadowConfig";
 
-const PENUMBRA_TAP_COUNT = 4;
+const PENUMBRA_TAP_COUNT = 8;
 const TENT_RADIUS_TEXELS = 0.51;
 const GOLDEN_ANGLE = 2.399963;
 const NOISE_SIZE = 512;

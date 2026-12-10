@@ -10,7 +10,7 @@ import {
   shadowClipmap,
 } from "./pages/ShadowClipmap";
 import type { ShadowFilter } from "./sampling/ShadowFilter";
-import type { ShadowSampler } from "./sampling/ShadowSampler";
+import { getReceiverSlope, type ShadowSampler } from "./sampling/ShadowSampler";
 import {
   SHADOW_LEVEL_COUNT,
   SHADOW_MIN_TEXEL_METERS,
@@ -23,7 +23,13 @@ export const isShadowDebugView = (view: string) =>
 const shadowDebug = Fn<[sampler: ShadowSampler], Node<"vec4">>(([sampler]) => {
   const depth = sampler.sampleDepth(screenUV).toVar();
   const receiver = sampler.getReceiver(screenUV, depth).toVar();
-  const visibility = sampler.resolveVisibility(screenUV, depth, receiver);
+  const slope = getReceiverSlope(receiver.xyz).toVar();
+  const visibility = sampler.resolveVisibility(
+    screenUV,
+    depth,
+    receiver,
+    slope,
+  );
   return vec4(vec3(visibility), 1);
 });
 
@@ -98,7 +104,7 @@ export const addShadowBindings = (
   folder.addBinding(filter.uMaxSoftness, "value", {
     label: "Max softness",
     min: 0,
-    max: 16,
+    max: 20,
     step: 0.5,
   });
   folder.addBinding(shadowClipmap.uSoftReceiverLevelBias, "value", {

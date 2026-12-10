@@ -25,11 +25,11 @@ import {
 import { stage } from "../../Stage";
 import type { ShadowLayer } from "../layers/ShadowLayer";
 import {
+  getBlendedReceiverLevel,
   getLightPosition,
   getPageCoordinate,
   getPageSize,
   getReceiverLevel,
-  getReceiverLevelFade,
   getSoftReceiverLevel,
   shadowClipmap,
 } from "../pages/ShadowClipmap";
@@ -69,7 +69,7 @@ export class ShadowSampler {
   );
 
   getSoftness = Fn<[uv: Node<"vec2">], Node<"float">>(
-    ([uv]) => this.scene.softShadow.sample(uv).r,
+    ([uv]) => this.scene.softShadow.sample(uv).level(float(0)).r,
   );
 
   getSurfaceLevel = Fn<
@@ -79,37 +79,40 @@ export class ShadowSampler {
     const softness = this.getSoftness(uv).toVar();
     const isSoftReceiver = softness.greaterThan(SHADOW_SOFT_RECEIVER_THRESHOLD);
     const softLevel = getDitheredSoftLevel(receiver, softness);
-    const receiverLevel = getReceiverLevel(receiver.w);
+    const receiverLevel = uint(getBlendedReceiverLevel(receiver.w).round());
     return isSoftReceiver.select(softLevel, receiverLevel);
   });
 
   resolveVisibility = Fn<
-    [uv: Node<"vec2">, depth: Node<"float">, receiver: Node<"vec4">],
+    [
+      uv: Node<"vec2">,
+      depth: Node<"float">,
+      receiver: Node<"vec4">,
+      slope: Node<"vec2">,
+    ],
     Node<"float">
-  >(([uv, depth, receiver]) => {
+  >(([uv, depth, receiver, slope]) => {
     const world = receiver.xyz;
     const viewDistance = receiver.w.toVar();
     const softness = this.getSoftness(uv).toVar();
-    const lightPosition = getLightPosition(world);
-    const lightDistance = world.dot(shadowClipmap.uShadowDirection);
-    const slope = getReceiverSlope(lightPosition, lightDistance).toVar();
     const visibility = float(1).toVar();
     If(softness.greaterThan(SHADOW_SOFT_RECEIVER_THRESHOLD), () => {
       visibility.assign(this.resolveSoftSurfaces(uv, softness));
     }).Else(() => {
-      const level = getReceiverLevel(viewDistance).toVar();
-      const shadow = this.computeHardVisibility(world, depth, level, slope);
-      visibility.assign(shadow.x);
-      const levelFade = getReceiverLevelFade(viewDistance).toVar();
-      If(levelFade.greaterThan(0), () => {
-        const nextLevel = level.add(1);
-        const nextShadow = this.computeHardVisibility(
+      const receiverLevel = getBlendedReceiverLevel(viewDistance).toVar();
+      const level = uint(receiverLevel).toVar();
+      visibility.assign(
+        this.computeHardVisibility(world, depth, level, slope).x,
+      );
+      const fade = receiverLevel.fract().toVar();
+      If(fade.greaterThan(0), () => {
+        const next = this.computeHardVisibility(
           world,
           depth,
-          nextLevel,
+          level.add(1),
           slope,
         );
-        visibility.assign(mix(visibility, nextShadow.x, levelFade));
+        visibility.assign(mix(visibility, next.x, fade));
       });
     });
     return visibility;
@@ -267,29 +270,30 @@ const getShadowReceiver = Fn<
   return vec4(pagePosition, lightDistance, bias);
 });
 
-const getReceiverSlope = Fn<
-  [lightPosition: Node<"vec2">, lightDistance: Node<"float">],
-  Node<"vec2">
->(([lightPosition, lightDistance]) => {
-  const lightDx = dFdx(lightPosition);
-  const lightDy = dFdy(lightPosition);
-  const distanceDx = dFdx(lightDistance);
-  const distanceDy = dFdy(lightDistance);
-  const determinant = lightDx.x.mul(lightDy.y).sub(lightDx.y.mul(lightDy.x));
-  const determinantSize = determinant.abs();
-  const divisor = determinantSize.max(MIN_DETERMINANT);
-  const safeDeterminant = determinant
-    .greaterThanEqual(0)
-    .select(divisor, divisor.negate());
-  const slopeX = distanceDx.mul(lightDy.y).sub(distanceDy.mul(lightDx.y));
-  const slopeY = lightDx.x.mul(distanceDy).sub(lightDy.x.mul(distanceDx));
-  const slope = vec2(slopeX, slopeY).div(safeDeterminant);
-  const slopeLength = slope.length().max(MAX_RECEIVER_SLOPE);
-  const slopeScale = float(MAX_RECEIVER_SLOPE).div(slopeLength);
-  const clampedSlope = slope.mul(slopeScale);
-  const hasSlope = determinantSize.greaterThan(MIN_DETERMINANT);
-  return hasSlope.select(clampedSlope, vec2(0));
-});
+export const getReceiverSlope = Fn<[world: Node<"vec3">], Node<"vec2">>(
+  ([world]) => {
+    const lightPosition = getLightPosition(world);
+    const lightDistance = world.dot(shadowClipmap.uShadowDirection);
+    const lightDx = dFdx(lightPosition).toVar();
+    const lightDy = dFdy(lightPosition).toVar();
+    const distanceDx = dFdx(lightDistance).toVar();
+    const distanceDy = dFdy(lightDistance).toVar();
+    const determinant = lightDx.x.mul(lightDy.y).sub(lightDx.y.mul(lightDy.x));
+    const determinantSize = determinant.abs();
+    const divisor = determinantSize.max(MIN_DETERMINANT);
+    const safeDeterminant = determinant
+      .greaterThanEqual(0)
+      .select(divisor, divisor.negate());
+    const slopeX = distanceDx.mul(lightDy.y).sub(distanceDy.mul(lightDx.y));
+    const slopeY = lightDx.x.mul(distanceDy).sub(lightDy.x.mul(distanceDx));
+    const slope = vec2(slopeX, slopeY).div(safeDeterminant);
+    const slopeLength = slope.length().max(MAX_RECEIVER_SLOPE);
+    const slopeScale = float(MAX_RECEIVER_SLOPE).div(slopeLength);
+    const clampedSlope = slope.mul(slopeScale);
+    const hasSlope = determinantSize.greaterThan(MIN_DETERMINANT);
+    return hasSlope.select(clampedSlope, vec2(0));
+  },
+);
 
 const getDitheredSoftLevel = Fn<
   [receiver: Node<"vec4">, softness: Node<"float">],

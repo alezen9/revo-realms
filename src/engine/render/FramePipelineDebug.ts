@@ -1,4 +1,3 @@
-import { AgXToneMapping, NeutralToneMapping } from "three";
 import type { Node } from "three/webgpu";
 import { float, screenUV, vec3, vec4 } from "three/tsl";
 import type { DebugBinding, DebugFolder } from "../debug/DebugPanel";
@@ -46,8 +45,6 @@ export class FramePipelineDebug {
     ).a;
     this.views = {
       Scene: outputPass.toneMapped,
-      "Scene with AgX": outputPass.toneMapWith(AgXToneMapping),
-      "Scene with Khronos Neutral": outputPass.toneMapWith(NeutralToneMapping),
       "Direct sun": vec4(directSun.rgb, 1),
       "Shadow softness": vec4(vec3(softShadow.r), 1),
       ...shadowPass.createDebugOutputs(),
