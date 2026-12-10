@@ -1,34 +1,70 @@
-import { GpuResources } from "../../../engine/render/compute/GpuResources";
-import { InstancedMesh, MathUtils, type Mesh } from "three";
-
-import { SpruceTreeColliders } from "./SpruceTreeColliders";
-import { SpruceTreesCompute } from "./SpruceTreesCompute";
-import { canopySway, spruceShadowConfig, uniforms } from "./spruceTreesConfig";
-import { debugSpruceTrees } from "./spruceTreesDebug";
+import { ColliderDesc, type Collider } from "@dimforge/rapier3d";
 import {
-  SpruceTreesBarkMaterial,
-  SpruceTreesCanopyMaterial,
-} from "./SpruceTreesMaterial";
+  InstancedMesh,
+  MathUtils,
+  Matrix4,
+  type Mesh,
+  Quaternion,
+  Vector2,
+  Vector3,
+} from "three";
+import {
+  float,
+  mix,
+  normalMap,
+  positionGeometry,
+  positionLocal,
+  sin,
+  smoothstep,
+  texture,
+  uniform,
+  uv,
+  vec2,
+  vec3,
+} from "three/tsl";
+import { SpruceTreesCompute } from "./SpruceTreesCompute";
+import { computeGust, wind } from "../../Wind";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
-import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
+import {
+  type ShadowCaster,
+  shadowCasters,
+} from "../../../engine/render/shadows/casters/ShadowCasters";
+import { RevoLambertMaterial } from "../../../engine/render/materials/RevoLambertMaterial";
+import { physics } from "../../../engine/physics/Physics";
 import { assets } from "../../../engine/assets/Assets";
 import { stage } from "../../../engine/render/Stage";
-import { wind } from "../../Wind";
+import { debugPanel } from "../../../engine/debug/DebugPanel";
 
 const WIND_RESPONSE = 8;
-const barkShadow = { depthBias: spruceShadowConfig.barkBiasMeters };
-const canopyShadow = { depthBias: spruceShadowConfig.canopyBiasMeters };
+const COLLIDER_TILE_METERS = 128;
+const COLLIDER_RETAIN_METERS = 32;
+
+const barkShadow = { depthBias: 0 };
+const canopyShadow = { depthBias: 0 };
+
+const canopySway = {
+  speed: 1.35,
+  windSpeedup: 1.5,
+};
+
+const spruceUniforms = {
+  uCanopyDiffuseScale: uniform(0.6),
+  uCanopySwayPhase: uniform(0),
+  uCanopyAmbientAmount: uniform(0.1),
+  uCanopyGustAmount: uniform(0.4),
+  uCanopyWind: uniform(new Vector2()),
+  uBarkDiffuseScale: uniform(3.5),
+  uBarkNormalScale: uniform(3),
+  uBarkUvScale: uniform(3),
+};
 
 export class SpruceTrees {
-  private readonly disposers: VoidFunction[] = [];
-
   readonly colliders: SpruceTreeColliders;
   private compute: SpruceTreesCompute;
 
   constructor() {
-    const { spruceModel } = assets.resources;
-    const { sprucePlacements } = assets.resources;
+    const { spruceModel, sprucePlacements } = assets.resources;
     const canopy = assets.getMesh("spruce-canopy", spruceModel);
     const bark = assets.getMesh("spruce-bark", spruceModel);
     const collider = assets.getObject("spruce-capsule-collider", spruceModel);
@@ -38,62 +74,32 @@ export class SpruceTrees {
     this.compute = new SpruceTreesCompute(matrices, bark, canopy);
     const computeTask = new ComputeTask({
       label: "Spruce trees",
-      resources: new GpuResources(
-        this.compute.placements,
-        this.compute.visibleMatrices,
-        this.compute.drawArgumentsAttribute,
-      ),
       update: [
         this.compute.computeResetInstanceCounts,
         this.compute.computeCull,
       ],
     });
 
-    this.disposers.push(computePass.add(computeTask, { phase: "visibility" }));
+    computePass.add(computeTask, { phase: "visibility" });
 
-    const barkMaterial = new SpruceTreesBarkMaterial(
-      assets.resources.spruceBarkDiffuse,
-      assets.resources.spruceBarkNormal,
-    );
-    const canopyMaterial = new SpruceTreesCanopyMaterial(
-      assets.resources.spruceCanopyDiffuse,
-    );
+    const barkMaterial = new SpruceTreesBarkMaterial();
+    const canopyMaterial = new SpruceTreesCanopyMaterial();
     const barkMesh = this.createInstancedMesh(bark, barkMaterial, 0);
     const canopyMesh = this.createInstancedMesh(canopy, canopyMaterial, 1);
-    this.disposers.push(barkMesh.dispose.bind(barkMesh));
-    this.disposers.push(canopyMesh.dispose.bind(canopyMesh));
-    this.disposers.push(barkMaterial.dispose.bind(barkMaterial));
     stage.mainScene.add(barkMesh);
-    this.disposers.push(barkMesh.removeFromParent.bind(barkMesh));
     const barkCaster = shadowCasters.add(barkMesh, {
       instanceMatrix: this.compute.placements,
       ...barkShadow,
     });
-    this.disposers.push(barkCaster.remove);
-    this.disposers.push(canopyMaterial.dispose.bind(canopyMaterial));
     stage.mainScene.add(canopyMesh);
-    this.disposers.push(canopyMesh.removeFromParent.bind(canopyMesh));
     const canopyCaster = shadowCasters.add(canopyMesh, {
       instanceMatrix: this.compute.placements,
       ...canopyShadow,
     });
-    this.disposers.push(canopyCaster.remove);
 
     this.colliders = new SpruceTreeColliders(collider.matrix, matrices);
-    this.disposers.push(this.colliders.dispose);
 
-    const folder = debugSpruceTrees(
-      barkShadow,
-      canopyShadow,
-      barkCaster,
-      canopyCaster,
-    );
-    this.disposers.push(folder.dispose.bind(folder));
-  }
-
-  dispose() {
-    for (const dispose of this.disposers.reverse()) dispose();
-    this.disposers.length = 0;
+    this.debug(barkCaster, canopyCaster);
   }
 
   private createInstancedMesh(
@@ -115,7 +121,7 @@ export class SpruceTrees {
   }
 
   update = (delta: number) => {
-    const { value: canopyWind } = uniforms.uCanopyWind;
+    const { value: canopyWind } = spruceUniforms.uCanopyWind;
     const { value: direction } = wind.uDirection;
     const { value: intensity } = wind.uIntensityDirectional;
     const targetX = direction.x * intensity;
@@ -125,6 +131,194 @@ export class SpruceTrees {
     canopyWind.set(windX, windZ);
 
     const windSpeedup = 1 + intensity * canopySway.windSpeedup;
-    uniforms.uCanopySwayPhase.value += canopySway.speed * windSpeedup * delta;
+    spruceUniforms.uCanopySwayPhase.value +=
+      canopySway.speed * windSpeedup * delta;
   };
+
+  private debug(barkCaster: ShadowCaster, canopyCaster: ShadowCaster) {
+    const folder = debugPanel.world.addFolder({
+      title: "Spruce trees",
+      expanded: false,
+    });
+    const canopy = folder.addFolder({
+      title: "Canopy",
+    });
+    canopy
+      .addBinding(canopyShadow, "depthBias", {
+        label: "Shadow bias (m)",
+        min: 0,
+        max: 0.5,
+        step: 0.001,
+      })
+      .on("change", ({ value }) => canopyCaster.setDepthBias(value));
+    canopy.addBinding(spruceUniforms.uCanopyDiffuseScale, "value", {
+      label: "Diffuse scale",
+      min: 0,
+    });
+    canopy.addBinding(canopySway, "speed", {
+      label: "Sway speed",
+      min: 0,
+    });
+    canopy.addBinding(canopySway, "windSpeedup", {
+      label: "Sway speedup in wind",
+      min: 0,
+    });
+    canopy.addBinding(spruceUniforms.uCanopyAmbientAmount, "value", {
+      label: "Ambient sway",
+      min: 0,
+    });
+    canopy.addBinding(spruceUniforms.uCanopyGustAmount, "value", {
+      label: "Wind push",
+      min: 0,
+    });
+
+    const bark = folder.addFolder({
+      title: "Bark",
+    });
+
+    bark
+      .addBinding(barkShadow, "depthBias", {
+        label: "Shadow bias (m)",
+        min: 0,
+        max: 0.5,
+        step: 0.001,
+      })
+      .on("change", ({ value }) => barkCaster.setDepthBias(value));
+    bark.addBinding(spruceUniforms.uBarkUvScale, "value", {
+      label: "UV scale",
+      min: 0,
+    });
+    bark.addBinding(spruceUniforms.uBarkDiffuseScale, "value", {
+      label: "Diffuse scale",
+      min: 0,
+    });
+    bark.addBinding(spruceUniforms.uBarkNormalScale, "value", {
+      label: "Normal scale",
+      min: 0,
+    });
+  }
+}
+
+type ColliderTile = {
+  minX: number;
+  minZ: number;
+  descriptors: ColliderDesc[];
+  colliders: Collider[];
+};
+
+class SpruceTreeColliders {
+  private readonly tiles = new Map<string, ColliderTile>();
+
+  constructor(colliderMatrix: Matrix4, matrices: Float32Array) {
+    const position = new Vector3();
+    const quaternion = new Quaternion();
+    const size = new Vector3();
+    const matrix = new Matrix4();
+    for (let offset = 0; offset < matrices.length; offset += 16) {
+      matrix
+        .fromArray(matrices, offset)
+        .multiply(colliderMatrix)
+        .decompose(position, quaternion, size);
+      const { x, y, z } = position;
+      const tileX = Math.floor(x / COLLIDER_TILE_METERS);
+      const tileZ = Math.floor(z / COLLIDER_TILE_METERS);
+      const key = `${tileX},${tileZ}`;
+      let tile = this.tiles.get(key);
+      if (!tile) {
+        tile = {
+          minX: tileX * COLLIDER_TILE_METERS,
+          minZ: tileZ * COLLIDER_TILE_METERS,
+          descriptors: [],
+          colliders: [],
+        };
+        this.tiles.set(key, tile);
+      }
+      const radius = size.x / 2;
+      tile.descriptors.push(
+        ColliderDesc.capsule(size.y / 2 - radius, radius)
+          .setTranslation(x, y, z)
+          .setRotation(quaternion)
+          .setRestitution(0.5),
+      );
+    }
+  }
+
+  update({ x, z }: Vector3) {
+    for (const tile of this.tiles.values()) {
+      const { minX, minZ, colliders, descriptors } = tile;
+      const isActive = colliders.length > 0;
+      const reach =
+        COLLIDER_TILE_METERS + (isActive ? COLLIDER_RETAIN_METERS : 0);
+      const isNear =
+        x >= minX - reach &&
+        x <= minX + COLLIDER_TILE_METERS + reach &&
+        z >= minZ - reach &&
+        z <= minZ + COLLIDER_TILE_METERS + reach;
+      if (isActive && !isNear) this.remove(tile);
+      if (isActive || !isNear) continue;
+      for (const descriptor of descriptors) {
+        const collider = physics.addCollider(descriptor);
+        colliders.push(collider);
+      }
+    }
+  }
+
+  private remove({ colliders }: ColliderTile) {
+    for (const collider of colliders) physics.removeCollider(collider);
+    colliders.length = 0;
+  }
+}
+
+class SpruceTreesCanopyMaterial extends RevoLambertMaterial {
+  constructor() {
+    super();
+    this.forceSinglePass = true;
+
+    const diffuse = texture(assets.resources.spruceCanopyDiffuse, uv());
+    this.colorNode = diffuse.rgb.mul(spruceUniforms.uCanopyDiffuseScale);
+    this.opacityNode = diffuse.a;
+    this.alphaTest = 0.35;
+    this.alphaToCoverage = true;
+
+    const distanceFromTrunk = positionGeometry.xz.length();
+    const reach = smoothstep(0.65, 3, distanceFromTrunk);
+    const canopyXZ = positionLocal.xz;
+    const noise = texture(assets.resources.noise);
+    const gust = computeGust(canopyXZ, noise);
+    const gustShare = mix(0.4, 1, gust);
+
+    const waveOffset = canopyXZ.dot(vec2(0.11, 0.07));
+    const phase = spruceUniforms.uCanopySwayPhase.sub(waveOffset);
+    const verticalPhase = phase.mul(1.61).add(2);
+    const crossPhase = phase.mul(1.23).add(1.4);
+    const swingPhases = vec3(phase, verticalPhase, crossPhase);
+    const swing = sin(swingPhases).mul(vec3(1, 0.48, 1));
+    const ambientStrength = gustShare.mul(spruceUniforms.uCanopyAmbientAmount);
+    const ambientSway = swing.mul(ambientStrength);
+
+    const { uCanopyWind } = spruceUniforms;
+    const windPush = vec3(uCanopyWind.x, 0, uCanopyWind.y);
+    const gustStrength = gustShare.mul(spruceUniforms.uCanopyGustAmount);
+    const gustSway = windPush.mul(gustStrength);
+
+    const sway = ambientSway.add(gustSway).mul(reach);
+    this.positionNode = positionLocal.add(sway);
+
+    this.softShadowNode = float(1);
+  }
+}
+
+class SpruceTreesBarkMaterial extends RevoLambertMaterial {
+  constructor() {
+    super();
+    this.forceSinglePass = true;
+    const barkUv = uv().mul(spruceUniforms.uBarkUvScale);
+    const diffuse = texture(assets.resources.spruceBarkDiffuse, barkUv);
+    this.colorNode = diffuse.rgb.mul(spruceUniforms.uBarkDiffuseScale);
+
+    const normal = texture(assets.resources.spruceBarkNormal, barkUv);
+    this.normalNode = normalMap(normal, spruceUniforms.uBarkNormalScale);
+
+    this.softShadowNode = float(1);
+  }
 }

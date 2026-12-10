@@ -13,41 +13,55 @@ import {
   smoothstep,
   step,
   uint,
+  uniform,
   vec2,
   vec3,
   vec4,
 } from "three/tsl";
-import type { Node } from "three/webgpu";
+import { type Node, Vector3 } from "three/webgpu";
 
 import { gameTime } from "../../../engine/loop/gameTime";
-import { petalConfig, petalUniforms } from "./flowersPetalsConfig";
 import { wind } from "../../Wind";
 
-const {
-  COUNT,
-  MIN_LIFE_SECONDS,
-  MAX_LIFE_SECONDS,
-  MIN_SWAY_FREQUENCY,
-  MAX_SWAY_FREQUENCY,
-  SHED_HEIGHT,
-  SHED_RADIUS,
-  MAX_PLAYER_HEIGHT,
-  KICK_SPEED_LIMIT,
-  CARRIED_PER_KICK_SPEED,
-  PUSH_ASIDE_PER_KICK_SPEED,
-  LIFT_PER_KICK_SPEED,
-  GUST_LIFT,
-  GUST_SCATTER,
-  CALM_SHED_RATE,
-  CALM_WIND,
-  WIND_SPEED,
-  FALL_SPEED,
-  SWAY,
-  AIR_DRAG,
-  GUST_WAVES_PER_METER,
-  GUST_WAVE_SPEED,
-  WORKGROUP_SIZE,
-} = petalConfig;
+export const COUNT = 4096;
+const WORKGROUP_SIZE = 64;
+const MIN_LIFE_SECONDS = 2.5;
+const MAX_LIFE_SECONDS = 4;
+export const GROW_END = 0.08;
+export const SHRINK_START = 0.6;
+const MIN_SWAY_FREQUENCY = 1.2;
+const MAX_SWAY_FREQUENCY = 2.2;
+const SHED_HEIGHT = 0.6;
+const SHED_RADIUS = 1.2;
+const KICK_SPEED_LIMIT = 12;
+const CARRIED_PER_KICK_SPEED = 0.5;
+const PUSH_ASIDE_PER_KICK_SPEED = 0.3;
+const LIFT_PER_KICK_SPEED = 0.12;
+const GUST_LIFT = 0.8;
+const GUST_SCATTER = 1;
+const CALM_SHED_RATE = 0.002;
+const CALM_WIND = 0.3;
+const WIND_SPEED = 2.5;
+const FALL_SPEED = 1.8;
+const SWAY = 0.5;
+export const SPIN = 3;
+const AIR_DRAG = 1.6;
+export const GLINT_SHARPNESS = 6;
+const MAX_PLAYER_HEIGHT = 0.9;
+export const MAX_STEP_DISTANCE = 5;
+const GUST_WAVES_PER_METER = 0.16;
+const GUST_WAVE_SPEED = 2;
+
+export const petalUniforms = {
+  uDelta: uniform(0),
+  uPlayerVelocity: uniform(new Vector3()),
+  uPlayerStepDistance: uniform(0),
+  uShedSeed: uniform(0, "uint"),
+  uPetalsPerFlower: uniform(5),
+  uGustShedRate: uniform(0.5),
+  uSize: uniform(0.27),
+  uGlint: uniform(5),
+};
 
 type ShedSource = {
   flowerIndex: Node<"uint">;

@@ -38,6 +38,7 @@ const packUv = (u: number, v: number) => {
 const buildGeometry = (geometry: BufferGeometry): ShadowGeometry => {
   const position = geometry.getAttribute("position");
   const uv = geometry.getAttribute("uv");
+  const hasUv = geometry.hasAttribute("uv");
   const { index } = geometry;
   const vertex = new Vector3();
   const positions = new Float32Array(position.count * 3);
@@ -83,17 +84,13 @@ const buildGeometry = (geometry: BufferGeometry): ShadowGeometry => {
     for (const source of vertices) {
       vertex.fromBufferAttribute(position, source);
       clusterBoundsBox.expandByPoint(vertex);
-      let packed = sourceToPacked[source];
-      if (packed < 0) {
-        packed = vertexCount++;
-        sourceToPacked[source] = packed;
-        vertex.toArray(vertexValues, packed * 4);
-        if (uv)
-          vertexValues[packed * 4 + 3] = packUv(
-            uv.getX(source),
-            uv.getY(source),
-          );
-      }
+      const isNewVertex = sourceToPacked[source] < 0;
+      const packed = isNewVertex ? vertexCount : sourceToPacked[source];
+      vertexCount += Number(isNewVertex);
+      sourceToPacked[source] = packed;
+      vertex.toArray(vertexValues, packed * 4);
+      const packedUv = hasUv ? packUv(uv.getX(source), uv.getY(source)) : 0;
+      vertexValues[packed * 4 + 3] = packedUv;
       clusterData[offset++] = packed;
     }
     for (let corner = 0; corner < triangles.length; corner += 3)

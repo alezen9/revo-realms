@@ -271,12 +271,6 @@ export class BloomPass {
     this.upsamplePass.render();
   }
 
-  dispose() {
-    this.prefilterPass.dispose();
-    this.downsamplePass.dispose();
-    this.upsamplePass.dispose();
-  }
-
   addBindings(folder: DebugFolder) {
     folder.addBinding(this.strength, "value", {
       label: "Strength",

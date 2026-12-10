@@ -8,11 +8,7 @@ import {
 import type { ShadowCaster } from "../../engine/render/shadows/casters/ShadowCasters";
 import { debugPanel } from "../../engine/debug/DebugPanel";
 
-export const debugPlayer = (
-  collider: Collider,
-  shadowSettings: { depthBias: number },
-  shadow: ShadowCaster,
-) => {
+export const debugPlayer = (collider: Collider, shadow: ShadowCaster) => {
   const folder = debugPanel.player;
 
   const physics = folder.addFolder({ title: "Physics" });
@@ -157,7 +153,7 @@ export const debugPlayer = (
   });
   const material = folder.addFolder({ title: "Material" });
   material
-    .addBinding(shadowSettings, "depthBias", {
+    .addBinding(config, "SHADOW_DEPTH_BIAS_METERS", {
       label: "Shadow bias (m)",
       min: 0,
       max: 0.5,

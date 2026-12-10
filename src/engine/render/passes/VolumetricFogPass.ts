@@ -213,13 +213,6 @@ export class VolumetricFogPass {
     });
   }
 
-  dispose() {
-    for (const node of this.injections) node.dispose();
-    for (const node of this.integrations) node.dispose();
-    for (const volume of this.media) volume.dispose();
-    this.integrated.dispose();
-  }
-
   private getRayDirection = Fn<[uv: Node<"vec2">], Node<"vec3">>(([uv]) => {
     const projectionInverse = stage.uCurrentCameraProjectionInverse;
     const viewPoint = getViewPosition(uv, float(0.5), projectionInverse);

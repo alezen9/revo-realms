@@ -23,6 +23,4 @@ export class RainPass {
     renderer.setRenderTarget(previousRenderTarget);
     renderer.autoClear = autoClear;
   }
-
-  dispose() {}
 }

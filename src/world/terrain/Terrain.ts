@@ -1,26 +1,236 @@
-import type { Vector3 } from "three";
-import { InnerTerrain } from "./InnerTerrain";
-import { OuterTerrain } from "./OuterTerrain";
-import { debugTerrain } from "./terrainDebug";
-import { TerrainMaterial } from "./TerrainMaterial";
+import { BatchedMesh, Mesh, Vector3 } from "three/webgpu";
+import {
+  CoefficientCombineRule,
+  ColliderDesc,
+  HeightFieldFlags,
+  type RigidBody,
+  RigidBodyDesc,
+} from "@dimforge/rapier3d";
+import { TerrainMaterial, terrainUniforms } from "./TerrainMaterial";
+import { realmConfig } from "../realmConfig";
+import type { GrassLighting } from "../vegetation/grass/GrassMaterial";
+import { assets } from "../../engine/assets/Assets";
+import { stage } from "../../engine/render/Stage";
+import { physics } from "../../engine/physics/Physics";
+import { srgbColorTarget } from "../../engine/debug/tweakpaneColor";
+import { debugPanel } from "../../engine/debug/DebugPanel";
 
-import type { GrassLighting } from "../vegetation/grass/material/shading";
+const { HALF_MAP_SIZE, HEIGHTMAP_GRID_SIZE, MAP_SIZE } = realmConfig;
+const HALF_FLOOR_THICKNESS = 0.3;
+const KINTOUN_ACTIVATION_THRESHOLD = 2;
+const KINTOUN_HALF_SIZE = 2;
 
 export class Terrain {
-  private outerTerrain: OuterTerrain;
+  private readonly outerTerrain: Mesh;
+  private readonly kintoun: RigidBody;
+  private readonly kintounPosition = new Vector3();
 
   constructor(lighting: GrassLighting) {
-    const terrainMaterial = new TerrainMaterial(lighting);
-    debugTerrain();
-    new InnerTerrain(terrainMaterial);
-    this.outerTerrain = new OuterTerrain(terrainMaterial);
+    const material = new TerrainMaterial(lighting);
+
+    // inner
+    const innerTerrain = createInnerTerrainMesh();
+    innerTerrain.material = material;
+    stage.mainScene.add(innerTerrain);
+    const cellCount = HEIGHTMAP_GRID_SIZE - 1;
+    const heightfieldDesc = ColliderDesc.heightfield(
+      cellCount,
+      cellCount,
+      assets.resources.heightfield.samples,
+      { x: MAP_SIZE, y: 1, z: MAP_SIZE },
+      HeightFieldFlags.FIX_INTERNAL_EDGES,
+    )
+      .setFriction(1)
+      .setFrictionCombineRule(CoefficientCombineRule.Max)
+      .setRestitution(0.2);
+    physics.addCollider(heightfieldDesc);
+
+    // outer
+    this.outerTerrain = assets.getMesh(
+      "terrain-outer",
+      assets.resources.terrainModel,
+    );
+    this.outerTerrain.geometry.computeBoundingSphere();
+    this.outerTerrain.geometry.computeBoundingBox();
+    this.outerTerrain.material = material;
+    stage.mainScene.add(this.outerTerrain);
+
+    // kintoun
+    const kintounDesc = RigidBodyDesc.kinematicPositionBased().setTranslation(
+      0,
+      -20,
+      0,
+    );
+    this.kintoun = physics.addBody(kintounDesc);
+    const kintounColliderDesc = ColliderDesc.cuboid(
+      KINTOUN_HALF_SIZE,
+      HALF_FLOOR_THICKNESS,
+      KINTOUN_HALF_SIZE,
+    )
+      .setFriction(1)
+      .setFrictionCombineRule(CoefficientCombineRule.Max)
+      .setRestitution(0.2);
+    physics.addCollider(kintounColliderDesc, this.kintoun);
+
+    this.debug();
   }
 
   beforePhysics(playerPosition: Vector3) {
-    this.outerTerrain.beforePhysics(playerPosition);
+    const isPlayerNearEdgeX =
+      HALF_MAP_SIZE - Math.abs(playerPosition.x) < KINTOUN_ACTIVATION_THRESHOLD;
+    const isPlayerNearEdgeZ =
+      HALF_MAP_SIZE - Math.abs(playerPosition.z) < KINTOUN_ACTIVATION_THRESHOLD;
+    if (!isPlayerNearEdgeX && !isPlayerNearEdgeZ) return;
+    this.kintounPosition.copy(playerPosition).setY(-HALF_FLOOR_THICKNESS);
+    this.kintoun.setTranslation(this.kintounPosition, true);
   }
 
   update(playerPosition: Vector3) {
-    this.outerTerrain.update(playerPosition);
+    const absPlayerX = Math.abs(playerPosition.x);
+    const directionX = Math.sign(playerPosition.x);
+    const absPlayerZ = Math.abs(playerPosition.z);
+    const directionZ = Math.sign(playerPosition.z);
+    const offsetX = Math.max(0, absPlayerX - MAP_SIZE);
+    const offsetZ = Math.max(0, absPlayerZ - MAP_SIZE);
+    const nextX = offsetX * directionX;
+    const nextZ = offsetZ * directionZ;
+    const { position } = this.outerTerrain;
+    if (position.x === nextX && position.z === nextZ) return;
+    position.set(nextX, 0, nextZ);
+  }
+
+  private debug() {
+    const folder = debugPanel.world.addFolder({
+      title: "Terrain",
+      expanded: false,
+    });
+    const color = folder.addFolder({
+      title: "Color",
+    });
+    color.addBinding(
+      srgbColorTarget(terrainUniforms.uGrassGroundColor.value),
+      "value",
+      {
+        label: "Grass ground",
+        view: "color",
+        color: { type: "float" },
+      },
+    );
+    color.addBinding(
+      srgbColorTarget(terrainUniforms.uDirtColor.value),
+      "value",
+      {
+        label: "Dirt",
+        view: "color",
+        color: { type: "float" },
+      },
+    );
+    color.addBinding(
+      srgbColorTarget(terrainUniforms.uGravelColor.value),
+      "value",
+      {
+        label: "Gravel",
+        view: "color",
+        color: { type: "float" },
+      },
+    );
+    color.addBinding(
+      srgbColorTarget(terrainUniforms.uSandColor.value),
+      "value",
+      {
+        label: "Sand",
+        view: "color",
+        color: { type: "float" },
+      },
+    );
+    color.addBinding(
+      srgbColorTarget(terrainUniforms.uMudColor.value),
+      "value",
+      {
+        label: "Mud",
+        view: "color",
+        color: { type: "float" },
+      },
+    );
+    const ground = folder.addFolder({
+      title: "Ground",
+    });
+    ground.addBinding(terrainUniforms.uDirtUvScale, "value", {
+      label: "Dirt UV scale",
+      min: 4,
+      max: 512,
+      step: 1,
+    });
+    ground.addBinding(terrainUniforms.uGravelUvScale, "value", {
+      label: "Gravel UV scale",
+      min: 4,
+      max: 512,
+      step: 1,
+    });
+    ground.addBinding(terrainUniforms.uSandUvScale, "value", {
+      label: "Sand UV scale",
+      min: 4,
+      max: 512,
+      step: 1,
+    });
+    ground.addBinding(terrainUniforms.uMudUvScale, "value", {
+      label: "Mud UV scale",
+      min: 4,
+      max: 512,
+      step: 1,
+    });
+    ground.addBinding(terrainUniforms.uGroundBlendSoftness, "value", {
+      label: "Blend softness",
+      min: 0.01,
+      max: 1,
+    });
+    const normal = folder.addFolder({
+      title: "Normal",
+    });
+    normal.addBinding(terrainUniforms.uBareNormalScale, "value", {
+      label: "Bare ground",
+    });
+    normal.addBinding(terrainUniforms.uGrassNormalScale, "value", {
+      label: "Grass",
+    });
+    normal.addBinding(terrainUniforms.uWaterNormalScale, "value", {
+      label: "Water",
+    });
+    const caustics = folder.addFolder({
+      title: "Caustics",
+    });
+    caustics.addBinding(terrainUniforms.uCausticsUv1Scale, "value", {
+      label: "UV 1 scale",
+      min: 0,
+      max: 100,
+      step: 0.001,
+    });
+    caustics.addBinding(terrainUniforms.uCausticsUv2Scale, "value", {
+      label: "UV 2 scale",
+      min: 0,
+      max: 100,
+      step: 0.001,
+    });
+    caustics.addBinding(terrainUniforms.uCausticsHighlightScale, "value", {
+      label: "Highlight scale",
+      min: 0,
+      max: 1,
+      step: 0.001,
+    });
   }
 }
+
+const createInnerTerrainMesh = () => {
+  const { meshes, vertexCount, indexCount } = assets.resources.terrainTiles;
+  const innerTerrain = new BatchedMesh(meshes.length, vertexCount, indexCount);
+  innerTerrain.name = "terrain";
+  innerTerrain.perObjectFrustumCulled = true;
+  innerTerrain.sortObjects = false;
+  for (const tile of meshes) {
+    const geometryId = innerTerrain.addGeometry(tile.geometry);
+    const instanceId = innerTerrain.addInstance(geometryId);
+    innerTerrain.setMatrixAt(instanceId, tile.matrixWorld);
+  }
+  innerTerrain.computeBoundingSphere();
+  return innerTerrain;
+};

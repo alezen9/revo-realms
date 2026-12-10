@@ -40,7 +40,6 @@ export class Input {
 
   onKeyDown(code: string, callback: VoidFunction) {
     this.keyDownListeners.set(code, callback);
-    return () => this.keyDownListeners.delete(code);
   }
 
   private onWindowKeyDown = (event: KeyboardEvent) => {
@@ -68,14 +67,6 @@ export class Input {
     this.keysPressed.clear();
     this.hasJumpPress = false;
   };
-
-  dispose() {
-    window.removeEventListener("keydown", this.onWindowKeyDown);
-    window.removeEventListener("keyup", this.onWindowKeyUp);
-    window.removeEventListener("wheel", this.onWindowWheel);
-    window.removeEventListener("blur", this.onWindowBlur);
-    this.keyDownListeners.clear();
-  }
 }
 
 export const input = new Input();

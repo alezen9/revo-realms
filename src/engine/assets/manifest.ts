@@ -30,11 +30,11 @@ import reedsPlacementsUrl from "/models/reeds-placements.bin?url";
 import seaweedModelUrl from "/models/seaweed.glb?url";
 import seaweedPlacementsUrl from "/models/seaweed-placements.bin?url";
 import expedition33FlagModelUrl from "/models/expedition-33-flag.glb?url";
-import terrainMasksUrl from "/textures/new-world/terrain/terrain-masks.ktx2?url"; // R grass density, G grass, B water, A trees
+import terrainMasksUrl from "/textures/new-world/terrain/terrain-masks.ktx2?url"; // r grass density, g grass, b water, a trees
 import terrainFieldsUrl from "/textures/new-world/terrain/terrain-fields.ktx2?url"; // flower species: R white, G yellow, B lilac, A red
 import waterMaskUrl from "/textures/new-world/terrain/water-mask.bin?url";
 import heightmapDataUrl from "/textures/new-world/terrain/heightmap.bin?url";
-import terrainGroundUrl from "/textures/new-world/terrain/terrain-ground.ktx2?url"; // R dirt, G gravel, B sand, A mud
+import terrainGroundUrl from "/textures/new-world/terrain/terrain-ground.ktx2?url"; // r dirt, g gravel, b sand, a mud
 import groundMaterialsUrl from "/textures/new-world/terrain/ground-materials.ktx2?url"; // layers dirt, gravel, sand, mud: RG normal, B ao, A height
 import waterNormalVeinUrl from "/textures/new-world/terrain/water-normal-vein.ktx2?url";
 import leviathanAxeDiffuseEmissionUrl from "/textures/new-world/leviathan-axe/leviathan-axe-diffuse-emission.ktx2?url";

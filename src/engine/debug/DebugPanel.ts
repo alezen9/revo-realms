@@ -1,11 +1,12 @@
-import {
-  Pane,
-  type BindingParams,
-  type FolderApi,
-  type FolderParams,
-  type TpChangeEvent,
+import type {
+  BindingParams,
+  FolderApi,
+  FolderParams,
+  TpChangeEvent,
 } from "tweakpane";
 import { TOOLING_FLAGS } from "./toolingFlags";
+
+const tweakpane = TOOLING_FLAGS.debug ? await import("tweakpane") : undefined;
 
 const TABS = [
   { key: "engine", icon: "⚙️", title: "Engine" },
@@ -27,7 +28,6 @@ export type DebugBinding<T> = {
 };
 
 export type DebugFolder = {
-  dispose: VoidFunction;
   addFolder: (params: FolderParams) => DebugFolder;
   addBinding: <T extends BindingTarget, K extends keyof T>(
     target: T,
@@ -44,7 +44,6 @@ class DeadBinding<T> implements DebugBinding<T> {
 }
 
 class DeadFolder implements DebugFolder {
-  dispose = () => {};
   addFolder = () => this;
 
   addBinding = <T extends BindingTarget, K extends keyof T>() =>
@@ -59,14 +58,9 @@ export class DebugPanel {
   readonly landmarks: DebugFolder;
   readonly player: DebugFolder;
 
-  private readonly pane?: Pane;
-
   constructor() {
-    const pane = TOOLING_FLAGS.debug
-      ? new Pane({ title: "Revo Realms" })
-      : undefined;
+    const pane = tweakpane && new tweakpane.Pane({ title: "Revo Realms" });
     pane?.element.parentElement?.classList.add("debug-panel");
-    this.pane = pane;
     const disabled = new DeadFolder();
     const tab = pane?.addTab({
       pages: TABS.map(({ icon }) => ({ title: icon })),
@@ -80,10 +74,6 @@ export class DebugPanel {
     this.world = pages[3] ?? disabled;
     this.landmarks = pages[4] ?? disabled;
     this.player = pages[5] ?? disabled;
-  }
-
-  dispose() {
-    this.pane?.dispose();
   }
 }
 

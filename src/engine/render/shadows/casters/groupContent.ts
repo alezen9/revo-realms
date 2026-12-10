@@ -66,8 +66,9 @@ export const packGroupContent = (
     bounds.set(geometry.clusterBounds, firstCluster * 8);
     data.set(geometry.clusterData, dataOffset);
     for (const { offset, vertexCount } of geometry.clusters) {
-      for (let index = 0; index < vertexCount; index++)
-        data[dataOffset + offset + index] += vertexOffset;
+      const start = dataOffset + offset;
+      const indices = data.subarray(start, start + vertexCount);
+      indices.set(indices.map((index) => index + vertexOffset));
     }
   }
 
@@ -77,16 +78,17 @@ export const packGroupContent = (
   let rowOffset = 0;
   for (const { caster, layout, maskId } of packedCasters) {
     const { clusters } = caster.geometry;
-    for (let id = 0; id < caster.instanceCount; id++) {
-      const instance = instances.length;
+    const firstInstance = instances.length;
+    for (let id = 0; id < caster.instanceCount; id++)
       instances.push({ caster, id });
-      for (let cluster = 0; cluster < clusters.length; cluster++) {
-        const { offset, vertexCount, triangleCount } = clusters[cluster];
-        rows[rowOffset++] = instance;
-        rows[rowOffset++] = maskWords + layout.dataOffset + offset;
-        rows[rowOffset++] = layout.firstCluster + cluster;
-        rows[rowOffset++] = triangleCount | (vertexCount << 8) | (maskId << 16);
-      }
+    const casterRowCount = caster.instanceCount * clusters.length;
+    for (let row = 0; row < casterRowCount; row++) {
+      const cluster = row % clusters.length;
+      const { offset, vertexCount, triangleCount } = clusters[cluster];
+      rows[rowOffset++] = firstInstance + Math.floor(row / clusters.length);
+      rows[rowOffset++] = maskWords + layout.dataOffset + offset;
+      rows[rowOffset++] = layout.firstCluster + cluster;
+      rows[rowOffset++] = triangleCount | (vertexCount << 8) | (maskId << 16);
     }
   }
   return { casters, instances, masks, vertices, data, bounds, rows };

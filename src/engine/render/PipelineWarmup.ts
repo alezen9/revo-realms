@@ -2,6 +2,7 @@ import { Object3D } from "three";
 import { stage } from "./Stage";
 import { computePass } from "./compute/ComputePass";
 import { framePipeline } from "./FramePipeline";
+import { renderDevice } from "./RenderDevice";
 
 type StartupPrewarmResult = {
   completed: boolean;
@@ -32,6 +33,7 @@ export class PipelineWarmup {
     try {
       for (const task of this.tasks) await task.prepare();
       await framePipeline.warmup();
+      if (renderDevice.hasLostDevice) return { completed: false };
       framePipeline.render();
       return { completed: true };
     } catch (error) {

@@ -1,4 +1,4 @@
-import type { DepthTexture } from "three";
+import { DepthTexture } from "three";
 import {
   NodeFrame,
   RedFormat,
@@ -19,14 +19,15 @@ export class MainScenePass {
   readonly directSun: TextureNode;
   readonly softShadow: TextureNode;
   readonly depth: TextureNode;
-  readonly depthTexture: DepthTexture;
   private readonly passNode: PassNode;
   private readonly frame = new NodeFrame();
 
   constructor() {
+    const depthTexture = new DepthTexture();
     this.passNode = pass(stage.mainScene, stage.currentCamera, {
       samples: MAIN_SCENE_PASS_SAMPLES,
       storeMultisampledColorBuffer: false,
+      depthTexture,
     });
     this.passNode.name = "Main scene";
     this.passNode.setMRT(
@@ -40,15 +41,10 @@ export class MainScenePass {
     const softShadowTexture = this.passNode.getTexture("softShadow");
     softShadowTexture.format = RedFormat;
     softShadowTexture.type = UnsignedByteType;
-    const depthTexture = this.passNode.renderTarget.depthTexture;
-    if (!depthTexture) throw new Error("Shadows require scene depth");
-    depthTexture.renderTarget = this.passNode.renderTarget;
-
     this.output = texture(this.passNode.getTexture("output"));
     this.directSun = texture(directSunTexture);
     this.softShadow = texture(softShadowTexture);
     this.depth = texture(depthTexture);
-    this.depthTexture = depthTexture;
   }
 
   warmup() {
@@ -62,9 +58,5 @@ export class MainScenePass {
       this.passNode.needsUpdate = true;
     }
     this.passNode.updateBefore(this.frame);
-  }
-
-  dispose() {
-    this.passNode.dispose();
   }
 }

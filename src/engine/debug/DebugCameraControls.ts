@@ -10,7 +10,6 @@ export class DebugCameraControls {
   private cameraHelper: CameraHelper;
   private orbitCamera: PerspectiveCamera;
   private controls: MapControls;
-  private readonly offResize: VoidFunction;
 
   constructor() {
     this.cameraHelper = new CameraHelper(stage.mainCamera);
@@ -38,20 +37,13 @@ export class DebugCameraControls {
     };
     controls.enabled = false;
     this.controls = controls;
-    this.offResize = eventBus.on("engine-render-target-resize", this.onResize);
+    eventBus.on("engine-render-target-resize", this.onResize);
 
     this.debug();
   }
 
   update() {
     if (this.controls.enabled) this.controls.update();
-  }
-
-  dispose() {
-    this.offResize();
-    this.controls.dispose();
-    this.cameraHelper.removeFromParent();
-    this.cameraHelper.dispose();
   }
 
   private onResize = ({ aspect }: Sizes) => {
@@ -69,7 +61,6 @@ export class DebugCameraControls {
     stage.currentCamera = stage.mainCamera;
     if (isOrbitEnabled) stage.currentCamera = this.orbitCamera;
     this.cameraHelper.visible = isOrbitEnabled;
-    eventBus.emit("engine-camera-change");
   };
 
   private debug() {

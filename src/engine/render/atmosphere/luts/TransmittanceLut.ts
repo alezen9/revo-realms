@@ -70,10 +70,6 @@ export class TransmittanceLut {
     transmittanceAtTexel(),
   );
 
-  dispose() {
-    this.target.dispose();
-  }
-
   render(renderer: WebGPURenderer) {
     this.target.render(renderer);
   }

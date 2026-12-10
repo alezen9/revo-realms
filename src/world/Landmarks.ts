@@ -11,23 +11,21 @@ export type Landmark = {
   arrivalRadius: number;
 };
 
-type LandmarkRegistration = Omit<Landmark, "id">;
-
 export class Landmarks {
   private landmarks = new Map<string, Landmark>();
   private idCounter = 0;
 
-  register(registration: LandmarkRegistration): string {
+  register(registration: Omit<Landmark, "id">) {
     const id = `landmark-${++this.idCounter}`;
     this.landmarks.set(id, { ...registration, id });
     return id;
   }
 
-  getAll(): Landmark[] {
+  getAll() {
     return Array.from(this.landmarks.values());
   }
 
-  getById(id: string): Landmark | undefined {
+  getById(id: string) {
     return this.landmarks.get(id);
   }
 }

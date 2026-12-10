@@ -17,11 +17,10 @@ import {
 import { BloomPass } from "./passes/BloomPass";
 import { OutputPass } from "./passes/OutputPass";
 import { FramePipelineDebug } from "./FramePipelineDebug";
-import type { Rain } from "../../world/rain/Rain";
+import type { Rain } from "../../world/Rain";
 
 export type Pass = {
   render: VoidFunction;
-  dispose: VoidFunction;
   warmup?: () => void | Promise<void>;
 };
 
@@ -41,7 +40,9 @@ export class FramePipeline {
   private outputPass!: OutputPass;
   private volumetricFogPass!: VolumetricFogPass;
   private passes: PipelinePass[] = [];
-  private readonly slots = new Map<PassSlot, PipelinePass>();
+  private readonly slots: Record<PassSlot, PipelinePass> = {
+    "water-ripples": { slot: "water-ripples" },
+  };
   private rain?: Rain;
   private isLakeVisible = false;
 
@@ -71,7 +72,7 @@ export class FramePipeline {
       { pass: atmosphere.lutPass },
       { pass: atmosphere.skyCapture },
       { pass: computePass },
-      { slot: "water-ripples" },
+      this.slots["water-ripples"],
       { pass: mainScenePass },
       { pass: shadowPass },
       { pass: sceneColorPass, when: this.getIsLakeVisible },
@@ -79,12 +80,10 @@ export class FramePipeline {
       { pass: volumetricFogPass },
       { pass: compositePass, when: this.getIsLakeVisible },
       { pass: compositeWithoutWaterPass, when: this.getIsLakeHidden },
-      // { pass: rainPass, when: this.getIsRainVisible },
+      // { pass: rainPass, when: () => !!this.rain?.isVisible },
       { pass: bloomPass },
       { pass: outputPass },
     ];
-    for (const entry of this.passes)
-      if (entry.slot) this.slots.set(entry.slot, entry);
 
     this.shadowPass = shadowPass;
     this.mainScenePass = mainScenePass;
@@ -107,8 +106,6 @@ export class FramePipeline {
 
   private getIsLakeHidden = () => !this.isLakeVisible;
 
-  private getIsRainVisible = () => !!this.rain?.isVisible;
-
   get mainSceneColorNode() {
     return this.sceneColorPass.output;
   }
@@ -122,15 +119,9 @@ export class FramePipeline {
   }
 
   setPass(slot: PassSlot, pass: Pass, when?: () => boolean) {
-    const entry = this.slots.get(slot);
-    if (!entry) throw new Error(`Frame pipeline has no "${slot}" slot`);
+    const entry = this.slots[slot];
     entry.pass = pass;
     entry.when = when;
-    return () => {
-      if (entry.pass !== pass) return;
-      entry.pass = undefined;
-      entry.when = undefined;
-    };
   }
 
   setRain(rain: Rain) {
@@ -169,11 +160,6 @@ export class FramePipeline {
     }
     renderer.toneMapping = toneMapping;
     renderer.outputColorSpace = outputColorSpace;
-  }
-
-  dispose() {
-    for (const { pass, slot } of this.passes) if (!slot) pass?.dispose();
-    atmosphere.dispose();
   }
 }
 

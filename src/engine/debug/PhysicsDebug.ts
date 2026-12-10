@@ -105,11 +105,6 @@ export class PhysicsDebug {
     mesh?.geometry.dispose();
     mesh?.material.dispose();
   }
-
-  dispose() {
-    this.disposeMesh(this.fixedDebugMesh);
-    this.disposeMesh(this.dynamicDebugMesh);
-  }
 }
 
 export const physicsDebug = TOOLING_FLAGS.debug

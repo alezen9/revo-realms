@@ -2,24 +2,20 @@ import { Vector3 } from "three";
 import type { RigidBody } from "@dimforge/rapier3d";
 import { realmConfig } from "../realmConfig";
 import { playerConfig as config } from "./playerConfig";
-
-type WaterMask = {
-  bits: Uint8Array;
-  resolution: number;
-};
+import { assets } from "../../engine/assets/Assets";
 
 export class PlayerBuoyancy {
   isInWater = false;
 
   private rigidBody: RigidBody;
-  private mask: WaterMask;
+  private maskBits = assets.resources.waterMask;
+  private maskResolution = assets.resources.waterMaskResolution;
   private impulse = new Vector3();
   private velocity = new Vector3();
   private bobTime = 0;
 
-  constructor(rigidBody: RigidBody, maskBits: Uint8Array) {
+  constructor(rigidBody: RigidBody) {
     this.rigidBody = rigidBody;
-    this.mask = this.createMask(maskBits);
   }
 
   update(delta: number, position: Vector3) {
@@ -48,11 +44,10 @@ export class PlayerBuoyancy {
     const mapV = (position.z + HALF_MAP_SIZE) / MAP_SIZE;
     if (mapU < 0 || mapU >= 1 || mapV < 0 || mapV >= 1) return false;
 
-    const { bits, resolution } = this.mask;
-    const texelX = Math.floor(mapU * resolution);
-    const texelY = Math.floor(mapV * resolution);
-    const index = texelY * resolution + texelX;
-    return (bits[index >> 3] & (1 << (index & 7))) !== 0;
+    const texelX = Math.floor(mapU * this.maskResolution);
+    const texelY = Math.floor(mapV * this.maskResolution);
+    const index = texelY * this.maskResolution + texelX;
+    return (this.maskBits[index >> 3] & (1 << (index & 7))) !== 0;
   }
 
   private applyDamping() {
@@ -100,14 +95,5 @@ export class PlayerBuoyancy {
 
     this.impulse.set(0, (buoyancy + verticalDamping + bob) * delta, 0);
     this.rigidBody.applyImpulse(this.impulse, true);
-  }
-
-  private createMask(bits: Uint8Array): WaterMask {
-    const resolution = Math.sqrt(bits.length * 8);
-    if (!Number.isInteger(resolution)) {
-      throw new Error(`Water mask is not square: ${bits.length} bytes`);
-    }
-
-    return { bits, resolution };
   }
 }

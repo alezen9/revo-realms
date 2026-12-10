@@ -1,3 +1,4 @@
+import { Vector3 } from "three";
 import {
   Fn,
   Loop,
@@ -17,39 +18,54 @@ import {
   smoothstep,
   step,
   texture,
+  uniform,
   vec2,
   vec4,
 } from "three/tsl";
 
 import { gameDeltaTime, gameTime } from "../../engine/loop/gameTime";
-import { sampleTerrainHeight } from "../environment/terrain";
+import { sampleTerrainHeight } from "../terrain/heightfield";
 import { realmConfig } from "../realmConfig";
-import { config, uniforms } from "./butterfliesConfig";
 import { assets } from "../../engine/assets/Assets";
 
-const {
-  COUNT,
-  SPAWN,
-  ATLAS_CELLS,
-  SIZE_VARIATION,
-  SPEED_VARIATION,
-  HUE_VARIATION,
-  BRIGHTNESS_VARIATION,
-  CRUISE_HEIGHT,
-  HEIGHT_DRIFT,
-  FLAPS_PER_SECOND,
-  FLAPS_PER_BURST,
-  FLAPS_PER_CYCLE,
-  SURGE,
-  GLIDE_BLEND_IN_FLAPS,
-  STROKE_BOB,
-  WING_ANGLE,
-  WANDER_TURN_RATE,
-  WANDER_NOISE_SPEED,
-  ROAM,
-  BANK,
-  FLEE,
-} = config;
+export const COUNT = 160;
+export const ATLAS_COLUMNS = 2;
+const ATLAS_CELLS = 4;
+const SPAWN = { attempts: 64, bloom: 0.5 };
+const SIZE_VARIATION = { min: 0.85, max: 1.15 };
+const SPEED_VARIATION = { min: 0.75, max: 1.25 };
+const HUE_VARIATION = 0.3;
+const BRIGHTNESS_VARIATION = { min: 0.85, max: 1.15 };
+const CRUISE_HEIGHT = { min: 3, max: 6 };
+const HEIGHT_DRIFT = { amount: 0.6, speed: 0.4 };
+const FLAPS_PER_SECOND = { min: 1.6, max: 2.4 };
+const FLAPS_PER_BURST = 3;
+const FLAPS_PER_CYCLE = 5;
+const SURGE = { slowest: 0.75, fastest: 1.25 };
+const GLIDE_BLEND_IN_FLAPS = 0.5;
+const STROKE_BOB = 0.12;
+const WING_ANGLE = { down: -0.4, up: 1.1, glide: 0.25 };
+const WANDER_TURN_RATE = 4.5;
+const WANDER_NOISE_SPEED = 0.03;
+const ROAM = { margin: 20, homeTurnRate: 1.5 };
+const BANK = { perTurnRate: 0.4, max: 0.5 };
+const FLEE = {
+  radius: 5,
+  fadeRadii: 2,
+  speed: 4,
+  rise: 1.5,
+  turnRate: 3,
+  wanderWeight: 0.3,
+  alarmRate: 5,
+  calmRate: 0.6,
+};
+
+export const butterflyUniforms = {
+  uPlayerPosition: uniform(new Vector3()),
+  uDiffuseScale: uniform(3),
+  uSize: uniform(0.33),
+  uSpeed: uniform(3.13),
+};
 
 export class ButterfliesCompute {
   // x -> x
@@ -192,7 +208,7 @@ export class ButterfliesCompute {
     const noiseOriginU = data4.w;
     const turnSide = vec2(direction.y, direction.x.negate());
 
-    const awayFromPlayer = positionXZ.sub(uniforms.uPlayerPosition.xz);
+    const awayFromPlayer = positionXZ.sub(butterflyUniforms.uPlayerPosition.xz);
     const playerDistance = awayFromPlayer.length();
     const isPlayerNear = step(playerDistance, FLEE.radius);
     const fearRate = mix(FLEE.calmRate, FLEE.alarmRate, isPlayerNear);
@@ -214,7 +230,7 @@ export class ButterfliesCompute {
     const burstSurge = mix(SURGE.slowest, SURGE.fastest, burstProgress);
     const glideSurge = mix(SURGE.fastest, SURGE.slowest, glideProgress);
     const surge = mix(burstSurge, glideSurge, isGliding);
-    const calmSpeed = uniforms.uSpeed.mul(speedVariation).mul(surge);
+    const calmSpeed = butterflyUniforms.uSpeed.mul(speedVariation).mul(surge);
     const speed = mix(calmSpeed, FLEE.speed, nextFear);
 
     const flapAngle = flapCount.mul(PI2);

@@ -291,7 +291,6 @@ const getReceiverSlope = Fn<
   return hasSlope.select(clampedSlope, vec2(0));
 });
 
-// noise per shadow texel of the lower level, so the dither stays fixed in the world
 const getDitheredSoftLevel = Fn<
   [receiver: Node<"vec4">, softness: Node<"float">],
   Node<"uint">

@@ -19,7 +19,6 @@ export class TexturePass {
   readonly renderTarget: RenderTarget;
   readonly size = new Vector2(1, 1);
   private readonly scale: number;
-  private readonly hasOwnRenderTarget: boolean;
   private readonly material = new NodeMaterial();
   private readonly quad = new QuadMesh(this.material);
   private readonly drawingBufferSize = new Vector2();
@@ -30,7 +29,6 @@ export class TexturePass {
     { scale = 1, renderTarget }: TexturePassOptions = {},
   ) {
     this.scale = scale;
-    this.hasOwnRenderTarget = !renderTarget;
     this.renderTarget =
       renderTarget ??
       new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
@@ -56,10 +54,5 @@ export class TexturePass {
 
   warmup() {
     this.render();
-  }
-
-  dispose() {
-    this.material.dispose();
-    if (this.hasOwnRenderTarget) this.renderTarget.dispose();
   }
 }

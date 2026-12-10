@@ -23,10 +23,6 @@ const GROUND_ALBEDO = vec3(0.21, 0.19, 0.16);
 export class MultipleScatteringLut {
   private readonly target: AtmosphereLutTarget;
 
-  dispose() {
-    this.target.dispose();
-  }
-
   constructor(private readonly transmittance: TransmittanceLut) {
     this.target = new AtmosphereLutTarget(
       "Atmosphere multiple scattering",

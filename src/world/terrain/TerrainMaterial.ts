@@ -1,3 +1,4 @@
+import { Color } from "three";
 import {
   float,
   Fn,
@@ -11,6 +12,7 @@ import {
   positionWorld,
   smoothstep,
   texture,
+  uniform,
   varying,
   vec2,
   vec3,
@@ -22,18 +24,36 @@ import {
   GRASS_COLOR,
   GRASS_DIRECT_SUN,
   type GrassLighting,
-} from "../vegetation/grass/material/shading";
+} from "../vegetation/grass/GrassMaterial";
 
 import { gameTime } from "../../engine/loop/gameTime";
-import { computeMapUvByPosition } from "../environment/terrain";
-import { config, uniforms } from "./terrainConfig";
+import { computeMapUvByPosition } from "./heightfield";
 import { assets } from "../../engine/assets/Assets";
 
-const { GRASS_GROUND_SOFTNESS } = config;
+const GRASS_GROUND_SOFTNESS = 0.25;
 const DIRT_LAYER = int(0);
 const GRAVEL_LAYER = int(1);
 const SAND_LAYER = int(2);
 const MUD_LAYER = int(3);
+
+export const terrainUniforms = {
+  uGrassGroundColor: uniform(new Color(0.24, 0.31, 0.23).convertSRGBToLinear()),
+  uDirtColor: uniform(new Color(0.89, 0.85, 0.75).convertSRGBToLinear()),
+  uGravelColor: uniform(new Color(1, 1, 1).convertSRGBToLinear()),
+  uSandColor: uniform(new Color(0.95, 0.87, 0.68).convertSRGBToLinear()),
+  uMudColor: uniform(new Color(0.45, 0.38, 0.29).convertSRGBToLinear()),
+  uDirtUvScale: uniform(42),
+  uGravelUvScale: uniform(19),
+  uSandUvScale: uniform(42),
+  uMudUvScale: uniform(42),
+  uGroundBlendSoftness: uniform(0.9),
+  uGrassNormalScale: uniform(0.5),
+  uBareNormalScale: uniform(1.5),
+  uWaterNormalScale: uniform(0.35),
+  uCausticsHighlightScale: uniform(0.4),
+  uCausticsUv1Scale: uniform(31.53),
+  uCausticsUv2Scale: uniform(58.71),
+};
 
 type CausticsArgs = [
   mapUv: Node<"vec2">,
@@ -48,12 +68,12 @@ const computeCausticsColor = Fn<CausticsArgs, Node<"vec3">>(
     If(waterMask, () => {
       const causticsTime = gameTime.mul(0.15);
       const causticsUv1 = mapUv
-        .mul(uniforms.uCausticsUv1Scale)
+        .mul(terrainUniforms.uCausticsUv1Scale)
         .add(vec2(causticsTime, 0))
         .fract();
       const noiseA = noise.sample(causticsUv1).level(float(1)).a;
       const causticsUv2 = mapUv
-        .mul(uniforms.uCausticsUv2Scale)
+        .mul(terrainUniforms.uCausticsUv2Scale)
         .add(vec2(0, causticsTime.negate()))
         .fract();
       const noiseB = noise.sample(causticsUv2).level(float(3)).a;
@@ -63,7 +83,7 @@ const computeCausticsColor = Fn<CausticsArgs, Node<"vec3">>(
       const depthFade = float(1).sub(depthFalloff);
       const adjustedCaustics = causticsCubed.mul(depthFade);
       const causticsHighlightColor = vec3(0.3, 0.4, 0.5).mul(
-        uniforms.uCausticsHighlightScale,
+        terrainUniforms.uCausticsHighlightScale,
       );
       causticsColor.assign(causticsHighlightColor.mul(adjustedCaustics));
     });
@@ -101,10 +121,10 @@ export class TerrainMaterial extends RevoLambertMaterial {
 
     const { groundMaterials, terrainGround } = assets.resources;
     const groundWeights = texture(terrainGround, mapUv);
-    const dirtUv = mapUv.mul(uniforms.uDirtUvScale);
-    const gravelUv = mapUv.mul(uniforms.uGravelUvScale);
-    const sandUv = mapUv.mul(uniforms.uSandUvScale);
-    const mudUv = mapUv.mul(uniforms.uMudUvScale);
+    const dirtUv = mapUv.mul(terrainUniforms.uDirtUvScale);
+    const gravelUv = mapUv.mul(terrainUniforms.uGravelUvScale);
+    const sandUv = mapUv.mul(terrainUniforms.uSandUvScale);
+    const mudUv = mapUv.mul(terrainUniforms.uMudUvScale);
     // x -> normal x
     // y -> normal y
     // z -> ambient occlusion
@@ -119,7 +139,7 @@ export class TerrainMaterial extends RevoLambertMaterial {
     const firstPairRaise = max(raises.x, raises.y);
     const secondPairRaise = max(raises.z, raises.w);
     const highestRaise = max(firstPairRaise, secondPairRaise);
-    const blendFloor = highestRaise.sub(uniforms.uGroundBlendSoftness);
+    const blendFloor = highestRaise.sub(terrainUniforms.uGroundBlendSoftness);
     const blendWeights = raises.sub(blendFloor).max(0);
     const allWeights = vec4(1);
     const blendTotal = blendWeights.dot(allWeights);
@@ -127,10 +147,10 @@ export class TerrainMaterial extends RevoLambertMaterial {
 
     const occlusions = vec4(dirt.b, gravel.b, sand.b, mud.b);
     const groundAo = shares.dot(occlusions);
-    const dirtColor = uniforms.uDirtColor.mul(shares.x);
-    const gravelColor = uniforms.uGravelColor.mul(shares.y);
-    const sandColor = uniforms.uSandColor.mul(shares.z);
-    const mudColor = uniforms.uMudColor.mul(shares.w);
+    const dirtColor = terrainUniforms.uDirtColor.mul(shares.x);
+    const gravelColor = terrainUniforms.uGravelColor.mul(shares.y);
+    const sandColor = terrainUniforms.uSandColor.mul(shares.z);
+    const mudColor = terrainUniforms.uMudColor.mul(shares.w);
     const groundAlbedo = dirtColor
       .add(gravelColor)
       .add(sandColor)
@@ -153,13 +173,13 @@ export class TerrainMaterial extends RevoLambertMaterial {
     const waterColor = waterBaseColor.add(causticsColor);
     const surfaceColor = mix(groundAlbedo, waterColor, waterMask);
     const landNormalScale = mix(
-      uniforms.uBareNormalScale,
-      uniforms.uGrassNormalScale,
+      terrainUniforms.uBareNormalScale,
+      terrainUniforms.uGrassNormalScale,
       grassBlend,
     );
     const normalScale = mix(
       landNormalScale,
-      uniforms.uWaterNormalScale,
+      terrainUniforms.uWaterNormalScale,
       waterMask,
     );
     this.normalNode = normalMap(groundNormal, normalScale);
@@ -167,7 +187,7 @@ export class TerrainMaterial extends RevoLambertMaterial {
     const dryMask = float(1).sub(waterMask);
     const groundWeight = grassBlend.mul(dryMask);
     const ground = lighting.shadeGround({
-      albedo: vec3(1).mul(uniforms.uGrassGroundColor),
+      albedo: vec3(1).mul(terrainUniforms.uGrassGroundColor),
       normal: normalWorld,
       geometryNormal: normalWorldGeometry,
       worldPosition: positionWorld,

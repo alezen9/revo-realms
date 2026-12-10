@@ -53,8 +53,4 @@ export class WaterPass {
     }
     this.passNode.updateBefore(this.frame);
   }
-
-  dispose() {
-    this.passNode.dispose();
-  }
 }

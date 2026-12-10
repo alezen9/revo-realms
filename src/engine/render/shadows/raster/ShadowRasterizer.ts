@@ -62,13 +62,6 @@ export class ShadowRasterizer {
       group.collectWork(nodes);
   }
 
-  dispose() {
-    for (const { group } of this.staticGroups.values()) group.dispose();
-    for (const { group } of this.dynamicGroups.values()) group.dispose();
-    this.staticGroups.clear();
-    this.dynamicGroups.clear();
-  }
-
   private updateGroups() {
     const staticCasters = new Map<string, CasterEntry[]>();
     const dynamicCasters = new Map<string, CasterEntry[]>();

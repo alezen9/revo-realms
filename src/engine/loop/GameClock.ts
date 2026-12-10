@@ -21,16 +21,12 @@ export class GameClock {
   private pendingRenderDelta = 0;
   private timeScale = 1;
   private lastSlowMoState = false;
-  private removePauseControl: VoidFunction;
-  private removeSlowMotionControl: VoidFunction;
   delta = 0;
   discardedDelta = 0;
 
   constructor() {
-    this.removePauseControl = input.onKeyDown("KeyP", () => this.togglePause());
-    this.removeSlowMotionControl = input.onKeyDown("KeyT", () =>
-      this.toggleSlowMotion(),
-    );
+    input.onKeyDown("KeyP", () => this.togglePause());
+    input.onKeyDown("KeyT", () => this.toggleSlowMotion());
     this.setupDebug();
     this.emitInitialState();
   }
@@ -45,12 +41,6 @@ export class GameClock {
     this.delta = 0;
     this.discardedDelta = 0;
     GameTime.reset();
-  }
-
-  dispose() {
-    this.timer.dispose();
-    this.removePauseControl();
-    this.removeSlowMotionControl();
   }
 
   update(timestamp: DOMHighResTimeStamp) {

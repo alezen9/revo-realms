@@ -20,22 +20,20 @@ export type FrameBody = {
 
 export class FrameLoop {
   private body?: FrameBody;
-  private isStopped = false;
   private shouldSkipSteps = false;
   private hasRenderedFirstFrame = false;
 
   async start(body: FrameBody) {
     this.body = body;
-    this.isStopped = false;
     await frameCadence.initAsync();
-    if (this.isStopped) return;
+    if (this.body !== body) return;
     debugFrameLoop();
     gameClock.reset();
     renderDevice.renderer.setAnimationLoop(this.onAnimationFrame);
   }
 
   stop() {
-    this.isStopped = true;
+    this.body = undefined;
     renderDevice.renderer.setAnimationLoop(null);
   }
 
@@ -51,20 +49,20 @@ export class FrameLoop {
 
     fixedStep.update(gameClock.delta);
     const { fixedDelta } = fixedStep;
-    this.shouldSkipSteps = false;
     for (let step = 0; step < fixedStep.pendingSteps; step++) {
       body.beforePhysics(fixedDelta);
       physics.step();
       body.afterPhysics(fixedDelta);
       if (this.shouldSkipSteps) break;
     }
+    this.shouldSkipSteps = false;
     performanceMonitor.samplePhysics();
 
     frameCadence.update();
     if (!frameCadence.shouldRender) return;
 
     const delta = gameClock.consumeRenderDelta();
-    performanceMonitor.sampleRender(timestamp);
+    performanceMonitor.sampleRender(timestamp, framePipeline.shadowPass.stats);
     debugCamera?.update();
     physicsDebug?.update();
     physics.applyPoses(fixedStep.alpha);

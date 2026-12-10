@@ -1,3 +1,4 @@
+import { Color, Vector2, Vector3 } from "three/webgpu";
 import {
   float,
   floor,
@@ -10,6 +11,7 @@ import {
   mod,
   step,
   texture,
+  uniform,
   vec2,
   vec3,
   vec4,
@@ -19,23 +21,31 @@ import { gameTime } from "../../engine/loop/gameTime";
 import {
   computeMapUvByPosition,
   sampleTerrainHeight,
-} from "../environment/terrain";
-import { config, uniforms } from "./windParticlesConfig";
+} from "../terrain/heightfield";
 import { assets } from "../../engine/assets/Assets";
 import { wind } from "../Wind";
 
-const {
-  PARTICLE_COUNT,
-  PARTICLES_PER_SIDE,
-  VARIATION_SEED_OFFSET,
-  PARTICLE_SPACING,
-  FIELD_HALF_SIZE,
-  PARTICLE_LIFETIME,
-  RESPAWN_DELAY,
-  FIELD_SIZE,
-  PARTICLE_SPEED,
-  WORKGROUP_SIZE,
-} = config;
+const PARTICLES_PER_SIDE = 64;
+export const PARTICLE_COUNT = PARTICLES_PER_SIDE * PARTICLES_PER_SIDE;
+const FIELD_SIZE = 170;
+const FIELD_HALF_SIZE = FIELD_SIZE / 2;
+const PARTICLE_SPACING = FIELD_SIZE / PARTICLES_PER_SIDE;
+export const PARTICLE_LIFETIME = 6.4;
+const PARTICLE_SPEED = 30;
+const RESPAWN_DELAY = 2.4;
+export const VARIATION_SEED_OFFSET = 2048;
+const WORKGROUP_SIZE = 64;
+
+export const particleUniforms = {
+  uPlayerDeltaXZ: uniform(new Vector2(0, 0)),
+  uPlayerPosition: uniform(new Vector3()),
+  uDelta: uniform(0),
+  uColor: uniform(new Color().setRGB(0.27, 0.31, 0.28)),
+  uSpeed: uniform(0.5),
+  uTurbulence: uniform(1.75),
+  uHeight: uniform(3.3),
+  uSize: uniform(0.6),
+};
 
 export class WindParticlesCompute {
   // x -> local offset x
@@ -72,7 +82,7 @@ export class WindParticlesCompute {
       .mul(PARTICLE_SPACING)
       .sub(FIELD_HALF_SIZE);
     const worldPosition = vec3(offsetX, 0, offsetZ).add(
-      uniforms.uPlayerPosition,
+      particleUniforms.uPlayerPosition,
     );
     const mapUv = computeMapUvByPosition(worldPosition.xz);
     const terrainHeight = sampleTerrainHeight(
@@ -81,7 +91,11 @@ export class WindParticlesCompute {
     );
     const grassMapValue = texture(assets.resources.terrainMasks, mapUv).g;
     const isSpawnValid = step(0.25, grassMapValue);
-    const heightOffset = mix(0.25, uniforms.uHeight.mul(0.85), variation);
+    const heightOffset = mix(
+      0.25,
+      particleUniforms.uHeight.mul(0.85),
+      variation,
+    );
     const spawnHeight = terrainHeight.add(heightOffset).mul(isSpawnValid);
     const age = seed.mul(PARTICLE_LIFETIME + RESPAWN_DELAY).sub(RESPAWN_DELAY);
 
@@ -94,14 +108,16 @@ export class WindParticlesCompute {
     const seed = hash(particleIndex);
     const variation = hash(particleIndex.add(VARIATION_SEED_OFFSET));
     const sideDirection = vec2(wind.uDirection.y.negate(), wind.uDirection.x);
-    const age = data.w.add(uniforms.uDelta.mul(uniforms.uSpeed));
+    const age = data.w.add(
+      particleUniforms.uDelta.mul(particleUniforms.uSpeed),
+    );
     const isAlive = step(0, age);
     const lifetime = mix(
       PARTICLE_LIFETIME * 0.82,
       PARTICLE_LIFETIME * 1.18,
       variation,
     );
-    const unwrappedOffset = data.xz.sub(uniforms.uPlayerDeltaXZ);
+    const unwrappedOffset = data.xz.sub(particleUniforms.uPlayerDeltaXZ);
     const wrappedOffsetX = mod(
       unwrappedOffset.x.add(FIELD_HALF_SIZE),
       FIELD_SIZE,
@@ -111,13 +127,13 @@ export class WindParticlesCompute {
       FIELD_SIZE,
     ).sub(FIELD_HALF_SIZE);
     const wrappedOffset = vec3(wrappedOffsetX, 0, wrappedOffsetZ);
-    const worldPosition = wrappedOffset.add(uniforms.uPlayerPosition);
+    const worldPosition = wrappedOffset.add(particleUniforms.uPlayerPosition);
     const flowUv = worldPosition.xz
       .mul(0.018)
       .add(vec2(gameTime.mul(0.035), gameTime.mul(0.021)));
     const flow = texture(assets.resources.noise, flowUv);
     const forwardVelocity = float(PARTICLE_SPEED)
-      .mul(uniforms.uSpeed)
+      .mul(particleUniforms.uSpeed)
       .mul(mix(0.78, 1.42, seed))
       .mul(mix(0.78, 1.22, flow.b))
       .mul(mix(0.6, 1.15, wind.uIntensityDirectional));
@@ -125,13 +141,13 @@ export class WindParticlesCompute {
       .mul(2)
       .sub(1)
       .mul(mix(5, 13, variation))
-      .mul(uniforms.uTurbulence)
-      .mul(uniforms.uSpeed)
+      .mul(particleUniforms.uTurbulence)
+      .mul(particleUniforms.uSpeed)
       .mul(mix(0.4, 1, wind.uIntensityDirectional));
     const travel = wind.uDirection
       .mul(forwardVelocity)
       .add(sideDirection.mul(sideVelocity))
-      .mul(uniforms.uDelta)
+      .mul(particleUniforms.uDelta)
       .mul(isAlive);
     const travelledOffset = wrappedOffset.xz.add(travel);
     const positionX = mod(
@@ -148,11 +164,13 @@ export class WindParticlesCompute {
     const windResponse = mix(0.45, 1.1, wind.uIntensityDirectional);
     const verticalVelocity = verticalFlow
       .mul(seedResponse)
-      .mul(uniforms.uTurbulence)
-      .mul(uniforms.uSpeed)
+      .mul(particleUniforms.uTurbulence)
+      .mul(particleUniforms.uSpeed)
       .mul(windResponse);
-    const maxHeight = uniforms.uHeight.add(this.maxTerrainHeight);
-    const verticalStep = verticalVelocity.mul(uniforms.uDelta).mul(isAlive);
+    const maxHeight = particleUniforms.uHeight.add(this.maxTerrainHeight);
+    const verticalStep = verticalVelocity
+      .mul(particleUniforms.uDelta)
+      .mul(isAlive);
     const nextHeight = data.y.add(verticalStep).clamp(0.12, maxHeight);
 
     data.x = positionX;
@@ -178,7 +196,7 @@ export class WindParticlesCompute {
         .mul(spawnForward)
         .add(sideDirection.mul(spawnSide));
       const spawnWorldPosition = vec3(spawnPosition.x, 0, spawnPosition.y).add(
-        uniforms.uPlayerPosition,
+        particleUniforms.uPlayerPosition,
       );
       const spawnMapUv = computeMapUvByPosition(spawnWorldPosition.xz);
       const terrainHeight = sampleTerrainHeight(
@@ -190,7 +208,11 @@ export class WindParticlesCompute {
         spawnMapUv,
       ).g;
       const isSpawnValid = step(0.25, spawnGrassMapValue);
-      const heightOffset = mix(0.25, uniforms.uHeight.mul(0.85), variation);
+      const heightOffset = mix(
+        0.25,
+        particleUniforms.uHeight.mul(0.85),
+        variation,
+      );
       const spawnHeight = terrainHeight.add(heightOffset).mul(isSpawnValid);
       const respawnAge = variation.mul(RESPAWN_DELAY).negate();
 

@@ -10,7 +10,6 @@ export type LoadingFailure = {
 };
 
 type EngineEvents = {
-  "engine-camera-change": VoidFunction;
   "engine-render-target-resize": ResizeEvent;
   "engine-device-lost": VoidFunction;
   "engine-loading-resources-progress": (percentage: number) => void;
@@ -47,27 +46,20 @@ export class EventBus {
     };
   }
 
-  emit<K extends keyof Events>(
-    event: K,
-    ...args: Parameters<Events[K]>
-  ): boolean {
+  emit<K extends keyof Events>(event: K, ...args: Parameters<Events[K]>) {
     this.dispatchDepth++;
     try {
-      return this.emitter.emit(event, ...args);
+      this.emitter.emit(event, ...args);
     } finally {
       this.dispatchDepth--;
-      if (this.dispatchDepth === 0 && this.pendingMutations.length) {
-        // tseep traverses its live listener array during emit.
-        for (const apply of this.pendingMutations) apply();
-        this.pendingMutations.length = 0;
-      }
+      if (this.dispatchDepth === 0) this.flushPendingMutations();
     }
   }
 
-  removeAllListeners<K extends keyof Events>(event?: K) {
-    if (this.dispatchDepth === 0) this.emitter.removeAllListeners(event);
-    else
-      this.pendingMutations.push(() => this.emitter.removeAllListeners(event));
+  private flushPendingMutations() {
+    // tseep traverses its live listener array during emit.
+    for (const apply of this.pendingMutations) apply();
+    this.pendingMutations.length = 0;
   }
 }
 

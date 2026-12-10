@@ -54,7 +54,6 @@ export class ShadowClipmap {
     softReceiverLevelBias: -1,
   };
 
-  // the snapped direction moves only past a texel-sized threshold, since each move redraws every static page
   update(isForced: boolean) {
     const { previous, drawingBufferSize, cameraPosition, cameraQuaternion } =
       this;

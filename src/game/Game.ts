@@ -1,7 +1,6 @@
 import type { Player } from "../world/player/Player";
 import type { Realm } from "../world/Realm";
 import { playerConfig } from "../world/player/playerConfig";
-import { updateEnvironmentWind } from "../world/environment/wind";
 import { wind } from "../world/Wind";
 import { eventBus } from "../engine/events/EventBus";
 import { stage } from "../engine/render/Stage";
@@ -37,7 +36,7 @@ export class Game {
     player.update(delta, alpha);
     stage.syncCameraUniforms();
     wind.update(delta, player.position);
-    updateEnvironmentWind(delta, wind.uDirection.value);
+    wind.advanceGusts(delta);
     realm.update(delta, player, alpha);
     const { x, z } = player.position;
     eventBus.emit("game-player-pose", x, z, player.yaw);

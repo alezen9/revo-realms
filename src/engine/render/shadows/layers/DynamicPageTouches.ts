@@ -39,9 +39,4 @@ export class DynamicPageTouches {
       });
     });
   }, "void");
-
-  dispose() {
-    this.resetNode.dispose();
-    this.attribute.dispose();
-  }
 }

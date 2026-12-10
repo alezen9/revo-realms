@@ -177,14 +177,6 @@ export class Atmosphere {
     return this.exposureSettings.current;
   }
 
-  dispose() {
-    this.sky.removeFromParent();
-    this.sky.geometry.dispose();
-    this.sky.material.dispose();
-    this.sunlight.removeFromParent();
-    this.hemisphere.removeFromParent();
-  }
-
   isSunLight(light: unknown) {
     return light === this.sunlight;
   }

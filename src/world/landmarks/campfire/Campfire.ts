@@ -1,65 +1,82 @@
+import { ColliderDesc } from "@dimforge/rapier3d";
+import { Vector3, type Mesh } from "three";
+import { normalMap, texture, uv } from "three/tsl";
 import { placeAtAnchor } from "../placeAtAnchor";
 import { CampfireFire } from "./CampfireFire";
-import { createCampfireColliders } from "./campfireCollider";
-import { CampfireMaterial } from "./CampfireMaterial";
+import { RevoStandardMaterial } from "../../../engine/render/materials/RevoStandardMaterial";
 import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
+import { physics } from "../../../engine/physics/Physics";
 import { assets } from "../../../engine/assets/Assets";
 import { stage } from "../../../engine/render/Stage";
-import { physics } from "../../../engine/physics/Physics";
 
 export class Campfire {
-  private readonly disposers: VoidFunction[] = [];
-
   constructor() {
-    const {
-      campfireModel,
-      campfireDiffuse,
-      campfireNormalRoughness,
-      fireSprites,
-    } = assets.resources;
+    const { campfireModel } = assets.resources;
     const campfire = assets.getMesh("campfire", campfireModel).clone(false);
-    const fireColliderMesh = assets
+    const fireCollider = assets
       .getMesh("fire-collider", campfireModel)
       .clone(false);
-    const shortLogColliderMesh = assets
+    const shortLogCollider = assets
       .getMesh("log-short-collider", campfireModel)
       .clone(false);
-    const longLogColliderMesh = assets
+    const longLogCollider = assets
       .getMesh("log-long-collider", campfireModel)
       .clone(false);
     placeAtAnchor("campfire", [
       campfire,
-      fireColliderMesh,
-      shortLogColliderMesh,
-      longLogColliderMesh,
+      fireCollider,
+      shortLogCollider,
+      longLogCollider,
     ]);
-    const material = new CampfireMaterial(
-      campfireDiffuse,
-      campfireNormalRoughness,
-    );
-    campfire.material = material;
-    this.disposers.push(material.dispose.bind(material));
+    campfire.material = new CampfireMaterial();
     stage.mainScene.add(campfire);
-    this.disposers.push(campfire.removeFromParent.bind(campfire));
-    const shadow = shadowCasters.add(campfire);
-    this.disposers.push(shadow.remove);
+    shadowCasters.add(campfire);
 
-    const fire = new CampfireFire(fireSprites);
+    const fire = new CampfireFire();
     fire.position.copy(campfire.position).setY(-0.15);
     stage.mainScene.add(fire);
     fire.updateWorldMatrix(true, false);
-    this.disposers.push(fire.dispose.bind(fire));
 
-    for (const collider of createCampfireColliders(
-      fireColliderMesh,
-      shortLogColliderMesh,
-      longLogColliderMesh,
-    ))
-      this.disposers.push(physics.removeCollider.bind(physics, collider));
-  }
-
-  dispose() {
-    for (const dispose of this.disposers.reverse()) dispose();
-    this.disposers.length = 0;
+    // physics
+    const fireSize = getColliderSize(fireCollider);
+    const fireColliderDesc = ColliderDesc.ball(0.5 * fireSize.x)
+      .setTranslation(...fireCollider.position.toArray())
+      .setRotation(fireCollider.quaternion)
+      .setRestitution(0.4);
+    physics.addCollider(fireColliderDesc);
+    createLogCollider(shortLogCollider);
+    createLogCollider(longLogCollider);
   }
 }
+
+class CampfireMaterial extends RevoStandardMaterial {
+  constructor() {
+    super();
+    const { campfireDiffuse, campfireNormalRoughness } = assets.resources;
+
+    const diffuse = texture(campfireDiffuse, uv());
+    this.colorNode = diffuse.rgb.mul(2);
+
+    const normalRoughness = texture(campfireNormalRoughness, uv());
+    this.normalNode = normalMap(normalRoughness.rgb);
+    this.roughnessNode = normalRoughness.a;
+  }
+}
+
+const getColliderSize = (collider: Mesh) => {
+  const size = new Vector3();
+  collider.geometry.boundingBox?.getSize(size);
+  const { x, y, z } = collider.scale;
+  const scale = new Vector3(Math.abs(x), Math.abs(y), Math.abs(z));
+  return size.multiply(scale);
+};
+
+const createLogCollider = (log: Mesh) => {
+  const size = getColliderSize(log);
+  const radius = 0.5 * Math.max(size.x, size.z);
+  const colliderDesc = ColliderDesc.cylinder(0.5 * size.y, radius)
+    .setTranslation(...log.position.toArray())
+    .setRotation(log.quaternion)
+    .setRestitution(0.5);
+  physics.addCollider(colliderDesc);
+};

@@ -16,9 +16,9 @@ import {
 } from "three/webgpu";
 
 import { computeSphereFrustumVisibility } from "../../../engine/render/shaderLibrary/frustum";
-import { MAX_CANOPY_SWAY } from "./spruceTreesConfig";
 import { stage } from "../../../engine/render/Stage";
 
+const MAX_CANOPY_SWAY = 0.8;
 // indexCount, instanceCount, firstIndex, baseVertex, firstInstance
 const DRAW_ARGUMENTS_STRIDE = 5;
 const BARK_INDEX_COUNT = 0;
@@ -39,15 +39,11 @@ export class SpruceTreesCompute {
   private localRadius;
 
   constructor(matrices: Float32Array, bark: Mesh, canopy: Mesh) {
-    const barkIndex = bark.geometry.index;
-    const canopyIndex = canopy.geometry.index;
-    if (!barkIndex || !canopyIndex)
-      throw new Error("Spruce bark and canopy need indexed geometry");
     const treeCount = matrices.length / 16;
 
     const drawArgumentValues = new Uint32Array(DRAW_ARGUMENTS_STRIDE * 2);
-    drawArgumentValues[BARK_INDEX_COUNT] = barkIndex.count;
-    drawArgumentValues[CANOPY_INDEX_COUNT] = canopyIndex.count;
+    drawArgumentValues[BARK_INDEX_COUNT] = bark.geometry.index?.count ?? 0;
+    drawArgumentValues[CANOPY_INDEX_COUNT] = canopy.geometry.index?.count ?? 0;
     this.drawArgumentsAttribute = new IndirectStorageBufferAttribute(
       drawArgumentValues,
       1,

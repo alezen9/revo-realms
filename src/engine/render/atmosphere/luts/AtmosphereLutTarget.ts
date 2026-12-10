@@ -49,9 +49,4 @@ export class AtmosphereLutTarget {
       renderer.setMRT(mrt);
     }
   }
-
-  dispose() {
-    this.material.dispose();
-    this.target.dispose();
-  }
 }

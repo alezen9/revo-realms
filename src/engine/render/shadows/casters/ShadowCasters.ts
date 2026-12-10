@@ -8,13 +8,11 @@ export type ShadowCasterOptions = {
   isDynamic?: boolean;
   depthBias?: number;
   positionNode?: Node<"vec3">;
-  // the mesh may draw only the visible instances, while shadows need all of them
   instanceMatrix?: InstancedMesh["instanceMatrix"];
 };
 
 export type ShadowCaster = {
   setDepthBias: (depthBias: number) => void;
-  remove: VoidFunction;
 };
 
 export type CasterEntry = {
@@ -72,7 +70,6 @@ export class ShadowCasters {
     this.hasTopologyChanged = true;
     return {
       setDepthBias: this.setDepthBias.bind(this, caster),
-      remove: this.remove.bind(this, caster),
     };
   }
 
@@ -87,13 +84,6 @@ export class ShadowCasters {
     this.hasTopologyChanged = false;
     this.hasStaticMoved = false;
     return { invalidations, hasTopologyChanged, hasStaticMoved };
-  }
-
-  private remove(caster: CasterEntry) {
-    if (this.entries.get(caster.mesh) !== caster) return;
-    if (caster.type === "static") this.invalidate(caster.bounds);
-    this.entries.delete(caster.mesh);
-    this.hasTopologyChanged = true;
   }
 
   private setDepthBias(caster: CasterEntry, depthBias: number) {

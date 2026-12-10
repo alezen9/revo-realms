@@ -54,11 +54,6 @@ export class StaticPageInvalidation {
     this.attribute.needsUpdate = true;
   }
 
-  dispose() {
-    this.node.dispose();
-    this.attribute.dispose();
-  }
-
   private invalidate = Fn(() => {
     const { records, uGeneration } = this.layer;
     const slot = records.element(instanceIndex);

@@ -34,10 +34,6 @@ const ELEVATION_STEP = Math.PI / 180;
 
 class SkyViewTile {
   private readonly target: AtmosphereLutTarget;
-
-  dispose() {
-    this.target.dispose();
-  }
   private readonly solarElevation = uniform(0);
   index = Number.NaN;
 
@@ -131,11 +127,6 @@ class SkyViewTile {
 export class SkyViewLut {
   private readonly first: SkyViewTile;
   private readonly second: SkyViewTile;
-
-  dispose() {
-    this.first.dispose();
-    this.second.dispose();
-  }
   private readonly blend = uniform(0);
   private elevation = 0;
 

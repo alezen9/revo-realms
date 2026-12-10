@@ -265,7 +265,6 @@ export class ShadowFilter {
     ],
     Node<"float">
   >(([center, receiver, slope, radius]) => {
-    // noise per shadow texel, so the rotation stays fixed in the world
     const texelPosition = receiver.xy.mul(SHADOW_PAGE_TEXELS);
     const noiseTexel = getPageCoordinate(texelPosition).mod(NOISE_SIZE);
     const noise = texture(assets.resources.noise).load(noiseTexel).b;

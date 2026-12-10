@@ -1,20 +1,26 @@
 import type { Vector3 } from "three";
 import { Terrain } from "./terrain/Terrain";
-import { GrassLighting } from "./vegetation/grass/material/shading";
+import { GrassLighting } from "./vegetation/grass/GrassMaterial";
 import { Grass } from "./vegetation/grass/Grass";
 import { Flowers } from "./vegetation/flowers/Flowers";
 import { Butterflies } from "./butterflies/Butterflies";
 import { SpruceTrees } from "./vegetation/spruceTrees/SpruceTrees";
 import { WindParticles } from "./windParticles/WindParticles";
 import { WindStreaks } from "./windStreaks/WindStreaks";
-import { Lake } from "./lake/Lake";
-import { DragonBalls } from "./dragonBalls/DragonBalls";
-import { FootballPitch } from "./landmarks/footballPitch/FootballPitch";
-import { LeviathanAxe } from "./landmarks/leviathanAxe/LeviathanAxe";
-import { DragonSlayerSword } from "./landmarks/dragonSlayerSword/DragonSlayerSword";
-import { Yoru } from "./landmarks/yoru/Yoru";
-import { Zangetsu } from "./landmarks/zangetsu/Zangetsu";
-import { GokuStatue } from "./landmarks/gokuStatue/GokuStatue";
+import { Water } from "./lake/Water";
+import { FrogSpots } from "./lake/FrogSpots";
+import { LakeRocks } from "./lake/LakeRocks";
+import { LakePlants } from "./lake/LakePlants";
+import { Koi } from "./lake/Koi";
+import { WaterLilies } from "./lake/WaterLilies";
+import { Frogs } from "./lake/Frogs";
+import { DragonBalls } from "./landmarks/DragonBalls";
+import { FootballPitch } from "./landmarks/FootballPitch";
+import { LeviathanAxe } from "./landmarks/LeviathanAxe";
+import { DragonSlayerSword } from "./landmarks/DragonSlayerSword";
+import { Yoru } from "./landmarks/Yoru";
+import { Zangetsu } from "./landmarks/Zangetsu";
+import { GokuStatue } from "./landmarks/GokuStatue";
 import { Expedition33Flag } from "./landmarks/expedition33/Expedition33Flag";
 import { Campfire } from "./landmarks/campfire/Campfire";
 import { getAnchorPosition } from "./landmarks/placeAtAnchor";
@@ -29,10 +35,12 @@ export class Realm {
   private readonly windParticles;
   private readonly windStreaks;
   private readonly dragonBalls;
-  private readonly lake;
+  private readonly water: Water;
+  private readonly koi: Koi;
+  private readonly lilies: WaterLilies;
+  private readonly frogs: Frogs;
   private readonly spruce: SpruceTrees;
   private readonly flag: Expedition33Flag;
-  private readonly landmarkProps: { dispose: VoidFunction }[];
 
   constructor(initialPosition: Vector3) {
     this.flowers = new Flowers();
@@ -42,7 +50,13 @@ export class Realm {
     this.dragonBalls = new DragonBalls();
     this.spruce = new SpruceTrees();
     this.spruce.colliders.update(initialPosition);
-    this.lake = new Lake();
+    this.water = new Water();
+    const frogSpots = new FrogSpots();
+    new LakeRocks(frogSpots);
+    this.koi = new Koi();
+    this.lilies = new WaterLilies(frogSpots, this.water.ripples);
+    this.frogs = new Frogs(frogSpots, this.water);
+    new LakePlants();
 
     const grassLighting = new GrassLighting();
     this.terrain = new Terrain(grassLighting);
@@ -77,25 +91,23 @@ export class Realm {
       arrivalRadius: 15,
     });
     this.flag = new Expedition33Flag();
-    this.landmarkProps = [
-      new Campfire(),
-      new LeviathanAxe(),
-      new DragonSlayerSword(),
-      new Yoru(),
-      new Zangetsu(),
-      new GokuStatue(),
-      this.flag,
-    ];
+    new Campfire();
+    new LeviathanAxe();
+    new DragonSlayerSword();
+    new Yoru();
+    new Zangetsu();
+    new GokuStatue();
   }
 
   beforePhysics(delta: number, position: Vector3, velocity: Vector3) {
     this.terrain.beforePhysics(position);
     this.spruce.colliders.update(position);
-    this.lake.beforePhysics(delta, position, velocity);
+    this.lilies.beforePhysics(delta, position, velocity);
+    this.frogs.beforePhysics(delta, position);
   }
 
   afterPhysics() {
-    this.lake.afterPhysics();
+    this.lilies.afterPhysics();
   }
 
   update(delta: number, player: Player, alpha: number) {
@@ -107,16 +119,13 @@ export class Realm {
     this.windParticles.update(delta, position);
     this.windStreaks.update(delta, position);
     this.dragonBalls.update(delta, position);
-    this.lake.update(delta, position, radius, isInWater, alpha);
+    this.water.update(delta, position, radius, isInWater);
+    this.koi.update(delta, position);
+    this.lilies.update(position, alpha);
+    this.frogs.update(alpha);
     this.spruce.update(delta);
     this.flag.update(delta, position, radius);
   }
 
   readGrassStats = () => this.grass.readMonitoringStats();
-
-  dispose() {
-    for (const landmark of this.landmarkProps) landmark.dispose();
-    this.lake.dispose();
-    this.spruce.dispose();
-  }
 }

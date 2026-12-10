@@ -1,18 +1,34 @@
 import { MathUtils, Mesh, Object3D, Quaternion, Vector3 } from "three";
-import type { Collider, RigidBody } from "@dimforge/rapier3d";
+import {
+  float,
+  mix,
+  normalMap,
+  normalWorld,
+  texture,
+  uv,
+  vec3,
+} from "three/tsl";
+import {
+  CoefficientCombineRule,
+  ColliderDesc,
+  RigidBodyDesc,
+  type Collider,
+  type RigidBody,
+} from "@dimforge/rapier3d";
 import type { BodyPose } from "../../engine/physics/BodyPoses";
 import { PlayerBuoyancy } from "./PlayerBuoyancy";
 import { PlayerCamera } from "./PlayerCamera";
-import { createPlayerCollider } from "./playerCollider";
 import { playerConfig as config, playerUniforms } from "./playerConfig";
 import { debugPlayer } from "./playerDebug";
 import { PlayerDeformation } from "./PlayerDeformation";
-import { PlayerMaterial } from "./PlayerMaterial";
 import { PlayerMovement } from "./PlayerMovement";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
 import { physics } from "../../engine/physics/Physics";
+import { getCollisionGroups } from "../../engine/physics/colliderTypes";
+import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
+import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 
 const ZERO_VELOCITY = { x: 0, y: 0, z: 0 };
 const IDENTITY_ROTATION = new Quaternion();
@@ -25,7 +41,6 @@ export class Player {
   private collider: Collider;
 
   private camera: PlayerCamera;
-  private material;
   private buoyancy: PlayerBuoyancy;
   private movement: PlayerMovement;
   private deformation: PlayerDeformation;
@@ -35,21 +50,32 @@ export class Player {
   private bodyRotation = new Quaternion();
 
   constructor() {
-    this.material = new PlayerMaterial();
-
-    const shadowSettings = { depthBias: config.SHADOW_DEPTH_BIAS_METERS };
     this.camera = new PlayerCamera(stage.mainCamera);
-    this.mesh = this.createCharacterMesh();
-    this.visualRoot = this.createVisualRoot(this.mesh);
+    this.mesh = this.createMesh();
+    this.visualRoot = new Object3D();
+    this.visualRoot.position.copy(config.PLAYER_INITIAL_POSITION);
+    this.visualRoot.add(this.mesh);
     stage.mainScene.add(this.visualRoot);
     const shadow = shadowCasters.add(this.mesh, {
       isDynamic: true,
-      depthBias: shadowSettings.depthBias,
+      depthBias: config.SHADOW_DEPTH_BIAS_METERS,
     });
 
-    const { rigidBody, collider } = createPlayerCollider();
+    // physics
+    const { x, y, z } = config.PLAYER_INITIAL_POSITION;
+    const rigidBodyDesc = RigidBodyDesc.dynamic()
+      .setTranslation(x, y, z)
+      .setAngularDamping(config.ANGULAR_DAMPING_IN_INVERSE_SECONDS);
+    const rigidBody = physics.addBody(rigidBodyDesc);
+    const colliderDesc = ColliderDesc.ball(config.RADIUS_IN_METERS)
+      .setRestitution(config.RESTITUTION)
+      .setRestitutionCombineRule(CoefficientCombineRule.Average)
+      .setFriction(config.FRICTION)
+      .setFrictionCombineRule(CoefficientCombineRule.Min)
+      .setMass(config.MASS_IN_KILOGRAMS)
+      .setCollisionGroups(getCollisionGroups("player"));
     this.rigidBody = rigidBody;
-    this.collider = collider;
+    this.collider = physics.addCollider(colliderDesc, rigidBody);
     this.pose = physics.bindPose(rigidBody);
 
     this.deformation = new PlayerDeformation(
@@ -57,25 +83,18 @@ export class Player {
       this.mesh,
       rigidBody,
     );
-    this.buoyancy = new PlayerBuoyancy(rigidBody, assets.resources.waterMask);
+    this.buoyancy = new PlayerBuoyancy(rigidBody);
     this.movement = new PlayerMovement(rigidBody, this.buoyancy);
-    debugPlayer(this.collider, shadowSettings, shadow);
+    debugPlayer(this.collider, shadow);
   }
 
-  private createCharacterMesh() {
+  private createMesh() {
     const mesh = assets
       .getMesh("football", assets.resources.footballModel)
       .clone();
-    mesh.material = this.material;
+    mesh.material = new PlayerMaterial();
     mesh.position.set(0, 0, 0);
     return mesh;
-  }
-
-  private createVisualRoot(mesh: Mesh) {
-    const visualRoot = new Object3D();
-    visualRoot.position.copy(config.PLAYER_INITIAL_POSITION);
-    visualRoot.add(mesh);
-    return visualRoot;
   }
 
   beforePhysics(delta: number) {
@@ -167,5 +186,36 @@ export class Player {
 
   get radius() {
     return config.RADIUS_IN_METERS;
+  }
+}
+
+class PlayerMaterial extends RevoLambertMaterial {
+  constructor() {
+    super();
+    const { SPIN_NORMAL_SCALE, SPIN_NORMAL_SCALE_MIN } = config;
+    const { uDiffuseScale, uSpinFactor, uSpinBlurMax, uSunTintStrength } =
+      playerUniforms;
+
+    this.flatShading = false;
+
+    const blurAmount = uSpinFactor.mul(uSpinBlurMax);
+
+    const baseColor = texture(assets.resources.playerDiffuse, uv())
+      .blur(blurAmount)
+      .mul(uDiffuseScale);
+    const { uSunDirection, sunColor } = atmosphere;
+    const sunFacing = normalWorld.dot(uSunDirection).clamp();
+    const sunTint = mix(vec3(1), sunColor, sunFacing.mul(uSunTintStrength));
+    this.colorNode = baseColor.mul(sunTint);
+
+    const normal = texture(assets.resources.playerNormal, uv()).blur(
+      blurAmount,
+    );
+    const normalScale = mix(
+      float(SPIN_NORMAL_SCALE),
+      float(SPIN_NORMAL_SCALE_MIN),
+      uSpinFactor,
+    );
+    this.normalNode = normalMap(normal, normalScale);
   }
 }

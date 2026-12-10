@@ -182,7 +182,6 @@ export class ShadowClusterRaster {
     return vec3(texel, depth);
   });
 
-  // a large triangle on one lane would stall the whole workgroup, so those are deferred and shared by all lanes
   // target: x -> slot, y -> mask id, z -> triangle index
   private rasterizeTriangle = Fn<
     [

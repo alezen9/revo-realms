@@ -154,13 +154,6 @@ export class ShadowLayer {
     };
   }
 
-  dispose() {
-    for (const node of this.coreNodes) node.dispose();
-    this.resetQueueNode.dispose();
-    for (const attribute of this.attributes) attribute.dispose();
-    this.queueAttribute.dispose();
-  }
-
   findSlot = Fn<
     [entry: Node<"uint">, key: Node<"uint">, coordinate: Node<"uvec2">],
     Node<"uint">
@@ -353,7 +346,6 @@ export class ShadowLayer {
     this.misses.element(instanceIndex).assign(result);
   });
 
-  // empty slots fill from the front and reusable ones from the back, so empty slots are used first
   private collectFreeSlots = Fn(() => {
     const isNeeded = this.frames.element(instanceIndex).x.equal(this.uFrame);
     If(isNeeded.not(), () => {
@@ -485,7 +477,6 @@ const isRecordInBounds = Fn<
   return isPastFirst.and(isBeforeLast);
 });
 
-// zero means no slot, which reads slot 0 and is rejected by the caller
 export const getSlotIndex = Fn<[slotPlusOne: Node<"uint">], Node<"uint">>(
   ([slotPlusOne]) => {
     const hasSlot = slotPlusOne.greaterThan(0);

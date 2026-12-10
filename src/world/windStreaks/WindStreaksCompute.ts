@@ -13,36 +13,45 @@ import {
   smoothstep,
   step,
   texture,
-  vec2,
+  uniform,
   vec3,
   vec4,
 } from "three/tsl";
-import type { Node } from "three/webgpu";
+import { Color, type Node, Vector3 } from "three/webgpu";
 
 import { gameTime } from "../../engine/loop/gameTime";
-import { sampleTerrainHeight } from "../environment/terrain";
-import { config, uniforms } from "./windStreaksConfig";
+import { sampleTerrainHeight } from "../terrain/heightfield";
 import { assets } from "../../engine/assets/Assets";
 import { wind } from "../Wind";
 
-const {
-  FORWARD_BIAS,
-  GOLDEN_RATIO_CONJUGATE,
-  STREAK_COUNT,
-  RECYCLE_DISTANCE,
-  FIELD_HALF_SIZE,
-  EDGE_FADE_SIZE,
-  SPAWN_FADE_DISTANCE,
-  TOTAL_SPINE_POINT_COUNT,
-  HEIGHT_SEQUENCE_STEP,
-  STREAK_SPEED,
-  GROUND_CLEARANCE,
-  HEIGHT_FOLLOW_RATE,
-  SPINE_POINT_COUNT,
-  SEGMENT_COUNT,
-  TRAIL_LENGTH,
-  STREAK_WORKGROUP_SIZE,
-} = config;
+export const STREAK_COUNT = 12;
+export const SEGMENT_COUNT = 24;
+export const SPINE_POINT_COUNT = SEGMENT_COUNT + 1;
+const FIELD_HALF_SIZE = 60;
+const TRAIL_LENGTH = 24;
+const TOTAL_SPINE_POINT_COUNT = STREAK_COUNT * SPINE_POINT_COUNT;
+const RECYCLE_DISTANCE = FIELD_HALF_SIZE + TRAIL_LENGTH;
+const EDGE_FADE_SIZE = 18;
+const FORWARD_BIAS = 25;
+const STREAK_SPEED = 18;
+const GROUND_CLEARANCE = 0.16;
+const HEIGHT_FOLLOW_RATE = 2.5;
+const SPAWN_FADE_DISTANCE = 12;
+const GOLDEN_RATIO_CONJUGATE = (Math.sqrt(5) - 1) / 2;
+const HEIGHT_SEQUENCE_STEP = Math.SQRT2 - 1;
+const STREAK_WORKGROUP_SIZE = 16;
+
+export const streakUniforms = {
+  uPlayerPosition: uniform(new Vector3()),
+  uDelta: uniform(0),
+  uReset: uniform(1),
+  uColor: uniform(new Color().setRGB(0.42, 0.47, 0.43)),
+  uSpeed: uniform(1.5),
+  uHeight: uniform(10),
+  uWidth: uniform(0.2),
+  uCurveAmplitude: uniform(3.2),
+  uCurveWavelength: uniform(48),
+};
 
 export class WindStreaksCompute {
   // x -> curve origin x
@@ -73,15 +82,19 @@ export class WindStreaksCompute {
     const origin = streak.xy.toVar();
 
     const speedVariation = mix(0.88, 1.12, seed);
-    const speed = float(STREAK_SPEED).mul(uniforms.uSpeed).mul(speedVariation);
-    const arcStep = speed.mul(wind.uIntensityDirectional).mul(uniforms.uDelta);
+    const speed = float(STREAK_SPEED)
+      .mul(streakUniforms.uSpeed)
+      .mul(speedVariation);
+    const arcStep = speed
+      .mul(wind.uIntensityDirectional)
+      .mul(streakUniforms.uDelta);
     const arc = streak.z.add(arcStep);
 
     const headXZ = getCurveXZ(origin, arc, seed, wind.uDirection);
     const headOffset = headXZ.sub(getFieldCenter(wind.uDirection));
     const alongDistance = headOffset.dot(wind.uDirection);
     const isRecycling = step(RECYCLE_DISTANCE, alongDistance);
-    const shouldReset = uniforms.uReset.max(isRecycling).toVar();
+    const shouldReset = streakUniforms.uReset.max(isRecycling).toVar();
     const nextOrigin = mix(
       origin,
       getSpawnOrigin(streakIndex, wind.uDirection),
@@ -94,11 +107,13 @@ export class WindStreaksCompute {
       texture(assets.resources.heightfield.texture),
     );
     const heightVariation = mix(0.05, 0.9, variation.mul(variation));
-    const hoverHeight = uniforms.uHeight.mul(heightVariation);
+    const hoverHeight = streakUniforms.uHeight.mul(heightVariation);
     const targetHeight = headTerrainHeight
       .add(hoverHeight)
       .add(GROUND_CLEARANCE);
-    const followDecay = exp(uniforms.uDelta.mul(HEIGHT_FOLLOW_RATE).negate());
+    const followDecay = exp(
+      streakUniforms.uDelta.mul(HEIGHT_FOLLOW_RATE).negate(),
+    );
     const heightFollow = float(1).sub(followDecay);
     const movedHeight = mix(streak.w, targetHeight, heightFollow);
     const nextHeight = mix(movedHeight, targetHeight, shouldReset);
@@ -141,7 +156,8 @@ const getWindSide = Fn<[direction: Node<"vec2">], Node<"vec3">>(([direction]) =>
 );
 
 const getFieldCenter = Fn<[direction: Node<"vec2">], Node<"vec2">>(
-  ([direction]) => uniforms.uPlayerPosition.xz.add(direction.mul(FORWARD_BIAS)),
+  ([direction]) =>
+    streakUniforms.uPlayerPosition.xz.add(direction.mul(FORWARD_BIAS)),
 );
 
 const getCurveXZ = Fn<
@@ -154,9 +170,9 @@ const getCurveXZ = Fn<
   Node<"vec2">
 >(([origin, arc, seed, direction]) => {
   const reference = origin.add(direction.mul(arc));
-  const waveNumber = float(PI2).div(uniforms.uCurveWavelength);
+  const waveNumber = float(PI2).div(streakUniforms.uCurveWavelength);
   const lateral = sin(arc.mul(waveNumber).add(seed.mul(PI2))).mul(
-    uniforms.uCurveAmplitude,
+    streakUniforms.uCurveAmplitude,
   );
   return reference.add(getWindSide(direction).xz.mul(lateral));
 });
@@ -169,7 +185,11 @@ const getSpawnOrigin = Fn<
   const lane = gustOffset.add(streakIndex.mul(GOLDEN_RATIO_CONJUGATE)).fract();
   const alongSequence = gustOffset.add(streakIndex.div(STREAK_COUNT)).fract();
   const spreadAlong = mix(-RECYCLE_DISTANCE, FIELD_HALF_SIZE, alongSequence);
-  const along = mix(float(-RECYCLE_DISTANCE), spreadAlong, uniforms.uReset);
+  const along = mix(
+    float(-RECYCLE_DISTANCE),
+    spreadAlong,
+    streakUniforms.uReset,
+  );
   const lateral = mix(FIELD_HALF_SIZE * -0.85, FIELD_HALF_SIZE * 0.85, lane);
   return getFieldCenter(direction)
     .add(direction.mul(along))

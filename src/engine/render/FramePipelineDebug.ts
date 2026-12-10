@@ -20,7 +20,7 @@ export class FramePipelineDebug {
   private readonly view = { target: "Scene" };
   private readonly legend = { text: "" };
   private readonly views: Record<string, Node<"vec4">>;
-  private readonly legends: Record<string, string>;
+  private readonly legends: Partial<Record<string, string>>;
   private readonly legendBinding: DebugBinding<string>;
 
   constructor(
@@ -54,7 +54,8 @@ export class FramePipelineDebug {
       "Volumetric fog light": vec4(fog.rgb, 1),
       "Volumetric fog transmittance": vec4(vec3(fogTransmittance), 1),
     };
-    this.legends = shadowPass.createDebugLegends();
+    const legends = shadowPass.createDebugLegends();
+    this.legends = legends;
 
     const output = rendering.addFolder({ title: "Output", expanded: false });
     const viewOptions: Record<string, string> = {};
@@ -63,7 +64,7 @@ export class FramePipelineDebug {
       .addBinding(this.view, "target", { label: "View", options: viewOptions })
       .on("change", this.selectView);
     let rows = 1;
-    for (const legend of Object.values(this.legends))
+    for (const legend of Object.values(legends))
       rows = Math.max(rows, legend.split("\n").length);
     this.legendBinding = output.addBinding(this.legend, "text", {
       label: undefined,
@@ -92,7 +93,7 @@ export class FramePipelineDebug {
   private selectView = () => {
     const { target } = this.view;
     const { outputPass, shadowPass } = this.passes;
-    const view = this.views[target] ?? this.views.Scene;
+    const view = this.views[target];
     outputPass.show(view);
     shadowPass.setDebugView(target);
     const legend = this.legends[target];

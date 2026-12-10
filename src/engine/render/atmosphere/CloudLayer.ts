@@ -26,7 +26,6 @@ const REGION_SIN = Math.sin(REGION_ANGLE);
 const REGION_LOD_OFFSET = Math.log2(REGION_SCALE / SHAPE_SCALE);
 const DETAIL_LOD_OFFSET = Math.log2(DETAIL_SCALE / SHAPE_SCALE);
 const SHAPE_FOOTPRINT = 569;
-// the perlin channel sits in a narrow band around its mean, so the layer works in standard deviations
 const NOISE_MEAN = 0.49;
 const NOISE_SPREAD = 0.09;
 const COVER_EDGE = 2.3;
@@ -99,7 +98,6 @@ export class CloudLayer {
     return difference.mul(2).div(discriminant.sqrt().add(elevation).max(1e-4));
   });
 
-  // one field shifting both cover and softness keeps clear and crowded stretches apart
   private shapeAt = Fn<
     [position: Node<"vec2">, lod: Node<"float">],
     Node<"vec3">
@@ -122,7 +120,6 @@ export class CloudLayer {
     return vec3(shape, threshold, softness);
   });
 
-  // squared onset keeps the edge soft, the linear tail lets big clouds block more light
   private opticalDepth = Fn<
     [body: Node<"float">, shape: Node<"vec3">],
     Node<"float">
@@ -150,7 +147,6 @@ export class CloudLayer {
       () => {
         const distance = this.layerDistance(origin, direction).toVar();
         const point = origin.xz.add(direction.xz.mul(distance)).toVar();
-        // a low ray crosses the layer at a grazing angle, so one pixel covers more noise
         const footprint = distance.div(direction.y.mul(SHAPE_FOOTPRINT));
         const lod = footprint.max(1).log2().toVar();
         const shape = this.shapeAt(point, lod).toVar();

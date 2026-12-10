@@ -30,10 +30,4 @@ export class AtmosphereLutPass {
   warmup() {
     this.render();
   }
-
-  dispose() {
-    this.skyView.dispose();
-    this.multipleScattering.dispose();
-    this.transmittance.dispose();
-  }
 }

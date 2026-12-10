@@ -82,12 +82,6 @@ export class ShadowPageRequests {
     this.dispatchSize[1] = Math.max(1, rows);
   }
 
-  dispose() {
-    this.resetNode.dispose();
-    this.requestNode.dispose();
-    this.bitsAttribute.dispose();
-  }
-
   private requestVisiblePages = Fn(() => {
     const depth = texture(this.depth);
     const softReceiver = texture(this.softReceiver);

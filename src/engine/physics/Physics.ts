@@ -59,7 +59,6 @@ export class Physics {
   }
 
   bindPose(body: RigidBody, object?: Object3D) {
-    if (this.poses.has(body)) throw new Error("Body pose already bound");
     const pose = new BodyPose(body, object);
     this.poses.set(body, pose);
     return pose;
@@ -102,13 +101,6 @@ export class Physics {
   step() {
     this.world.step();
     for (const pose of this.poses.values()) pose.capture();
-  }
-
-  dispose() {
-    if (this.isDisposed) return;
-    this.isDisposed = true;
-    this.poses.clear();
-    this.world?.free();
   }
 }
 

@@ -9,14 +9,22 @@ import {
   instancedArray,
   instanceIndex,
   mix,
+  mod,
   Return,
   step,
   texture,
+  uniform,
   vec2,
   vec3,
   vec4,
 } from "three/tsl";
-import type { Node, StorageArrayElementNode } from "three/webgpu";
+import {
+  Color,
+  type Node,
+  type StorageArrayElementNode,
+  Vector2,
+  Vector3,
+} from "three/webgpu";
 
 import {
   packUnit,
@@ -27,29 +35,41 @@ import {
 import {
   computeMapUvByPosition,
   sampleTerrainHeight,
-} from "../../environment/terrain";
-import { computeGust } from "../../environment/wind";
-import { wrapEnvironmentOffset } from "../../environment/placement";
-import { isEnvironmentSphereVisible } from "../../environment/culling";
-import { config, uniforms } from "./flowersConfig";
+} from "../../terrain/heightfield";
 import type { FlowersPetalsCompute } from "./FlowersPetalsCompute";
 import { assets } from "../../../engine/assets/Assets";
 import { stage } from "../../../engine/render/Stage";
-import { wind } from "../../Wind";
+import { computeGust, wind } from "../../Wind";
+import { computeSphereFrustumVisibility } from "../../../engine/render/shaderLibrary/frustum";
 
-const {
-  COUNT,
-  SPECIES_COUNT,
-  FLOWERS_PER_SIDE,
-  SPACING,
-  TILE_HALF_SIZE,
-  TILE_SIZE,
-  WORKGROUP_SIZE,
-} = config;
+const TILE_SIZE = 150;
+const TILE_HALF_SIZE = TILE_SIZE / 2;
+const FLOWERS_PER_SIDE = 256;
+export const COUNT = FLOWERS_PER_SIDE * FLOWERS_PER_SIDE;
+const SPACING = TILE_SIZE / FLOWERS_PER_SIDE;
+const WORKGROUP_SIZE = 64;
+const SPECIES_COUNT = 4;
+const CULL_PADDING = 0.5;
 
 const MAX_FLOWER_RADIUS = 0.8;
 const MAX_AMBIENT_SWAY_FACTOR = 1.42;
 const MAX_DIRECTIONAL_SWAY_FACTOR = 1.21;
+
+export const flowerUniforms = {
+  uPlayerDeltaXZ: uniform(new Vector2(0, 0)),
+  uPlayerPosition: uniform(new Vector3(0, 0, 0)),
+  uColor1: uniform(new Color(0.92, 0.9, 0.84).convertSRGBToLinear()),
+  uColor2: uniform(new Color(0.96, 0.7, 0.06).convertSRGBToLinear()),
+  uColor3: uniform(new Color(0.58, 0.36, 0.86).convertSRGBToLinear()),
+  uColor4: uniform(new Color(0.35, 0.05, 0.07).convertSRGBToLinear()),
+  uBrightness: uniform(1.75),
+  uWindAmbientStrength: uniform(0.2),
+  uWindDirectionalStrength: uniform(0.45),
+  uWindSwaySpeed: uniform(0.9),
+  uWindVerticalBobStrength: uniform(0.02),
+  uMinScale: uniform(0.2),
+  uMaxScale: uniform(0.325),
+};
 
 export class FlowersCompute {
   readonly heightRange;
@@ -65,6 +85,7 @@ export class FlowersCompute {
   readonly computeInit;
   readonly computeUpdate;
   readonly computeResetInstanceCount;
+  private readonly noise = texture(assets.resources.noise);
   private readonly visibleCount: StorageArrayElementNode<"uint">;
   private readonly petalsCompute: FlowersPetalsCompute;
 
@@ -108,7 +129,7 @@ export class FlowersCompute {
       .div(TILE_SIZE)
       .abs();
 
-    const noise = texture(assets.resources.noise, tileUv);
+    const noise = this.noise.sample(tileUv);
     data.assign(setNoise(data, noise));
     const noiseX = noise.r.mul(99.37);
     const noiseZ = noise.g.mul(49.71);
@@ -119,9 +140,9 @@ export class FlowersCompute {
 
   private updateFlowers = Fn(() => {
     const data = this.data1.element(instanceIndex);
-    const offset = wrapEnvironmentOffset(
+    const offset = wrapOffset(
       vec2(data.x, data.y),
-      uniforms.uPlayerDeltaXZ,
+      flowerUniforms.uPlayerDeltaXZ,
       float(TILE_SIZE),
     );
     const wrappedOffset = vec3(offset.x, 0, offset.y);
@@ -129,7 +150,7 @@ export class FlowersCompute {
     data.x = wrappedOffset.x;
     data.y = wrappedOffset.z;
 
-    const worldPos = wrappedOffset.add(uniforms.uPlayerPosition);
+    const worldPos = wrappedOffset.add(flowerUniforms.uPlayerPosition);
     const mapUv = computeMapUvByPosition(worldPos.xz);
     const yOffset = sampleTerrainHeight(
       worldPos.xz,
@@ -143,7 +164,11 @@ export class FlowersCompute {
     const heightRoll = hash(instanceIndex.add(9234));
     const bobRoll = hash(instanceIndex.add(33.87));
     const growthBound = grassScale.add(1 / 126).min(1);
-    const flowerRadius = mix(uniforms.uMinScale, uniforms.uMaxScale, heightRoll)
+    const flowerRadius = mix(
+      flowerUniforms.uMinScale,
+      flowerUniforms.uMaxScale,
+      heightRoll,
+    )
       .mul(growthBound)
       .mul(MAX_FLOWER_RADIUS);
     const baseHeight = heightRoll
@@ -153,21 +178,21 @@ export class FlowersCompute {
       .mul(growthBound);
     const maxBob = bobRoll
       .mul(0.28)
-      .add(uniforms.uWindVerticalBobStrength.mul(growthBound));
+      .add(flowerUniforms.uWindVerticalBobStrength.mul(growthBound));
     const halfHeight = baseHeight.add(maxBob).add(flowerRadius).mul(0.5);
     const center = vec3(worldPos.x, yOffset.add(halfHeight), worldPos.z);
-    const maxSway = uniforms.uWindAmbientStrength
+    const maxSway = flowerUniforms.uWindAmbientStrength
       .mul(MAX_AMBIENT_SWAY_FACTOR)
       .add(
-        uniforms.uWindDirectionalStrength
+        flowerUniforms.uWindDirectionalStrength
           .mul(wind.uIntensityDirectional)
           .mul(MAX_DIRECTIONAL_SWAY_FACTOR),
       )
       .mul(growthBound);
     const boundsRadius = halfHeight.add(flowerRadius).add(maxSway);
-    const isVisible = isEnvironmentSphereVisible(
+    const isVisible = computeSphereFrustumVisibility(
       center,
-      boundsRadius,
+      boundsRadius.add(CULL_PADDING),
       stage.uMainCameraFrustumPlanes,
     );
 
@@ -199,11 +224,12 @@ export class FlowersCompute {
 
     const drawIndex = atomicAdd(this.visibleCount, 1);
     this.data2.element(drawIndex).assign(instanceIndex);
-    this.data3.element(drawIndex).assign(computeGust(worldPos.xz).clamp());
+    const gust = computeGust(worldPos.xz, this.noise);
+    this.data3.element(drawIndex).assign(gust.clamp());
     this.petalsCompute.shedFromFlower({
       flowerIndex: instanceIndex,
       playerOffset: wrappedOffset,
-      playerPosition: uniforms.uPlayerPosition,
+      playerPosition: flowerUniforms.uPlayerPosition,
       terrainHeight: yOffset,
       grassScale,
       species: speciesIndex,
@@ -270,3 +296,11 @@ const setNoise = Fn<[data: FlowerData, value: Node<"vec4">], FlowerData>(
     return data;
   },
 );
+
+const wrapOffset = Fn<
+  [offset: Node<"vec2">, delta: Node<"vec2">, tileSize: Node<"float">],
+  Node<"vec2">
+>(([offset, delta, tileSize]) => {
+  const halfSize = tileSize.mul(0.5);
+  return mod(offset.sub(delta).add(halfSize), tileSize).sub(halfSize);
+});

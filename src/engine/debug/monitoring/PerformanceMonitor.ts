@@ -9,10 +9,10 @@ import type {
   DeviceMetrics,
   GrassMonitoringStats,
   MonitoringSnapshot,
+  ShadowPageStats,
 } from "./monitoringTypes";
 import { ThreeMonitoringAdapter } from "./ThreeMonitoringAdapter";
 import { TOOLING_FLAGS } from "../toolingFlags";
-import { framePipeline } from "../../render/FramePipeline";
 import { renderDevice } from "../../render/RenderDevice";
 
 const SNAPSHOT_INTERVAL_MS = 1_000;
@@ -82,6 +82,7 @@ export class PerformanceMonitor {
   private lastSceneTriangles = 0;
   private grassProvider?: GrassProvider;
   private grassStats: GrassMonitoringStats | null = null;
+  private shadowPages: ShadowPageStats | null = null;
   private isGrassPending = false;
   private threeAdapter?: ThreeMonitoringAdapter;
   private snapshotInterval?: ReturnType<typeof window.setInterval>;
@@ -90,7 +91,6 @@ export class PerformanceMonitor {
 
   constructor() {
     eventBus.on("engine-device-lost", this.dispose);
-    import.meta.hot?.dispose(this.dispose);
   }
 
   setGrassProvider(provider: GrassProvider) {
@@ -140,11 +140,15 @@ export class PerformanceMonitor {
     );
   }
 
-  sampleRender(renderTimestamp: DOMHighResTimeStamp) {
+  sampleRender(
+    renderTimestamp: DOMHighResTimeStamp,
+    shadowPages: ShadowPageStats,
+  ) {
     const { threeAdapter, agrimensor } = this;
     if (!threeAdapter || !agrimensor) return;
 
     this.lastSceneTriangles = threeAdapter.consumePreviousFrameTriangles();
+    this.shadowPages = shadowPages;
     agrimensor.beginRenderFrame();
     this.frameCount++;
 
@@ -327,7 +331,7 @@ export class PerformanceMonitor {
     let sceneTriangles = this.lastSceneTriangles;
     if (grass)
       sceneTriangles += grass.renderedTriangles - grass.allocatedTriangles;
-    const shadowPages = { ...framePipeline.shadowPass.stats };
+    const shadowPages = this.shadowPages && { ...this.shadowPages };
 
     const snapshot: MonitoringSnapshot = {
       fps: {

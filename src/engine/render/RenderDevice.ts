@@ -20,10 +20,10 @@ export const rendererConfig = {
 export class RenderDevice {
   renderer: WebGPURenderer;
   canvas: HTMLCanvasElement;
+  hasLostDevice = false;
   private sizes?: Sizes;
   private readonly onRendererDeviceLost: WebGPURenderer["onDeviceLost"];
   private readonly resizeObserver: ResizeObserver;
-  private isDisposed = false;
 
   constructor() {
     const canvas = document.createElement("canvas");
@@ -57,24 +57,14 @@ export class RenderDevice {
 
   async init() {
     await Promise.all([this.renderer.init(), MeshoptClusterizer.ready]);
+    if (this.hasLostDevice) return false;
     this.resize();
     this.resizeObserver.observe(document.body);
+    return true;
   }
 
   get hasWebGpuBackend() {
     return this.renderer.backend instanceof WebGPUBackend;
-  }
-
-  dispose() {
-    if (this.isDisposed) return;
-    this.isDisposed = true;
-    this.stopResizing();
-    this.renderer.setAnimationLoop(null);
-    this.renderer.onDeviceLost = this.onRendererDeviceLost;
-    this.canvas.remove();
-    this.renderer
-      .dispose()
-      .catch((error) => console.error("[renderer] Dispose failed.", error));
   }
 
   private resize = () => {
@@ -95,9 +85,14 @@ export class RenderDevice {
   }
 
   private onDeviceLost: WebGPURenderer["onDeviceLost"] = (info) => {
+    this.hasLostDevice = true;
     this.onRendererDeviceLost(info);
     this.stopResizing();
     eventBus.emit("engine-device-lost");
+    eventBus.emit("engine-loading-failed", {
+      headline: "Graphics device lost",
+      hint: "Reload the page to try again.",
+    });
   };
 }
 

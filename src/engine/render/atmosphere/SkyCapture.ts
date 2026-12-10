@@ -54,11 +54,6 @@ export class SkyCapture {
     return this.capture();
   }
 
-  dispose() {
-    this.material.dispose();
-    this.target.dispose();
-  }
-
   private async capture() {
     const { renderer } = renderDevice;
     const { isRequested } = this;

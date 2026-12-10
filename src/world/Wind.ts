@@ -1,5 +1,6 @@
 import { MathUtils, Vector2, type Vector3 } from "three";
-import { uniform } from "three/tsl";
+import { Fn, mix, smoothstep, uniform } from "three/tsl";
+import type { Node, TextureNode } from "three/webgpu";
 import { eventBus } from "../engine/events/EventBus";
 import { landmarks, type Landmark } from "./Landmarks";
 
@@ -10,6 +11,14 @@ const RAMP_RATE_PER_SECOND = 1.5;
 const DECAY_RATE_PER_SECOND = 0.85;
 const HOLD_SECONDS = 3;
 const UPDATE_INTERVAL_FRAMES = 4;
+const GUST_CELLS_PER_NOISE_TILE = 8;
+
+export const gustUniforms = {
+  uGustTravelSpeed: uniform(7.5),
+  uGustTravel: uniform(new Vector2(0, 0)),
+  uGustSize: uniform(8),
+  uGustContrast: uniform(1),
+};
 
 export class Wind {
   readonly uDirection = uniform(new Vector2(0, -1));
@@ -25,10 +34,9 @@ export class Wind {
   private holdElapsedSeconds = 0;
   private framesUntilUpdate = UPDATE_INTERVAL_FRAMES + 1;
   private elapsedSinceUpdate = 0;
-  private unsubscribeSwipe: VoidFunction;
 
   constructor() {
-    this.unsubscribeSwipe = eventBus.on("swipe-up", this.onSwipeUp);
+    eventBus.on("swipe-up", this.onSwipeUp);
   }
 
   activateLandmark = (landmarkId: string) => {
@@ -54,6 +62,13 @@ export class Wind {
     return this.target.id;
   }
 
+  advanceGusts(delta: number) {
+    gustUniforms.uGustTravel.value.addScaledVector(
+      this.uDirection.value,
+      gustUniforms.uGustTravelSpeed.value * delta,
+    );
+  }
+
   private onSwipeUp = () => {
     if (!this.target || this.phase !== "idle") return;
     this.phase = "direction";
@@ -77,10 +92,6 @@ export class Wind {
     if (this.phase === "hold") return this.holdPhase(elapsed);
     if (this.phase === "end") return this.endPhase();
     if (this.phase === "decay") return this.decayPhase(elapsed);
-  }
-
-  dispose() {
-    this.unsubscribeSwipe();
   }
 
   private directionPhase() {
@@ -152,3 +163,15 @@ export class Wind {
 }
 
 export const wind = new Wind();
+
+export const computeGust = Fn<
+  [positionXZ: Node<"vec2">, noise: TextureNode],
+  Node<"float">
+>(([positionXZ, noise]) => {
+  const gustUv = positionXZ
+    .sub(gustUniforms.uGustTravel)
+    .div(gustUniforms.uGustSize.mul(GUST_CELLS_PER_NOISE_TILE));
+  const gustNoise = noise.sample(gustUv).g;
+  const gustShape = smoothstep(0.3, 0.7, gustNoise);
+  return mix(1, gustShape, gustUniforms.uGustContrast);
+});

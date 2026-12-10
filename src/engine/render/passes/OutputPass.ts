@@ -36,7 +36,6 @@ export class OutputPass {
   private readonly material = new NodeMaterial();
   private readonly quad = new QuadMesh(this.material);
   private saturationTarget = 1;
-  private readonly offSlowmoChange: VoidFunction;
 
   constructor(compositePass: CompositePass, bloomPass: BloomPass) {
     const composite = compositePass.output.sample(screenUV);
@@ -46,10 +45,7 @@ export class OutputPass {
     this.material.name = "Output";
     this.quad.name = "Output";
     this.show(this.toneMapped);
-    this.offSlowmoChange = eventBus.on(
-      "engine-slowmo-change",
-      this.onSlowmoChange,
-    );
+    eventBus.on("engine-slowmo-change", this.onSlowmoChange);
   }
 
   private onSlowmoChange = (isEnabled: boolean) => {
@@ -82,10 +78,5 @@ export class OutputPass {
 
   render() {
     this.quad.render(renderDevice.renderer);
-  }
-
-  dispose() {
-    this.offSlowmoChange();
-    this.material.dispose();
   }
 }

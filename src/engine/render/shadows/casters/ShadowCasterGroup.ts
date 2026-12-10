@@ -168,11 +168,11 @@ export class ShadowCasterGroup {
       const { caster, id } = instances[index];
       if (this.matrixVersions.get(caster) === caster.matrixVersion) continue;
       objectMatrix.copy(caster.worldMatrix);
-      if (caster.instanceMatrix) {
-        readInstanceMatrix(caster, id, instanceMatrix);
-        if (this.instancedObjectMatrix) objectMatrix.copy(instanceMatrix);
-        else objectMatrix.multiply(instanceMatrix);
-      }
+      const hasInstanceMatrix = Boolean(caster.instanceMatrix);
+      if (hasInstanceMatrix) readInstanceMatrix(caster, id, instanceMatrix);
+      if (hasInstanceMatrix && this.instancedObjectMatrix)
+        objectMatrix.copy(instanceMatrix);
+      else if (hasInstanceMatrix) objectMatrix.multiply(instanceMatrix);
       matrices.array.set(objectMatrix.elements, index * 16);
       matrices.array[index * 16 + 3] = id;
       matrices.array[index * 16 + 15] = caster.depthBias;
@@ -326,9 +326,8 @@ export class ShadowCasterGroup {
     for (let batch = 0; batch < batchCount; batch++) {
       const firstCluster = batch * clustersPerBatch;
       const batchSize = Math.min(clustersPerBatch, rowCount - firstCluster);
-      const existing = cullNodes[batch];
-      if (existing) {
-        existing.count = batchSize;
+      if (batch < cullNodes.length) {
+        cullNodes[batch].count = batchSize;
         continue;
       }
       const node = this.cullBatch(uint(firstCluster))
@@ -435,7 +434,6 @@ export class ShadowCasterGroup {
       ).add(0.5);
       const maskUv = texelCenter.div(SHADOW_MASK_SIZE);
       const maskContext = { forceUVContext: true, getUV: () => maskUv };
-      // the material opacity node is untyped, so assigning it to a float converts it
       const alpha = float(0).toVar();
       alpha.assign(context(opacity, maskContext));
       const isSolid = alpha.greaterThanEqual(threshold);

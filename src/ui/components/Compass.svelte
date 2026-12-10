@@ -13,13 +13,15 @@
 
 	const unwrapAngle = (prev: number, next: number) => {
 		const diff = next - prev
-		return prev + MathUtils.euclideanModulo(diff + Math.PI, 2 * Math.PI) - Math.PI
+		return (
+			prev + MathUtils.euclideanModulo(diff + Math.PI, 2 * Math.PI) - Math.PI
+		)
 	}
 
 	onMount(() => {
 		let relativeAngle = 0
 
-		const unsubscribe = eventBus.on("game-player-pose", (x, z, yaw) => {
+		return eventBus.on("game-player-pose", (x, z, yaw) => {
 			const isFarX = Math.abs(x) > distanceThreshold
 			const isFarZ = Math.abs(z) > distanceThreshold
 			const isFar = isFarX || isFarZ
@@ -31,10 +33,6 @@
 			relativeAngle = unwrapAngle(relativeAngle, angleToCenter - yaw)
 			arrowYaw = -relativeAngle
 		})
-
-		return () => {
-			unsubscribe()
-		}
 	})
 </script>
 

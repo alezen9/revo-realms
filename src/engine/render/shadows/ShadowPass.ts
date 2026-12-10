@@ -61,10 +61,10 @@ export class ShadowPass {
   private lastMaxSoftness = -1;
 
   constructor(private readonly mainScenePass: MainScenePass) {
-    const { depthTexture, softShadow } = mainScenePass;
+    const { depth, softShadow } = mainScenePass;
     const { tableAttribute, uMaxSoftness } = this;
     const requests = new ShadowPageRequests(
-      depthTexture,
+      depth.value,
       softShadow.value,
       uMaxSoftness,
     );
@@ -96,16 +96,6 @@ export class ShadowPass {
 
   warmup() {
     this.rasterizer.prepare();
-  }
-
-  dispose() {
-    this.rasterizer.dispose();
-    this.invalidation.dispose();
-    this.staticLayer.dispose();
-    this.dynamicLayer.dispose();
-    this.touches.dispose();
-    this.requests.dispose();
-    this.tableAttribute.dispose();
   }
 
   apply = Fn<[sceneColor: TextureNode], Node<"vec4">>(([sceneColor]) => {
