@@ -2,7 +2,7 @@ import { Timer } from "three";
 import { debugPanel } from "../debug/DebugPanel";
 import { eventBus } from "../events/EventBus";
 import { input } from "../input/Input";
-import { GameTime, gameDeltaTime } from "./gameTime";
+import { GameTime, uGameDeltaTime } from "./gameTime";
 import { MAX_CATCH_UP_SECONDS } from "./FixedStep";
 
 type TimeState = {
@@ -64,7 +64,7 @@ export class GameClock {
   consumeRenderDelta() {
     const delta = this.pendingRenderDelta;
     this.pendingRenderDelta = 0;
-    gameDeltaTime.value = delta;
+    uGameDeltaTime.value = delta;
     return delta;
   }
 

@@ -25,7 +25,7 @@ import {
   Vector3,
 } from "three/webgpu";
 
-import { gameTime } from "../../../engine/loop/gameTime";
+import { uGameTime } from "../../../engine/loop/gameTime";
 import {
   COUNT,
   FlowersCompute,
@@ -40,7 +40,6 @@ import { assets } from "../../../engine/assets/Assets";
 import { wind } from "../../Wind";
 import { FlowersPetals } from "./FlowersPetals";
 import { petalUniforms } from "./FlowersPetalsCompute";
-import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { stage } from "../../../engine/render/Stage";
 import { srgbColorTarget } from "../../../engine/debug/tweakpaneColor";
@@ -50,7 +49,7 @@ const FLOWER_INDICES = new Uint8Array([0, 2, 1, 0, 3, 2, 0, 4, 3, 0, 1, 4]);
 
 export class Flowers {
   private readonly mesh: Mesh;
-  private readonly computeTask: ComputeTask;
+  private readonly compute: FlowersCompute;
   private readonly petals: FlowersPetals;
 
   constructor() {
@@ -84,18 +83,9 @@ export class Flowers {
 
     this.mesh = mesh;
     stage.mainScene.add(this.mesh);
-    this.computeTask = new ComputeTask({
-      label: "Flowers",
-      init: flowersCompute.computeInit,
-      update: [
-        flowersCompute.computeResetInstanceCount,
-        flowersCompute.computeUpdate,
-      ],
-    });
-
-    computePass.add(this.computeTask, {
-      phase: "simulation",
-      afterUpdate: this.finishUpdate,
+    this.compute = flowersCompute;
+    computePass.add(this.compute, {
+      afterBatchDispatch: this.finishUpdate,
     });
 
     this.debug();
@@ -103,7 +93,7 @@ export class Flowers {
 
   update(delta: number, playerPosition: Vector3) {
     this.petals.update(delta, playerPosition);
-    if (!this.computeTask.canUpdate) return;
+    if (!this.compute.canUpdate) return;
     const dx = playerPosition.x - this.mesh.position.x;
     const dz = playerPosition.z - this.mesh.position.z;
     flowerUniforms.uPlayerDeltaXZ.value.set(dx, dz);
@@ -295,7 +285,7 @@ const getFlowerLocalPosition = Fn<
     const scale = rand1
       .remap(0, 1, flowerUniforms.uMinScale, flowerUniforms.uMaxScale)
       .mul(grassScale);
-    const timer = gameTime.mul(flowerUniforms.uWindSwaySpeed);
+    const timer = uGameTime.mul(flowerUniforms.uWindSwaySpeed);
     const directionalWave = gust;
     const noiseResponse = mix(0.55, 1.15, noise.g);
     const randomResponse = mix(0.72, 1.05, rand1);

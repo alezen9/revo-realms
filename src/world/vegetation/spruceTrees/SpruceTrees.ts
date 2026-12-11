@@ -26,7 +26,6 @@ import { NodeMaterial } from "three/webgpu";
 import { SpruceTreesCompute } from "./SpruceTreesCompute";
 import { computeGust, wind } from "../../Wind";
 import { computePass } from "../../../engine/render/compute/ComputePass";
-import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
 import {
   type ShadowCaster,
   shadowCasters,
@@ -79,15 +78,7 @@ export class SpruceTrees {
     const matrices = new Float32Array(buffer, byteOffset, byteLength / 4);
 
     this.compute = new SpruceTreesCompute(matrices, bark, canopy);
-    const computeTask = new ComputeTask({
-      label: "Spruce trees",
-      update: [
-        this.compute.computeResetInstanceCounts,
-        this.compute.computeCull,
-      ],
-    });
-
-    computePass.add(computeTask, { phase: "visibility" });
+    computePass.add(this.compute);
 
     const barkMaterial = new SpruceTreesBarkMaterial();
     const canopyMaterial = new SpruceTreesCanopyMaterial();

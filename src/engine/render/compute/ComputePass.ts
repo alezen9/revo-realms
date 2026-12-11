@@ -1,60 +1,55 @@
 import type { ComputeNode } from "three/webgpu";
-import type { ComputeTask } from "./ComputeTask";
+import type { ComputeTasks } from "./ComputeTask";
 import { renderDevice } from "../RenderDevice";
 
-const COMPUTE_PHASES = ["terrain", "simulation", "visibility"] as const;
-
-type ComputePhase = (typeof COMPUTE_PHASES)[number];
-export type ComputeScheduleOptions = {
-  phase: ComputePhase;
+type ComputeTaskSettings = {
   shouldUpdate?: () => boolean;
-  afterUpdate?: VoidFunction;
+  beforeBatchDispatch?: VoidFunction;
+  afterBatchDispatch?: VoidFunction;
 };
-type ComputeTaskSettings = Omit<ComputeScheduleOptions, "phase">;
 
 export class ComputePass {
-  private readonly phases: Record<
-    ComputePhase,
-    Map<ComputeTask, ComputeTaskSettings>
-  > = {
-    terrain: new Map(),
-    simulation: new Map(),
-    visibility: new Map(),
-  };
+  private readonly tasks = new Map<ComputeTasks, ComputeTaskSettings>();
   private readonly nodes: ComputeNode[] = [];
-  private readonly completions: VoidFunction[] = [];
+  private readonly beforeBatchDispatchCallbacks: VoidFunction[] = [];
+  private readonly afterBatchDispatchCallbacks: VoidFunction[] = [];
 
-  add(task: ComputeTask, { phase, ...options }: ComputeScheduleOptions) {
-    const tasks = this.phases[phase];
-    tasks.set(task, options);
+  add(task: ComputeTasks, options: ComputeTaskSettings = {}) {
+    this.tasks.set(task, options);
   }
 
   async prepare() {
     const initializations: Promise<void>[] = [];
-    for (const phase of COMPUTE_PHASES) {
-      for (const task of this.phases[phase].keys())
-        initializations.push(task.init());
-    }
+    for (const task of this.tasks.keys()) initializations.push(task.init());
     await Promise.all(initializations);
   }
 
   render() {
-    for (const phase of COMPUTE_PHASES) this.renderPhase(this.phases[phase]);
-  }
-
-  private renderPhase(tasks: Map<ComputeTask, ComputeTaskSettings>) {
-    const { nodes, completions } = this;
+    const { nodes, beforeBatchDispatchCallbacks, afterBatchDispatchCallbacks } =
+      this;
     nodes.length = 0;
-    completions.length = 0;
-    for (const [task, { shouldUpdate, afterUpdate }] of tasks) {
-      if (!task.canUpdate) continue;
+    beforeBatchDispatchCallbacks.length = 0;
+    afterBatchDispatchCallbacks.length = 0;
+
+    for (const [
+      task,
+      { shouldUpdate, beforeBatchDispatch, afterBatchDispatch },
+    ] of this.tasks) {
+      if (!task.canUpdate || !task.updateNodes.length) continue;
       if (shouldUpdate && !shouldUpdate()) continue;
-      task.collectUpdateNodes(nodes);
-      if (afterUpdate) completions.push(afterUpdate);
+
+      nodes.push(...task.updateNodes);
+      if (beforeBatchDispatch)
+        beforeBatchDispatchCallbacks.push(beforeBatchDispatch);
+      if (afterBatchDispatch)
+        afterBatchDispatchCallbacks.push(afterBatchDispatch);
     }
-    if (nodes.length)
-      renderDevice.renderer.compute(nodes.length === 1 ? nodes[0] : nodes);
-    for (const complete of completions) complete();
+
+    if (!nodes.length) return;
+
+    for (const callback of beforeBatchDispatchCallbacks) callback();
+    renderDevice.renderer.compute(nodes);
+    for (const callback of afterBatchDispatchCallbacks) callback();
   }
 }
 

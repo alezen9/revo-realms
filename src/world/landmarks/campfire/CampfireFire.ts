@@ -29,8 +29,8 @@ import {
   Vector3,
 } from "three/webgpu";
 import { computePass } from "../../../engine/render/compute/ComputePass";
-import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
-import { gameTime } from "../../../engine/loop/gameTime";
+import { ComputeTasks } from "../../../engine/render/compute/ComputeTask";
+import { uGameTime } from "../../../engine/loop/gameTime";
 import { assets } from "../../../engine/assets/Assets";
 import { stage } from "../../../engine/render/Stage";
 
@@ -56,13 +56,7 @@ export class CampfireFire extends InstancedMesh<
       new Vector3(0, HEIGHT, 0),
       Math.hypot(HEIGHT, MAX_PARTICLE_RADIUS_METERS) + SCALE,
     );
-    const task = new ComputeTask({
-      label: "Campfire particles",
-      init: compute.computeInit,
-      update: compute.computeUpdate,
-    });
-    computePass.add(task, {
-      phase: "simulation",
+    computePass.add(compute, {
       shouldUpdate: this.isVisibleInView,
     });
   }
@@ -70,7 +64,9 @@ export class CampfireFire extends InstancedMesh<
   private isVisibleInView = () => stage.isInMainCameraFrustum(this);
 }
 
-class CampfireFireCompute {
+class CampfireFireCompute extends ComputeTasks {
+  readonly initNodes;
+  readonly updateNodes;
   // x -> x
   // y -> y
   // z -> z
@@ -78,12 +74,11 @@ class CampfireFireCompute {
   readonly data1 = instancedArray(COUNT, "vec4");
   // is spark
   readonly data2 = instancedArray(COUNT, "float");
-  readonly computeInit;
-  readonly computeUpdate;
 
   constructor() {
-    this.computeInit = this.initSparks().compute(COUNT);
-    this.computeUpdate = this.updateParticles().compute(COUNT);
+    super("Campfire particles");
+    this.initNodes = [this.initSparks().compute(COUNT)];
+    this.updateNodes = [this.updateParticles().compute(COUNT)];
   }
 
   private initSparks = Fn(() => {
@@ -100,7 +95,7 @@ class CampfireFireCompute {
     const lifetime = mix(LIFETIME, LIFETIME * 0.65, isSpark);
 
     const ageOffset = randomSeed.mul(lifetime);
-    const age = gameTime.mul(particleSpeed).add(ageOffset).mod(lifetime);
+    const age = uGameTime.mul(particleSpeed).add(ageOffset).mod(lifetime);
     const progress = age.div(lifetime);
     const remainingProgress = float(1).sub(progress);
     const verticalEase = float(1).sub(remainingProgress.pow(2));
@@ -114,7 +109,7 @@ class CampfireFireCompute {
 
     const coneFalloff = float(1).sub(verticalEase.mul(CONE_FACTOR));
     const squish = smoothstep(0, 0.35, verticalEase);
-    const breathingWave = sin(gameTime.mul(0.5));
+    const breathingWave = sin(uGameTime.mul(0.5));
     const breathing = breathingWave.mul(0.05).add(1);
     const squishedRadius = mix(RADIUS * 0.25, RADIUS, squish);
     const effectiveRadius = squishedRadius.mul(coneFalloff).mul(breathing);

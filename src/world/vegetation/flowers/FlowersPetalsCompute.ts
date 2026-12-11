@@ -1,3 +1,4 @@
+import { ComputeTasks } from "../../../engine/render/compute/ComputeTask";
 import {
   Fn,
   If,
@@ -20,7 +21,7 @@ import {
 } from "three/tsl";
 import { type Node, Vector3 } from "three/webgpu";
 
-import { gameTime } from "../../../engine/loop/gameTime";
+import { uGameTime } from "../../../engine/loop/gameTime";
 import { wind } from "../../Wind";
 
 export const COUNT = 4096;
@@ -94,7 +95,9 @@ export const SEED_STREAMS = {
   spinZ: 21,
 } as const;
 
-export class FlowersPetalsCompute {
+export class FlowersPetalsCompute extends ComputeTasks {
+  readonly initNodes;
+  readonly updateNodes;
   // x -> world position x
   // y -> world position y
   // z -> world position z
@@ -107,15 +110,14 @@ export class FlowersPetalsCompute {
   readonly data2 = instancedArray(COUNT, "vec4");
   // shed petal count
   private readonly data3 = instancedArray(1, "uint").toAtomic();
-  readonly computeInit;
-  readonly computeUpdate;
 
   constructor() {
+    super("Flowers petals");
     this.data1.value.name = "flowersPetals.petals";
     this.data2.value.name = "flowersPetals.motions";
     const workgroup = [WORKGROUP_SIZE];
-    this.computeInit = this.initPetals().compute(COUNT, workgroup);
-    this.computeUpdate = this.updatePetals().compute(COUNT, workgroup);
+    this.initNodes = [this.initPetals().compute(COUNT, workgroup)];
+    this.updateNodes = [this.updatePetals().compute(COUNT, workgroup)];
   }
 
   shedFromFlower = Fn<ShedSource, void>((source) => {
@@ -144,7 +146,7 @@ export class FlowersPetalsCompute {
     const downwind = playerOffset.xz.dot(wind.uDirection);
     const gustPhase = downwind
       .mul(GUST_WAVES_PER_METER)
-      .sub(gameTime.mul(GUST_WAVE_SPEED));
+      .sub(uGameTime.mul(GUST_WAVE_SPEED));
     const gustWave = smoothstep(0.3, 0.9, sin(gustPhase).mul(0.5).add(0.5));
     const gustRate = wind.uIntensityDirectional
       .mul(petalUniforms.uGustShedRate)

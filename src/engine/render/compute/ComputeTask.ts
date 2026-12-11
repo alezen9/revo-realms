@@ -1,53 +1,35 @@
 import type { ComputeNode } from "three/webgpu";
 import { renderDevice } from "../RenderDevice";
 
-type ComputeTaskNodes = ComputeNode | ComputeNode[];
-
-type ComputeTaskOptions = {
-  label: string;
-  init?: ComputeTaskNodes;
-  update: ComputeTaskNodes;
-};
-
-export class ComputeTask {
-  canUpdate: boolean;
-  private initNodes?: ComputeTaskNodes;
-  private updateNodes: ComputeTaskNodes;
+export abstract class ComputeTasks {
+  readonly initNodes: ComputeNode[] = [];
+  abstract readonly updateNodes: ComputeNode[];
   private initialization?: Promise<void>;
+  private isInitialized = false;
 
-  constructor(options: ComputeTaskOptions) {
-    const { label, init, update } = options;
-    this.initNodes = init;
-    this.updateNodes = update;
-    this.canUpdate = !init;
-    setNodeNames(init, `${label} init`);
-    setNodeNames(update, label);
+  constructor(private readonly label: string) {}
+
+  get canUpdate() {
+    return !this.initNodes.length || this.isInitialized;
   }
 
-  init() {
-    this.initialization ??= this.runInit();
+  init = () => {
+    this.initialization ??= this.initialize();
     return this.initialization;
-  }
+  };
 
-  update() {
+  update = () => {
     renderDevice.renderer.compute(this.updateNodes);
-  }
+  };
 
-  collectUpdateNodes(nodes: ComputeNode[]) {
-    const { updateNodes } = this;
-    if (Array.isArray(updateNodes)) nodes.push(...updateNodes);
-    else nodes.push(updateNodes);
-  }
+  private initialize = async () => {
+    for (const node of this.initNodes)
+      if (!node.name) node.name = `${this.label} init`;
+    for (const node of this.updateNodes) if (!node.name) node.name = this.label;
 
-  private async runInit() {
-    if (!this.initNodes) return;
-    await renderDevice.renderer.computeAsync(this.initNodes);
-    this.canUpdate = true;
-  }
+    if (this.initNodes.length)
+      await renderDevice.renderer.computeAsync(this.initNodes);
+
+    this.isInitialized = true;
+  };
 }
-
-const setNodeNames = (nodes: ComputeTaskNodes | undefined, name: string) => {
-  for (const node of [nodes ?? []].flat()) {
-    if (!node.name) node.name = name;
-  }
-};

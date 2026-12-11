@@ -19,7 +19,8 @@ import {
 } from "three/tsl";
 import { Color, type Node, Vector3 } from "three/webgpu";
 
-import { gameTime } from "../../engine/loop/gameTime";
+import { uGameTime } from "../../engine/loop/gameTime";
+import { ComputeTasks } from "../../engine/render/compute/ComputeTask";
 import { sampleTerrainHeight } from "../terrain/heightfield";
 import { assets } from "../../engine/assets/Assets";
 import { wind } from "../Wind";
@@ -53,7 +54,7 @@ export const streakUniforms = {
   uCurveWavelength: uniform(48),
 };
 
-export class WindStreaksCompute {
+export class WindStreaksCompute extends ComputeTasks {
   // x -> curve origin x
   // y -> curve origin z
   // z -> travelled arc
@@ -64,14 +65,18 @@ export class WindStreaksCompute {
   // z -> world z
   // w -> visibility
   readonly data2 = instancedArray(TOTAL_SPINE_POINT_COUNT, "vec4");
-  readonly computeUpdate;
+  readonly initNodes;
+  readonly updateNodes;
 
   constructor() {
+    super("WindStreaks");
     this.data1.value.name = "windStreaks.streaks";
     this.data2.value.name = "windStreaks.spinePoints";
-    this.computeUpdate = this.updateStreaks().compute(STREAK_COUNT, [
+    const computeUpdate = this.updateStreaks().compute(STREAK_COUNT, [
       STREAK_WORKGROUP_SIZE,
     ]);
+    this.initNodes = [computeUpdate];
+    this.updateNodes = [computeUpdate];
   }
 
   private updateStreaks = Fn(() => {
@@ -181,7 +186,7 @@ const getSpawnOrigin = Fn<
   [streakIndex: Node<"float">, direction: Node<"vec2">],
   Node<"vec2">
 >(([streakIndex, direction]) => {
-  const gustOffset = hash(floor(gameTime));
+  const gustOffset = hash(floor(uGameTime));
   const lane = gustOffset.add(streakIndex.mul(GOLDEN_RATIO_CONJUGATE)).fract();
   const alongSequence = gustOffset.add(streakIndex.div(STREAK_COUNT)).fract();
   const spreadAlong = mix(-RECYCLE_DISTANCE, FIELD_HALF_SIZE, alongSequence);

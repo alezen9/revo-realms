@@ -1,3 +1,4 @@
+import { ComputeTasks } from "../../../engine/render/compute/ComputeTask";
 import { Box3, Sphere, type Mesh } from "three";
 import {
   Fn,
@@ -30,12 +31,11 @@ const BARK_INSTANCE_COUNT = 1;
 const CANOPY_INDEX_COUNT = DRAW_ARGUMENTS_STRIDE;
 const CANOPY_INSTANCE_COUNT = DRAW_ARGUMENTS_STRIDE + 1;
 
-export class SpruceTreesCompute {
+export class SpruceTreesCompute extends ComputeTasks {
   readonly drawArgumentsAttribute;
   readonly placements;
   readonly visibleMatrices;
-  readonly computeResetInstanceCounts;
-  readonly computeCull;
+  readonly updateNodes;
   private drawArguments;
   private placementMatrices;
   private visibleMatricesNode;
@@ -43,6 +43,7 @@ export class SpruceTreesCompute {
   private localRadius;
 
   constructor(matrices: Float32Array, bark: Mesh, canopy: Mesh) {
+    super("Spruce trees");
     const treeCount = matrices.length / 16;
 
     const drawArgumentValues = new Uint32Array(DRAW_ARGUMENTS_STRIDE * 2);
@@ -80,11 +81,10 @@ export class SpruceTreesCompute {
     this.localCenter = vec4(x, y, z, 1);
     this.localRadius = float(localSphere.radius);
 
-    this.computeResetInstanceCounts = this.resetInstanceCounts().compute(
-      1,
-      [1],
-    );
-    this.computeCull = this.cullSpruceTrees().compute(treeCount);
+    this.updateNodes = [
+      this.resetInstanceCounts().compute(1, [1]),
+      this.cullSpruceTrees().compute(treeCount),
+    ];
   }
 
   getDrawArgumentsOffset(draw: number) {

@@ -30,7 +30,6 @@ import {
 } from "./Expedition33PetalsCompute";
 import { getPetalMask } from "../../../engine/render/shaderLibrary/petals";
 import { computePass } from "../../../engine/render/compute/ComputePass";
-import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
 import { stage } from "../../../engine/render/Stage";
 
 const REACH = 30;
@@ -45,13 +44,7 @@ export class Expedition33Petals {
   constructor(origin: Vector3, flagPositions: StorageBufferNode<"vec4">) {
     const compute = new Expedition33PetalsCompute(flagPositions);
     petalUniforms.uFlagOrigin.value.copy(origin);
-    const task = new ComputeTask({
-      label: "Expedition33 petals",
-      init: compute.computeInit,
-      update: compute.computeUpdate,
-    });
-    computePass.add(task, {
-      phase: "simulation",
+    computePass.add(compute, {
       shouldUpdate: this.getIsSimulating,
     });
 

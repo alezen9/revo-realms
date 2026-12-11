@@ -28,7 +28,6 @@ import { petalUniforms } from "./Expedition33PetalsCompute";
 import { UP } from "../../axes";
 import { RevoLambertMaterial } from "../../../engine/render/materials/RevoLambertMaterial";
 import { RevoStandardMaterial } from "../../../engine/render/materials/RevoStandardMaterial";
-import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
 import { physics } from "../../../engine/physics/Physics";
@@ -93,13 +92,7 @@ export class Expedition33Flag {
     physics.addCollider(staffColliderDesc);
 
     // cloth
-    const task = new ComputeTask({
-      label: "Expedition33",
-      init: this.compute.computeInit,
-      update: this.compute.computeUpdate,
-    });
-    computePass.add(task, {
-      phase: "simulation",
+    computePass.add(this.compute, {
       shouldUpdate: this.hasSteps,
     });
     this.createFlag();

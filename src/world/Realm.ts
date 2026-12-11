@@ -114,7 +114,7 @@ export class Realm {
     this.terrain.update(position);
     this.grass.update(delta, position, isGrounded);
     this.flowers.update(delta, position);
-    this.windParticles.update(delta, position);
+    this.windParticles.update();
     this.windStreaks.update(delta, position);
     this.dragonBalls.update(delta, position);
     this.water.update(delta, position, radius, isInWater);

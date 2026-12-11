@@ -1,3 +1,4 @@
+import { ComputeTasks } from "../../../engine/render/compute/ComputeTask";
 import {
   atomicAdd,
   atomicStore,
@@ -71,7 +72,9 @@ export const flowerUniforms = {
   uMaxScale: uniform(0.325),
 };
 
-export class FlowersCompute {
+export class FlowersCompute extends ComputeTasks {
+  readonly initNodes;
+  readonly updateNodes;
   readonly heightRange;
   // x -> offset x
   // y -> offset z
@@ -82,9 +85,6 @@ export class FlowersCompute {
   readonly data2 = instancedArray(COUNT, "uint");
   // visible flower gust
   readonly data3 = instancedArray(COUNT, "float");
-  readonly computeInit;
-  readonly computeUpdate;
-  readonly computeResetInstanceCount;
   private readonly noise = texture(assets.resources.noise);
   private readonly visibleCount: StorageArrayElementNode<"uint">;
   private readonly petalsCompute: FlowersPetalsCompute;
@@ -93,6 +93,7 @@ export class FlowersCompute {
     visibleCount: StorageArrayElementNode<"uint">,
     petalsCompute: FlowersPetalsCompute,
   ) {
+    super("Flowers");
     this.heightRange = vec2(
       Math.floor(assets.resources.heightfield.minHeight),
       Math.ceil(assets.resources.heightfield.maxHeight),
@@ -101,10 +102,11 @@ export class FlowersCompute {
     this.visibleCount = visibleCount;
     this.petalsCompute = petalsCompute;
     const workgroup = [WORKGROUP_SIZE];
-    this.computeInit = this.initFlowers().compute(COUNT, workgroup);
-    this.computeUpdate = this.updateFlowers().compute(COUNT, workgroup);
-    this.computeUpdate.name = "Flowers";
-    this.computeResetInstanceCount = this.resetVisibleCount().compute(1, [1]);
+    this.initNodes = [this.initFlowers().compute(COUNT, workgroup)];
+    this.updateNodes = [
+      this.resetVisibleCount().compute(1, [1]),
+      this.updateFlowers().compute(COUNT, workgroup),
+    ];
   }
 
   private initFlowers = Fn(() => {

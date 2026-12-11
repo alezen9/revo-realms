@@ -23,7 +23,6 @@ import {
   WindStreaksCompute,
 } from "./WindStreaksCompute";
 import { wind } from "../Wind";
-import { ComputeTask } from "../../engine/render/compute/ComputeTask";
 import { computePass } from "../../engine/render/compute/ComputePass";
 import { pipelineWarmup } from "../../engine/render/PipelineWarmup";
 import { stage } from "../../engine/render/Stage";
@@ -33,7 +32,7 @@ import { debugPanel } from "../../engine/debug/DebugPanel";
 const MAX_UPDATE_DELTA = 0.1;
 
 export class WindStreaks {
-  private readonly computeTask: ComputeTask;
+  private readonly compute: WindStreaksCompute;
   private readonly mesh: InstancedMesh;
   private elapsedSinceUpdate = 0;
   private isResetPending = false;
@@ -41,11 +40,7 @@ export class WindStreaks {
 
   constructor() {
     const streaksCompute = new WindStreaksCompute();
-    this.computeTask = new ComputeTask({
-      label: "WindStreaks",
-      init: streaksCompute.computeUpdate,
-      update: streaksCompute.computeUpdate,
-    });
+    this.compute = streaksCompute;
     this.mesh = new InstancedMesh(
       new PlaneGeometry(1, 1, 1, SEGMENT_COUNT),
       new WindStreaksMaterial(streaksCompute),
@@ -54,10 +49,9 @@ export class WindStreaks {
     this.mesh.visible = false;
     this.mesh.frustumCulled = false;
     stage.mainScene.add(this.mesh);
-    computePass.add(this.computeTask, {
-      phase: "simulation",
+    computePass.add(this.compute, {
       shouldUpdate: this.shouldDispatch,
-      afterUpdate: this.finishUpdate,
+      afterBatchDispatch: this.finishUpdate,
     });
     pipelineWarmup.registerTask({
       prepare: this.prewarm,
@@ -81,7 +75,7 @@ export class WindStreaks {
       this.elapsedSinceUpdate + delta,
       MAX_UPDATE_DELTA,
     );
-    if (!this.computeTask.canUpdate) return;
+    if (!this.compute.canUpdate) return;
 
     streakUniforms.uDelta.value = this.elapsedSinceUpdate;
     streakUniforms.uReset.value = Number(this.isResetPending);
@@ -90,8 +84,8 @@ export class WindStreaks {
 
   private prewarm = async () => {
     this.mesh.visible = true;
-    await this.computeTask.init();
-    this.computeTask.update();
+    await this.compute.init();
+    this.compute.update();
   };
 
   private restoreAfterPrewarm = () => {

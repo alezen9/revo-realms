@@ -1,3 +1,4 @@
+import { ComputeTasks } from "../../../engine/render/compute/ComputeTask";
 import { Vector3 } from "three";
 import {
   exp,
@@ -19,7 +20,7 @@ import {
   vec4,
 } from "three/tsl";
 import type { Node, StorageBufferNode } from "three/webgpu";
-import { gameTime } from "../../../engine/loop/gameTime";
+import { uGameTime } from "../../../engine/loop/gameTime";
 import { assets } from "../../../engine/assets/Assets";
 import { wind } from "../../Wind";
 
@@ -83,7 +84,9 @@ const cellHeight = uniforms.uFlagHeight.div(SEGMENTS_Y);
 
 type ParticleBuffer = StorageBufferNode<"vec4">;
 
-export class Expedition33FlagCompute {
+export class Expedition33FlagCompute extends ComputeTasks {
+  readonly initNodes;
+  readonly updateNodes;
   // x -> position x
   // y -> position y
   // z -> position z
@@ -99,16 +102,14 @@ export class Expedition33FlagCompute {
   // z -> predicted position z
   // w -> unused
   private readonly data3 = instancedArray(COUNT, "vec4");
-  readonly computeInit;
-  readonly computeUpdate;
 
   constructor() {
+    super("Expedition33");
     const workgroup = [WORKGROUP_SIZE];
-    this.computeInit = this.initParticles().compute(COUNT, workgroup);
-    this.computeUpdate = this.simulateSteps().compute(
-      WORKGROUP_SIZE,
-      workgroup,
-    );
+    this.initNodes = [this.initParticles().compute(COUNT, workgroup)];
+    this.updateNodes = [
+      this.simulateSteps().compute(WORKGROUP_SIZE, workgroup),
+    ];
   }
 
   private initParticles = Fn(() => {
@@ -242,7 +243,7 @@ const getWindAcceleration = Fn<
   const heightRatio = coordinates.w;
   const windDirection = vec3(wind.uDirection.x, 0, wind.uDirection.y);
 
-  const gustTime = gameTime.mul(uniforms.uGustSpeed);
+  const gustTime = uGameTime.mul(uniforms.uGustSpeed);
   const gustU = gustTime.sub(widthRatio.mul(GUST_TRAVEL_ACROSS_WIDTH));
   const gustV = heightRatio.mul(GUST_BAND_HEIGHT).add(GUST_BAND_OFFSET);
   const gustNoise = texture(assets.resources.noise, vec2(gustU, gustV)).r;

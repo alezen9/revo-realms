@@ -17,7 +17,7 @@ import {
   vec4,
 } from "three/tsl";
 
-import { gameTime } from "../../engine/loop/gameTime";
+import { uGameTime } from "../../engine/loop/gameTime";
 import {
   computeMapUvByPosition,
   sampleTerrainHeight,
@@ -130,7 +130,7 @@ export class WindParticlesCompute {
     const worldPosition = wrappedOffset.add(particleUniforms.uPlayerPosition);
     const flowUv = worldPosition.xz
       .mul(0.018)
-      .add(vec2(gameTime.mul(0.035), gameTime.mul(0.021)));
+      .add(vec2(uGameTime.mul(0.035), uGameTime.mul(0.021)));
     const flow = texture(assets.resources.noise, flowUv);
     const forwardVelocity = float(PARTICLE_SPEED)
       .mul(particleUniforms.uSpeed)

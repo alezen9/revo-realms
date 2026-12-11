@@ -36,7 +36,6 @@ import {
 import { getPetalMask } from "../../../engine/render/shaderLibrary/petals";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { computePass } from "../../../engine/render/compute/ComputePass";
-import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
 import { stage } from "../../../engine/render/Stage";
 
 const SHED_SEED_STEP = 0x9e3779b1;
@@ -51,13 +50,7 @@ export class FlowersPetals {
   constructor() {
     this.compute = new FlowersPetalsCompute();
 
-    const computeTask = new ComputeTask({
-      label: "Flowers petals",
-      init: this.compute.computeInit,
-      update: this.compute.computeUpdate,
-    });
-    computePass.add(computeTask, {
-      phase: "simulation",
+    computePass.add(this.compute, {
       shouldUpdate: this.consumeUpdate,
     });
 

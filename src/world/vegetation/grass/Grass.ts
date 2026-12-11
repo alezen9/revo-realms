@@ -10,7 +10,6 @@ import { type GrassMonitoringStats } from "../../../engine/debug/monitoring/moni
 import { renderDevice } from "../../../engine/render/RenderDevice";
 import { stage } from "../../../engine/render/Stage";
 import { computePass } from "../../../engine/render/compute/ComputePass";
-import { ComputeTask } from "../../../engine/render/compute/ComputeTask";
 import { wind } from "../../Wind";
 import {
   BLADE_COUNT,
@@ -34,7 +33,6 @@ const INDIRECT_DRAW_BYTE_LENGTH =
 export class Grass {
   private compute;
   private materials: GrassMaterial[];
-  private computeTask: ComputeTask;
   private monitoringReadback?: ReadbackBuffer;
   private hasDispatched = false;
   private drawingBufferSize = new Vector2();
@@ -48,19 +46,8 @@ export class Grass {
     grassUniforms.uPlayerPosition.value.copy(initialPosition);
     grassUniforms.uTrailStart.value.set(initialPosition.x, initialPosition.z);
 
-    this.computeTask = new ComputeTask({
-      label: "Grass",
-      init: this.compute.computeInit,
-      update: [
-        this.compute.computeResetInstanceCount,
-        this.compute.computeUpdate,
-        this.compute.computeCompact,
-      ],
-    });
-
-    computePass.add(this.computeTask, {
-      phase: "terrain",
-      afterUpdate: this.finishUpdate,
+    computePass.add(this.compute, {
+      afterBatchDispatch: this.finishUpdate,
     });
 
     LOD_DRAW_PROFILES.forEach(({ segments }, lod) => {
@@ -104,7 +91,7 @@ export class Grass {
     grassUniforms.uLodNearPlane.value = camera.near;
     const wasGrounded = grassUniforms.uIsGrounded.value;
     grassUniforms.uIsGrounded.value = isGrounded;
-    if (!this.computeTask.canUpdate) {
+    if (!this.compute.canUpdate) {
       grassUniforms.uTrailStart.value.set(playerPosition.x, playerPosition.z);
       return;
     }

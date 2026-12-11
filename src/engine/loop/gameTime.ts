@@ -1,7 +1,7 @@
 import { uniform } from "three/tsl";
 
-export const gameTime = uniform(0);
-export const gameDeltaTime = uniform(0);
+export const uGameTime = uniform(0);
+export const uGameDeltaTime = uniform(0);
 
 export const GameTime = {
   timeSeconds: 0,
@@ -9,12 +9,12 @@ export const GameTime = {
   reset() {
     this.timeSeconds = 0;
     this.deltaSeconds = 0;
-    gameTime.value = 0;
-    gameDeltaTime.value = 0;
+    uGameTime.value = 0;
+    uGameDeltaTime.value = 0;
   },
   update(deltaSeconds: number) {
     this.deltaSeconds = deltaSeconds;
     this.timeSeconds += deltaSeconds;
-    gameTime.value = this.timeSeconds;
+    uGameTime.value = this.timeSeconds;
   },
 };

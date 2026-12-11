@@ -31,16 +31,15 @@ import {
   Mesh,
   MeshBasicNodeMaterial,
   type Node,
-  type StorageBufferNode,
 } from "three/webgpu";
 import { assets } from "../../engine/assets/Assets";
 import { debugPanel } from "../../engine/debug/DebugPanel";
 import { srgbColorTarget } from "../../engine/debug/tweakpaneColor";
 import { TOOLING_FLAGS } from "../../engine/debug/toolingFlags";
-import { gameDeltaTime, gameTime } from "../../engine/loop/gameTime";
+import { uGameDeltaTime, uGameTime } from "../../engine/loop/gameTime";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { computePass } from "../../engine/render/compute/ComputePass";
-import { ComputeTask } from "../../engine/render/compute/ComputeTask";
+import { ComputeTasks } from "../../engine/render/compute/ComputeTask";
 import { createShadowOutputs } from "../../engine/render/materials/shadowOutputs";
 import { stage } from "../../engine/render/Stage";
 import { player } from "../player/Player";
@@ -60,8 +59,8 @@ const butterflyUniforms = {
 
 export class Butterflies {
   constructor() {
-    const compute = new ButterflyComputeTask();
-    computePass.add(compute, { phase: "simulation" });
+    const compute = new ButterfliesCompute();
+    computePass.add(compute);
 
     const geometry = new ButterflyGeometry();
     const material = new ButterflyMaterial(compute);
@@ -107,7 +106,7 @@ class ButterflyMaterial extends MeshBasicNodeMaterial {
   ];
   readonly uPalette = uniformArray(this.palette, "color" as const);
 
-  constructor(private readonly compute: ButterflyComputeTask) {
+  constructor(private readonly compute: ButterfliesCompute) {
     super();
     this.side = DoubleSide;
     this.forceSinglePass = true;
@@ -174,23 +173,18 @@ class ButterflyMaterial extends MeshBasicNodeMaterial {
   });
 }
 
-class ButterflyComputeTask extends ComputeTask {
+class ButterfliesCompute extends ComputeTasks {
   // x -> worldX
   // y -> worldY
   // z -> worldZ
   // w -> yawInRadians
-  readonly data;
+  readonly data = instancedArray(COUNT, "vec4");
 
   constructor() {
-    const data = instancedArray(COUNT, "vec4");
-    const init = ButterflyComputeTask.createInit(data);
-    const update = ButterflyComputeTask.createUpdate(data);
-    super({ label: "Butterflies", init, update });
-
-    this.data = data;
+    super("Butterflies");
   }
 
-  private static createInit = (data: StorageBufferNode<"vec4">) =>
+  readonly initNodes = [
     Fn(() => {
       const { uMinHeight, uMaxHeight } = butterflyUniforms;
       const offsetX = hash(instanceIndex);
@@ -205,16 +199,17 @@ class ButterflyComputeTask extends ComputeTask {
       const height = sampleFlightSurfaceHeight(positionXZ).add(cruiseHeight);
       const yawInRadians = hash(instanceIndex.add(960)).mul(PI2);
       const state = vec4(positionXZ.x, height, positionXZ.y, yawInRadians);
-      data.element(instanceIndex).assign(state);
-    })().compute(COUNT);
+      this.data.element(instanceIndex).assign(state);
+    })().compute(COUNT),
+  ];
 
-  private static createUpdate = (data: StorageBufferNode<"vec4">) =>
+  readonly updateNodes = [
     Fn(() => {
       const { uSpeed, uMinHeight, uMaxHeight } = butterflyUniforms;
-      const state = data.element(instanceIndex);
+      const state = this.data.element(instanceIndex);
       const worldPosition = state.xyz.toVar();
       const yawInRadians = state.w;
-      const delta = gameDeltaTime.clamp(0, 0.1);
+      const delta = uGameDeltaTime.clamp(0, 0.1);
 
       const offsetFromPlayerXZ = worldPosition.xz
         .sub(player.uPosition.xz)
@@ -225,7 +220,7 @@ class ButterflyComputeTask extends ComputeTask {
       const fearFactor = getFearFactor(distanceToPlayerSquared).toVar();
 
       const wanderSeed = hash(instanceIndex.add(1120)).toVar();
-      const wanderTime = gameTime.mul(mix(0.6, 1.3, wanderSeed)).toVar();
+      const wanderTime = uGameTime.mul(mix(0.6, 1.3, wanderSeed)).toVar();
       const wanderPrimary = sin(wanderTime.add(wanderSeed.mul(PI2)));
       const wanderSecondary = sin(wanderTime.mul(2.3).add(wanderSeed.mul(13)));
       const wander = wanderPrimary.add(wanderSecondary.mul(0.5));
@@ -284,7 +279,7 @@ class ButterflyComputeTask extends ComputeTask {
         uMaxHeight,
         hash(instanceIndex.add(800)),
       );
-      const driftPhase = gameTime.mul(0.7).add(wanderSeed.mul(PI2));
+      const driftPhase = uGameTime.mul(0.7).add(wanderSeed.mul(PI2));
       const verticalDrift = sin(driftPhase).mul(0.25);
       const flapHeightOffset = wingLoweringFactor.mul(0.2);
       const fleeRise = fearFactor.mul(1.5);
@@ -300,7 +295,8 @@ class ButterflyComputeTask extends ComputeTask {
       state.assign(
         vec4(worldPositionXZ.x, height, worldPositionXZ.y, nextYawInRadians),
       );
-    })().compute(COUNT);
+    })().compute(COUNT),
+  ];
 }
 
 const getFearFactor = Fn<
@@ -317,7 +313,7 @@ const getFlightCycle = Fn<[fearFactor: Node<"float">], Node<"vec2">>(
     const { uFlapFrequency } = butterflyUniforms;
     const frequencyScale = mix(0.8, 1.2, hash(instanceIndex.add(1440)));
     const phaseOffset = hash(instanceIndex.add(1600)).mul(5);
-    const flapPhase = gameTime
+    const flapPhase = uGameTime
       .mul(uFlapFrequency)
       .mul(frequencyScale)
       .add(phaseOffset)

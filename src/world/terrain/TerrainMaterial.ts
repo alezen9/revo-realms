@@ -26,7 +26,7 @@ import {
   type GrassLighting,
 } from "../vegetation/grass/GrassMaterial";
 
-import { gameTime } from "../../engine/loop/gameTime";
+import { uGameTime } from "../../engine/loop/gameTime";
 import { computeMapUvByPosition } from "./heightfield";
 import { assets } from "../../engine/assets/Assets";
 
@@ -65,7 +65,7 @@ const computeCausticsColor = Fn<CausticsArgs, Node<"vec3">>(
   ([mapUv, waterDepth, waterMask, noise]) => {
     const causticsColor = vec3(0).toVar();
     If(waterMask, () => {
-      const causticsTime = gameTime.mul(0.15);
+      const causticsTime = uGameTime.mul(0.15);
       const causticsUv1 = mapUv
         .mul(terrainUniforms.uCausticsUv1Scale)
         .add(vec2(causticsTime, 0))

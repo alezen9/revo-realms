@@ -23,7 +23,7 @@ import {
   vec4,
 } from "three/tsl";
 
-import { gameDeltaTime, gameTime } from "../../engine/loop/gameTime";
+import { uGameDeltaTime, uGameTime } from "../../engine/loop/gameTime";
 import { sampleTerrainHeight } from "../terrain/heightfield";
 import { realmConfig } from "../realmConfig";
 import { assets } from "../../engine/assets/Assets";
@@ -212,13 +212,13 @@ export class ButterfliesCompute {
     const playerDistance = awayFromPlayer.length();
     const isPlayerNear = step(playerDistance, FLEE.radius);
     const fearRate = mix(FLEE.calmRate, FLEE.alarmRate, isPlayerNear);
-    const fearDecayExponent = fearRate.mul(gameDeltaTime).negate();
+    const fearDecayExponent = fearRate.mul(uGameDeltaTime).negate();
     const fearDecay = exp(fearDecayExponent);
     const fearBlend = float(1).sub(fearDecay);
     const nextFear = mix(fear, isPlayerNear, fearBlend);
 
     const flapPhaseOffset = noiseOriginU.mul(FLAPS_PER_CYCLE);
-    const flapCount = gameTime.mul(flapsPerSecond).add(flapPhaseOffset);
+    const flapCount = uGameTime.mul(flapsPerSecond).add(flapPhaseOffset);
     const cyclePosition = flapCount.mod(FLAPS_PER_CYCLE);
     const isGliding = step(FLAPS_PER_BURST, cyclePosition);
     const burstProgress = smoothstep(0, FLAPS_PER_BURST, cyclePosition);
@@ -254,7 +254,7 @@ export class ButterfliesCompute {
     const strokeBob = strokeLift.mul(STROKE_BOB).mul(flapping);
 
     const noiseOrigin = vec2(noiseOriginU, noiseOriginV);
-    const noiseDrift = gameTime.mul(WANDER_NOISE_SPEED);
+    const noiseDrift = uGameTime.mul(WANDER_NOISE_SPEED);
     const wanderNoiseUv = noiseOrigin.add(noiseDrift);
     const wanderNoise = texture(assets.resources.noise, wanderNoiseUv).g;
     const wanderWeight = mix(1, FLEE.wanderWeight, nextFear);
@@ -279,14 +279,14 @@ export class ButterfliesCompute {
 
     const wanderPull = turnSide.mul(wanderTurnRate);
     const steering = wanderPull.add(homePull).add(fleePull);
-    const steeringStep = steering.mul(gameDeltaTime);
+    const steeringStep = steering.mul(uGameDeltaTime);
     const nextDirection = direction.add(steeringStep).normalize();
     const directionChange = nextDirection.sub(direction);
-    const turnRate = directionChange.dot(turnSide).div(gameDeltaTime);
+    const turnRate = directionChange.dot(turnSide).div(uGameDeltaTime);
     const bankTurn = turnRate.mul(BANK.perTurnRate);
     const bankAngle = clamp(bankTurn, -BANK.max, BANK.max);
 
-    const travelDistance = speed.mul(gameDeltaTime);
+    const travelDistance = speed.mul(uGameDeltaTime);
     const travel = nextDirection.mul(travelDistance);
     const nextPositionXZ = positionXZ.add(travel);
     const terrainHeight = sampleTerrainHeight(
@@ -294,7 +294,7 @@ export class ButterfliesCompute {
       texture(assets.resources.heightfield.texture),
     );
     const groundHeight = max(terrainHeight, 0);
-    const driftTime = gameTime.mul(HEIGHT_DRIFT.speed);
+    const driftTime = uGameTime.mul(HEIGHT_DRIFT.speed);
     const driftPhaseOffset = noiseOriginV.mul(PI2);
     const driftPhase = driftTime.add(driftPhaseOffset);
     const heightDrift = sin(driftPhase).mul(HEIGHT_DRIFT.amount);

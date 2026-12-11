@@ -32,7 +32,7 @@ import {
 import { MeshBasicNodeMaterial } from "three/webgpu";
 import { rippleSettings, rippleUniforms, WaterRipples } from "./WaterRipples";
 import { landmarks } from "../Landmarks";
-import { gameTime } from "../../engine/loop/gameTime";
+import { uGameTime } from "../../engine/loop/gameTime";
 import { blendRNM } from "../../engine/render/shaderLibrary/normals";
 import { framePipeline } from "../../engine/render/FramePipeline";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
@@ -319,7 +319,7 @@ class WaterMaterial extends MeshBasicNodeMaterial {
     ).toVar();
     Discard(fragmentDepth.lessThan(0));
 
-    const speed = gameTime.mul(uniforms.uSpeed);
+    const speed = uGameTime.mul(uniforms.uSpeed);
     const frequency = uniforms.uNoiseScrollDir.mul(speed);
     const nUV1 = uv().add(frequency).mul(uniforms.uUvScale.mul(1.37)).fract();
     const tex1 = texture(assets.resources.normVeinWater, nUV1);

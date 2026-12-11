@@ -1,3 +1,4 @@
+import { ComputeTasks } from "../../../engine/render/compute/ComputeTask";
 import { Color, Vector2, Vector3 } from "three";
 import {
   atomicAdd,
@@ -178,7 +179,7 @@ const visibilityLayout = {
 type ClumpRootBuffer = StorageBufferNode<"vec4">;
 type ClumpGrowthBuffer = StorageBufferNode<"vec2">;
 
-export class GrassCompute {
+export class GrassCompute extends ComputeTasks {
   readonly indirectDrawAttribute = new IndirectStorageBufferAttribute(
     createIndirectDrawArguments(),
     1,
@@ -206,14 +207,13 @@ export class GrassCompute {
     "uint",
     this.indirectDrawAttribute.count,
   ).toAtomic();
-  readonly computeInit;
-  readonly computeUpdate;
-  readonly computeCompact;
-  readonly computeResetInstanceCount;
+  readonly initNodes;
+  readonly updateNodes;
   private readonly terrainMasks;
   private readonly noise;
 
   constructor() {
+    super("Grass");
     this.indirectDrawAttribute.name = "grass.indirectDrawArguments";
     this.data1.value.name = "grass.clumpRoots";
     this.data2.value.name = "grass.clumpGrowth";
@@ -225,13 +225,12 @@ export class GrassCompute {
     this.terrainMasks = texture(assets.resources.terrainMasks);
     this.noise = texture(assets.resources.noise);
     const workgroup = [WORKGROUP_SIZE];
-    this.computeInit = this.initClumps().compute(CLUMP_COUNT, workgroup);
-    this.computeUpdate = this.updateClumps().compute(CLUMP_COUNT, workgroup);
-    this.computeCompact = this.compactVisibleBlades().compute(
-      CLUMP_COUNT,
-      workgroup,
-    );
-    this.computeResetInstanceCount = this.resetInstanceCounts().compute(1, [1]);
+    this.initNodes = [this.initClumps().compute(CLUMP_COUNT, workgroup)];
+    this.updateNodes = [
+      this.resetInstanceCounts().compute(1, [1]),
+      this.updateClumps().compute(CLUMP_COUNT, workgroup),
+      this.compactVisibleBlades().compute(CLUMP_COUNT, workgroup),
+    ];
   }
 
   private initClumps = Fn(() => {

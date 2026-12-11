@@ -1,3 +1,4 @@
+import { ComputeTasks } from "../../../engine/render/compute/ComputeTask";
 import { Color, Vector3 } from "three";
 import {
   atomicAdd,
@@ -73,7 +74,9 @@ export const petalUniforms = {
   uWhiteShare: uniform(1 / 6),
 };
 
-export class Expedition33PetalsCompute {
+export class Expedition33PetalsCompute extends ComputeTasks {
+  readonly initNodes;
+  readonly updateNodes;
   // x -> world position x
   // y -> world position y
   // z -> world position z
@@ -87,18 +90,18 @@ export class Expedition33PetalsCompute {
   // 0 -> shed petal count
   private readonly data3 = instancedArray(1, "uint").toAtomic();
   private readonly flagPositions: StorageBufferNode<"vec4">;
-  readonly computeInit;
-  readonly computeUpdate;
 
   constructor(flagPositions: StorageBufferNode<"vec4">) {
+    super("Expedition33 petals");
     this.flagPositions = flagPositions;
     this.data1.value.name = "flagPetals.petals";
     this.data2.value.name = "flagPetals.motions";
     const workgroup = [WORKGROUP_SIZE];
-    this.computeInit = this.initPetals().compute(COUNT, workgroup);
-    const computeShed = this.shedPetals().compute(FLAG_COUNT, workgroup);
-    const computeFly = this.updatePetals().compute(COUNT, workgroup);
-    this.computeUpdate = [computeShed, computeFly];
+    this.initNodes = [this.initPetals().compute(COUNT, workgroup)];
+    this.updateNodes = [
+      this.shedPetals().compute(FLAG_COUNT, workgroup),
+      this.updatePetals().compute(COUNT, workgroup),
+    ];
   }
 
   private initPetals = Fn(() => {
