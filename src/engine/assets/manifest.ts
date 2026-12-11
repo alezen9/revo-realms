@@ -3,6 +3,7 @@ import {
   Data3DTexture,
   LinearFilter,
   LinearMipmapLinearFilter,
+  NearestFilter,
   SRGBColorSpace,
   Texture,
   type MagnificationTextureFilter,
@@ -11,6 +12,7 @@ import {
 import { type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import terrainModelUrl from "/models/terrain.glb?url";
 import spruceModelUrl from "/models/spruce.glb?url";
+import spruceShadowModelUrl from "/models/spruce-shadows.glb?url";
 import sprucePlacementsUrl from "/models/spruce-placements.bin?url";
 import leviathanAxeModelUrl from "/models/leviathan-axe.glb?url";
 import dragonSlayerModelUrl from "/models/dragon-slayer.glb?url";
@@ -68,9 +70,10 @@ import seaweedDiffuseUrl from "/textures/new-world/seaweed/seaweed-diffuse.ktx2?
 import waterLilyNormalUrl from "/textures/new-world/water-lily/water-lily-normal.ktx2?url";
 import waterLilyDiffuseUrl from "/textures/new-world/water-lily/water-lily-diffuse.ktx2?url";
 import spruceCanopyDiffuseUrl from "/textures/new-world/spruce/spruce-canopy-diffuse.ktx2?url";
+import spruceCanopyShadowMaskUrl from "/textures/new-world/spruce/spruce-canopy-shadow-mask.png?url";
 import spruceBarkDiffuseUrl from "/textures/new-world/spruce/spruce-bark-diffuse.ktx2?url";
 import spruceBarkNormalUrl from "/textures/new-world/spruce/spruce-bark-normal.ktx2?url";
-import butterfliesDiffuseUrl from "/textures/new-world/butterflies/butterflies-diffuse.ktx2?url";
+import butterflyDiffuseBaseUrl from "/textures/new-world/butterflies/butterfly-diffuse-base.ktx2?url";
 import noiseUrl from "/textures/new-world/noise/noise.ktx2?url";
 import volumeNoiseUrl from "/textures/new-world/noise/volume-noise.ktx2?url";
 
@@ -127,6 +130,7 @@ export type ResourceRaw =
 export const manifest = [
   { name: "terrainModel", url: terrainModelUrl, type: "gltf" },
   { name: "spruceModel", url: spruceModelUrl, type: "gltf" },
+  { name: "spruceShadowModel", url: spruceShadowModelUrl, type: "gltf" },
   { name: "leviathanAxeModel", url: leviathanAxeModelUrl, type: "gltf" },
   { name: "dragonSlayerModel", url: dragonSlayerModelUrl, type: "gltf" },
   { name: "dragonBallsModel", url: dragonBallsModelUrl, type: "gltf" },
@@ -360,6 +364,16 @@ export const manifest = [
     url: spruceCanopyDiffuseUrl,
     type: "ktx2",
     flipY: false,
+    anisotropy: 4,
+  },
+  {
+    name: "spruceCanopyShadowMask",
+    url: spruceCanopyShadowMaskUrl,
+    type: "texture",
+    flipY: false,
+    generateMipmaps: false,
+    minFilter: NearestFilter,
+    magFilter: NearestFilter,
   },
   {
     name: "spruceBarkDiffuse",
@@ -378,8 +392,8 @@ export const manifest = [
   },
 
   {
-    name: "butterfliesDiffuse",
-    url: butterfliesDiffuseUrl,
+    name: "butterflyDiffuseBase",
+    url: butterflyDiffuseBaseUrl,
     type: "ktx2",
     flipY: false,
     colorSpace: SRGBColorSpace,

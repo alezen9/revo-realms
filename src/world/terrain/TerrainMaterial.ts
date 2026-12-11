@@ -30,7 +30,6 @@ import { gameTime } from "../../engine/loop/gameTime";
 import { computeMapUvByPosition } from "./heightfield";
 import { assets } from "../../engine/assets/Assets";
 
-const GRASS_GROUND_SOFTNESS = 0.25;
 const DIRT_LAYER = int(0);
 const GRAVEL_LAYER = int(1);
 const SAND_LAYER = int(2);
@@ -105,7 +104,6 @@ export class TerrainMaterial extends RevoLambertMaterial {
     const grassMask = terrainMapSample.g;
     const grassCover = smoothstep(0.05, 0.35, grassMask);
     const grassBlend = grassCover.mul(grassDensity);
-    this.softShadowNode = grassBlend.mul(GRASS_GROUND_SOFTNESS);
     const waterMask = terrainMapSample.b;
     const waterDepth = positionWorld.y.negate();
     const waterDepthBlend = smoothstep(0, 8, waterDepth);

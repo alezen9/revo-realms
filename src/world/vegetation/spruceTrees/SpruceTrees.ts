@@ -22,6 +22,7 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
+import { NodeMaterial } from "three/webgpu";
 import { SpruceTreesCompute } from "./SpruceTreesCompute";
 import { computeGust, wind } from "../../Wind";
 import { computePass } from "../../../engine/render/compute/ComputePass";
@@ -64,8 +65,14 @@ export class SpruceTrees {
   private compute: SpruceTreesCompute;
 
   constructor() {
-    const { spruceModel, sprucePlacements } = assets.resources;
+    const { spruceModel, spruceShadowModel, sprucePlacements } =
+      assets.resources;
     const canopy = assets.getMesh("spruce-canopy", spruceModel);
+    const canopyProxy = assets.getMesh(
+      "spruce-canopy-shadow",
+      spruceShadowModel,
+    );
+    const barkProxy = assets.getMesh("spruce-bark-shadow", spruceShadowModel);
     const bark = assets.getMesh("spruce-bark", spruceModel);
     const collider = assets.getObject("spruce-capsule-collider", spruceModel);
     const { buffer, byteOffset, byteLength } = sprucePlacements;
@@ -86,20 +93,41 @@ export class SpruceTrees {
     const canopyMaterial = new SpruceTreesCanopyMaterial();
     const barkMesh = this.createInstancedMesh(bark, barkMaterial, 0);
     const canopyMesh = this.createInstancedMesh(canopy, canopyMaterial, 1);
-    stage.mainScene.add(barkMesh);
-    const barkCaster = shadowCasters.add(barkMesh, {
-      instanceMatrix: this.compute.placements,
+    stage.mainScene.add(barkMesh, canopyMesh);
+
+    const { placements } = this.compute;
+    const positionNode = this.compute.shadowPosition();
+    const barkShadowMesh = new InstancedMesh(
+      barkProxy.geometry,
+      new NodeMaterial(),
+      0,
+    );
+    const barkCaster = shadowCasters.add(barkShadowMesh, {
+      instanceMatrix: placements,
+      positionNode,
       ...barkShadow,
     });
-    stage.mainScene.add(canopyMesh);
-    const canopyCaster = shadowCasters.add(canopyMesh, {
-      instanceMatrix: this.compute.placements,
-      ...canopyShadow,
-    });
+    const canopyCaster = shadowCasters.add(
+      this.createCanopyShadowMesh(canopyProxy),
+      {
+        instanceMatrix: placements,
+        positionNode,
+        ...canopyShadow,
+      },
+    );
 
     this.colliders = new SpruceTreeColliders(collider.matrix, matrices);
 
     this.debug(barkCaster, canopyCaster);
+  }
+
+  private createCanopyShadowMesh(proxy: Mesh) {
+    const { geometry } = proxy;
+    const { spruceCanopyShadowMask } = assets.resources;
+    const shadowMaterial = new NodeMaterial();
+    shadowMaterial.opacityNode = texture(spruceCanopyShadowMask, uv()).a;
+    shadowMaterial.alphaTest = 0.5;
+    return new InstancedMesh(geometry, shadowMaterial, 0);
   }
 
   private createInstancedMesh(

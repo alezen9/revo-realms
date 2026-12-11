@@ -5,6 +5,7 @@ import {
   normalMap,
   normalWorld,
   texture,
+  uniform,
   uv,
   vec3,
 } from "three/tsl";
@@ -47,6 +48,7 @@ export class Player {
 
   private angularVelocity = new Vector3();
   readonly physicsVelocity = new Vector3();
+  readonly uPosition = uniform(config.PLAYER_INITIAL_POSITION.clone());
   private bodyRotation = new Quaternion();
 
   constructor() {
@@ -54,6 +56,7 @@ export class Player {
     this.mesh = this.createMesh();
     this.visualRoot = new Object3D();
     this.visualRoot.position.copy(config.PLAYER_INITIAL_POSITION);
+    this.uPosition.value = this.visualRoot.position;
     this.visualRoot.add(this.mesh);
     stage.mainScene.add(this.visualRoot);
     const shadow = shadowCasters.add(this.mesh, {
@@ -188,6 +191,12 @@ export class Player {
     return config.RADIUS_IN_METERS;
   }
 }
+
+export let player: Player;
+
+export const initPlayer = () => {
+  player = new Player();
+};
 
 class PlayerMaterial extends RevoLambertMaterial {
   constructor() {

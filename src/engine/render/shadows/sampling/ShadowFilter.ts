@@ -168,13 +168,14 @@ export class ShadowFilter {
     const staticSlot = page.x.bitAnd(0xffff).sub(1);
     const dynamicSlot = page.x.shiftRight(16).toVar();
     const visibility = staticLayer.isTexelLit(staticSlot, texel, distance);
-    const result = visibility.toVar();
     const hasDynamicPage = dynamicSlot.greaterThan(0);
-    If(hasDynamicPage.and(result.greaterThan(0)), () => {
-      const dynamicIndex = dynamicSlot.sub(1);
-      result.assign(dynamicLayer.isTexelLit(dynamicIndex, texel, distance));
-    });
-    return result;
+    const dynamicIndex = getSlotIndex(dynamicSlot);
+    const dynamicVisibility = dynamicLayer.isTexelLit(
+      dynamicIndex,
+      texel,
+      distance,
+    );
+    return visibility.mul(hasDynamicPage.select(dynamicVisibility, float(1)));
   });
 
   // x -> visibility, y -> 1 when the tap page is resident

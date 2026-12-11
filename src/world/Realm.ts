@@ -31,7 +31,6 @@ export class Realm {
   private readonly terrain: Terrain;
   private readonly grass: Grass;
   private readonly flowers;
-  private readonly butterflies;
   private readonly windParticles;
   private readonly windStreaks;
   private readonly dragonBalls;
@@ -44,7 +43,7 @@ export class Realm {
 
   constructor(initialPosition: Vector3) {
     this.flowers = new Flowers();
-    this.butterflies = new Butterflies();
+    new Butterflies();
     this.windParticles = new WindParticles();
     this.windStreaks = new WindStreaks();
     this.dragonBalls = new DragonBalls();
@@ -115,7 +114,6 @@ export class Realm {
     this.terrain.update(position);
     this.grass.update(delta, position, isGrounded);
     this.flowers.update(delta, position);
-    this.butterflies.update(position);
     this.windParticles.update(delta, position);
     this.windStreaks.update(delta, position);
     this.dragonBalls.update(delta, position);

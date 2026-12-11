@@ -38,7 +38,7 @@ export class ShadowClipmap {
   readonly uLightX = uniform(new Vector3(1, 0, 0));
   readonly uLightY = uniform(new Vector3(0, 1, 0));
   readonly uResolutionBias = uniform(1);
-  readonly uSoftReceiverLevelBias = uniform(4);
+  readonly uSoftReceiverLevelBias = uniform(5);
   readonly drawingBufferSize = new Vector2();
   private readonly sunRayDirection = new Vector3();
   private readonly cameraPosition = new Vector3();

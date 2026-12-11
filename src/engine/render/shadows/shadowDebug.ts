@@ -110,7 +110,7 @@ export const addShadowBindings = (
   folder.addBinding(shadowClipmap.uSoftReceiverLevelBias, "value", {
     label: "Soft receiver level bias",
     min: 0,
-    max: 4,
+    max: 5,
     step: 1,
   });
   folder.addBinding(shadowClipmap.uResolutionBias, "value", {

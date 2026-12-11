@@ -7,7 +7,10 @@ import {
   atomicStore,
   float,
   instanceIndex,
+  positionGeometry,
+  positionLocal,
   storage,
+  vec3,
   vec4,
 } from "three/tsl";
 import {
@@ -16,6 +19,7 @@ import {
 } from "three/webgpu";
 
 import { computeSphereFrustumVisibility } from "../../../engine/render/shaderLibrary/frustum";
+import { shadowClipmap } from "../../../engine/render/shadows/pages/ShadowClipmap";
 import { stage } from "../../../engine/render/Stage";
 
 const MAX_CANOPY_SWAY = 0.8;
@@ -86,6 +90,19 @@ export class SpruceTreesCompute {
   getDrawArgumentsOffset(draw: number) {
     return draw * DRAW_ARGUMENTS_STRIDE * Uint32Array.BYTES_PER_ELEMENT;
   }
+
+  shadowPosition = Fn(() => {
+    const placement = this.placementMatrices.element(instanceIndex);
+    const center = placement.mul(vec4(0, 0, 0, 1)).xyz;
+    const scale = placement.mul(vec4(1, 0, 0, 0)).xyz.length();
+    const upright = vec3(center.x, positionLocal.y, center.z);
+    const { uLightX } = shadowClipmap;
+    const lightZ = vec3(uLightX.z.negate(), 0, uLightX.x);
+    const offset = uLightX
+      .mul(positionGeometry.x)
+      .add(lightZ.mul(positionGeometry.z));
+    return upright.add(offset.mul(scale));
+  });
 
   private resetInstanceCounts = Fn(() => {
     atomicStore(this.drawArguments.element(BARK_INSTANCE_COUNT), 0);

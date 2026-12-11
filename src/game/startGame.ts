@@ -1,6 +1,6 @@
 import { Game } from "./Game";
 import { Realm } from "../world/Realm";
-import { Player } from "../world/player/Player";
+import { initPlayer, player } from "../world/player/Player";
 import { atmosphere } from "../engine/render/atmosphere/Atmosphere";
 import { eventBus } from "../engine/events/EventBus";
 import { performanceMonitor } from "../engine/debug/monitoring/PerformanceMonitor";
@@ -20,7 +20,7 @@ export const startGame = async () => {
   eventBus.emit("engine-loading-core-progress", 75);
 
   await addLakeRockCollider();
-  const player = new Player();
+  initPlayer();
   const realm = new Realm(player.position);
   performanceMonitor.setGrassProvider(realm.readGrassStats);
   const game = new Game(player, realm);
