@@ -35,13 +35,10 @@ export class ShadowRasterizer {
       group.syncMatrices(hasSunChanged);
     for (const { group } of this.dynamicGroups.values())
       group.syncMatrices(hasSunChanged);
-    const { staticLayer, dynamicLayer } = this;
     const hasStaticRangeChanged = this.syncDepthRange(
-      staticLayer,
       terrainBounds,
       hasSunChanged,
     );
-    this.syncDepthRange(dynamicLayer, terrainBounds, true);
     return { ...changes, hasStaticRangeChanged };
   }
 
@@ -107,17 +104,13 @@ export class ShadowRasterizer {
     }
   }
 
-  private syncDepthRange(
-    layer: ShadowLayer,
-    terrain: Box3,
-    canShrink: boolean,
-  ) {
+  private syncDepthRange(terrain: Box3, canShrink: boolean) {
     const direction = shadowClipmap.uShadowDirection.value;
     let minimum = getNearDistance(terrain, direction);
     let maximum = getFarDistance(terrain, direction);
     let biasedMaximum = maximum;
     for (const caster of shadowCasters.casters) {
-      if (caster.type !== layer.kind || caster.bounds.isEmpty()) continue;
+      if (caster.bounds.isEmpty()) continue;
       const far = getFarDistance(caster.bounds, direction);
       const near = getNearDistance(caster.bounds, direction);
       minimum = Math.min(minimum, near);
@@ -126,7 +119,7 @@ export class ShadowRasterizer {
     }
     minimum = Math.floor(minimum);
     maximum = Math.max(Math.ceil(maximum) + 1, Math.floor(biasedMaximum) + 1);
-    const { uMinimumDistance, uMaximumDistance } = layer;
+    const { uMinimumDistance, uMaximumDistance } = this.staticLayer.pool;
     if (!canShrink) {
       minimum = Math.min(minimum, uMinimumDistance.value);
       maximum = Math.max(maximum, uMaximumDistance.value);

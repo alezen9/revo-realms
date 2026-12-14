@@ -419,16 +419,25 @@ const getGrassPositioning = (compute: GrassCompute) => {
   const rotationNode = spriteRotation.add(baseBending);
 
   const bladeLength = scaleY.mul(BLADE_HEIGHT);
-  const bendDrop = leanXZ
-    .dot(leanXZ)
-    .div(bladeLength.mul(2))
-    .mul(grassUniforms.uBendDropStrength);
+  const leanLengthSquared = leanXZ.dot(leanXZ);
+  const leanPerBladeLength = leanLengthSquared.sqrt().div(bladeLength);
+  const strongBendFactor = smoothstep(0.15, 0.65, leanPerBladeLength);
 
+  const bendControlPoint = mix(BEND_CONTROL_POINT, 0.07, strongBendFactor);
+  const bendControlWeight = bendControlPoint.mul(3);
   const bendShape = bladeHeightSquared.mul(
-    bladeHeight.mul(1 - BEND_CONTROL_POINT * 3).add(BEND_CONTROL_POINT * 3),
+    bladeHeight.mul(float(1).sub(bendControlWeight)).add(bendControlWeight),
   );
 
-  const bendOffset = vec3(leanXZ.x, bendDrop.negate(), leanXZ.y).mul(bendShape);
+  const bendDrop = leanLengthSquared
+    .div(bladeLength.mul(2))
+    .mul(grassUniforms.uBendDropStrength);
+  const tipDropShape = bladeHeightSquared.mul(bladeHeightSquared);
+  const dropShape = mix(bendShape, tipDropShape, strongBendFactor);
+
+  const horizontalBendXZ = leanXZ.mul(bendShape);
+  const verticalBend = bendDrop.mul(dropShape).negate();
+  const bendOffset = vec3(horizontalBendXZ.x, verticalBend, horizontalBendXZ.y);
 
   const positionNode = worldPosition.add(bendOffset);
 

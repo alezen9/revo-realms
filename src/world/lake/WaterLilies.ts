@@ -34,7 +34,7 @@ import type { FrogSpots } from "./FrogSpots";
 import type { WaterRipples } from "./WaterRipples";
 import type { BodyPose } from "../../engine/physics/BodyPoses";
 import { getCollisionGroups } from "../../engine/physics/colliderTypes";
-import { uGameTime } from "../../engine/loop/gameTime";
+import { uGameTimeInSeconds } from "../../engine/loop/gameTime";
 import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandardMaterial";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
@@ -288,7 +288,7 @@ export class WaterLilies {
 
   private updateFrogSpots() {
     const { frogSpot } = this;
-    const swellTime = uGameTime.value * SWELL_SPEED;
+    const swellTime = uGameTimeInSeconds.value * SWELL_SPEED;
     for (const lily of this.lilies) {
       const { position, rotation, frogSpotId, frogSpotOffset } = lily;
       frogSpot.copy(frogSpotOffset).applyQuaternion(rotation).add(position);
@@ -445,7 +445,7 @@ const getLilyPosition = Fn<
   [position: Node<"vec3">, rippleHeight: Node<"float">],
   Node<"vec3">
 >(([position, rippleHeight]) => {
-  const swellTime = uGameTime.mul(SWELL_SPEED);
+  const swellTime = uGameTimeInSeconds.mul(SWELL_SPEED);
   const swellPhaseX = position.x.mul(SWELL_FREQUENCY).add(swellTime);
   const swellPhaseZ = position.z.mul(SWELL_FREQUENCY).sub(swellTime);
   const swellAlongX = sin(swellPhaseX);

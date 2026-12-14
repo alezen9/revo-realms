@@ -1,203 +1,372 @@
-import { AdditiveBlending, DoubleSide } from "three";
 import {
+  abs,
   cameraPosition,
+  cos,
   float,
+  floor,
+  Fn,
+  hash,
   instanceIndex,
+  max,
   mix,
+  PI2,
+  sin,
   smoothstep,
   step,
+  texture,
+  uniform,
   uv,
+  varyingProperty,
+  vec2,
   vec3,
 } from "three/tsl";
 import {
-  InstancedMesh,
+  Color,
+  DoubleSide,
+  InstancedBufferGeometry,
+  Mesh,
   MeshBasicNodeMaterial,
   PlaneGeometry,
-  type Vector3,
+  Vector2,
 } from "three/webgpu";
-import {
-  SEGMENT_COUNT,
-  SPINE_POINT_COUNT,
-  STREAK_COUNT,
-  streakUniforms,
-  WindStreaksCompute,
-} from "./WindStreaksCompute";
-import { wind } from "../Wind";
-import { computePass } from "../../engine/render/compute/ComputePass";
+import { assets } from "../../engine/assets/Assets";
+import { debugPanel } from "../../engine/debug/DebugPanel";
+import { srgbColorTarget } from "../../engine/debug/tweakpaneColor";
+import { TOOLING_FLAGS } from "../../engine/debug/toolingFlags";
+import { uGameTimeInSeconds } from "../../engine/loop/gameTime";
 import { pipelineWarmup } from "../../engine/render/PipelineWarmup";
 import { stage } from "../../engine/render/Stage";
-import { eventBus } from "../../engine/events/EventBus";
-import { debugPanel } from "../../engine/debug/DebugPanel";
+import { guidingWind } from "../guidingWind/GuidingWind";
+import { player } from "../player/Player";
+import { realmConfig } from "../realmConfig";
+import { sampleTerrainHeight } from "../terrain/heightfield";
+import { weatherSystem } from "../weather/WeatherSystem";
 
-const MAX_UPDATE_DELTA = 0.1;
+const STREAK_COUNT = 16;
+const STREAK_SEGMENT_COUNT = 16;
+const SPAWN_HALF_SIZE_IN_METERS = 55;
+const FIELD_FADE_START_IN_METERS = 55;
+const FIELD_FADE_END_IN_METERS = 80;
+const GROUND_CLEARANCE_IN_METERS = 2.5;
+
+const streakUniforms = {
+  uActivationTimeInSeconds: uniform(0),
+  uSpawnOriginXZ: uniform(new Vector2()),
+  uTravelSpeedInMetersPerSecond: uniform(0),
+  uColor: uniform(new Color(0.68, 0.715, 0.687).convertSRGBToLinear()),
+  uOpacity: uniform(0.12),
+  uLengthInMeters: uniform(16),
+  uWidthInMeters: uniform(0.4),
+  uMaxHeightInMeters: uniform(8),
+  uCurveAmplitudeInMeters: uniform(1.8),
+  uCurveWavelengthInMeters: uniform(22),
+};
 
 export class WindStreaks {
-  private readonly compute: WindStreaksCompute;
-  private readonly mesh: InstancedMesh;
-  private elapsedSinceUpdate = 0;
-  private isResetPending = false;
-  private isDispatchPending = false;
+  private readonly mesh;
 
   constructor() {
-    const streaksCompute = new WindStreaksCompute();
-    this.compute = streaksCompute;
-    this.mesh = new InstancedMesh(
-      new PlaneGeometry(1, 1, 1, SEGMENT_COUNT),
-      new WindStreaksMaterial(streaksCompute),
-      STREAK_COUNT,
-    );
+    const material = new WindStreakMaterial();
+    this.mesh = new Mesh(new WindStreakGeometry(), material);
+    this.mesh.name = "wind-streaks";
     this.mesh.visible = false;
     this.mesh.frustumCulled = false;
     stage.mainScene.add(this.mesh);
-    computePass.add(this.compute, {
-      shouldUpdate: this.shouldDispatch,
-      afterBatchDispatch: this.finishUpdate,
-    });
+
     pipelineWarmup.registerTask({
-      prepare: this.prewarm,
-      restore: this.restoreAfterPrewarm,
+      prepare: () => {
+        this.mesh.visible = true;
+      },
+      restore: () => {
+        this.mesh.visible = false;
+      },
     });
-    eventBus.on("game-wind-start", this.onWindStart);
-    this.debug();
+
+    if (TOOLING_FLAGS.debug) debugWindStreaks(material);
   }
 
-  update(delta: number, playerPosition: Vector3) {
-    streakUniforms.uPlayerPosition.value.copy(playerPosition);
-
-    const isWindActive = wind.uIntensityDirectional.value > 0;
-    this.mesh.visible = isWindActive;
-    if (!isWindActive && !this.isResetPending) {
-      this.elapsedSinceUpdate = 0;
-      return;
+  update = () => {
+    const isActive = guidingWind.uIntensityDirectional.value > 0;
+    if (isActive && !this.mesh.visible) {
+      streakUniforms.uActivationTimeInSeconds.value = uGameTimeInSeconds.value;
+      streakUniforms.uSpawnOriginXZ.value.set(
+        player.uPosition.value.x,
+        player.uPosition.value.z,
+      );
+      streakUniforms.uTravelSpeedInMetersPerSecond.value =
+        weatherSystem.guidingWindSpeedInMetersPerSecond;
     }
-
-    this.elapsedSinceUpdate = Math.min(
-      this.elapsedSinceUpdate + delta,
-      MAX_UPDATE_DELTA,
-    );
-    if (!this.compute.canUpdate) return;
-
-    streakUniforms.uDelta.value = this.elapsedSinceUpdate;
-    streakUniforms.uReset.value = Number(this.isResetPending);
-    this.isDispatchPending = true;
-  }
-
-  private prewarm = async () => {
-    this.mesh.visible = true;
-    await this.compute.init();
-    this.compute.update();
+    this.mesh.visible = isActive;
   };
+}
 
-  private restoreAfterPrewarm = () => {
-    this.mesh.visible = false;
-    streakUniforms.uReset.value = 0;
-  };
-
-  private onWindStart = () => {
-    this.isResetPending = true;
-  };
-
-  private shouldDispatch = () => this.isDispatchPending;
-
-  private finishUpdate = () => {
-    this.isDispatchPending = false;
-    this.elapsedSinceUpdate = 0;
-    this.isResetPending = false;
-    streakUniforms.uReset.value = 0;
-  };
-
-  private debug() {
-    const folder = debugPanel.world.addFolder({
-      title: "Wind streaks",
-      expanded: false,
-    });
-
-    folder.addBinding(streakUniforms.uColor, "value", {
-      label: "Color",
-      view: "color",
-      color: { type: "float" },
-    });
-    const numberBindings = [
-      [streakUniforms.uSpeed, "Speed", 0, 3, 0.01],
-      [streakUniforms.uHeight, "Height", 0.5, 12, 0.1],
-      [streakUniforms.uWidth, "Width", 0.05, 2, 0.01],
-      [streakUniforms.uCurveAmplitude, "Curve amplitude", 0, 10, 0.1],
-      [streakUniforms.uCurveWavelength, "Curve wavelength", 8, 120, 1],
-    ] as const;
-    for (const [target, label, min, max, stepSize] of numberBindings) {
-      folder.addBinding(target, "value", { label, min, max, step: stepSize });
-    }
+class WindStreakGeometry extends InstancedBufferGeometry {
+  constructor() {
+    super();
+    const plane = new PlaneGeometry(1, 1, 1, STREAK_SEGMENT_COUNT);
+    this.setIndex(plane.index);
+    for (const [name, attribute] of Object.entries(plane.attributes))
+      this.setAttribute(name, attribute);
+    this.instanceCount = STREAK_COUNT;
   }
 }
 
-class WindStreaksMaterial extends MeshBasicNodeMaterial {
-  constructor(streaksCompute: WindStreaksCompute) {
-    super();
+class WindStreakMaterial extends MeshBasicNodeMaterial {
+  private readonly vertexOpacityFactor = varyingProperty("float");
 
-    this.transparent = true;
-    this.blending = AdditiveBlending;
-    this.depthWrite = false;
-    this.forceSinglePass = true;
-    this.side = DoubleSide;
+  constructor() {
+    super({
+      transparent: true,
+      depthWrite: false,
+      forceSinglePass: true,
+      side: DoubleSide,
+    });
 
-    const streakIndex = float(instanceIndex);
-    const baseIndex = streakIndex.mul(SPINE_POINT_COUNT);
-    const trailProgress = uv().y;
-    const row = trailProgress.mul(SEGMENT_COUNT).round();
-    const headRow = row.sub(1).max(0);
-    const tailRow = row.add(1).min(SEGMENT_COUNT);
-    const { data2: spinePoints } = streaksCompute;
-    const point = spinePoints.element(baseIndex.add(row));
-    const towardHead = spinePoints.element(baseIndex.add(headRow)).xyz;
-    const towardTail = spinePoints.element(baseIndex.add(tailRow)).xyz;
-
-    const windDirection = vec3(wind.uDirection.x, 0, wind.uDirection.y);
-    const endpointDirection = windDirection.mul(-0.001);
-    const incoming = point.xyz
-      .sub(towardHead)
-      .add(endpointDirection)
-      .normalize();
-    const outgoing = towardTail
-      .sub(point.xyz)
-      .add(endpointDirection)
-      .normalize();
-    const tangent = incoming.add(outgoing).normalize();
-    const toCamera = cameraPosition.sub(point.xyz);
-    const viewDirection = toCamera.div(toCamera.length().max(1e-5));
-    const cameraSide = tangent.cross(viewDirection);
-    const cameraSideLength = cameraSide.length();
-    const cameraSideAxis = cameraSide.div(cameraSideLength.max(1e-5));
-    const worldSide = tangent.cross(vec3(0, 1, 0)).normalize();
-    const isFacingWorldSide = step(0, cameraSide.dot(worldSide));
-    const alignedWorldSide = mix(
-      worldSide.negate(),
-      worldSide,
-      isFacingWorldSide,
-    );
-    const sideBlend = smoothstep(0.05, 0.2, cameraSideLength);
-    const sideAxis = mix(
-      alignedWorldSide,
-      cameraSideAxis,
-      sideBlend,
-    ).normalize();
-    const miterCosine = tangent.dot(outgoing).abs().max(1e-3);
-    const miterScale = float(1).div(miterCosine).min(1.5);
-    const sideSign = uv().x.mul(2).sub(1);
-    const headTaper = smoothstep(0, 0.2, trailProgress);
-    const tailTaper = float(1).sub(trailProgress).pow(1.5);
-    const width = streakUniforms.uWidth
-      .mul(headTaper)
-      .mul(tailTaper)
-      .mul(miterScale);
-    const sideOffset = sideAxis.mul(sideSign).mul(width);
-
-    this.positionNode = point.xyz.add(sideOffset);
+    this.positionNode = this.getVertexPosition();
 
     this.colorNode = streakUniforms.uColor;
 
-    const edgeFade = float(1).sub(smoothstep(0.08, 0.92, sideSign.abs()));
-    const trailFade = float(1).sub(smoothstep(0.1, 1, trailProgress));
-    const headFade = mix(0.4, 1, trailFade);
-    this.opacityNode = point.w.mul(0.09).mul(edgeFade).mul(headFade);
+    this.opacityNode = this.getOpacity();
   }
+
+  private getVertexPosition = Fn(() => {
+    const lifetimeInSeconds = mix(3.5, 5.5, hash(instanceIndex.add(12)));
+    const elapsedInSeconds = uGameTimeInSeconds
+      .sub(streakUniforms.uActivationTimeInSeconds)
+      .max(0);
+    const initialAgeInSeconds = lifetimeInSeconds
+      .mul(hash(instanceIndex.add(24)))
+      .mul(0.55);
+    const cycleTimeInSeconds = elapsedInSeconds.add(initialAgeInSeconds);
+    const cycleIndex = floor(cycleTimeInSeconds.div(lifetimeInSeconds));
+    const ageInSeconds = cycleTimeInSeconds.mod(lifetimeInSeconds).toVar();
+    const lifeProgress = ageInSeconds.div(lifetimeInSeconds);
+    const headToTailProgress = uv().y;
+    const forwardDirectionXZ = guidingWind.uDirection;
+    const lateralDirectionXZ = vec2(
+      forwardDirectionXZ.y.negate(),
+      forwardDirectionXZ.x,
+    );
+
+    const spawnSeed = cycleIndex.mul(STREAK_COUNT);
+    const forwardSample = float(instanceIndex)
+      .div(STREAK_COUNT)
+      .add(hash(spawnSeed))
+      .fract();
+    const lateralSample = float(instanceIndex)
+      .mul(0.61803398875)
+      .add(hash(spawnSeed.add(48)))
+      .fract();
+    const forwardSpawnOffsetInMeters = mix(
+      -SPAWN_HALF_SIZE_IN_METERS,
+      SPAWN_HALF_SIZE_IN_METERS,
+      forwardSample,
+    );
+    const lateralSpawnOffsetInMeters = mix(
+      -SPAWN_HALF_SIZE_IN_METERS,
+      SPAWN_HALF_SIZE_IN_METERS,
+      lateralSample,
+    );
+    const speedScale = mix(0.8, 1.2, hash(instanceIndex.add(120)));
+    const travelDistanceInMeters = ageInSeconds
+      .sub(lifetimeInSeconds.mul(0.5))
+      .mul(streakUniforms.uTravelSpeedInMetersPerSecond)
+      .mul(speedScale);
+    const streakCenterXZ = streakUniforms.uSpawnOriginXZ
+      .add(
+        forwardDirectionXZ.mul(
+          forwardSpawnOffsetInMeters.add(travelDistanceInMeters),
+        ),
+      )
+      .add(lateralDirectionXZ.mul(lateralSpawnOffsetInMeters))
+      .toVar();
+
+    const lengthInMeters = streakUniforms.uLengthInMeters.mul(
+      mix(0.7, 1.3, hash(instanceIndex.add(36))),
+    );
+    const distanceAlongWindInMeters = float(0.5)
+      .sub(headToTailProgress)
+      .mul(lengthInMeters);
+    const amplitudeInMeters = streakUniforms.uCurveAmplitudeInMeters.mul(
+      mix(0.65, 1.35, hash(instanceIndex.add(72))),
+    );
+    const wavelengthInMeters = streakUniforms.uCurveWavelengthInMeters.mul(
+      mix(0.75, 1.25, hash(instanceIndex.add(84))),
+    );
+    const waveNumberInRadiansPerMeter = float(PI2).div(wavelengthInMeters);
+    const phaseOffsetInRadians = hash(instanceIndex.add(96)).mul(PI2);
+    const curvePhaseInRadians = distanceAlongWindInMeters
+      .mul(waveNumberInRadiansPerMeter)
+      .add(ageInSeconds.mul(1.6))
+      .add(phaseOffsetInRadians)
+      .toVar();
+    const lateralOffsetInMeters =
+      sin(curvePhaseInRadians).mul(amplitudeInMeters);
+    const lateralSlope = cos(curvePhaseInRadians)
+      .mul(amplitudeInMeters)
+      .mul(waveNumberInRadiansPerMeter);
+    const centerWorldXZ = streakCenterXZ
+      .add(forwardDirectionXZ.mul(distanceAlongWindInMeters))
+      .add(lateralDirectionXZ.mul(lateralOffsetInMeters))
+      .toVar();
+    const halfMapSizeInMeters = float(realmConfig.HALF_MAP_SIZE);
+    const insideHeightmapFactor = step(
+      max(abs(centerWorldXZ.x), abs(centerWorldXZ.y)),
+      halfMapSizeInMeters,
+    );
+    const clampedPositionWorldXZ = centerWorldXZ.clamp(
+      halfMapSizeInMeters.negate(),
+      halfMapSizeInMeters,
+    );
+    const heightfield = texture(assets.resources.heightfield.texture);
+    const surfaceHeightInMeters = sampleTerrainHeight(
+      clampedPositionWorldXZ,
+      heightfield,
+    )
+      .max(0)
+      .mul(insideHeightmapFactor);
+    const heightSeed = hash(instanceIndex.add(60));
+    const cruiseHeightInMeters = mix(
+      GROUND_CLEARANCE_IN_METERS,
+      max(streakUniforms.uMaxHeightInMeters, GROUND_CLEARANCE_IN_METERS),
+      heightSeed.mul(heightSeed),
+    );
+    const centerWorldHeightInMeters =
+      surfaceHeightInMeters.add(cruiseHeightInMeters);
+    const centerWorldPosition = vec3(
+      centerWorldXZ.x,
+      centerWorldHeightInMeters,
+      centerWorldXZ.y,
+    ).toVar();
+
+    const tangentXZ = forwardDirectionXZ.add(
+      lateralDirectionXZ.mul(lateralSlope),
+    );
+    const tangentDirection = vec3(tangentXZ.x, 0, tangentXZ.y).normalize();
+    const viewOffset = cameraPosition.sub(centerWorldPosition);
+    const viewDirection = viewOffset.div(viewOffset.length().max(1e-5));
+    const cameraSide = tangentDirection.cross(viewDirection);
+    const cameraSideLength = cameraSide.length();
+    const horizontalSide = tangentDirection.cross(vec3(0, 1, 0));
+    const alignedHorizontalSide = horizontalSide.mul(
+      step(0, cameraSide.dot(horizontalSide)).mul(2).sub(1),
+    );
+    const streakSide = mix(
+      alignedHorizontalSide,
+      cameraSide.div(cameraSideLength.max(1e-5)),
+      smoothstep(0.05, 0.2, cameraSideLength),
+    ).normalize();
+
+    const widthScale = mix(0.6, 1.4, hash(instanceIndex.add(108)));
+    const headTaper = smoothstep(0, 0.18, headToTailProgress);
+    const tailTaper = float(1).sub(headToTailProgress).pow(1.5);
+    const halfWidthInMeters = streakUniforms.uWidthInMeters
+      .mul(0.5)
+      .mul(widthScale)
+      .mul(headTaper)
+      .mul(tailTaper);
+    const sideOffsetInMeters = streakSide
+      .mul(uv().x.mul(2).sub(1))
+      .mul(halfWidthInMeters);
+
+    const lifeFadeIn = smoothstep(0, 0.18, lifeProgress);
+    const lifeFadeOut = float(1).sub(smoothstep(0.65, 1, lifeProgress));
+    const playerOffsetXZ = streakCenterXZ.sub(player.uPosition.xz);
+    const fieldDistanceInMeters = max(
+      abs(playerOffsetXZ.dot(forwardDirectionXZ)),
+      abs(playerOffsetXZ.dot(lateralDirectionXZ)),
+    );
+    const boundaryFade = float(1).sub(
+      smoothstep(
+        FIELD_FADE_START_IN_METERS,
+        FIELD_FADE_END_IN_METERS,
+        fieldDistanceInMeters,
+      ),
+    );
+    this.vertexOpacityFactor.assign(
+      lifeFadeIn.mul(lifeFadeOut).mul(boundaryFade),
+    );
+
+    return centerWorldPosition.add(sideOffsetInMeters);
+  });
+
+  private getOpacity = Fn(() => {
+    const headToTailProgress = uv().y;
+    const distanceFromStreakCenter = abs(uv().x.mul(2).sub(1));
+    const edgeFade = float(1).sub(
+      smoothstep(0.08, 0.92, distanceFromStreakCenter),
+    );
+    const headFade = smoothstep(0, 0.12, headToTailProgress);
+    const tailFade = float(1).sub(smoothstep(0.25, 1, headToTailProgress));
+
+    const fadeRange = float(0.65);
+    const fadeStart = headToTailProgress.mul(float(1).sub(fadeRange));
+    const guidingFadeIn = guidingWind.uDirectionalWindFadeInProgress
+      .sub(fadeStart)
+      .div(fadeRange)
+      .clamp();
+    const guidingFadeOut = float(1).sub(
+      guidingWind.uDirectionalWindFadeOutProgress
+        .sub(fadeStart)
+        .div(fadeRange)
+        .clamp(),
+    );
+
+    return this.vertexOpacityFactor
+      .mul(streakUniforms.uOpacity)
+      .mul(edgeFade)
+      .mul(headFade)
+      .mul(tailFade)
+      .mul(guidingFadeIn)
+      .mul(guidingFadeOut);
+  });
 }
+
+const debugWindStreaks = (material: WindStreakMaterial) => {
+  const folder = debugPanel.world.addFolder({
+    title: "Wind streaks",
+    expanded: false,
+  });
+  folder.addBinding(material, "wireframe", { label: "Wireframe" });
+  folder.addBinding(srgbColorTarget(streakUniforms.uColor.value), "value", {
+    label: "Color",
+    view: "color",
+    color: { type: "float" },
+  });
+  folder.addBinding(streakUniforms.uOpacity, "value", {
+    label: "Opacity",
+    min: 0,
+    max: 1,
+    step: 0.01,
+  });
+  folder.addBinding(streakUniforms.uLengthInMeters, "value", {
+    label: "Length (m)",
+    min: 4,
+    max: 30,
+    step: 0.5,
+  });
+  folder.addBinding(streakUniforms.uWidthInMeters, "value", {
+    label: "Width (m)",
+    min: 0.1,
+    max: 1.5,
+    step: 0.01,
+  });
+  folder.addBinding(streakUniforms.uMaxHeightInMeters, "value", {
+    label: "Max height (m)",
+    min: GROUND_CLEARANCE_IN_METERS,
+    max: 12,
+    step: 0.1,
+  });
+  folder.addBinding(streakUniforms.uCurveAmplitudeInMeters, "value", {
+    label: "Curve amplitude (m)",
+    min: 0,
+    max: 5,
+    step: 0.1,
+  });
+  folder.addBinding(streakUniforms.uCurveWavelengthInMeters, "value", {
+    label: "Curve wavelength (m)",
+    min: 8,
+    max: 40,
+    step: 0.5,
+  });
+};

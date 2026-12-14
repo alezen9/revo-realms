@@ -10,7 +10,6 @@ import { type GrassMonitoringStats } from "../../../engine/debug/monitoring/moni
 import { renderDevice } from "../../../engine/render/RenderDevice";
 import { stage } from "../../../engine/render/Stage";
 import { computePass } from "../../../engine/render/compute/ComputePass";
-import { wind } from "../../Wind";
 import {
   BLADE_COUNT,
   BLADE_HEIGHT,
@@ -20,7 +19,6 @@ import {
   LOD_COUNT,
   LOD_DRAW_PROFILES,
   TRAIL_MAX_SWEEP,
-  WIND_RESPONSE_SECONDS,
   grassUniforms,
 } from "./GrassCompute";
 import { GrassLighting, GrassMaterial } from "./GrassMaterial";
@@ -95,16 +93,6 @@ export class Grass {
       grassUniforms.uTrailStart.value.set(playerPosition.x, playerPosition.z);
       return;
     }
-
-    const windResponse = -Math.expm1(-delta / WIND_RESPONSE_SECONDS);
-    grassUniforms.uDirectionalWind.value
-      .multiplyScalar(1 - windResponse)
-      .addScaledVector(
-        wind.uDirection.value,
-        wind.uIntensityDirectional.value * windResponse,
-      );
-    grassUniforms.uAmbientPhase.value +=
-      grassUniforms.uAmbientSpeed.value * delta;
 
     const trailStart = grassUniforms.uTrailStart.value;
     const sweepX = playerPosition.x - trailStart.x;

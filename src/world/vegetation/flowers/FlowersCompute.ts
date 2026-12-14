@@ -40,7 +40,8 @@ import {
 import type { FlowersPetalsCompute } from "./FlowersPetalsCompute";
 import { assets } from "../../../engine/assets/Assets";
 import { stage } from "../../../engine/render/Stage";
-import { computeGust, wind } from "../../Wind";
+import { computeGust } from "../../Wind";
+import { guidingWind } from "../../guidingWind/GuidingWind";
 import { computeSphereFrustumVisibility } from "../../../engine/render/shaderLibrary/frustum";
 
 const TILE_SIZE = 150;
@@ -187,7 +188,7 @@ export class FlowersCompute extends ComputeTasks {
       .mul(MAX_AMBIENT_SWAY_FACTOR)
       .add(
         flowerUniforms.uWindDirectionalStrength
-          .mul(wind.uIntensityDirectional)
+          .mul(guidingWind.uIntensityDirectional)
           .mul(MAX_DIRECTIONAL_SWAY_FACTOR),
       )
       .mul(growthBound);

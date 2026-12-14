@@ -30,7 +30,7 @@ import {
 } from "three/webgpu";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { ComputeTasks } from "../../../engine/render/compute/ComputeTask";
-import { uGameTime } from "../../../engine/loop/gameTime";
+import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
 import { assets } from "../../../engine/assets/Assets";
 import { stage } from "../../../engine/render/Stage";
 
@@ -95,7 +95,10 @@ class CampfireFireCompute extends ComputeTasks {
     const lifetime = mix(LIFETIME, LIFETIME * 0.65, isSpark);
 
     const ageOffset = randomSeed.mul(lifetime);
-    const age = uGameTime.mul(particleSpeed).add(ageOffset).mod(lifetime);
+    const age = uGameTimeInSeconds
+      .mul(particleSpeed)
+      .add(ageOffset)
+      .mod(lifetime);
     const progress = age.div(lifetime);
     const remainingProgress = float(1).sub(progress);
     const verticalEase = float(1).sub(remainingProgress.pow(2));
@@ -109,7 +112,7 @@ class CampfireFireCompute extends ComputeTasks {
 
     const coneFalloff = float(1).sub(verticalEase.mul(CONE_FACTOR));
     const squish = smoothstep(0, 0.35, verticalEase);
-    const breathingWave = sin(uGameTime.mul(0.5));
+    const breathingWave = sin(uGameTimeInSeconds.mul(0.5));
     const breathing = breathingWave.mul(0.05).add(1);
     const squishedRadius = mix(RADIUS * 0.25, RADIUS, squish);
     const effectiveRadius = squishedRadius.mul(coneFalloff).mul(breathing);

@@ -1,6 +1,5 @@
 import { debugPanel } from "../../../engine/debug/DebugPanel";
 import { srgbColorTarget } from "../../../engine/debug/tweakpaneColor";
-import { gustUniforms } from "../../Wind";
 import { TILE_HALF_SIZE, TILE_SIZE, grassUniforms } from "./GrassCompute";
 
 export const debugGrass = () => {
@@ -60,38 +59,14 @@ export const debugGrass = () => {
   });
 
   const wind = folder.addFolder({ title: "Wind" });
-  wind.addBinding(grassUniforms.uAmbientAmount, "value", {
-    label: "Ambient amount",
+  wind.addBinding(grassUniforms.uWindBendScale, "value", {
+    label: "Bend scale",
     min: 0,
     max: 1,
     step: 0.01,
   });
-  wind.addBinding(grassUniforms.uAmbientSpeed, "value", {
-    label: "Ambient speed",
-    min: 0,
-    max: 10,
-    step: 0.05,
-  });
-  wind.addBinding(grassUniforms.uDirectionalStrength, "value", {
-    label: "Directional strength",
-    min: 0,
-    max: 10,
-    step: 0.05,
-  });
-  wind.addBinding(gustUniforms.uGustTravelSpeed, "value", {
-    label: "Gust travel speed",
-    min: 0,
-    max: 30,
-    step: 0.1,
-  });
-  wind.addBinding(gustUniforms.uGustSize, "value", {
-    label: "Gust size",
-    min: 1,
-    max: 60,
-    step: 0.5,
-  });
-  wind.addBinding(gustUniforms.uGustContrast, "value", {
-    label: "Gust contrast",
+  wind.addBinding(grassUniforms.uWindFlutterStrength, "value", {
+    label: "Flutter strength",
     min: 0,
     max: 1,
     step: 0.01,

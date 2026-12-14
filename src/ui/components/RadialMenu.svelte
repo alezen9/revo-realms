@@ -3,7 +3,7 @@
 	import { eventBus } from "../../engine/events/EventBus"
 	import { gameClock } from "../../engine/loop/GameClock"
 	import { landmarks, type Landmark, type LandmarkIconId } from "../../world/Landmarks"
-	import { wind } from "../../world/Wind"
+	import { guidingWind } from "../../world/guidingWind/GuidingWind"
 	import IconAxe from "./icons/IconAxe.svelte"
 	import IconDragonBall from "./icons/IconDragonBall.svelte"
 	import IconFire from "./icons/IconFire.svelte"
@@ -89,7 +89,7 @@
 	}
 
 	const onSlotClick = (landmark: Landmark) => {
-		const isActivated = wind.activateLandmark(landmark.id)
+		const isActivated = guidingWind.activateLandmark(landmark.id)
 		if (!isActivated) return
 		isVisible = false
 	}
@@ -145,7 +145,7 @@
 		window.addEventListener("pointerdown", onWindowPointerDown)
 
 		menuLandmarks = landmarks.getAll()
-		selectedId = wind.activeLandmarkId
+		selectedId = guidingWind.activeLandmarkId
 
 		return () => {
 			unsubscribeWindTarget()

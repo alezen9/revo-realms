@@ -11,6 +11,7 @@ import {
 } from "./pages/ShadowClipmap";
 import type { ShadowFilter } from "./sampling/ShadowFilter";
 import { getReceiverSlope, type ShadowSampler } from "./sampling/ShadowSampler";
+import { isPageResident } from "./sampling/ShadowTexels";
 import {
   SHADOW_LEVEL_COUNT,
   SHADOW_MIN_TEXEL_METERS,
@@ -44,7 +45,7 @@ const pagesDebug = Fn<[sampler: ShadowSampler], Node<"vec4">>(([sampler]) => {
   const windowCenter = getWindowCenter(level);
   const page = filter.lookupPage(pageCoordinate, level);
   const isInWindow = isPageInWindow(pageCoordinate, windowCenter);
-  const isResident = filter.isPageResident(page).and(isInWindow);
+  const isResident = isPageResident(page).and(isInWindow);
   const pageUv = pagePosition.fract();
   const edgeDistance = pageUv.min(float(1).sub(pageUv));
   const pageColor = vec3(0.37, 0.61, 0.83)

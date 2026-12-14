@@ -45,6 +45,8 @@ import {
 } from "../shadowConfig";
 
 export const PAGE_TEXEL_COUNT = SHADOW_PAGE_TEXELS ** 2;
+const DEPTH_CAPACITY = SHADOW_POOL_CAPACITY + SHADOW_DYNAMIC_CAPACITY;
+export const FLAG_START = DEPTH_CAPACITY * PAGE_TEXEL_COUNT;
 export const DEPTH_SCALE = 16777215;
 export const SHADOW_WORK_CAPACITY = 262144;
 const MAX_RASTER_WORKGROUPS = 128;
@@ -63,11 +65,22 @@ const LAYER_CAPACITY = {
 };
 const TABLE_SHIFT = { static: 0, dynamic: 16 };
 
+export const createDepthPool = () => {
+  const count = FLAG_START + DEPTH_CAPACITY;
+  const attribute = new StorageBufferAttribute(new Uint32Array(count), 1);
+  attribute.name = "Shadow depth";
+  return {
+    depth: storage(attribute, "uint", count).toAtomic(),
+    readDepth: createReadView(attribute, "uint"),
+    uMinimumDistance: uniform(-8),
+    uMaximumDistance: uniform(64),
+  };
+};
+
 export class ShadowLayer {
   readonly capacity;
   readonly uGeneration = uniform(1, "uint");
-  readonly uMinimumDistance = uniform(-8);
-  readonly uMaximumDistance = uniform(64);
+  readonly slotOffset;
   readonly uIsReady = uniform(0);
   private readonly uFrame = uniform(0, "uint");
   private readonly tableShift;
@@ -83,8 +96,6 @@ export class ShadowLayer {
   private readonly freeSlots;
   private readonly misses;
   private readonly jobs;
-  readonly depth;
-  private readonly readDepth;
   // workgroups, 1, 1, pair count, then (slot, cluster) pairs
   readonly queueAttribute;
   private readonly queue;
@@ -94,13 +105,13 @@ export class ShadowLayer {
 
   constructor(
     readonly kind: ShadowLayerKind,
+    readonly pool: ReturnType<typeof createDepthPool>,
     tableAttribute: StorageBufferAttribute,
     private readonly neededBits: StorageBufferNode<"uint">,
   ) {
     const capacity = LAYER_CAPACITY[kind];
-    const depthCount = capacity * PAGE_TEXEL_COUNT + capacity;
+    this.slotOffset = kind === "dynamic" ? SHADOW_POOL_CAPACITY : 0;
     const records = this.createBuffer(capacity, 4, "records");
-    const depth = this.createBuffer(depthCount, 1, "depth");
     this.capacity = capacity;
     this.tableShift = TABLE_SHIFT[kind];
     this.table = storage(tableAttribute, "uint", tableAttribute.count);
@@ -112,8 +123,6 @@ export class ShadowLayer {
     this.freeSlots = this.createStorage(capacity, "uint", "free slots");
     this.misses = this.createStorage(PAGE_WORD_COUNT, "uint", "misses");
     this.jobs = this.createStorage(capacity, "uint", "jobs");
-    this.depth = storage(depth, "uint", depthCount).toAtomic();
-    this.readDepth = createReadView(depth, "uint");
     this.queueAttribute = createQueueBuffer(kind);
     const queueCount = this.queueAttribute.count;
     this.queue = storage(this.queueAttribute, "uint", queueCount).toAtomic();
@@ -197,21 +206,21 @@ export class ShadowLayer {
     ([slot, texel]) => {
       const texelIndex = texel.y.mul(SHADOW_PAGE_TEXELS).add(texel.x);
       const depthIndex = slot.mul(PAGE_TEXEL_COUNT).add(texelIndex);
-      return float(this.readDepth.element(depthIndex)).div(DEPTH_SCALE);
+      return float(this.pool.readDepth.element(depthIndex)).div(DEPTH_SCALE);
     },
   );
 
   hasCasters = Fn<[slot: Node<"uint">], Node<"bool">>(([slot]) => {
-    const flagIndex = slot.add(this.capacity * PAGE_TEXEL_COUNT);
-    return this.readDepth.element(flagIndex).notEqual(0);
+    const flagIndex = slot.add(FLAG_START);
+    return this.pool.readDepth.element(flagIndex).notEqual(0);
   });
 
   isTexelLit = Fn<
     [slot: Node<"uint">, texel: Node<"uvec2">, distance: Node<"float">],
     Node<"float">
   >(([slot, texel, distance]) => {
-    const range = this.uMaximumDistance.sub(this.uMinimumDistance);
-    const depth = distance.sub(this.uMinimumDistance).div(range).min(1);
+    const range = this.pool.uMaximumDistance.sub(this.pool.uMinimumDistance);
+    const depth = distance.sub(this.pool.uMinimumDistance).div(range).min(1);
     return float(depth.lessThanEqual(this.loadDepth(slot, texel)));
   });
 
@@ -225,8 +234,8 @@ export class ShadowLayer {
     Node<"float">
   >(([slot, texel, distance, minimumGap]) => {
     const depth = this.loadDepth(slot, texel).toVar();
-    const range = this.uMaximumDistance.sub(this.uMinimumDistance);
-    const blockerDistance = depth.mul(range).add(this.uMinimumDistance);
+    const range = this.pool.uMaximumDistance.sub(this.pool.uMinimumDistance);
+    const blockerDistance = depth.mul(range).add(this.pool.uMinimumDistance);
     const gap = distance.sub(blockerDistance);
     const isBlocked = depth.lessThan(1).and(gap.greaterThan(minimumGap));
     return isBlocked.select(gap, float(0));
@@ -348,7 +357,15 @@ export class ShadowLayer {
   private collectFreeSlots = Fn(() => {
     const isNeeded = this.frames.element(instanceIndex).x.equal(this.uFrame);
     If(isNeeded.not(), () => {
-      const generation = this.readRecords.element(instanceIndex).w;
+      const record = this.readRecords.element(instanceIndex);
+      const generation = record.w;
+      if (this.kind === "dynamic") {
+        // only last frame's owners can clear the upper half before reallocation
+        If(generation.equal(this.uGeneration.sub(1)), () => {
+          const entry = this.table.element(record.z);
+          entry.assign(entry.bitAnd(0xffff));
+        });
+      }
       If(generation.notEqual(this.uGeneration), () => {
         const index = atomicAdd(this.counters.element(EMPTY), 1);
         this.freeSlots.element(index).assign(instanceIndex);
@@ -405,7 +422,7 @@ export class ShadowLayer {
   );
 
   private clearPages = Fn(() => {
-    const flagStart = this.capacity * PAGE_TEXEL_COUNT;
+    const { depth } = this.pool;
     Loop(
       {
         start: workgroupId.x,
@@ -414,10 +431,22 @@ export class ShadowLayer {
         update: CLEAR_WORKGROUPS,
       },
       ({ i: job }) => {
-        const slot = this.jobs.element(job).toVar();
+        const localSlot = this.jobs.element(job).toVar();
+        const slot = localSlot.add(this.slotOffset).toVar();
         const pageStart = slot.mul(PAGE_TEXEL_COUNT).toVar();
+        let source: Node<"uint"> | undefined;
+        if (this.kind === "dynamic") {
+          // seed the scratch page before atomicMin so the cached page stays intact
+          const key = this.readRecords.element(localSlot).z;
+          const entry = this.readTable.element(key);
+          source = getSlotIndex(entry.bitAnd(0xffff)).toVar();
+        }
+        const sourceStart = source?.mul(PAGE_TEXEL_COUNT).toVar();
         If(localId.x.equal(0), () => {
-          atomicStore(this.depth.element(slot.add(flagStart)), 0);
+          const flag = source
+            ? atomicLoad(depth.element(source.add(FLAG_START)))
+            : uint(0);
+          atomicStore(depth.element(slot.add(FLAG_START)), flag);
         });
         Loop(
           {
@@ -427,7 +456,10 @@ export class ShadowLayer {
             update: CLEAR_WORKGROUP_SIZE,
           },
           ({ i: texel }) => {
-            atomicStore(this.depth.element(pageStart.add(texel)), DEPTH_SCALE);
+            const initialDepth = sourceStart
+              ? atomicLoad(depth.element(sourceStart.add(texel)))
+              : uint(DEPTH_SCALE);
+            atomicStore(depth.element(pageStart.add(texel)), initialDepth);
           },
         );
       },

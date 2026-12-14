@@ -20,9 +20,9 @@ import {
   vec4,
 } from "three/tsl";
 import type { Node, StorageBufferNode } from "three/webgpu";
-import { uGameTime } from "../../../engine/loop/gameTime";
+import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
 import { assets } from "../../../engine/assets/Assets";
-import { wind } from "../../Wind";
+import { guidingWind } from "../../guidingWind/GuidingWind";
 
 export const SEGMENTS_X = 24;
 export const SEGMENTS_Y = 16;
@@ -114,7 +114,11 @@ export class Expedition33FlagCompute extends ComputeTasks {
 
   private initParticles = Fn(() => {
     const coordinates = getGridCoordinates(instanceIndex);
-    const windDirection = vec3(wind.uDirection.x, 0, wind.uDirection.y);
+    const windDirection = vec3(
+      guidingWind.uDirection.x,
+      0,
+      guidingWind.uDirection.y,
+    );
     const distanceFromStaff = coordinates.z.mul(uniforms.uFlagWidth);
     const restOffset = windDirection.mul(distanceFromStaff);
     const restPosition = getStaffAnchor(coordinates.w).add(restOffset);
@@ -241,16 +245,22 @@ const getWindAcceleration = Fn<
 >(([positions, index, coordinates, velocity]) => {
   const widthRatio = coordinates.z;
   const heightRatio = coordinates.w;
-  const windDirection = vec3(wind.uDirection.x, 0, wind.uDirection.y);
+  const windDirection = vec3(
+    guidingWind.uDirection.x,
+    0,
+    guidingWind.uDirection.y,
+  );
 
-  const gustTime = uGameTime.mul(uniforms.uGustSpeed);
+  const gustTime = uGameTimeInSeconds.mul(uniforms.uGustSpeed);
   const gustU = gustTime.sub(widthRatio.mul(GUST_TRAVEL_ACROSS_WIDTH));
   const gustV = heightRatio.mul(GUST_BAND_HEIGHT).add(GUST_BAND_OFFSET);
   const gustNoise = texture(assets.resources.noise, vec2(gustU, gustV)).r;
   const calmGust = float(1).sub(uniforms.uGustStrength);
   const strongGust = float(1).add(uniforms.uGustStrength);
   const gustFactor = mix(calmGust, strongGust, gustNoise);
-  const baseWind = uniforms.uWindStrength.add(wind.uIntensityDirectional);
+  const baseWind = uniforms.uWindStrength.add(
+    guidingWind.uIntensityDirectional,
+  );
   const windSpeed = baseWind.mul(gustFactor).mul(uniforms.uWindSpeed).max(0);
 
   const relativeWind = windDirection.mul(windSpeed).sub(velocity);

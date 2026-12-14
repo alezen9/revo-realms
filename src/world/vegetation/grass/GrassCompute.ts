@@ -4,6 +4,7 @@ import {
   atomicAdd,
   atomicLoad,
   atomicStore,
+  cos,
   EPSILON,
   float,
   floor,
@@ -41,9 +42,10 @@ import {
   type TextureNode,
 } from "three/webgpu";
 import { assets } from "../../../engine/assets/Assets";
+import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
 import { stage } from "../../../engine/render/Stage";
 import { computeSphereFrustumVisibility } from "../../../engine/render/shaderLibrary/frustum";
-import { computeGust } from "../../Wind";
+import { wind } from "../../weather/wind/Wind";
 import {
   computeMapUvByPosition,
   sampleTerrainHeight,
@@ -67,6 +69,8 @@ export const BLADE_COUNT = CLUMP_COUNT * BLADES_PER_CLUMP;
 const CLUMP_SPACING = TILE_SIZE / CLUMPS_PER_SIDE;
 export const CLUMP_LOCAL_RADIUS = CLUMP_SPACING * 0.6;
 const MAX_LEAN_PER_BLADE_LENGTH = 0.85;
+const WIND_RESPONSE_SPEED_IN_METERS_PER_SECOND = 7;
+const WIND_SWAY_FREQUENCY_IN_RADIANS_PER_SECOND = 4.5;
 
 export const LOD_COUNT = LOD_DRAW_PROFILES.length;
 const LOD_HYSTERESIS = 0.1;
@@ -79,7 +83,6 @@ export const INSTANCE_COUNT_INDEX = 1;
 const FIRST_INSTANCE_INDEX = 4;
 export const TILE_HALF_SIZE = TILE_SIZE / 2;
 const WORKGROUP_SIZE = 64;
-export const WIND_RESPONSE_SECONDS = 0.15;
 const MIN_VISIBLE_SCALE = 0.15;
 const EDGE_GROWTH = { sparse: 0.05, full: 0.22 };
 const STOCHASTIC_HYSTERESIS = 0.11;
@@ -107,7 +110,6 @@ export const grassUniforms = {
   uPlayerPosition: uniform(new Vector3(0, 0, 0)),
   uRenderCameraPosition: uniform(new Vector3()),
   uIsGrounded: uniform(false),
-  uDirectionalWind: uniform(new Vector2()),
 
   uBladeWidth: uniform(0.075),
   uWidthFarGain: uniform(4),
@@ -120,10 +122,8 @@ export const grassUniforms = {
   uTuftSpread: uniform(0.25),
   uBladeDroop: uniform(0.5),
 
-  uAmbientAmount: uniform(1),
-  uAmbientSpeed: uniform(1.6),
-  uAmbientPhase: uniform(0),
-  uDirectionalStrength: uniform(4.5),
+  uWindBendScale: uniform(0.5),
+  uWindFlutterStrength: uniform(0.65),
 
   uTrailRadius: uniform(0.65),
   uTrailRemainingHeight: uniform(0.15),
@@ -330,8 +330,24 @@ export class GrassCompute extends ComputeTasks {
     const visibleBits = uint(0).toVar();
     const visibleBladeCount = uint(0).toVar();
     const tallestVisibleScale = float(0).toVar();
-    const gust = computeGust(rootXZ, this.noise).toVar();
-    const ambientPush = computeAmbientPush(rootXZ, gust).toVar();
+    const windVelocityXZ = wind.sample(rootXZ).toVar();
+    const windSpeedInMetersPerSecond = windVelocityXZ.length();
+    const windLoadXZ = windVelocityXZ
+      .div(WIND_RESPONSE_SPEED_IN_METERS_PER_SECOND)
+      .toVar();
+    const strongWindFactor = smoothstep(3, 15, windSpeedInMetersPerSecond);
+    const forwardFlutterStrength = grassUniforms.uWindFlutterStrength
+      .mul(mix(1, 0.55, strongWindFactor))
+      .toVar();
+    const lateralFlutterStrength = grassUniforms.uWindFlutterStrength
+      .mul(mix(1, 0.15, strongWindFactor))
+      .toVar();
+    const lateralWindLoadXZ = vec2(windLoadXZ.y.negate(), windLoadXZ.x).toVar();
+    const swaySpatialPhase = rootXZ.dot(vec2(0.8, 0.65));
+    const swayTemporalPhase = uGameTimeInSeconds.mul(
+      WIND_SWAY_FREQUENCY_IN_RADIANS_PER_SECOND,
+    );
+    const swayPhase = swaySpatialPhase.add(swayTemporalPhase).toVar();
 
     Loop(
       { start: 0, end: BLADES_PER_CLUMP, type: "uint" },
@@ -372,12 +388,26 @@ export class GrassCompute extends ComputeTasks {
             bladeScale,
             bladeSeed,
           );
-          const windPush = computeWindPush(
-            ambientPush,
-            gust,
-            computeWindResponse(bladeScale),
-            bladeSeed,
-          ).toVar();
+          const bladeLengthInMeters = bladeScale.mul(BLADE_HEIGHT);
+          const relativeBladeHeight = bladeScale
+            .div(grassUniforms.uBladeMaxScale)
+            .clamp();
+          const bladeWindStrength = mix(0.7, 1.3, bladeSeed);
+          const bladeWindResponse = bladeLengthInMeters
+            .mul(relativeBladeHeight)
+            .mul(bladeWindStrength)
+            .mul(grassUniforms.uWindBendScale);
+          const bladeSwayPhase = swayPhase.add(bladeSeed.mul(Math.PI));
+          const forwardSwayFactor = sin(bladeSwayPhase)
+            .mul(forwardFlutterStrength)
+            .add(1);
+          const lateralSwayFactor = cos(bladeSwayPhase).mul(
+            lateralFlutterStrength,
+          );
+          const windSwayXZ = windLoadXZ
+            .mul(forwardSwayFactor)
+            .add(lateralWindLoadXZ.mul(lateralSwayFactor));
+          const windPush = windSwayXZ.mul(bladeWindResponse).toVar();
           const pushXZ = restLean.add(windPush).toVar();
           const leanLimit = computeLeanLimit(pushXZ, bladeScale).toVar();
 
@@ -664,13 +694,6 @@ export const getBladeLocalOffset = Fn<
   return bladeLocalOffsets.element(offsetIndex);
 });
 
-const computeWindResponse = Fn<[bladeScale: Node<"float">], Node<"float">>(
-  ([bladeScale]) => {
-    const relativeHeight = bladeScale.div(grassUniforms.uBladeMaxScale).clamp();
-    return relativeHeight.mul(relativeHeight);
-  },
-);
-
 const computeRestLean = Fn<
   [
     clumpRadial: Node<"vec2">,
@@ -810,50 +833,3 @@ const placeClump = Fn<
     .assign(vec4(rootXZ, terrainHeight, dryness));
   clumpGrowth.element(instanceIndex).assign(vec2(maskGrowth, lushness));
 }, "void");
-
-const SWELL_WAVE_VECTOR = vec2(0.08, -0.42);
-const RIPPLE_WAVE_VECTOR = vec2(0.26, -0.24);
-const RIPPLE_PHASE_RATE = 0.71;
-const SWELL_PHASE_MODULATION = 0.45;
-const AMBIENT_PUSH_AMPLITUDE = vec2(0.264, -0.6);
-const GUST_AMBIENT_MIN = 0.45;
-const GUST_AMBIENT_MAX = 0.9;
-
-const computeAmbientPush = Fn<
-  [clumpXZ: Node<"vec2">, gust: Node<"float">],
-  Node<"vec2">
->(([clumpXZ, gust]) => {
-  const phase = grassUniforms.uAmbientPhase;
-  const swellPhase = clumpXZ.dot(SWELL_WAVE_VECTOR).sub(phase);
-  const ripplePhase = clumpXZ
-    .dot(RIPPLE_WAVE_VECTOR)
-    .sub(phase.mul(RIPPLE_PHASE_RATE));
-  const ripple = sin(ripplePhase);
-  const swell = sin(swellPhase.add(ripple.mul(SWELL_PHASE_MODULATION)));
-  const gustStrength = mix(GUST_AMBIENT_MIN, GUST_AMBIENT_MAX, gust);
-  return vec2(ripple, swell)
-    .mul(AMBIENT_PUSH_AMPLITUDE)
-    .mul(grassUniforms.uAmbientAmount)
-    .mul(gustStrength);
-});
-
-const computeWindPush = Fn<
-  [
-    ambientPush: Node<"vec2">,
-    gust: Node<"float">,
-    windResponse: Node<"float">,
-    bladeSeed: Node<"float">,
-  ],
-  Node<"vec2">
->(([ambientPush, gust, windResponse, bladeSeed]) => {
-  const bladeStrength = mix(0.7, 1.3, bladeSeed);
-  const directionalAmount = grassUniforms.uDirectionalStrength
-    .mul(gust)
-    .mul(bladeStrength);
-  const directionalWind = grassUniforms.uDirectionalWind;
-  const crossWind = vec2(directionalWind.y.negate(), directionalWind.x);
-  const gustWind = directionalWind.add(crossWind.mul(gust.sub(0.5).mul(0.3)));
-  const directionalPush = gustWind.mul(directionalAmount);
-
-  return ambientPush.add(directionalPush).mul(windResponse);
-});

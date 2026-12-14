@@ -29,7 +29,10 @@ import { assets } from "../../engine/assets/Assets";
 import { debugPanel } from "../../engine/debug/DebugPanel";
 import { srgbColorTarget } from "../../engine/debug/tweakpaneColor";
 import { TOOLING_FLAGS } from "../../engine/debug/toolingFlags";
-import { uGameDeltaTime, uGameTime } from "../../engine/loop/gameTime";
+import {
+  uGameDeltaTimeInSeconds,
+  uGameTimeInSeconds,
+} from "../../engine/loop/gameTime";
 import { computePass } from "../../engine/render/compute/ComputePass";
 import { ComputeTasks } from "../../engine/render/compute/ComputeTask";
 import { pipelineWarmup } from "../../engine/render/PipelineWarmup";
@@ -37,7 +40,8 @@ import { stage } from "../../engine/render/Stage";
 import { player } from "../player/Player";
 import { realmConfig } from "../realmConfig";
 import { sampleTerrainHeight } from "../terrain/heightfield";
-import { wind } from "../Wind";
+import { guidingWind } from "../guidingWind/GuidingWind";
+import { wind } from "../weather/wind/Wind";
 
 const COUNT = 2048;
 const FIELD_SIZE_IN_METERS = 200;
@@ -45,8 +49,7 @@ const FIELD_HALF_SIZE_IN_METERS = FIELD_SIZE_IN_METERS / 2;
 const GROUND_CLEARANCE_IN_METERS = 2.5;
 
 const particleUniforms = {
-  uSpeedInMetersPerSecond: uniform(18),
-  uTurbulence: uniform(3.5),
+  uVerticalTurbulence: uniform(3.5),
   uMaxHeightInMeters: uniform(5),
   uReset: uniform(0),
 };
@@ -76,7 +79,7 @@ export class WindParticles {
   }
 
   update = () => {
-    const isActive = wind.uIntensityDirectional.value > 0;
+    const isActive = guidingWind.uIntensityDirectional.value > 0;
     particleUniforms.uReset.value = Number(isActive && !this.mesh.visible);
     this.mesh.visible = isActive;
   };
@@ -134,7 +137,7 @@ class WindParticlesMaterial extends SpriteNodeMaterial {
     const fadeIn = smoothstep(0, 0.14, lifeProgress);
     const fadeOut = float(1).sub(smoothstep(0.7, 1, lifeProgress));
     const offsetFromPlayerXZ = worldPosition.xz.sub(player.uPosition.xz);
-    const forwardDirection = wind.uDirection;
+    const forwardDirection = guidingWind.uDirection;
     const lateralDirection = vec2(
       forwardDirection.y.negate(),
       forwardDirection.x,
@@ -143,18 +146,31 @@ class WindParticlesMaterial extends SpriteNodeMaterial {
     const lateralDistance = abs(offsetFromPlayerXZ.dot(lateralDirection));
     const distanceToBoundary = max(forwardDistance, lateralDistance);
     const boundaryFade = float(1).sub(smoothstep(75, 95, distanceToBoundary));
-    const visibility = fadeIn
+    const intensityFadeRange = float(0.65);
+    const intensityFadeOffset = float(1).sub(intensityFadeRange);
+    const intensityFadeStart = hash(instanceIndex.add(30720)).mul(
+      intensityFadeOffset,
+    );
+    const intensityFadeEnd = intensityFadeStart.add(intensityFadeRange);
+    const intensitySizeFactor = smoothstep(
+      intensityFadeStart,
+      intensityFadeEnd,
+      guidingWind.uIntensityDirectional,
+    );
+    const sizeFactor = fadeIn
       .mul(fadeOut)
       .mul(boundaryFade)
-      .mul(wind.uIntensityDirectional);
-    const visibleSizeInMeters = sizeInMeters.mul(visibility);
+      .mul(intensitySizeFactor);
+    const visibleSizeInMeters = sizeInMeters.mul(sizeFactor);
     const rotationInRadians = hash(instanceIndex.add(6144)).mul(PI2);
     const rotationSpeedInRadiansPerSecond = mix(
       -0.8,
       0.8,
       hash(instanceIndex.add(8192)),
     );
-    const rotationOffset = uGameTime.mul(rotationSpeedInRadiansPerSecond);
+    const rotationOffset = uGameTimeInSeconds.mul(
+      rotationSpeedInRadiansPerSecond,
+    );
     this.positionNode = worldPosition;
 
     this.scaleNode = vec2(
@@ -192,47 +208,28 @@ class WindParticlesCompute extends ComputeTasks {
 
   readonly updateNodes = [
     Fn(() => {
-      const { uSpeedInMetersPerSecond, uTurbulence, uReset } = particleUniforms;
+      const { uVerticalTurbulence, uReset } = particleUniforms;
       const state = this.data.element(instanceIndex);
       const worldPosition = state.xyz.toVar();
       const ageInSeconds = state.w;
-      const deltaSeconds = uGameDeltaTime.clamp(0, 0.1);
-      const forwardDirection = wind.uDirection;
+      const deltaSeconds = uGameDeltaTimeInSeconds.clamp(0, 0.1);
+      const forwardDirection = guidingWind.uDirection;
       const lateralDirection = vec2(
         forwardDirection.y.negate(),
         forwardDirection.x,
       );
-      const intensity = wind.uIntensityDirectional;
 
       const flowUv = worldPosition.xz
         .mul(0.035)
-        .add(vec2(uGameTime.mul(0.035), uGameTime.mul(0.021)));
+        .add(
+          vec2(uGameTimeInSeconds.mul(0.035), uGameTimeInSeconds.mul(0.021)),
+        );
       const flow = texture(assets.resources.noise, flowUv)
         .level(float(3))
         .toVar();
+      const windVelocityXZ = wind.sample(worldPosition.xz);
       const speedScale = mix(0.65, 1.35, hash(instanceIndex.add(16384)));
-      const intensitySpeedScale = mix(0.6, 1.15, intensity);
-      const forwardSpeedInMetersPerSecond = uSpeedInMetersPerSecond
-        .mul(speedScale)
-        .mul(intensitySpeedScale);
-      const lateralDriftFactor = mix(
-        -0.18,
-        0.18,
-        hash(instanceIndex.add(18432)),
-      );
-      const lateralDrift =
-        forwardSpeedInMetersPerSecond.mul(lateralDriftFactor);
-      const lateralFlow = flow.r.mul(2).sub(1).mul(uTurbulence).mul(2);
-      const lateralVelocityInMetersPerSecond = lateralDrift.add(lateralFlow);
-      const forwardVelocity = forwardDirection.mul(
-        forwardSpeedInMetersPerSecond,
-      );
-      const lateralVelocity = lateralDirection.mul(
-        lateralVelocityInMetersPerSecond,
-      );
-      const displacementXZ = forwardVelocity
-        .add(lateralVelocity)
-        .mul(deltaSeconds);
+      const displacementXZ = windVelocityXZ.mul(speedScale).mul(deltaSeconds);
       const movedWorldPositionXZ = worldPosition.xz.add(displacementXZ).toVar();
 
       const nextAgeInSeconds = ageInSeconds.add(deltaSeconds);
@@ -275,14 +272,14 @@ class WindParticlesCompute extends ComputeTasks {
         recycleFactor,
       ).toVar();
 
-      const halfMapSize = realmConfig.HALF_MAP_SIZE;
+      const halfMapSize = float(realmConfig.HALF_MAP_SIZE);
       const distanceFromMapCenter = max(
         abs(nextWorldPositionXZ.x),
         abs(nextWorldPositionXZ.y),
       );
       const insideHeightmap = step(distanceFromMapCenter, halfMapSize);
       const clampedPositionXZ = nextWorldPositionXZ.clamp(
-        -halfMapSize,
+        halfMapSize.negate(),
         halfMapSize,
       );
       const heightfield = texture(assets.resources.heightfield.texture);
@@ -297,7 +294,7 @@ class WindParticlesCompute extends ComputeTasks {
       const verticalVelocityInMetersPerSecond = flow.g
         .mul(2)
         .sub(1)
-        .mul(uTurbulence);
+        .mul(uVerticalTurbulence);
       const verticalDisplacement =
         verticalVelocityInMetersPerSecond.mul(deltaSeconds);
       const movedHeight = worldPosition.y.add(verticalDisplacement);
@@ -337,7 +334,7 @@ const getLifetimeInSeconds = Fn(() =>
 
 const getSpawnSample = Fn(() => {
   const groupIndex = floor(float(instanceIndex).div(16));
-  const spawnSeed = floor(uGameTime).mul(COUNT);
+  const spawnSeed = floor(uGameTimeInSeconds).mul(COUNT);
   const groupSeed = groupIndex.add(spawnSeed);
   const individualSeed = float(instanceIndex).add(spawnSeed);
   const groupCenter = vec2(hash(groupSeed), hash(groupSeed.add(256)));
@@ -371,13 +368,8 @@ const debugWindParticles = (material: WindParticlesMaterial) => {
     min: 0.02,
     max: 0.5,
   });
-  folder.addBinding(particleUniforms.uSpeedInMetersPerSecond, "value", {
-    label: "Speed (m/s)",
-    min: 0,
-    max: 40,
-  });
-  folder.addBinding(particleUniforms.uTurbulence, "value", {
-    label: "Turbulence",
+  folder.addBinding(particleUniforms.uVerticalTurbulence, "value", {
+    label: "Vertical turbulence",
     min: 0,
     max: 8,
   });

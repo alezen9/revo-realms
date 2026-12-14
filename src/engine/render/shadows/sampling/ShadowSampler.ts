@@ -39,6 +39,7 @@ import {
   SHADOW_SOFT_RECEIVER_THRESHOLD,
 } from "../shadowConfig";
 import type { ShadowFilter } from "./ShadowFilter";
+import { isPageResident } from "./ShadowTexels";
 
 const MAX_RECEIVER_SLOPE = 4;
 const SURFACE_SPLIT_RATIO = 0.01;
@@ -50,7 +51,6 @@ export class ShadowSampler {
     private readonly scene: MainScenePass,
     readonly filter: ShadowFilter,
     private readonly staticLayer: ShadowLayer,
-    private readonly dynamicLayer: ShadowLayer,
   ) {}
 
   sampleDepth = Fn<[uv: Node<"vec2">], Node<"float">>(
@@ -92,37 +92,19 @@ export class ShadowSampler {
     ],
     Node<"float">
   >(([uv, depth, receiver, slope]) => {
-    const world = receiver.xyz;
-    const viewDistance = receiver.w.toVar();
     const softness = this.getSoftness(uv).toVar();
-    const visibility = float(1).toVar();
-    If(softness.greaterThan(SHADOW_SOFT_RECEIVER_THRESHOLD), () => {
-      visibility.assign(this.resolveSoftSurfaces(uv, softness));
-    }).Else(() => {
-      const receiverLevel = getBlendedReceiverLevel(viewDistance).toVar();
-      const level = uint(receiverLevel).toVar();
-      visibility.assign(
-        this.computeHardVisibility(world, depth, level, slope).x,
-      );
-      const fade = receiverLevel.fract().toVar();
-      If(fade.greaterThan(0), () => {
-        const next = this.computeHardVisibility(
-          world,
-          depth,
-          level.add(1),
-          slope,
-        );
-        visibility.assign(mix(visibility, next.x, fade));
-      });
-    });
-    return visibility;
+    const isSoftReceiver = softness.greaterThan(SHADOW_SOFT_RECEIVER_THRESHOLD);
+    return isSoftReceiver.select(
+      this.resolveSoftSurfaces(uv, softness),
+      this.resolveHardSurfaces(receiver, depth, slope),
+    );
   });
 
   sampleSunVisibility = Fn<
     [worldPosition: Node<"vec3">, level: Node<"uint">],
     Node<"float">
   >(([worldPosition, level]) => {
-    const { filter, staticLayer, dynamicLayer } = this;
+    const { filter, staticLayer } = this;
     const lightPosition = getLightPosition(worldPosition).toVar();
     const sunDirection = shadowClipmap.uShadowDirection;
     const lightDistance = worldPosition.dot(sunDirection).toVar();
@@ -134,27 +116,41 @@ export class ShadowSampler {
         const pagePosition = lightPosition.div(pageSize).toVar();
         const coordinate = getPageCoordinate(pagePosition);
         const page = filter.lookupPage(coordinate, candidateLevel).toVar();
-        If(filter.isPageResident(page), () => {
+        If(isPageResident(page), () => {
           const pageTexel = pagePosition.fract().mul(SHADOW_PAGE_TEXELS);
           const clampedTexel = pageTexel
             .floor()
             .clamp(0, SHADOW_PAGE_TEXELS - 1);
           const texel = uvec2(clampedTexel).toVar();
-          const staticSlot = page.x.bitAnd(0xffff).sub(1);
-          const dynamicSlot = page.x.shiftRight(16).toVar();
           visibility.assign(
-            staticLayer.isTexelLit(staticSlot, texel, lightDistance),
+            staticLayer.isTexelLit(page.sub(1), texel, lightDistance),
           );
-          If(dynamicSlot.greaterThan(0), () => {
-            const dynamicIndex = dynamicSlot.sub(1);
-            visibility.mulAssign(
-              dynamicLayer.isTexelLit(dynamicIndex, texel, lightDistance),
-            );
-          });
           Break();
         });
       },
     );
+    return visibility;
+  });
+
+  private resolveHardSurfaces = Fn<
+    [receiver: Node<"vec4">, depth: Node<"float">, slope: Node<"vec2">],
+    Node<"float">
+  >(([receiver, depth, slope]) => {
+    const { computeHardVisibility } = this;
+    const world = receiver.xyz;
+    const receiverLevel = getBlendedReceiverLevel(receiver.w).toVar();
+    const level = uint(receiverLevel).toVar();
+    const visibility = computeHardVisibility(
+      world,
+      depth,
+      level,
+      slope,
+    ).toVar();
+    const fade = receiverLevel.fract().toVar();
+    If(fade.greaterThan(0), () => {
+      const next = computeHardVisibility(world, depth, level.add(1), slope);
+      visibility.assign(mix(visibility, next, fade));
+    });
     return visibility;
   });
 
@@ -214,9 +210,9 @@ export class ShadowSampler {
       level: Node<"uint">,
       slope: Node<"vec2">,
     ],
-    Node<"vec2">
+    Node<"float">
   >(([worldPosition, sceneDepth, level, slope]) => {
-    const shadow = vec2(1, 0).toVar();
+    const shadow = float(1).toVar();
     const isReady = this.staticLayer.uIsReady.greaterThan(0);
     If(isReady.and(sceneDepth.lessThan(1)), () => {
       const pageSize = getPageSize(level).toVar();

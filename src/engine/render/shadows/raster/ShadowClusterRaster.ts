@@ -27,6 +27,7 @@ import {
 } from "../casters/shadowMeshlets";
 import {
   DEPTH_SCALE,
+  FLAG_START,
   PAGE_TEXEL_COUNT,
   type ShadowLayer,
 } from "../layers/ShadowLayer";
@@ -170,7 +171,7 @@ export class ShadowClusterRaster {
     [vertex: Node<"vec4">, pageSize: Node<"float">, pageOrigin: Node<"vec2">],
     Node<"vec3">
   >(([vertex, pageSize, pageOrigin]) => {
-    const { uMinimumDistance, uMaximumDistance } = this.layer;
+    const { uMinimumDistance, uMaximumDistance } = this.layer.pool;
     const world = vertex.xyz;
     const lightPosition = getLightPosition(world);
     const pagePosition = lightPosition.div(pageSize).sub(pageOrigin);
@@ -193,7 +194,7 @@ export class ShadowClusterRaster {
     void
   >(([triangle, target, firstLane, laneStride]) => {
     const { group, layer, projectedVertices, triangleUvs } = this;
-    const slot = target.x;
+    const slot = target.x.add(layer.slotOffset);
     const maskId = target.y;
     const triangleIndex = target.z;
     const first = projectedVertices.element<"vec3">(triangle.x).toVar();
@@ -231,8 +232,8 @@ export class ShadowClusterRaster {
     const rasterCount = isDeferred.select(uint(0), texelCount).toVar();
     const pageStart = slot.mul(PAGE_TEXEL_COUNT).toVar();
     If(rasterCount.greaterThan(0).and(firstLane.equal(0)), () => {
-      const flagIndex = slot.add(layer.capacity * PAGE_TEXEL_COUNT);
-      atomicStore(layer.depth.element(flagIndex), 1);
+      const flagIndex = slot.add(FLAG_START);
+      atomicStore(layer.pool.depth.element(flagIndex), 1);
     });
     Loop(
       { start: firstLane, end: rasterCount, type: "uint", update: laneStride },
@@ -273,7 +274,7 @@ export class ShadowClusterRaster {
           const storedDepth = uint(texelDepth.clamp(0, 1).mul(DEPTH_SCALE));
           const texelOffset = y.mul(SHADOW_PAGE_TEXELS).add(x);
           const depthIndex = pageStart.add(texelOffset);
-          atomicMin(layer.depth.element(depthIndex), storedDepth);
+          atomicMin(layer.pool.depth.element(depthIndex), storedDepth);
         });
       },
     );

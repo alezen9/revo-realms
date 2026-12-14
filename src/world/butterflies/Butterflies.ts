@@ -36,7 +36,10 @@ import { assets } from "../../engine/assets/Assets";
 import { debugPanel } from "../../engine/debug/DebugPanel";
 import { srgbColorTarget } from "../../engine/debug/tweakpaneColor";
 import { TOOLING_FLAGS } from "../../engine/debug/toolingFlags";
-import { uGameDeltaTime, uGameTime } from "../../engine/loop/gameTime";
+import {
+  uGameDeltaTimeInSeconds,
+  uGameTimeInSeconds,
+} from "../../engine/loop/gameTime";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { computePass } from "../../engine/render/compute/ComputePass";
 import { ComputeTasks } from "../../engine/render/compute/ComputeTask";
@@ -48,6 +51,7 @@ import { sampleTerrainHeight } from "../terrain/heightfield";
 
 const COUNT = 50;
 const AREA_SIZE = 128;
+const HALF_AREA_SIZE = AREA_SIZE / 2;
 
 const butterflyUniforms = {
   uSpeed: uniform(3.13),
@@ -209,7 +213,7 @@ class ButterfliesCompute extends ComputeTasks {
       const state = this.data.element(instanceIndex);
       const worldPosition = state.xyz.toVar();
       const yawInRadians = state.w;
-      const delta = uGameDeltaTime.clamp(0, 0.1);
+      const delta = uGameDeltaTimeInSeconds.clamp(0, 0.1);
 
       const offsetFromPlayerXZ = worldPosition.xz
         .sub(player.uPosition.xz)
@@ -220,7 +224,9 @@ class ButterfliesCompute extends ComputeTasks {
       const fearFactor = getFearFactor(distanceToPlayerSquared).toVar();
 
       const wanderSeed = hash(instanceIndex.add(1120)).toVar();
-      const wanderTime = uGameTime.mul(mix(0.6, 1.3, wanderSeed)).toVar();
+      const wanderTime = uGameTimeInSeconds
+        .mul(mix(0.6, 1.3, wanderSeed))
+        .toVar();
       const wanderPrimary = sin(wanderTime.add(wanderSeed.mul(PI2)));
       const wanderSecondary = sin(wanderTime.mul(2.3).add(wanderSeed.mul(13)));
       const wander = wanderPrimary.add(wanderSecondary.mul(0.5));
@@ -269,7 +275,7 @@ class ButterfliesCompute extends ComputeTasks {
       );
 
       const relativePosition = nextPositionXZ.sub(player.uPosition.xz).toVar();
-      const tile = floor(relativePosition.add(AREA_SIZE / 2).div(AREA_SIZE));
+      const tile = floor(relativePosition.add(HALF_AREA_SIZE).div(AREA_SIZE));
       const wrappedOffset = relativePosition.sub(tile.mul(AREA_SIZE));
       const worldPositionXZ = player.uPosition.xz.add(wrappedOffset).toVar();
 
@@ -279,7 +285,7 @@ class ButterfliesCompute extends ComputeTasks {
         uMaxHeight,
         hash(instanceIndex.add(800)),
       );
-      const driftPhase = uGameTime.mul(0.7).add(wanderSeed.mul(PI2));
+      const driftPhase = uGameTimeInSeconds.mul(0.7).add(wanderSeed.mul(PI2));
       const verticalDrift = sin(driftPhase).mul(0.25);
       const flapHeightOffset = wingLoweringFactor.mul(0.2);
       const fleeRise = fearFactor.mul(1.5);
@@ -313,7 +319,7 @@ const getFlightCycle = Fn<[fearFactor: Node<"float">], Node<"vec2">>(
     const { uFlapFrequency } = butterflyUniforms;
     const frequencyScale = mix(0.8, 1.2, hash(instanceIndex.add(1440)));
     const phaseOffset = hash(instanceIndex.add(1600)).mul(5);
-    const flapPhase = uGameTime
+    const flapPhase = uGameTimeInSeconds
       .mul(uFlapFrequency)
       .mul(frequencyScale)
       .add(phaseOffset)
@@ -329,12 +335,12 @@ const getFlightCycle = Fn<[fearFactor: Node<"float">], Node<"vec2">>(
 
 const sampleFlightSurfaceHeight = Fn<[positionXZ: Node<"vec2">], Node<"float">>(
   ([positionXZ]) => {
-    const halfSize = realmConfig.HALF_MAP_SIZE;
+    const halfSize = float(realmConfig.HALF_MAP_SIZE);
     const insideHeightmap = step(
       max(abs(positionXZ.x), abs(positionXZ.y)),
       halfSize,
     );
-    const clampedPosition = positionXZ.clamp(-halfSize, halfSize);
+    const clampedPosition = positionXZ.clamp(halfSize.negate(), halfSize);
     const heightfield = texture(assets.resources.heightfield.texture);
     const terrainHeight = sampleTerrainHeight(clampedPosition, heightfield);
     return max(terrainHeight, 0).mul(insideHeightmap);

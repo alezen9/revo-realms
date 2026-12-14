@@ -9,7 +9,7 @@ import { TOOLING_FLAGS } from "../../debug/toolingFlags";
 import type { MainScenePass } from "../passes/MainScenePass";
 import { renderDevice } from "../RenderDevice";
 import { DynamicPageTouches } from "./layers/DynamicPageTouches";
-import { ShadowLayer } from "./layers/ShadowLayer";
+import { createDepthPool, ShadowLayer } from "./layers/ShadowLayer";
 import { StaticPageInvalidation } from "./layers/StaticPageInvalidation";
 import { ShadowPageRequests } from "./pages/pageRequests";
 import { shadowClipmap } from "./pages/ShadowClipmap";
@@ -65,29 +65,27 @@ export class ShadowPass {
       uMaxSoftness,
     );
     const touches = new DynamicPageTouches(requests.bits);
+    const pool = createDepthPool();
     const staticLayer = new ShadowLayer(
       "static",
+      pool,
       tableAttribute,
       requests.bits,
     );
     const dynamicLayer = new ShadowLayer(
       "dynamic",
+      pool,
       tableAttribute,
       touches.bits,
     );
-    const filter = new ShadowFilter(staticLayer, dynamicLayer, uMaxSoftness);
+    const filter = new ShadowFilter(staticLayer, uMaxSoftness);
     this.requests = requests;
     this.touches = touches;
     this.staticLayer = staticLayer;
     this.dynamicLayer = dynamicLayer;
     this.invalidation = new StaticPageInvalidation(staticLayer);
     this.rasterizer = new ShadowRasterizer(staticLayer, dynamicLayer, touches);
-    this.sampler = new ShadowSampler(
-      mainScenePass,
-      filter,
-      staticLayer,
-      dynamicLayer,
-    );
+    this.sampler = new ShadowSampler(mainScenePass, filter, staticLayer);
   }
 
   warmup() {

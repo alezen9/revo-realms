@@ -24,7 +24,8 @@ import {
 } from "three/tsl";
 import { NodeMaterial } from "three/webgpu";
 import { SpruceTreesCompute } from "./SpruceTreesCompute";
-import { computeGust, wind } from "../../Wind";
+import { computeGust } from "../../Wind";
+import { guidingWind } from "../../guidingWind/GuidingWind";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import {
   type ShadowCaster,
@@ -141,8 +142,8 @@ export class SpruceTrees {
 
   update = (delta: number) => {
     const { value: canopyWind } = spruceUniforms.uCanopyWind;
-    const { value: direction } = wind.uDirection;
-    const { value: intensity } = wind.uIntensityDirectional;
+    const { value: direction } = guidingWind.uDirection;
+    const { value: intensity } = guidingWind.uIntensityDirectional;
     const targetX = direction.x * intensity;
     const targetZ = direction.y * intensity;
     const windX = MathUtils.damp(canopyWind.x, targetX, WIND_RESPONSE, delta);

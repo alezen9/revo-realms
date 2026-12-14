@@ -25,7 +25,7 @@ import {
   Vector3,
 } from "three/webgpu";
 
-import { uGameTime } from "../../../engine/loop/gameTime";
+import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
 import {
   COUNT,
   FlowersCompute,
@@ -37,7 +37,7 @@ import {
 } from "./FlowersCompute";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { assets } from "../../../engine/assets/Assets";
-import { wind } from "../../Wind";
+import { guidingWind } from "../../guidingWind/GuidingWind";
 import { FlowersPetals } from "./FlowersPetals";
 import { petalUniforms } from "./FlowersPetalsCompute";
 import { computePass } from "../../../engine/render/compute/ComputePass";
@@ -222,8 +222,8 @@ class FlowersMaterial extends MeshBasicNodeMaterial {
       positionLocal,
       gust,
       flowersCompute.heightRange,
-      wind.uDirection,
-      wind.uIntensityDirectional,
+      guidingWind.uDirection,
+      guidingWind.uIntensityDirectional,
     );
 
     const flower = texture(assets.resources.edelweiss, uv());
@@ -285,7 +285,7 @@ const getFlowerLocalPosition = Fn<
     const scale = rand1
       .remap(0, 1, flowerUniforms.uMinScale, flowerUniforms.uMaxScale)
       .mul(grassScale);
-    const timer = uGameTime.mul(flowerUniforms.uWindSwaySpeed);
+    const timer = uGameTimeInSeconds.mul(flowerUniforms.uWindSwaySpeed);
     const directionalWave = gust;
     const noiseResponse = mix(0.55, 1.15, noise.g);
     const randomResponse = mix(0.72, 1.05, rand1);
