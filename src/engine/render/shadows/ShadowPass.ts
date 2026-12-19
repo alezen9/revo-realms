@@ -4,7 +4,7 @@ import {
   type TextureNode,
   StorageBufferAttribute,
 } from "three/webgpu";
-import { Fn, If, float, mix, screenUV, uniform, vec4 } from "three/tsl";
+import { Fn, If, float, mix, screenUV, uniform, vec2, vec4 } from "three/tsl";
 import { timeOfDay } from "../../environment/TimeOfDay";
 import { assets } from "../../assets/Assets";
 import type { DebugFolder } from "../../debug/DebugPanel";
@@ -22,6 +22,7 @@ import { ShadowPageRequests } from "./pages/pageRequests";
 import { shadowClipmap } from "./pages/ShadowClipmap";
 import { ShadowRasterizer } from "./raster/ShadowRasterizer";
 import { ShadowFilter } from "./sampling/ShadowFilter";
+import { ShadowPenumbraBlur } from "./sampling/ShadowPenumbraBlur";
 import { getReceiverSlope } from "./sampling/shadowReceiver";
 import { ShadowSampler } from "./sampling/ShadowSampler";
 import {
@@ -40,6 +41,7 @@ const READBACK_INTERVAL_MS = 1000;
 
 export class ShadowPass {
   readonly sampler;
+  readonly penumbra;
   readonly stats = {
     needed: 0,
     capacity: SHADOW_POOL_CAPACITY,
@@ -47,7 +49,6 @@ export class ShadowPass {
     dynamicCapacity: SHADOW_DYNAMIC_CAPACITY,
   };
   private readonly uShadowIntensity = uniform(0.8);
-  private readonly uMaxSoftness = uniform(5);
   private readonly tableAttribute = createPageTable();
   private readonly requests;
   private readonly touches;
@@ -62,16 +63,11 @@ export class ShadowPass {
   private isReadingStats = false;
   private nextReadbackTime = 0;
   private lastJumpRevision = -1;
-  private lastMaxSoftness = -1;
 
   constructor(private readonly mainScenePass: MainScenePass) {
     const { depth, softShadow } = mainScenePass;
-    const { tableAttribute, uMaxSoftness } = this;
-    const requests = new ShadowPageRequests(
-      depth.value,
-      softShadow.value,
-      uMaxSoftness,
-    );
+    const { tableAttribute } = this;
+    const requests = new ShadowPageRequests(depth.value, softShadow.value);
     const touches = new DynamicPageTouches(requests.bits);
     const pool = createDepthPool();
     const staticLayer = new ShadowPageCache(
@@ -86,7 +82,7 @@ export class ShadowPass {
       tableAttribute,
       touches.bits,
     );
-    const filter = new ShadowFilter(staticLayer, uMaxSoftness);
+    const filter = new ShadowFilter(staticLayer);
     this.requests = requests;
     this.touches = touches;
     this.staticLayer = staticLayer;
@@ -94,6 +90,7 @@ export class ShadowPass {
     this.invalidation = new StaticPageInvalidation(staticLayer);
     this.rasterizer = new ShadowRasterizer(staticLayer, dynamicLayer, touches);
     this.sampler = new ShadowSampler(mainScenePass, filter, staticLayer);
+    this.penumbra = new ShadowPenumbraBlur(this.sharpShadow());
   }
 
   warmup() {
@@ -121,14 +118,10 @@ export class ShadowPass {
       hasSunChanged || casters.hasStaticRangeChanged || this.hasSkippedFrame;
     if (shouldInvalidateStatic) this.staticLayer.invalidateAll();
 
-    const maxSoftness = this.uMaxSoftness.value;
-    const hasFilterChanged = this.lastMaxSoftness !== maxSoftness;
-    this.lastMaxSoftness = maxSoftness;
     const shouldRequestPages =
       view.hasViewChanged ||
       hasSunChanged ||
       view.hasLevelBiasChanged ||
-      hasFilterChanged ||
       casters.hasTopologyChanged ||
       casters.hasStaticMoved ||
       this.hasSkippedFrame;
@@ -153,6 +146,7 @@ export class ShadowPass {
     this.dynamicLayer.collect(computeNodes);
     rasterizer.collectDynamicWork(computeNodes);
     renderDevice.renderer.compute(computeNodes);
+    this.penumbra.render();
     this.refreshStatsOnInterval();
   }
 
@@ -161,7 +155,8 @@ export class ShadowPass {
   }
 
   addBindings(folder: DebugFolder) {
-    addShadowBindings(folder, this.uShadowIntensity, this.sampler.filter);
+    addShadowBindings(folder, this.uShadowIntensity);
+    this.penumbra.debug(folder);
   }
 
   createDebugLegends() {
@@ -169,7 +164,7 @@ export class ShadowPass {
   }
 
   createDebugOutputs() {
-    return createShadowDebugOutputs(this.sampler);
+    return createShadowDebugOutputs(this.sampler, this.penumbra);
   }
 
   private refreshStatsOnInterval() {
@@ -196,6 +191,22 @@ export class ShadowPass {
     }
   }
 
+  // x -> sharp visibility, y -> blocker gap in meters, z -> view distance, w -> 1 when shadowed
+  private sharpShadow = Fn(() => {
+    const { sampler } = this;
+    const depth = sampler.sampleDepth(screenUV).toVar();
+    const receiver = sampler.getReceiver(screenUV, depth).toVar();
+    const shadow = vec2(1, 0).toVar();
+    If(depth.lessThan(1), () => {
+      const slope = getReceiverSlope(receiver.xyz).toVar();
+      shadow.assign(
+        sampler.resolveVisibility(screenUV, depth, receiver, slope),
+      );
+    });
+    const isShadowed = float(shadow.x.lessThan(0.5));
+    return vec4(shadow.x, shadow.y, receiver.w, isShadowed);
+  });
+
   private resolveShadows = Fn<
     [sceneColor: Node<"vec4">, uv: Node<"vec2">],
     Node<"vec4">
@@ -205,15 +216,9 @@ export class ShadowPass {
       const { sampler } = this;
       const depth = sampler.sampleDepth(uv).toVar();
       const receiver = sampler.getReceiver(uv, depth).toVar();
-      const slope = getReceiverSlope(receiver.xyz).toVar();
       If(depth.lessThan(1), () => {
         const directSun = this.mainScenePass.directSun.sample(uv).rgb;
-        const visibility = sampler.resolveVisibility(
-          uv,
-          depth,
-          receiver,
-          slope,
-        );
+        const visibility = this.penumbra.sampleVisibility();
         const sunlightThroughClouds = atmosphere.sunlightThroughClouds(
           receiver.xyz,
         );

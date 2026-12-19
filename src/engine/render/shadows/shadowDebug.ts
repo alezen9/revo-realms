@@ -9,8 +9,7 @@ import {
   isPageInWindow,
   shadowClipmap,
 } from "./pages/ShadowClipmap";
-import type { ShadowFilter } from "./sampling/ShadowFilter";
-import { getReceiverSlope } from "./sampling/shadowReceiver";
+import type { ShadowPenumbraBlur } from "./sampling/ShadowPenumbraBlur";
 import type { ShadowSampler } from "./sampling/ShadowSampler";
 import { isPageResident } from "./sampling/shadowDepth";
 import {
@@ -21,19 +20,6 @@ import {
 
 export const isShadowDebugView = (view: string) =>
   view === "Shadow" || view === "Pages";
-
-const shadowDebug = Fn<[sampler: ShadowSampler], Node<"vec4">>(([sampler]) => {
-  const depth = sampler.sampleDepth(screenUV).toVar();
-  const receiver = sampler.getReceiver(screenUV, depth).toVar();
-  const slope = getReceiverSlope(receiver.xyz).toVar();
-  const visibility = sampler.resolveVisibility(
-    screenUV,
-    depth,
-    receiver,
-    slope,
-  );
-  return vec4(vec3(visibility), 1);
-});
 
 const pagesDebug = Fn<[sampler: ShadowSampler], Node<"vec4">>(([sampler]) => {
   const { filter } = sampler;
@@ -60,9 +46,12 @@ const pagesDebug = Fn<[sampler: ShadowSampler], Node<"vec4">>(([sampler]) => {
   return vec4(depth.lessThan(1).select(color, vec3(0)), 1);
 });
 
-export const createShadowDebugOutputs = (sampler: ShadowSampler) => ({
+export const createShadowDebugOutputs = (
+  sampler: ShadowSampler,
+  penumbra: ShadowPenumbraBlur,
+) => ({
   Pages: pagesDebug(sampler),
-  Shadow: shadowDebug(sampler),
+  Shadow: vec4(vec3(penumbra.sampleVisibility()), 1),
 });
 
 export const createShadowDebugLegends = (): Record<string, string> => {
@@ -89,25 +78,12 @@ export const createShadowDebugLegends = (): Record<string, string> => {
 export const addShadowBindings = (
   folder: DebugFolder,
   intensity: UniformNode<"float", number>,
-  filter: ShadowFilter,
 ) => {
   folder.addBinding(intensity, "value", {
     label: "Intensity",
     min: 0,
     max: 1,
     step: 0.05,
-  });
-  folder.addBinding(filter.uLightSize, "value", {
-    label: "Light size",
-    min: 0,
-    max: 0.1,
-    step: 0.001,
-  });
-  folder.addBinding(filter.uMaxSoftness, "value", {
-    label: "Max softness",
-    min: 0,
-    max: 20,
-    step: 0.5,
   });
   folder.addBinding(shadowClipmap.uSoftReceiverLevelBias, "value", {
     label: "Soft receiver level bias",

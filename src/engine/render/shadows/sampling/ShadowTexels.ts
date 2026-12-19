@@ -1,5 +1,6 @@
 import type { Node } from "three/webgpu";
 import { float, Fn, mix, uint, uvec2, vec2, vec3 } from "three/tsl";
+import { getPageCoordinate } from "../pages/ShadowClipmap";
 import { getSlotIndex, type ShadowPageCache } from "../pages/ShadowPageCache";
 import { SHADOW_PAGE_TEXELS } from "../shadowConfig";
 import { getDistanceAt, isPageResident } from "./shadowDepth";
@@ -8,7 +9,8 @@ const LAST_TEXEL = SHADOW_PAGE_TEXELS - 1;
 const TENT_WIDTH = 3;
 
 type SampleInput = [
-  page: Node<"uint">,
+  corners: Node<"uvec4">,
+  firstPage: Node<"uvec2">,
   position: Node<"vec2">,
   receiver: Node<"vec4">,
   slope: Node<"vec2">,
@@ -18,7 +20,9 @@ export class ShadowTexels {
   constructor(private readonly layer: ShadowPageCache) {}
 
   sampleBlocker = Fn<SampleInput, Node<"vec2">>(
-    ([page, position, receiver, slope]) => {
+    ([corners, firstPage, position, receiver, slope]) => {
+      const texelPage = getPageCoordinate(position);
+      const page = getCornerPage(corners, firstPage, texelPage).toVar();
       const slot = getSlotIndex(page);
       const pageTexel = position.fract().mul(SHADOW_PAGE_TEXELS);
       const texel = uvec2(pageTexel.clamp(0, LAST_TEXEL)).toVar();
@@ -30,34 +34,48 @@ export class ShadowTexels {
     },
   );
 
-  // x -> visibility, y -> 1 when the tap page is resident
+  // x -> visibility weighted by resident texels, y -> resident weight
   sampleBilinear = Fn<SampleInput, Node<"vec2">>(
-    ([page, pagePosition, receiver, slope]) => {
-      const isResident = isPageResident(page).toVar();
-      const slot = page.sub(uint(isResident)).toVar();
-      const pageTexel = pagePosition.fract().mul(SHADOW_PAGE_TEXELS);
-      const position = pageTexel.sub(0.5);
-      const origin = position.floor().toVar();
-      const fraction = position.sub(origin).toVar();
-      const first = uvec2(origin.clamp(0, LAST_TEXEL)).toVar();
-      const last = uvec2(origin.add(1).clamp(0, LAST_TEXEL)).toVar();
-      const distance = getDistanceAt(receiver, slope, pagePosition);
+    ([corners, firstPage, position, receiver, slope]) => {
+      const pageTexel = position.fract().mul(SHADOW_PAGE_TEXELS).sub(0.5);
+      const localOrigin = pageTexel.floor().toVar();
+      const fraction = pageTexel.sub(localOrigin).toVar();
+      const pageStart = getPageCoordinate(position).mul(SHADOW_PAGE_TEXELS);
+      // the origin can sit one texel before its page, stay unsigned until the shift back
+      const shiftedOrigin = uvec2(localOrigin.add(1));
+      const origin = pageStart.add(shiftedOrigin).sub(1).toVar();
+      const distance = getDistanceAt(receiver, slope, position);
       // round the bias before normalization so depth ties survive shader optimization
       const biasedDistance = distance
         .sub(receiver.w)
         .max(this.layer.pool.uMinimumDistance)
         .toVar();
-      const topRightTexel = uvec2(last.x, first.y);
-      const bottomLeftTexel = uvec2(first.x, last.y);
-      const { isTexelLit } = this.layer;
-      const topLeft = isTexelLit(slot, first, biasedDistance);
-      const topRight = isTexelLit(slot, topRightTexel, biasedDistance);
-      const bottomLeft = isTexelLit(slot, bottomLeftTexel, biasedDistance);
-      const bottomRight = isTexelLit(slot, last, biasedDistance);
+      const topRightTexel = origin.add(uvec2(1, 0));
+      const bottomLeftTexel = origin.add(uvec2(0, 1));
+      const bottomRightTexel = origin.add(uvec2(1, 1));
+      const { sampleTexel } = this;
+      const topLeft = sampleTexel(corners, firstPage, origin, biasedDistance);
+      const topRight = sampleTexel(
+        corners,
+        firstPage,
+        topRightTexel,
+        biasedDistance,
+      );
+      const bottomLeft = sampleTexel(
+        corners,
+        firstPage,
+        bottomLeftTexel,
+        biasedDistance,
+      );
+      const bottomRight = sampleTexel(
+        corners,
+        firstPage,
+        bottomRightTexel,
+        biasedDistance,
+      );
       const top = mix(topLeft, topRight, fraction.x);
       const bottom = mix(bottomLeft, bottomRight, fraction.x);
-      const visibility = mix(top, bottom, fraction.y);
-      return vec2(isResident.select(visibility, float(0)), float(isResident));
+      return mix(top, bottom, fraction.y);
     },
   );
 
@@ -93,6 +111,26 @@ export class ShadowTexels {
     const topSum = addTentRow(float(0), top, weightsX, weightsY.x);
     const middleSum = addTentRow(topSum, middle, weightsX, weightsY.y);
     return addTentRow(middleSum, bottom, weightsX, weightsY.z);
+  });
+
+  // x -> visibility on a resident page, y -> 1 when the page is resident
+  private sampleTexel = Fn<
+    [
+      corners: Node<"uvec4">,
+      firstPage: Node<"uvec2">,
+      texel: Node<"uvec2">,
+      distance: Node<"float">,
+    ],
+    Node<"vec2">
+  >(([corners, firstPage, texel, distance]) => {
+    const texelPage = texel.div(SHADOW_PAGE_TEXELS);
+    const page = getCornerPage(corners, firstPage, texelPage).toVar();
+    const isResident = isPageResident(page).toVar();
+    const slot = page.sub(uint(isResident));
+    const pageTexel = texel.mod(SHADOW_PAGE_TEXELS);
+    const visibility = this.layer.isTexelLit(slot, pageTexel, distance);
+    const residency = float(isResident);
+    return vec2(visibility.mul(residency), residency);
   });
 
   private sampleTentRow = Fn<
@@ -132,6 +170,17 @@ export class ShadowTexels {
     return float(uint(visibility));
   });
 }
+
+const getCornerPage = Fn<
+  [corners: Node<"uvec4">, firstPage: Node<"uvec2">, page: Node<"uvec2">],
+  Node<"uint">
+>(([corners, firstPage, page]) => {
+  const isFirstColumn = page.x.equal(firstPage.x);
+  const isFirstRow = page.y.equal(firstPage.y);
+  const top = isFirstColumn.select(corners.x, corners.y);
+  const bottom = isFirstColumn.select(corners.z, corners.w);
+  return isFirstRow.select(top, bottom);
+});
 
 const getTentWeights = Fn<[fraction: Node<"float">], Node<"vec3">>(
   ([fraction]) => vec3(float(1).sub(fraction).mul(0.5), 0.5, fraction.mul(0.5)),

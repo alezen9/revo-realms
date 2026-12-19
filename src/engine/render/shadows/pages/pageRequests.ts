@@ -47,6 +47,8 @@ const REQUEST_PIXEL_STRIDE = 2;
 const REQUEST_WORKGROUP_SIZE = 8;
 export const PAGE_WORD_COUNT = SHADOW_PAGE_COUNT / 32;
 
+const FILTER_REACH_TEXELS = 2;
+
 export class ShadowPageRequests {
   readonly bitsAttribute = createPageBits("Shadow page requests");
   readonly bits = storage(
@@ -64,7 +66,6 @@ export class ShadowPageRequests {
   constructor(
     private readonly depth: Texture,
     private readonly softReceiver: Texture,
-    private readonly uFilterRadius: Node<"float">,
   ) {
     this.requestNode = this.requestVisiblePages()
       .computeKernel([REQUEST_WORKGROUP_SIZE, REQUEST_WORKGROUP_SIZE])
@@ -153,8 +154,7 @@ export class ShadowPageRequests {
     void
   >(([level, lightPosition]) => {
     const pageSize = getPageSize(level).toVar();
-    const texelRadius = this.uFilterRadius.max(1.5).add(0.5);
-    const margin = pageSize.mul(texelRadius.div(SHADOW_PAGE_TEXELS));
+    const margin = pageSize.mul(FILTER_REACH_TEXELS / SHADOW_PAGE_TEXELS);
     const firstPosition = lightPosition.sub(margin).div(pageSize);
     const lastPosition = lightPosition.add(margin).div(pageSize);
     const firstPage = getPageCoordinate(firstPosition).toVar();

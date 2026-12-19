@@ -3,7 +3,7 @@ import { MeshoptClusterizer } from "meshoptimizer/clusterizer";
 
 export const SHADOW_CLUSTER_TRIANGLES = 64;
 export const SHADOW_CLUSTER_VERTICES = SHADOW_CLUSTER_TRIANGLES * 3;
-export const SHADOW_MASK_SIZE = 256;
+export const SHADOW_MASK_SIZE = 1024;
 export const SHADOW_MASK_WORDS = SHADOW_MASK_SIZE ** 2 / 32;
 export const SHADOW_UV_STEPS = 4096;
 
