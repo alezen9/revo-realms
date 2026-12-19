@@ -29,13 +29,14 @@ const REGION_COS = Math.cos(REGION_ANGLE);
 const REGION_SIN = Math.sin(REGION_ANGLE);
 const REGION_LOD_OFFSET = Math.log2(REGION_SCALE / SHAPE_SCALE);
 const DETAIL_LOD_OFFSET = Math.log2(DETAIL_SCALE / SHAPE_SCALE);
-const SHAPE_FOOTPRINT = 569;
+const SHAPE_FOOTPRINT = 850;
 const NOISE_MEAN = 0.49;
 const NOISE_SPREAD = 0.09;
 const COVER_EDGE = 2.3;
 const REGION_STRENGTH = 0.9;
 const DETAIL_WEIGHT = 0.45;
 const OPTICAL_DEPTH = 2.2;
+const CLOUD_THICKNESS = 24;
 const WIND_Z_RATIO = 0.31;
 const REGION_WIND = 0.5;
 const DETAIL_WIND = 1.5;
@@ -162,27 +163,50 @@ export class CloudLayer {
         const detailLod = lod.add(DETAIL_LOD_OFFSET);
         const detailNoise = this.noise.sample(detailUv).level(detailLod).g;
         const detail = detailNoise.sub(NOISE_MEAN).div(NOISE_SPREAD);
-        const body = shape.x.add(detail.mul(DETAIL_WEIGHT));
-        const depth = this.opticalDepth(body, shape).toVar();
+        const body = shape.x.add(detail.mul(DETAIL_WEIGHT)).toVar();
+        const height = smoothstep(shape.y, shape.y.add(shape.z), body);
+        const topOffset = direction.xz
+          .mul(CLOUD_THICKNESS)
+          .div(direction.y.max(0.25));
+        const topUv = point
+          .add(topOffset)
+          .mul(SHAPE_SCALE)
+          .sub(this.shapeDrift);
+        const topNoise = this.noise.sample(topUv).level(lod).g;
+        const top = topNoise.sub(NOISE_MEAN).div(NOISE_SPREAD);
+        const column = mix(body, top, height.mul(0.32));
+        const depth = this.opticalDepth(column, shape).toVar();
         const opacity = float(1).sub(depth.mul(-OPTICAL_DEPTH).exp()).toVar();
         const horizonFade = smoothstep(0.015, 0.085, direction.y);
         const alpha = opacity.mul(horizonFade);
 
-        const sunwardUv = point
-          .add(lightDirection.xz.mul(42))
-          .mul(SHAPE_SCALE)
-          .sub(this.shapeDrift);
-        const sunwardNoise = this.noise.sample(sunwardUv).level(lod).g;
-        const sunwardShape = sunwardNoise.sub(NOISE_MEAN).div(NOISE_SPREAD);
-        const sunwardDepth = this.opticalDepth(sunwardShape, shape);
-        const lit = depth.mul(-0.36).sub(sunwardDepth.mul(0.42)).exp();
+        const lightStep = lightDirection.xz
+          .mul(CLOUD_THICKNESS)
+          .div(lightDirection.y.max(0.35));
+        const baseUv = point.mul(SHAPE_SCALE).sub(this.shapeDrift);
+        const stepUv = lightStep.mul(SHAPE_SCALE);
+        const nearNoise = this.noise
+          .sample(baseUv.add(stepUv.mul(0.35)))
+          .level(lod).g;
+        const farNoise = this.noise.sample(baseUv.add(stepUv)).level(lod).g;
+        const nearDepth = this.opticalDepth(
+          nearNoise.sub(NOISE_MEAN).div(NOISE_SPREAD),
+          shape,
+        );
+        const farDepth = this.opticalDepth(
+          farNoise.sub(NOISE_MEAN).div(NOISE_SPREAD),
+          shape,
+        );
+        const shadow = nearDepth.mul(0.48).add(farDepth.mul(0.24));
+        const lightPath = mix(shadow, depth, lightDirection.y.clamp());
+        const lit = depth.mul(-0.25).sub(lightPath.mul(0.8)).exp();
         const forward = direction.dot(lightDirection).max(0).pow(10);
         const silver = forward.mul(lit).mul(float(1).sub(opacity));
         const direct = this.transmittance
           .sample(float(CLOUD_ALTITUDE), lightDirection.y)
           .mul(lightEnergy)
-          .mul(lit.mul(0.18).add(silver.mul(0.22)));
-        const indirect = skyRadiance.mul(float(0.64).sub(opacity.mul(0.22)));
+          .mul(lit.mul(0.23).add(silver.mul(0.36)));
+        const indirect = skyRadiance.mul(float(0.72).sub(opacity.mul(0.32)));
         const color = direct.add(indirect);
         cloud.assign(vec4(color, alpha));
       },

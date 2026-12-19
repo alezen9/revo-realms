@@ -8,6 +8,7 @@ export const MOON_FADE_END = -0.15;
 const DAYLIGHT_IRRADIANCE = 6;
 const DAYLIGHT_EXPOSURE = 0.23;
 const EXPOSURE_ADAPTATION = 0.455;
+const NIGHT_EXPOSURE_STOPS = 1.15;
 
 const SKY_SAMPLE_RINGS = 16;
 const SKY_SAMPLES_PER_RING = 4;
@@ -120,11 +121,15 @@ export const getUpwardIrradiance = (coefficients: Color[], result: Color) => {
 export const getGroundBounce = (groundIrradiance: Color, result: Color) =>
   result.copy(groundIrradiance).multiply(GROUND_ALBEDO);
 
-export const getExposureStops = (groundIrradiance: Color) => {
+export const getExposureStops = (
+  groundIrradiance: Color,
+  solarHeight: number,
+) => {
   const luminance = Math.max(getLuminance(groundIrradiance), 1e-6);
   const relativeDarkness = DAYLIGHT_IRRADIANCE / luminance;
   const adaptedExposure =
     DAYLIGHT_EXPOSURE * relativeDarkness ** EXPOSURE_ADAPTATION;
   const exposure = MathUtils.clamp(adaptedExposure, 0.18, 2);
-  return Math.log2(exposure);
+  const night = 1 - MathUtils.smoothstep(solarHeight, MOON_FADE_END, 0);
+  return Math.log2(exposure) + night * NIGHT_EXPOSURE_STOPS;
 };

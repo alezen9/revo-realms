@@ -1,4 +1,4 @@
-import { mix, screenUV, vec4 } from "three/tsl";
+import { float, screenUV, vec4 } from "three/tsl";
 import type { SceneColorPass } from "./SceneColorPass";
 import type { WaterPass } from "./WaterPass";
 import type { VolumetricFogPass } from "./VolumetricFogPass";
@@ -11,10 +11,16 @@ export class CompositePass extends TexturePass {
     volumetricFogPass: VolumetricFogPass,
   ) {
     const sceneBehindWater = sceneColorPass.output.sample(screenUV);
-    const water = waterPass.output.sample(screenUV);
+    const water = waterPass.output.sample(screenUV).toVar();
     const waterSurface = vec4(water.rgb, 1);
-    const waterColor = mix(sceneBehindWater, waterSurface, water.a);
-    const compositeColor = volumetricFogPass.apply(waterColor, screenUV);
+    const waterColor = water.a
+      .greaterThan(0)
+      .select(waterSurface, sceneBehindWater);
+    const compositeColor = volumetricFogPass.apply(
+      waterColor,
+      screenUV,
+      water.a,
+    );
     super("Composite", compositeColor);
   }
 }
@@ -28,6 +34,7 @@ export class CompositeWithoutWaterPass extends TexturePass {
     const compositeColor = volumetricFogPass.apply(
       sceneColorPass.shadowedColor,
       screenUV,
+      float(0),
     );
     const { renderTarget } = compositePass;
     super("Composite without water", compositeColor, { renderTarget });

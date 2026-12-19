@@ -313,9 +313,10 @@ class RainMaterial extends NodeMaterial {
       .mul(positionWorld.y.sub(this.waterHeight))
       .lessThan(0);
     If(uniforms.uHasWater.and(isAcrossWater), () => {
-      alpha.mulAssign(
-        float(1).sub(this.waterCoverage.sample(screenUV).level(float(0)).a),
-      );
+      const waterDistance = this.waterCoverage
+        .sample(screenUV)
+        .level(float(0)).a;
+      alpha.mulAssign(float(waterDistance.equal(0)));
     });
 
     const sky = atmosphere.uSkyIrradianceUp.rgb;

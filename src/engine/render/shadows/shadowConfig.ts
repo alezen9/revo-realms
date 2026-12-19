@@ -13,3 +13,4 @@ export const SHADOW_PAGE_OFFSET = 1 << 20;
 export const SHADOW_POOL_CAPACITY = 1024;
 export const SHADOW_DYNAMIC_CAPACITY = 256;
 export const SHADOW_SOFT_RECEIVER_THRESHOLD = 0.02;
+export const DEPTH_SCALE = 2 ** 24 - 1;

@@ -1,7 +1,8 @@
 import type { Node } from "three/webgpu";
 import { float, Fn, mix, uint, uvec2, vec2, vec3 } from "three/tsl";
-import { getSlotIndex, type ShadowLayer } from "../layers/ShadowLayer";
+import { getSlotIndex, type ShadowPageCache } from "../pages/ShadowPageCache";
 import { SHADOW_PAGE_TEXELS } from "../shadowConfig";
+import { getDistanceAt, isPageResident } from "./shadowDepth";
 
 const LAST_TEXEL = SHADOW_PAGE_TEXELS - 1;
 const TENT_WIDTH = 3;
@@ -14,7 +15,7 @@ type SampleInput = [
 ];
 
 export class ShadowTexels {
-  constructor(private readonly layer: ShadowLayer) {}
+  constructor(private readonly layer: ShadowPageCache) {}
 
   sampleBlocker = Fn<SampleInput, Node<"vec2">>(
     ([page, position, receiver, slope]) => {
@@ -150,15 +151,3 @@ const addTentRow = Fn<
   const right = row.z.mul(weights.z.mul(rowWeight));
   return sum.add(left).add(middle).add(right);
 });
-
-const getDistanceAt = Fn<
-  [receiver: Node<"vec4">, slope: Node<"vec2">, pagePosition: Node<"vec2">],
-  Node<"float">
->(([receiver, slope, pagePosition]) => {
-  const pageOffset = pagePosition.sub(receiver.xy);
-  return receiver.z.add(slope.dot(pageOffset));
-});
-
-export const isPageResident = Fn<[page: Node<"uint">], Node<"bool">>(([page]) =>
-  page.notEqual(0),
-);

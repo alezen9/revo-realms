@@ -1,23 +1,38 @@
 import type { Box3 } from "three";
-import { StorageBufferAttribute } from "three/webgpu";
 import {
-  Break,
+  type Node,
+  type StorageBufferNode,
+  StorageBufferAttribute,
+} from "three/webgpu";
+import {
   Fn,
   If,
-  instanceIndex,
   Loop,
   storage,
+  uvec2,
+  Break,
+  instanceIndex,
   uint,
   uniform,
 } from "three/tsl";
+import { SHADOW_LEVEL_COUNT, SHADOW_PAGES_PER_LEVEL } from "../shadowConfig";
 import {
+  createPageBits,
+  hasPageBit,
+  PAGE_WORD_COUNT,
+  resetPageBits,
+  setPageBit,
+} from "./pageRequests";
+import {
+  getPageKey,
+  getRectangleArea,
+  getWindowRectangle,
   EMPTY_PAGE_RANGE,
   getWindowCenter,
   growPageRanges,
   isPageInWindow,
-} from "../pages/ShadowClipmap";
-import { SHADOW_LEVEL_COUNT, SHADOW_PAGES_PER_LEVEL } from "../shadowConfig";
-import type { ShadowLayer } from "./ShadowLayer";
+} from "./ShadowClipmap";
+import type { ShadowPageCache } from "./ShadowPageCache";
 
 const MAX_INVALIDATION_BOXES = 512;
 const RECTANGLE_COUNT = MAX_INVALIDATION_BOXES * SHADOW_LEVEL_COUNT;
@@ -34,7 +49,7 @@ export class StaticPageInvalidation {
   private readonly uCount = uniform(0, "uint");
   readonly node;
 
-  constructor(private readonly layer: ShadowLayer) {
+  constructor(private readonly layer: ShadowPageCache) {
     this.attribute.name = "Shadow static invalidation";
     this.node = this.invalidate()
       .compute(layer.capacity)
@@ -81,4 +96,31 @@ export class StaticPageInvalidation {
       });
     });
   });
+}
+
+export class DynamicPageTouches {
+  private readonly attribute = createPageBits("Shadow dynamic page touches");
+  readonly bits = storage(this.attribute, "uint", PAGE_WORD_COUNT).toAtomic();
+  readonly resetNode = resetPageBits(this.bits)
+    .compute(PAGE_WORD_COUNT)
+    .setName("Shadow dynamic touch reset");
+
+  constructor(private readonly requests: StorageBufferNode<"uint">) {}
+
+  touch = Fn<[bounds: Node<"vec4">], void>(([bounds]) => {
+    Loop({ start: 0, end: SHADOW_LEVEL_COUNT, type: "uint" }, ({ i }) => {
+      const level = i.toVar();
+      const rectangle = getWindowRectangle(bounds, level).toVar();
+      const width = rectangle.z.sub(rectangle.x).add(1).toVar();
+      const pageCount = getRectangleArea(rectangle);
+      Loop({ start: 0, end: pageCount, type: "uint" }, ({ i: page }) => {
+        const offset = uvec2(page.mod(width), page.div(width));
+        const coordinate = rectangle.xy.add(offset);
+        const key = getPageKey(level, coordinate).toVar();
+        If(hasPageBit(this.requests, key), () => {
+          setPageBit(this.bits, key);
+        });
+      });
+    });
+  }, "void");
 }

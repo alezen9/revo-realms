@@ -61,7 +61,7 @@ const JITTER_TEXEL_STRIDE = new Vector2(59, 97);
 const JITTER_SLICE_STRIDE = vec2(17, 31);
 const NOISE_TEXELS = 512;
 const HUMID_HAZE_DENSITY = 0.0035;
-const HAZE_HEIGHT = 60;
+const HAZE_HEIGHT = 22;
 
 const getSliceDistance = Fn<[slice: Node<"float">], Node<"float">>(([slice]) =>
   exp(slice.div(SLICE_COUNT).mul(SLICE_GROWTH)).mul(NEAR_DISTANCE),
@@ -101,7 +101,7 @@ export class VolumetricFogPass {
   private readonly mistDensity = uniform(0);
   private readonly mistSettings = { morningDensity: 0.0115 };
   private readonly mistHeight = uniform(4.5);
-  private readonly sunScattering = uniform(1.5);
+  private readonly sunScattering = uniform(0.35);
   private readonly media = [createVolume(), createVolume()];
   private readonly integrated = createVolume();
   private readonly injections: ComputeNode[];
@@ -128,31 +128,21 @@ export class VolumetricFogPass {
     this.integrated.name = "Volumetric fog";
   }
 
-  apply = Fn<[color: Node<"vec4">, uv: Node<"vec2">], Node<"vec4">>(
-    ([color, uv]) => {
-      const { sampler } = this.shadowPass;
-      const depth = sampler.sampleDepth(uv).toVar();
-      const receiver = sampler.getReceiver(uv, depth).toVar();
-      const isSurface = depth.lessThan(1);
-      const viewDistance = isSurface.select(receiver.w, FAR_DISTANCE);
-      const fog = this.sampleFog(uv, viewDistance).toVar();
-      const surface = color.rgb.mul(fog.a).add(fog.rgb);
-      const ray = receiver.xyz.sub(stage.uCurrentCameraPosition).normalize();
-      const phase = getPhase(ray.dot(atmosphere.uSunDirection));
-      const opacity = float(1).sub(fog.a);
-      const unshadowedSun = atmosphere.sunRadiance.g
-        .mul(phase)
-        .mul(this.sunScattering);
-      const unshadowedFog = unshadowedSun
-        .add(atmosphere.horizonFogColor.g)
-        .mul(opacity);
-      const blockedLight = unshadowedFog.sub(fog.g).max(0);
-      const skyTransmission = float(1).div(blockedLight.add(1));
-      const sky = color.rgb.mul(skyTransmission);
-      const fogged = vec4(isSurface.select(surface, sky), color.a);
-      return mix(color, fogged, this.fogAmount);
-    },
-  );
+  apply = Fn<
+    [color: Node<"vec4">, uv: Node<"vec2">, waterDistance: Node<"float">],
+    Node<"vec4">
+  >(([color, uv, waterDistance]) => {
+    const { sampler } = this.shadowPass;
+    const depth = sampler.sampleDepth(uv).toVar();
+    const receiver = sampler.getReceiver(uv, depth).toVar();
+    const sceneDistance = depth.lessThan(1).select(receiver.w, FAR_DISTANCE);
+    const viewDistance = waterDistance
+      .greaterThan(0)
+      .select(waterDistance, sceneDistance);
+    const fog = this.sampleFog(uv, viewDistance).toVar();
+    const fogged = vec4(color.rgb.mul(fog.a).add(fog.rgb), color.a);
+    return mix(color, fogged, this.fogAmount);
+  });
 
   sampleFog = Fn<[uv: Node<"vec2">, distance: Node<"float">], Node<"vec4">>(
     ([uv, distance]) => {
@@ -174,6 +164,7 @@ export class VolumetricFogPass {
     const { jumpRevision } = timeOfDay;
     const { cloudCover } = weatherState;
     const isSameView =
+      !atmosphere.hasLightingSnapped &&
       camera === this.camera &&
       camera.projectionMatrix.equals(this.projection) &&
       this.cameraPosition.distanceToSquared(

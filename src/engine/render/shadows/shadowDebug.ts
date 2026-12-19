@@ -10,8 +10,9 @@ import {
   shadowClipmap,
 } from "./pages/ShadowClipmap";
 import type { ShadowFilter } from "./sampling/ShadowFilter";
-import { getReceiverSlope, type ShadowSampler } from "./sampling/ShadowSampler";
-import { isPageResident } from "./sampling/ShadowTexels";
+import { getReceiverSlope } from "./sampling/shadowReceiver";
+import type { ShadowSampler } from "./sampling/ShadowSampler";
+import { isPageResident } from "./sampling/shadowDepth";
 import {
   SHADOW_LEVEL_COUNT,
   SHADOW_MIN_TEXEL_METERS,

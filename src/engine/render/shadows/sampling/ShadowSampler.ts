@@ -1,11 +1,8 @@
 import type { Node } from "three/webgpu";
 import {
   Break,
-  dFdx,
-  dFdy,
   float,
   Fn,
-  getViewPosition,
   If,
   Loop,
   mix,
@@ -22,8 +19,7 @@ import {
   MAIN_SCENE_PASS_SAMPLES,
   type MainScenePass,
 } from "../../passes/MainScenePass";
-import { stage } from "../../Stage";
-import type { ShadowLayer } from "../layers/ShadowLayer";
+import type { ShadowPageCache } from "../pages/ShadowPageCache";
 import {
   getBlendedReceiverLevel,
   getLightPosition,
@@ -38,35 +34,25 @@ import {
   SHADOW_PAGE_TEXELS,
   SHADOW_SOFT_RECEIVER_THRESHOLD,
 } from "../shadowConfig";
+import { getReceiver } from "./shadowReceiver";
 import type { ShadowFilter } from "./ShadowFilter";
-import { isPageResident } from "./ShadowTexels";
+import { isPageResident } from "./shadowDepth";
 
-const MAX_RECEIVER_SLOPE = 4;
 const SURFACE_SPLIT_RATIO = 0.01;
-const MIN_DETERMINANT = 1e-12;
 const NOISE_SIZE = 512;
 
 export class ShadowSampler {
   constructor(
     private readonly scene: MainScenePass,
     readonly filter: ShadowFilter,
-    private readonly staticLayer: ShadowLayer,
+    private readonly staticLayer: ShadowPageCache,
   ) {}
 
   sampleDepth = Fn<[uv: Node<"vec2">], Node<"float">>(
     ([uv]) => this.scene.depth.sample(uv).r,
   );
 
-  // xyz -> world position, w -> view distance
-  getReceiver = Fn<[uv: Node<"vec2">, depth: Node<"float">], Node<"vec4">>(
-    ([uv, depth]) => {
-      const projectionInverse = stage.uCurrentCameraProjectionInverse;
-      const view = getViewPosition(uv, depth, projectionInverse).toVar();
-      const viewPosition = vec4(view, 1);
-      const world = stage.uCurrentCameraWorldMatrix.mul(viewPosition).xyz;
-      return vec4(world, view.length());
-    },
-  );
+  readonly getReceiver = getReceiver;
 
   getSoftness = Fn<[uv: Node<"vec2">], Node<"float">>(
     ([uv]) => this.scene.softShadow.sample(uv).level(float(0)).r,
@@ -265,31 +251,6 @@ const getShadowReceiver = Fn<
   const lightDistance = worldPosition.dot(shadowClipmap.uShadowDirection);
   return vec4(pagePosition, lightDistance, bias);
 });
-
-export const getReceiverSlope = Fn<[world: Node<"vec3">], Node<"vec2">>(
-  ([world]) => {
-    const lightPosition = getLightPosition(world);
-    const lightDistance = world.dot(shadowClipmap.uShadowDirection);
-    const lightDx = dFdx(lightPosition).toVar();
-    const lightDy = dFdy(lightPosition).toVar();
-    const distanceDx = dFdx(lightDistance).toVar();
-    const distanceDy = dFdy(lightDistance).toVar();
-    const determinant = lightDx.x.mul(lightDy.y).sub(lightDx.y.mul(lightDy.x));
-    const determinantSize = determinant.abs();
-    const divisor = determinantSize.max(MIN_DETERMINANT);
-    const safeDeterminant = determinant
-      .greaterThanEqual(0)
-      .select(divisor, divisor.negate());
-    const slopeX = distanceDx.mul(lightDy.y).sub(distanceDy.mul(lightDx.y));
-    const slopeY = lightDx.x.mul(distanceDy).sub(lightDy.x.mul(distanceDx));
-    const slope = vec2(slopeX, slopeY).div(safeDeterminant);
-    const slopeLength = slope.length().max(MAX_RECEIVER_SLOPE);
-    const slopeScale = float(MAX_RECEIVER_SLOPE).div(slopeLength);
-    const clampedSlope = slope.mul(slopeScale);
-    const hasSlope = determinantSize.greaterThan(MIN_DETERMINANT);
-    return hasSlope.select(clampedSlope, vec2(0));
-  },
-);
 
 const getDitheredSoftLevel = Fn<
   [receiver: Node<"vec4">, softness: Node<"float">],

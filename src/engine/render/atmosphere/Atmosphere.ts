@@ -98,6 +98,7 @@ export class Atmosphere {
   skyCapture!: SkyCapture;
   private shouldSnapCapture = true;
   private isSnapPending = false;
+  hasLightingSnapped = false;
   private readonly exposureSettings = {
     compensation: 0,
     current: 2,
@@ -168,7 +169,7 @@ export class Atmosphere {
     this.skyCapture.update(delta);
     this.captureOrigin.value.copy(stage.mainCamera.position);
 
-    const { isSnapPending } = this;
+    this.hasLightingSnapped = this.isSnapPending;
     this.isSnapPending = false;
     const lightAdaptation = 1 - Math.exp(-delta / LIGHT_ADAPTATION_SECONDS);
     const exposureAdaptation =
@@ -176,10 +177,10 @@ export class Atmosphere {
     blendLighting(
       this.lightingState,
       this.capturedLighting,
-      isSnapPending ? 1 : lightAdaptation,
+      this.hasLightingSnapped ? 1 : lightAdaptation,
     );
     this.syncLighting();
-    this.syncExposure(isSnapPending ? 1 : exposureAdaptation);
+    this.syncExposure(this.hasLightingSnapped ? 1 : exposureAdaptation);
   }
 
   get exposure() {
@@ -245,7 +246,10 @@ export class Atmosphere {
     const directOnGround =
       sunIntensity * Math.max(sunHeight, 0) * cloudSunlight;
     groundIrradiance.copy(sunColor).multiplyScalar(directOnGround).add(upward);
-    this.baselineExposureStops = getExposureStops(groundIrradiance);
+    this.baselineExposureStops = getExposureStops(
+      groundIrradiance,
+      solarHeight,
+    );
     getGroundBounce(groundIrradiance, this.uGroundBounce.value);
     this.syncAmbientIrradiance();
 

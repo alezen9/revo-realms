@@ -16,7 +16,7 @@ import {
   vec4,
 } from "three/tsl";
 import { assets } from "../../../assets/Assets";
-import { getSlotIndex, type ShadowLayer } from "../layers/ShadowLayer";
+import { getSlotIndex, type ShadowPageCache } from "../pages/ShadowPageCache";
 import {
   getPageCoordinate,
   getPageKey,
@@ -37,7 +37,7 @@ export class ShadowFilter {
   private readonly texels;
 
   constructor(
-    private readonly staticLayer: ShadowLayer,
+    private readonly staticLayer: ShadowPageCache,
     readonly uMaxSoftness: UniformNode<"float", number>,
   ) {
     this.texels = new ShadowTexels(staticLayer);

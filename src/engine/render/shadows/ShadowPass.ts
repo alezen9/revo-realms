@@ -1,21 +1,29 @@
-import type { ComputeNode, Node, TextureNode } from "three/webgpu";
-import { StorageBufferAttribute } from "three/webgpu";
+import {
+  type ComputeNode,
+  type Node,
+  type TextureNode,
+  StorageBufferAttribute,
+} from "three/webgpu";
 import { Fn, If, float, mix, screenUV, uniform, vec4 } from "three/tsl";
-import { atmosphere } from "../atmosphere/Atmosphere";
 import { timeOfDay } from "../../environment/TimeOfDay";
 import { assets } from "../../assets/Assets";
 import type { DebugFolder } from "../../debug/DebugPanel";
 import { TOOLING_FLAGS } from "../../debug/toolingFlags";
+import { atmosphere } from "../atmosphere/Atmosphere";
 import type { MainScenePass } from "../passes/MainScenePass";
 import { renderDevice } from "../RenderDevice";
-import { DynamicPageTouches } from "./layers/DynamicPageTouches";
-import { createDepthPool, ShadowLayer } from "./layers/ShadowLayer";
-import { StaticPageInvalidation } from "./layers/StaticPageInvalidation";
+import {
+  DynamicPageTouches,
+  StaticPageInvalidation,
+} from "./pages/pageInvalidation";
+import { createDepthPool } from "./pages/ShadowPagePool";
+import { ShadowPageCache } from "./pages/ShadowPageCache";
 import { ShadowPageRequests } from "./pages/pageRequests";
 import { shadowClipmap } from "./pages/ShadowClipmap";
 import { ShadowRasterizer } from "./raster/ShadowRasterizer";
 import { ShadowFilter } from "./sampling/ShadowFilter";
-import { getReceiverSlope, ShadowSampler } from "./sampling/ShadowSampler";
+import { getReceiverSlope } from "./sampling/shadowReceiver";
+import { ShadowSampler } from "./sampling/ShadowSampler";
 import {
   SHADOW_DYNAMIC_CAPACITY,
   SHADOW_PAGE_COUNT,
@@ -66,13 +74,13 @@ export class ShadowPass {
     );
     const touches = new DynamicPageTouches(requests.bits);
     const pool = createDepthPool();
-    const staticLayer = new ShadowLayer(
+    const staticLayer = new ShadowPageCache(
       "static",
       pool,
       tableAttribute,
       requests.bits,
     );
-    const dynamicLayer = new ShadowLayer(
+    const dynamicLayer = new ShadowPageCache(
       "dynamic",
       pool,
       tableAttribute,

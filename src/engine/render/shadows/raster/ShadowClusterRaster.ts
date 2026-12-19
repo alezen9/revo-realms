@@ -20,35 +20,31 @@ import {
   workgroupBarrier,
   workgroupId,
 } from "three/tsl";
+import { FLAG_START, PAGE_TEXEL_COUNT } from "../pages/ShadowPagePool";
+import {
+  DEPTH_SCALE,
+  SHADOW_PAGE_OFFSET,
+  SHADOW_PAGE_TEXELS,
+  SHADOW_PAGES_PER_LEVEL,
+} from "../shadowConfig";
 import type { ShadowCasterGroup } from "../casters/ShadowCasterGroup";
 import {
   SHADOW_CLUSTER_TRIANGLES,
   SHADOW_CLUSTER_VERTICES,
 } from "../casters/shadowMeshlets";
-import {
-  DEPTH_SCALE,
-  FLAG_START,
-  PAGE_TEXEL_COUNT,
-  type ShadowLayer,
-} from "../layers/ShadowLayer";
+import type { ShadowPageCache } from "../pages/ShadowPageCache";
 import {
   getLightPosition,
   getPageSize,
   shadowClipmap,
 } from "../pages/ShadowClipmap";
-import {
-  SHADOW_PAGE_OFFSET,
-  SHADOW_PAGE_TEXELS,
-  SHADOW_PAGES_PER_LEVEL,
-} from "../shadowConfig";
+import { FIRST_PAIR, PAIR_COUNT } from "./ClusterCulling";
 
 const TRIANGLES_PER_MASK = 32;
 const TRIANGLE_MASK_COUNT = Math.ceil(
   SHADOW_CLUSTER_TRIANGLES / TRIANGLES_PER_MASK,
 );
 const COOPERATIVE_TEXEL_COUNT = 48;
-const FIRST_PAIR = 4;
-const PAIR_COUNT = 3;
 
 export class ShadowClusterRaster {
   // xy -> page texel, z -> depth
@@ -68,18 +64,18 @@ export class ShadowClusterRaster {
 
   constructor(
     private readonly group: ShadowCasterGroup,
-    private readonly layer: ShadowLayer,
+    private readonly layer: ShadowPageCache,
   ) {
     this.node = this.rasterizeClusters()
       .computeKernel([SHADOW_CLUSTER_TRIANGLES])
       .setName(`Shadow ${layer.kind} raster`);
-    Object.assign(this.node, { dispatchSize: layer.queueAttribute });
+    Object.assign(this.node, { dispatchSize: layer.culling.queueAttribute });
   }
 
   private rasterizeClusters = Fn(() => {
     const { group, layer } = this;
     const lane = localId.x;
-    const pairCount = layer.readQueue.element(PAIR_COUNT);
+    const pairCount = layer.culling.readQueue.element(PAIR_COUNT);
     Loop(
       {
         start: workgroupId.x,
@@ -89,8 +85,8 @@ export class ShadowClusterRaster {
       },
       ({ i: pairIndex }) => {
         const pairStart = pairIndex.mul(2).add(FIRST_PAIR).toVar();
-        const slot = layer.readQueue.element(pairStart).toVar();
-        const cluster = layer.readQueue.element(pairStart.add(1));
+        const slot = layer.culling.readQueue.element(pairStart).toVar();
+        const cluster = layer.culling.readQueue.element(pairStart.add(1));
         const record = layer.readRecords.element(slot).toVar();
         const row = group.getRow(cluster).toVar();
         const instance = row.x;

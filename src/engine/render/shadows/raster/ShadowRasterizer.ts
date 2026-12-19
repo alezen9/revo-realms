@@ -3,8 +3,8 @@ import type { ComputeNode } from "three/webgpu";
 import { packGroupContent } from "../casters/groupContent";
 import { ShadowCasterGroup } from "../casters/ShadowCasterGroup";
 import { shadowCasters, type CasterEntry } from "../casters/ShadowCasters";
-import type { DynamicPageTouches } from "../layers/DynamicPageTouches";
-import type { ShadowLayer } from "../layers/ShadowLayer";
+import type { DynamicPageTouches } from "../pages/pageInvalidation";
+import type { ShadowPageCache } from "../pages/ShadowPageCache";
 import { shadowClipmap } from "../pages/ShadowClipmap";
 
 type GroupEntry = {
@@ -18,8 +18,8 @@ export class ShadowRasterizer {
   private readonly dynamicGroups = new Map<string, GroupEntry>();
 
   constructor(
-    private readonly staticLayer: ShadowLayer,
-    private readonly dynamicLayer: ShadowLayer,
+    private readonly staticLayer: ShadowPageCache,
+    private readonly dynamicLayer: ShadowPageCache,
     private readonly touches: DynamicPageTouches,
   ) {}
 
@@ -77,7 +77,7 @@ export class ShadowRasterizer {
   private syncGroups(
     groups: Map<string, GroupEntry>,
     castersByKey: Map<string, CasterEntry[]>,
-    layer: ShadowLayer,
+    layer: ShadowPageCache,
   ) {
     for (const [key, { group }] of groups) {
       if (castersByKey.has(key)) continue;

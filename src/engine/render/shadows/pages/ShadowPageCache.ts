@@ -1,5 +1,4 @@
 import {
-  IndirectStorageBufferAttribute,
   StorageBufferAttribute,
   type ComputeNode,
   type Node,
@@ -9,7 +8,6 @@ import {
 import {
   atomicAdd,
   atomicLoad,
-  atomicMax,
   atomicStore,
   countOneBits,
   float,
@@ -21,63 +19,40 @@ import {
   storage,
   uint,
   uniform,
-  uvec2,
   uvec4,
   workgroupId,
 } from "three/tsl";
-import type { ShadowLayerKind } from "../casters/ShadowCasters";
-import { PAGE_WORD_COUNT } from "../pages/pageRequests";
+import { ClusterCulling } from "../raster/ClusterCulling";
 import {
-  getPageCoordinate,
-  getPageKey,
-  getPageSize,
-  getRectangleArea,
-  getWindowCenter,
-  getWindowPage,
-  getWindowRectangle,
-} from "../pages/ShadowClipmap";
-import {
+  DEPTH_SCALE,
   SHADOW_DYNAMIC_CAPACITY,
-  SHADOW_LEVEL_COUNT,
   SHADOW_PAGE_TEXELS,
   SHADOW_PAGES_PER_LEVEL,
   SHADOW_POOL_CAPACITY,
 } from "../shadowConfig";
+import type { ShadowLayerKind } from "../casters/ShadowCasters";
+import {
+  createReadView,
+  createDepthPool,
+  FLAG_START,
+  PAGE_TEXEL_COUNT,
+} from "./ShadowPagePool";
+import { PAGE_WORD_COUNT } from "./pageRequests";
+import { getWindowCenter, getWindowPage } from "./ShadowClipmap";
 
-export const PAGE_TEXEL_COUNT = SHADOW_PAGE_TEXELS ** 2;
-const DEPTH_CAPACITY = SHADOW_POOL_CAPACITY + SHADOW_DYNAMIC_CAPACITY;
-export const FLAG_START = DEPTH_CAPACITY * PAGE_TEXEL_COUNT;
-export const DEPTH_SCALE = 16777215;
-export const SHADOW_WORK_CAPACITY = 262144;
-const MAX_RASTER_WORKGROUPS = 128;
 const CLEAR_WORKGROUP_SIZE = 256;
 const CLEAR_WORKGROUPS = 128;
 const ALLOCATED = 0;
 const EMPTY = 1;
 const REUSABLE = 2;
 const NEEDED = 3;
-const WORKGROUP_COUNT = 0;
-const PAIR_COUNT = 3;
-const FIRST_PAIR = 4;
 const LAYER_CAPACITY = {
   static: SHADOW_POOL_CAPACITY,
   dynamic: SHADOW_DYNAMIC_CAPACITY,
 };
 const TABLE_SHIFT = { static: 0, dynamic: 16 };
 
-export const createDepthPool = () => {
-  const count = FLAG_START + DEPTH_CAPACITY;
-  const attribute = new StorageBufferAttribute(new Uint32Array(count), 1);
-  attribute.name = "Shadow depth";
-  return {
-    depth: storage(attribute, "uint", count).toAtomic(),
-    readDepth: createReadView(attribute, "uint"),
-    uMinimumDistance: uniform(-8),
-    uMaximumDistance: uniform(64),
-  };
-};
-
-export class ShadowLayer {
+export class ShadowPageCache {
   readonly capacity;
   readonly uGeneration = uniform(1, "uint");
   readonly slotOffset;
@@ -90,17 +65,12 @@ export class ShadowLayer {
   // xy -> page coordinate, z -> page key, w -> generation
   readonly records;
   readonly readRecords;
-  // x -> frame last needed, y -> frame last drawn
-  private readonly frames;
+  private readonly lastNeededFrame;
   private readonly counters;
   private readonly freeSlots;
   private readonly misses;
-  private readonly jobs;
-  // workgroups, 1, 1, pair count, then (slot, cluster) pairs
-  readonly queueAttribute;
-  private readonly queue;
-  readonly readQueue;
-  readonly resetQueueNode;
+  readonly jobs;
+  readonly culling: ClusterCulling;
   private readonly coreNodes;
 
   constructor(
@@ -118,18 +88,12 @@ export class ShadowLayer {
     this.readTable = createReadView(tableAttribute, "uint");
     this.records = storage(records, "uvec4", capacity);
     this.readRecords = createReadView(records, "uvec4");
-    this.frames = this.createStorage(capacity, "uvec2", "frames");
-    this.counters = this.createStorage(4, "uint", "counters").toAtomic();
-    this.freeSlots = this.createStorage(capacity, "uint", "free slots");
-    this.misses = this.createStorage(PAGE_WORD_COUNT, "uint", "misses");
-    this.jobs = this.createStorage(capacity, "uint", "jobs");
-    this.queueAttribute = createQueueBuffer(kind);
-    const queueCount = this.queueAttribute.count;
-    this.queue = storage(this.queueAttribute, "uint", queueCount).toAtomic();
-    this.readQueue = createReadView(this.queueAttribute, "uint");
-    this.resetQueueNode = this.resetQueue()
-      .compute(1, [1])
-      .setName(`Shadow ${kind} queue reset`);
+    this.lastNeededFrame = this.createStorage(capacity, "last needed frame");
+    this.counters = this.createStorage(4, "counters").toAtomic();
+    this.freeSlots = this.createStorage(capacity, "free slots");
+    this.misses = this.createStorage(PAGE_WORD_COUNT, "misses");
+    this.jobs = this.createStorage(capacity, "jobs");
+    this.culling = new ClusterCulling(this);
     this.coreNodes = this.createCoreNodes();
   }
 
@@ -181,27 +145,6 @@ export class ShadowLayer {
     return isResident.select(slotPlusOne, uint(0));
   });
 
-  cull = Fn<[bounds: Node<"vec4">, cluster: Node<"uint">], void>(
-    ([bounds, cluster]) => {
-      const jobCount = this.jobCount.toVar();
-      If(jobCount.greaterThan(0), () => {
-        const pageCount = countBoundsPages(bounds);
-        If(pageCount.lessThan(jobCount), () => {
-          this.enqueueDrawnPages(bounds, cluster);
-        }).Else(() => {
-          Loop({ start: 0, end: jobCount, type: "uint" }, ({ i }) => {
-            const slot = this.jobs.element(i).toVar();
-            const record = this.readRecords.element(slot);
-            If(isRecordInBounds(bounds, record), () => {
-              this.enqueue(slot, cluster);
-            });
-          });
-        });
-      });
-    },
-    "void",
-  );
-
   loadDepth = Fn<[slot: Node<"uint">, texel: Node<"uvec2">], Node<"float">>(
     ([slot, texel]) => {
       const texelIndex = texel.y.mul(SHADOW_PAGE_TEXELS).add(texel.x);
@@ -249,14 +192,8 @@ export class ShadowLayer {
     return attribute;
   }
 
-  private createStorage<T extends "uint" | "uvec2">(
-    count: number,
-    type: T,
-    name: string,
-  ) {
-    const itemSize = type === "uint" ? 1 : 2;
-    const attribute = this.createBuffer(count, itemSize, name);
-    return storage(attribute, type, count);
+  private createStorage(count: number, name: string) {
+    return storage(this.createBuffer(count, 1, name), "uint", count);
   }
 
   private createCoreNodes() {
@@ -278,48 +215,6 @@ export class ShadowLayer {
         .setName(`Shadow ${kind} clear`),
     ];
   }
-
-  private enqueue = Fn<[slot: Node<"uint">, cluster: Node<"uint">], void>(
-    ([slot, cluster]) => {
-      const index = atomicAdd(this.queue.element(PAIR_COUNT), 1).toVar();
-      If(index.lessThan(MAX_RASTER_WORKGROUPS), () => {
-        atomicMax(this.queue.element(WORKGROUP_COUNT), index.add(1));
-      });
-      const offset = index.mul(2).add(FIRST_PAIR);
-      atomicStore(this.queue.element(offset), slot);
-      atomicStore(this.queue.element(offset.add(1)), cluster);
-    },
-    "void",
-  );
-
-  private enqueueDrawnPages = Fn<
-    [bounds: Node<"vec4">, cluster: Node<"uint">],
-    void
-  >(([bounds, cluster]) => {
-    Loop({ start: 0, end: SHADOW_LEVEL_COUNT, type: "uint" }, ({ i }) => {
-      const level = i.toVar();
-      const rectangle = getWindowRectangle(bounds, level).toVar();
-      const width = rectangle.z.sub(rectangle.x).add(1).toVar();
-      const pageCount = getRectangleArea(rectangle);
-      Loop({ start: 0, end: pageCount, type: "uint" }, ({ i: page }) => {
-        const offset = uvec2(page.mod(width), page.div(width));
-        const coordinate = rectangle.xy.add(offset).toVar();
-        const key = getPageKey(level, coordinate).toVar();
-        const entry = this.readTable.element(key);
-        const slotPlusOne = this.findSlot(entry, key, coordinate).toVar();
-        const slot = getSlotIndex(slotPlusOne);
-        const isDrawn = this.frames.element(slot).y.equal(this.uFrame);
-        If(slotPlusOne.greaterThan(0).and(isDrawn), () => {
-          this.enqueue(slot, cluster);
-        });
-      });
-    });
-  }, "void");
-
-  private resetQueue = Fn(() => {
-    atomicStore(this.queue.element(WORKGROUP_COUNT), 0);
-    atomicStore(this.queue.element(PAIR_COUNT), 0);
-  });
 
   private resetCounters = Fn(() => {
     atomicStore(this.counters.element(ALLOCATED), 0);
@@ -344,7 +239,9 @@ export class ShadowLayer {
           const entry = this.readTable.element(key);
           const slotPlusOne = this.findSlot(entry, key, coordinate).toVar();
           If(slotPlusOne.greaterThan(0), () => {
-            this.frames.element(slotPlusOne.sub(1)).x.assign(this.uFrame);
+            this.lastNeededFrame
+              .element(slotPlusOne.sub(1))
+              .assign(this.uFrame);
           }).Else(() => {
             result.assign(result.bitOr(bit));
           });
@@ -355,7 +252,9 @@ export class ShadowLayer {
   });
 
   private collectFreeSlots = Fn(() => {
-    const isNeeded = this.frames.element(instanceIndex).x.equal(this.uFrame);
+    const isNeeded = this.lastNeededFrame
+      .element(instanceIndex)
+      .equal(this.uFrame);
     If(isNeeded.not(), () => {
       const record = this.readRecords.element(instanceIndex);
       const generation = record.w;
@@ -401,8 +300,7 @@ export class ShadowLayer {
             const coordinate = getWindowPage(key, center);
             const record = uvec4(coordinate, key, this.uGeneration);
             this.records.element(slot).assign(record);
-            const frames = uvec2(this.uFrame, this.uFrame);
-            this.frames.element(slot).assign(frames);
+            this.lastNeededFrame.element(slot).assign(this.uFrame);
             this.writeTableSlot(key, slot);
             this.jobs.element(index).assign(slot);
           });
@@ -466,47 +364,6 @@ export class ShadowLayer {
     );
   });
 }
-
-const createReadView = <T extends "uint" | "uvec4">(
-  attribute: StorageBufferAttribute,
-  type: T,
-) => storage(attribute, type, attribute.count).toReadOnly();
-
-const createQueueBuffer = (kind: ShadowLayerKind) => {
-  const array = new Uint32Array(FIRST_PAIR + SHADOW_WORK_CAPACITY * 2);
-  array[1] = 1;
-  array[2] = 1;
-  const attribute = new IndirectStorageBufferAttribute(array, 1);
-  attribute.name = `Shadow ${kind} raster queue`;
-  return attribute;
-};
-
-const countBoundsPages = Fn<[bounds: Node<"vec4">], Node<"uint">>(
-  ([bounds]) => {
-    const count = uint(0).toVar();
-    Loop({ start: 0, end: SHADOW_LEVEL_COUNT, type: "uint" }, ({ i }) => {
-      const rectangle = getWindowRectangle(bounds, i);
-      count.addAssign(getRectangleArea(rectangle));
-    });
-    return count;
-  },
-);
-
-const isRecordInBounds = Fn<
-  [bounds: Node<"vec4">, record: Node<"uvec4">],
-  Node<"bool">
->(([bounds, record]) => {
-  const pageSize = getPageSize(record.z.div(SHADOW_PAGES_PER_LEVEL)).toVar();
-  const first = getPageCoordinate(bounds.xy.div(pageSize));
-  const last = getPageCoordinate(bounds.zw.div(pageSize));
-  const isPastFirst = record.x
-    .greaterThanEqual(first.x)
-    .and(record.y.greaterThanEqual(first.y));
-  const isBeforeLast = record.x
-    .lessThanEqual(last.x)
-    .and(record.y.lessThanEqual(last.y));
-  return isPastFirst.and(isBeforeLast);
-});
 
 export const getSlotIndex = Fn<[slotPlusOne: Node<"uint">], Node<"uint">>(
   ([slotPlusOne]) => {

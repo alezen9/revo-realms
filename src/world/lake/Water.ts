@@ -299,6 +299,8 @@ class WaterMaterial extends MeshBasicNodeMaterial {
     this.transparent = true;
     this.blending = NoBlending;
     this.colorNode = this.shade();
+    // alpha -> distance to the water surface in meters, zero outside the lake
+    this.opacityNode = positionView.length();
   }
 
   private shade = Fn(() => {
