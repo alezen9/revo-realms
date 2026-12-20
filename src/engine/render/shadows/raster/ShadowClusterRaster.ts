@@ -49,7 +49,7 @@ const TRIANGLES_PER_MASK = 32;
 const TRIANGLE_MASK_COUNT = Math.ceil(
   SHADOW_CLUSTER_TRIANGLES / TRIANGLES_PER_MASK,
 );
-const COOPERATIVE_TEXEL_COUNT = 48;
+const COOPERATIVE_TEXEL_COUNT = 16;
 
 export class ShadowClusterRaster {
   // xy -> page texel, z -> depth

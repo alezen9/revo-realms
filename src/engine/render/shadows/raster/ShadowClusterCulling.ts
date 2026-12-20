@@ -19,7 +19,7 @@ import {
 import { SHADOW_PAGE_APRON, SHADOW_PAGE_TEXELS } from "../shadowConfig";
 
 export const SHADOW_WORK_CAPACITY = 262144;
-const MAX_RASTER_WORKGROUPS = 128;
+const MAX_RASTER_WORKGROUPS = 512;
 export const CULL_WORKGROUP_SIZE = 64;
 const WORKGROUP_COUNT = 0;
 export const PAIR_COUNT = 3;
