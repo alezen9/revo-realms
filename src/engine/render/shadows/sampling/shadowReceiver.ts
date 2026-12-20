@@ -6,7 +6,8 @@ import { getLightPosition, shadowClipmap } from "../pages/ShadowClipmap";
 const MAX_RECEIVER_SLOPE = 4;
 const MIN_DETERMINANT = 1e-12;
 
-// xyz -> world position, w -> view distance
+// xyz -> world position
+// w -> view distance
 export const getReceiver = Fn<
   [uv: Node<"vec2">, depth: Node<"float">],
   Node<"vec4">

@@ -28,10 +28,7 @@ import { placeAtAnchor } from "../landmarks/placeAtAnchor";
 import { playerConfig } from "../player/playerConfig";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
-import {
-  shadowCasters,
-  type ShadowCaster,
-} from "../../engine/render/shadows/casters/ShadowCasters";
+import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
 import { srgbColorTarget } from "../../engine/debug/tweakpaneColor";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
@@ -86,11 +83,9 @@ const hiddenScale = new Vector3();
 const ballMatrix = new Matrix4();
 
 export class DragonBalls {
-  private shadowSettings = { depthBias: 0 };
   private starSettings = { scale: 1.5 };
   private balls: Object3D[] = [];
   private ballsMesh: InstancedMesh;
-  private ballsShadow: ShadowCaster;
   private collectedBallIds = new Set<string>();
   private freeSocketNames: string[] = [];
   private stars: InstancedMesh;
@@ -115,7 +110,7 @@ export class DragonBalls {
     this.ballsMesh.name = "dragon-balls";
     this.layBalls();
     stage.mainScene.add(this.ballsMesh);
-    this.ballsShadow = shadowCasters.add(this.ballsMesh, this.shadowSettings);
+    shadowCasters.add(this.ballsMesh);
     for (let socket = 1; socket <= HEXAGON_SOCKET_COUNT; socket++)
       this.freeSocketNames.push(`${SOCKET_NAME_PREFIX}${socket}`);
 
@@ -337,14 +332,6 @@ export class DragonBalls {
       min: 0,
       max: 1,
     });
-    shadow
-      .addBinding(this.shadowSettings, "depthBias", {
-        label: "Shadow bias (m)",
-        min: 0,
-        max: 0.5,
-        step: 0.001,
-      })
-      .on("change", ({ value }) => this.ballsShadow.setDepthBias(value));
   }
 }
 

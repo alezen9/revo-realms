@@ -1,3 +1,4 @@
+import { MathUtils } from "three";
 import {
   type ComputeNode,
   type Node,
@@ -38,6 +39,7 @@ import {
 } from "./shadowDebug";
 
 const READBACK_INTERVAL_MS = 1000;
+const LIGHT_SIZE_DEGREES = 1;
 
 export class ShadowPass {
   readonly sampler;
@@ -49,6 +51,10 @@ export class ShadowPass {
     dynamicCapacity: SHADOW_DYNAMIC_CAPACITY,
   };
   private readonly uShadowIntensity = uniform(0.8);
+  private readonly uLightRadius = uniform(
+    MathUtils.degToRad(LIGHT_SIZE_DEGREES) / 2,
+  );
+  private readonly settings = { lightSize: LIGHT_SIZE_DEGREES };
   private readonly tableAttribute = createPageTable();
   private readonly requests;
   private readonly touches;
@@ -90,7 +96,10 @@ export class ShadowPass {
     this.invalidation = new StaticPageInvalidation(staticLayer);
     this.rasterizer = new ShadowRasterizer(staticLayer, dynamicLayer, touches);
     this.sampler = new ShadowSampler(mainScenePass, filter, staticLayer);
-    this.penumbra = new ShadowPenumbraBlur(this.sharpShadow());
+    this.penumbra = new ShadowPenumbraBlur(
+      this.sharpShadow(),
+      this.sampler.getSoftness(screenUV),
+    );
   }
 
   warmup() {
@@ -156,7 +165,16 @@ export class ShadowPass {
 
   addBindings(folder: DebugFolder) {
     addShadowBindings(folder, this.uShadowIntensity);
-    this.penumbra.debug(folder);
+    folder
+      .addBinding(this.settings, "lightSize", {
+        label: "Light size (degrees)",
+        min: 0,
+        max: 5,
+        step: 0.01,
+      })
+      .on("change", ({ value }) => {
+        this.uLightRadius.value = MathUtils.degToRad(value) / 2;
+      });
   }
 
   createDebugLegends() {
@@ -191,7 +209,10 @@ export class ShadowPass {
     }
   }
 
-  // x -> sharp visibility, y -> blocker gap in meters, z -> view distance, w -> 1 when shadowed
+  // x -> sharp visibility
+  // y -> penumbra radius in meters
+  // z -> view distance
+  // w -> 1 when shadowed
   private sharpShadow = Fn(() => {
     const { sampler } = this;
     const depth = sampler.sampleDepth(screenUV).toVar();
@@ -203,8 +224,9 @@ export class ShadowPass {
         sampler.resolveVisibility(screenUV, depth, receiver, slope),
       );
     });
+    const radius = shadow.y.mul(this.uLightRadius);
     const isShadowed = float(shadow.x.lessThan(0.5));
-    return vec4(shadow.x, shadow.y, receiver.w, isShadowed);
+    return vec4(shadow.x, radius, receiver.w, isShadowed);
   });
 
   private resolveShadows = Fn<

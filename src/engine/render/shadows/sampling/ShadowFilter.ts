@@ -30,7 +30,9 @@ export class ShadowFilter {
     return staticSlot.equal(0).select(uint(0), slot);
   });
 
-  // x -> visibility, y -> 1 when the page has casters, z -> blocker gap in meters
+  // x -> visibility
+  // y -> 1 when the page has casters
+  // z -> blocker gap in meters
   filterSharpShadow = Fn<
     [receiver: Node<"vec4">, slope: Node<"vec2">, level: Node<"uint">],
     Node<"vec4">
@@ -70,20 +72,15 @@ export class ShadowFilter {
       );
       visibility.assign(getTapAverage(sum));
     });
-    const gap = float(0).toVar();
-    If(hasCasters, () => {
-      const centerPages = uvec4(center);
-      const { sampleBlocker } = this.texels;
-      const blocker = sampleBlocker(
-        centerPages,
-        coordinate,
-        receiver.xy,
-        receiver,
-        slope,
-      );
-      gap.assign(blocker.x);
-    });
-    return vec4(visibility, float(hasCasters), gap, 0);
+    const centerPages = uvec4(center);
+    const blocker = this.texels.sampleBlocker(
+      centerPages,
+      coordinate,
+      receiver.xy,
+      receiver,
+      slope,
+    );
+    return vec4(visibility, float(hasCasters), blocker.x, 0);
   });
 
   private hasPageCasters = Fn<[page: Node<"uint">], Node<"bool">>(([page]) => {

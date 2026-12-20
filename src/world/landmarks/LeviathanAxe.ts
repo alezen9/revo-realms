@@ -3,10 +3,7 @@ import { Quaternion, Vector3 } from "three";
 import { color, normalMap, texture, uniform, uv } from "three/tsl";
 import { placeAtAnchor } from "./placeAtAnchor";
 import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandardMaterial";
-import {
-  shadowCasters,
-  type ShadowCaster,
-} from "../../engine/render/shadows/casters/ShadowCasters";
+import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
 import { physics } from "../../engine/physics/Physics";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
@@ -21,8 +18,6 @@ const uniforms = {
   uEmissionScale: uniform(20),
 };
 
-const shadowSettings = { depthBias: 0 };
-
 export class LeviathanAxe {
   constructor() {
     const { leviathanAxeModel } = assets.resources;
@@ -30,7 +25,7 @@ export class LeviathanAxe {
     placeAtAnchor("leviathan-axe", [axe]);
     axe.material = new LeviathanAxeMaterial();
     stage.mainScene.add(axe);
-    const shadow = shadowCasters.add(axe, shadowSettings);
+    shadowCasters.add(axe);
 
     // physics
     const scale = axe.scale.x;
@@ -64,22 +59,14 @@ export class LeviathanAxe {
       .setRestitution(0.4);
     physics.addCollider(handleColliderDesc);
 
-    this.debug(shadow);
+    this.debug();
   }
 
-  private debug(shadow: ShadowCaster) {
+  private debug() {
     const folder = debugPanel.landmarks.addFolder({
       title: "Leviathan Axe",
       expanded: false,
     });
-    folder
-      .addBinding(shadowSettings, "depthBias", {
-        label: "Shadow bias (m)",
-        min: 0,
-        max: 0.5,
-        step: 0.001,
-      })
-      .on("change", ({ value }) => shadow.setDepthBias(value));
     folder.addBinding(uniforms.uDiffuseScale, "value", {
       label: "Diffuse scale",
       min: 0,

@@ -1,5 +1,6 @@
 import { Matrix4 } from "three";
 import {
+  InstancedMesh,
   StorageBufferAttribute,
   type ComputeNode,
   type Node,
@@ -11,8 +12,11 @@ import {
   Fn,
   instanceIndex,
   Loop,
+  positionGeometry,
+  positionLocal,
   storage,
   uint,
+  uniform,
   uvec2,
   uvec3,
   vec2,
@@ -28,15 +32,14 @@ import type { DynamicPageTouches } from "../pages/pageInvalidation";
 import type { ShadowPageCache } from "../pages/ShadowPageCache";
 import { getLightPosition } from "../pages/ShadowClipmap";
 import { ShadowClusterRaster } from "../raster/ShadowClusterRaster";
-import { ShadowTransforms } from "./ShadowTransforms";
-import type { ShadowGroupContent } from "./groupContent";
 import { readInstanceMatrix, type CasterEntry } from "./ShadowCasters";
 import {
   nextBufferCapacity,
   SHADOW_MASK_SIZE,
   SHADOW_MASK_WORDS,
   SHADOW_UV_STEPS,
-} from "./shadowMeshlets";
+  type ShadowGroupContent,
+} from "./shadowClusters";
 
 export class ShadowCasterGroup {
   readonly hasMasks;
@@ -44,7 +47,8 @@ export class ShadowCasterGroup {
   private readonly masks;
   private readonly maskWords;
   private readonly rowCapacity;
-  private readonly transforms;
+  private readonly positionNode;
+  private readonly instancedObjectMatrix;
   // xyz -> rest position, w -> packed uv
   private readonly vertices;
   // mask bits first, then per cluster: vertex indices, then triangles packed a | b << 8 | c << 16
@@ -53,7 +57,7 @@ export class ShadowCasterGroup {
   private readonly clusterBounds;
   // x -> instance, y -> data offset, z -> cluster, w -> triangles | vertices << 8 | mask << 16
   private readonly rows;
-  // four columns per instance, first w -> source instance id, last w -> depth bias
+  // four columns per instance, first w -> source instance id
   private readonly matrices;
   // xy -> light space min, zw -> light space max
   private readonly projectedBounds;
@@ -84,7 +88,13 @@ export class ShadowCasterGroup {
     content: ShadowGroupContent,
     private readonly touches?: DynamicPageTouches,
   ) {
-    const { masks, vertices, data, bounds, rows, instances } = content;
+    const { casters, masks, vertices, data, bounds, rows, instances } = content;
+    const { mesh, positionNode } = casters[0];
+    const hasInstancedPosition = positionNode && mesh instanceof InstancedMesh;
+    this.positionNode = positionNode;
+    this.instancedObjectMatrix = hasInstancedPosition
+      ? uniform(mesh.matrixWorld)
+      : undefined;
     this.masks = masks;
     this.hasMasks = masks.length > 0;
     this.maskWords = masks.length * SHADOW_MASK_WORDS;
@@ -116,10 +126,6 @@ export class ShadowCasterGroup {
     this.readClusterBounds = createReadView(this.clusterBounds, "vec4");
     this.readRows = createReadView(this.rows, "uvec4");
     this.readMatrices = createReadView(this.matrices, "vec4");
-    this.transforms = new ShadowTransforms(
-      this.readMatrices,
-      content.casters[0],
-    );
     this.readProjectedBounds = createReadView(this.projectedBounds, "vec4");
     const projectedCount = this.projectedBounds.count;
     this.writeProjectedBounds = storage(
@@ -169,12 +175,11 @@ export class ShadowCasterGroup {
       objectMatrix.copy(caster.worldMatrix);
       const hasInstanceMatrix = Boolean(caster.instanceMatrix);
       if (hasInstanceMatrix) readInstanceMatrix(caster, id, instanceMatrix);
-      if (hasInstanceMatrix && this.transforms.instancedObjectMatrix)
+      if (hasInstanceMatrix && this.instancedObjectMatrix)
         objectMatrix.copy(instanceMatrix);
       else if (hasInstanceMatrix) objectMatrix.multiply(instanceMatrix);
       matrices.array.set(objectMatrix.elements, index * 16);
       matrices.array[index * 16 + 3] = id;
-      matrices.array[index * 16 + 15] = caster.depthBias;
       hasChanged = true;
     }
     if (!hasChanged) return;
@@ -187,8 +192,7 @@ export class ShadowCasterGroup {
 
   collectBounds(nodes: ComputeNode[]) {
     if (!this.rowCount) return;
-    if (this.hasDirtyBounds || this.transforms.positionNode)
-      nodes.push(this.boundsNode);
+    if (this.hasDirtyBounds || this.positionNode) nodes.push(this.boundsNode);
     this.hasDirtyBounds = false;
     if (this.touchNode) nodes.push(this.touchNode);
   }
@@ -239,13 +243,10 @@ export class ShadowCasterGroup {
 
   getVertex = Fn<
     [instance: Node<"uint">, vertexIndex: Node<"uint">],
-    Node<"vec4">
+    Node<"vec3">
   >(([instance, vertexIndex]) => {
     const local = this.readVertices.element(vertexIndex).xyz;
-    const biasColumn = instance.mul(4).add(3);
-    const depthBias = this.readMatrices.element(biasColumn).w;
-    const world = this.transforms.getWorldPosition(instance, local);
-    return vec4(world, depthBias);
+    return this.getWorldPosition(instance, local);
   });
 
   getUv = Fn<[vertexIndex: Node<"uint">], Node<"vec2">>(([vertexIndex]) => {
@@ -351,15 +352,53 @@ export class ShadowCasterGroup {
     },
   );
 
+  private transform = Fn<
+    [instance: Node<"uint">, local: Node<"vec3">],
+    Node<"vec3">
+  >(([instance, local]) => {
+    const start = instance.mul(4).toVar();
+    const columnX = this.readMatrices.element(start).xyz;
+    const columnY = this.readMatrices.element(start.add(1)).xyz;
+    const columnZ = this.readMatrices.element(start.add(2)).xyz;
+    const translation = this.readMatrices.element(start.add(3)).xyz;
+    const scaledX = columnX.mul(local.x);
+    const scaledY = columnY.mul(local.y);
+    const scaledZ = columnZ.mul(local.z);
+    return scaledX.add(scaledY).add(scaledZ).add(translation);
+  });
+
+  private getWorldPosition = Fn<
+    [instance: Node<"uint">, local: Node<"vec3">],
+    Node<"vec3">
+  >(([instance, local]) => {
+    const { instancedObjectMatrix, positionNode } = this;
+    if (!positionNode) return this.transform(instance, local);
+    const input = instancedObjectMatrix
+      ? this.transform(instance, local)
+      : local;
+    const sourceColumn = this.readMatrices.element(instance.mul(4));
+    const sourceInstance = uint(sourceColumn.w);
+    const deformed = positionNode.context({
+      overrideNodes: new Map<Node, () => Node>([
+        [instanceIndex, () => sourceInstance],
+        [positionLocal, () => input],
+        [positionGeometry, () => local],
+      ]),
+    });
+    if (instancedObjectMatrix)
+      return instancedObjectMatrix.mul(vec4(deformed, 1)).xyz;
+    return this.transform(instance, deformed);
+  });
+
   private projectBounds = Fn(() => {
     const row = this.readRows.element(instanceIndex).toVar();
     const bounds = vec4(1e8, 1e8, -1e8, -1e8).toVar();
-    if (this.transforms.positionNode) {
+    if (this.positionNode) {
       const vertexCount = row.w.shiftRight(8).bitAnd(255);
       Loop({ start: 0, end: vertexCount, type: "uint" }, ({ i }) => {
         const vertexIndex = this.readData.element(row.y.add(i));
         const local = this.readVertices.element(vertexIndex).xyz;
-        const world = this.transforms.getWorldPosition(row.x, local);
+        const world = this.getWorldPosition(row.x, local);
         const light = getLightPosition(world);
         bounds.assign(vec4(bounds.xy.min(light), bounds.zw.max(light)));
       });
@@ -375,7 +414,7 @@ export class ShadowCasterGroup {
           i.shiftRight(2).bitAnd(1),
         );
         const local = size.mul(side).add(minimum);
-        const world = this.transforms.transform(row.x, local);
+        const world = this.transform(row.x, local);
         const light = getLightPosition(world);
         bounds.assign(vec4(bounds.xy.min(light), bounds.zw.max(light)));
       });

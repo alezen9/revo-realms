@@ -14,8 +14,6 @@ const POSITIONS = {
 } as const;
 
 export const playerConfig = {
-  SHADOW_DEPTH_BIAS_METERS: 0,
-
   JUMP_BUFFER_DURATION_IN_SECONDS: 0.2,
   MAX_JUMPS: 2,
   JUMP_VELOCITY_IN_METERS_PER_SECOND: 10,

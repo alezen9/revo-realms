@@ -3,10 +3,7 @@ import { Matrix4, Mesh, Quaternion, Vector3 } from "three";
 import { texture, uniform, uv } from "three/tsl";
 import type { FrogSpots } from "./FrogSpots";
 import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
-import {
-  shadowCasters,
-  type ShadowCaster,
-} from "../../engine/render/shadows/casters/ShadowCasters";
+import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
 import { physics } from "../../engine/physics/Physics";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
@@ -17,8 +14,6 @@ const uniforms = {
   uUvScale: uniform(0.25),
 };
 
-const shadowSettings = { depthBias: 0 };
-
 export class LakeRocks {
   constructor(frogSpots: FrogSpots) {
     const { lakeRocksModel, terrainModel } = assets.resources;
@@ -27,7 +22,7 @@ export class LakeRocks {
     const rocks = new Mesh(geometry, new LakeRocksMaterial());
     rocks.name = "lake-rocks";
     stage.mainScene.add(rocks);
-    const shadow = shadowCasters.add(rocks, shadowSettings);
+    shadowCasters.add(rocks);
 
     // frog spots
     const markers = assets.getObject("frog-rock-spots", terrainModel);
@@ -38,10 +33,10 @@ export class LakeRocks {
       frogSpots.register(frogSpot);
     }
 
-    this.debug(shadow);
+    this.debug();
   }
 
-  private debug(shadow: ShadowCaster) {
+  private debug() {
     const folder = debugPanel.world.addFolder({
       title: "Lake rocks",
       expanded: false,
@@ -57,14 +52,6 @@ export class LakeRocks {
       max: 8,
       step: 0.05,
     });
-    folder
-      .addBinding(shadowSettings, "depthBias", {
-        label: "Shadow bias (m)",
-        min: 0,
-        max: 0.5,
-        step: 0.001,
-      })
-      .on("change", ({ value }) => shadow.setDepthBias(value));
   }
 }
 

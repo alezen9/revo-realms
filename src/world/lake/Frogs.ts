@@ -254,7 +254,7 @@ class Frog {
     shadow.scale.set(0.22, 0.1, 0.26);
     shadow.visible = false;
     root.add(shadow);
-    shadowCasters.add(shadow, { isDynamic: true });
+    shadowCasters.add(shadow, { type: "dynamic" });
 
     this.body = this.createBody();
     this.pose = physics.bindPose(this.body);

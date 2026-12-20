@@ -70,7 +70,8 @@ export class ShadowSampler {
     return isSoftReceiver.select(softLevel, receiverLevel);
   });
 
-  // x -> visibility, y -> blocker gap in meters
+  // x -> visibility
+  // y -> blocker gap in meters
   resolveVisibility = Fn<
     [
       uv: Node<"vec2">,
@@ -120,7 +121,8 @@ export class ShadowSampler {
     return visibility;
   });
 
-  // x -> visibility, y -> blocker gap in meters
+  // x -> visibility
+  // y -> blocker gap in meters
   private resolveHardSurfaces = Fn<
     [receiver: Node<"vec4">, depth: Node<"float">, slope: Node<"vec2">],
     Node<"vec2">
@@ -139,7 +141,8 @@ export class ShadowSampler {
     return vec2(visibility, shadow.y);
   });
 
-  // x -> visibility, y -> blocker gap in meters
+  // x -> visibility
+  // y -> blocker gap in meters
   private resolveSoftSurfaces = Fn<
     [uv: Node<"vec2">, softness: Node<"float">],
     Node<"vec2">
@@ -189,7 +192,8 @@ export class ShadowSampler {
     return vec2(visibility, nearShadow.z);
   });
 
-  // x -> visibility, y -> blocker gap in meters
+  // x -> visibility
+  // y -> blocker gap in meters
   private computeHardVisibility = Fn<
     [
       worldPosition: Node<"vec3">,
@@ -216,7 +220,9 @@ export class ShadowSampler {
     return shadow;
   });
 
-  // x -> visibility, y -> 1 when the page has casters, z -> blocker gap in meters
+  // x -> visibility
+  // y -> 1 when the page has casters
+  // z -> blocker gap in meters
   private computeSoftVisibility = Fn<
     [
       receiver: Node<"vec4">,
@@ -247,7 +253,9 @@ export class ShadowSampler {
   });
 }
 
-// xy -> page position, z -> light distance, w -> depth bias
+// xy -> page position
+// z -> light distance
+// w -> depth bias
 const getShadowReceiver = Fn<
   [worldPosition: Node<"vec3">, pageSize: Node<"float">, bias: Node<"float">],
   Node<"vec4">

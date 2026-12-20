@@ -1,5 +1,8 @@
 import { ColliderDesc, type Collider } from "@dimforge/rapier3d";
 import {
+  type BufferGeometry,
+  DoubleSide,
+  Group,
   InstancedMesh,
   MathUtils,
   Matrix4,
@@ -22,15 +25,12 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
-import { NodeMaterial } from "three/webgpu";
+import { MeshBasicNodeMaterial, NodeMaterial } from "three/webgpu";
 import { SpruceTreesCompute } from "./SpruceTreesCompute";
 import { computeGust } from "../../Wind";
 import { guidingWind } from "../../guidingWind/GuidingWind";
 import { computePass } from "../../../engine/render/compute/ComputePass";
-import {
-  type ShadowCaster,
-  shadowCasters,
-} from "../../../engine/render/shadows/casters/ShadowCasters";
+import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
 import { RevoLambertMaterial } from "../../../engine/render/materials/RevoLambertMaterial";
 import { physics } from "../../../engine/physics/Physics";
 import { assets } from "../../../engine/assets/Assets";
@@ -40,9 +40,6 @@ import { debugPanel } from "../../../engine/debug/DebugPanel";
 const WIND_RESPONSE = 8;
 const COLLIDER_TILE_METERS = 128;
 const COLLIDER_RETAIN_METERS = 32;
-
-const barkShadow = { depthBias: 0 };
-const canopyShadow = { depthBias: 0 };
 
 const canopySway = {
   speed: 1.35,
@@ -94,23 +91,70 @@ export class SpruceTrees {
       new NodeMaterial(),
       0,
     );
-    const barkCaster = shadowCasters.add(barkShadowMesh, {
+    shadowCasters.add(barkShadowMesh, {
       instanceMatrix: placements,
       positionNode,
-      ...barkShadow,
     });
-    const canopyCaster = shadowCasters.add(
-      this.createCanopyShadowMesh(canopyProxy),
-      {
-        instanceMatrix: placements,
-        positionNode,
-        ...canopyShadow,
-      },
-    );
+    const canopyShadowMesh = this.createCanopyShadowMesh(canopyProxy);
+    shadowCasters.add(canopyShadowMesh, {
+      instanceMatrix: placements,
+      positionNode,
+    });
 
     this.colliders = new SpruceTreeColliders(collider.matrix, matrices);
 
-    this.debug(barkCaster, canopyCaster);
+    const casterView = this.createShadowCasterView(
+      barkShadowMesh,
+      canopyShadowMesh,
+    );
+    this.debug(casterView);
+  }
+
+  // draws the light facing proxies exactly as the shadow rasterizer places them
+  private createShadowCasterView(
+    barkShadowMesh: InstancedMesh,
+    canopyShadowMesh: InstancedMesh<BufferGeometry, NodeMaterial>,
+  ) {
+    const { material: canopyShadowMaterial } = canopyShadowMesh;
+    // the fill sits behind its own edges
+    const fill = {
+      side: DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+    };
+    const edges = { side: DoubleSide, wireframe: true };
+    const barkFill = new MeshBasicNodeMaterial({ ...fill, color: 0xff8800 });
+    const canopyFill = new MeshBasicNodeMaterial({ ...fill, color: 0xff00ff });
+    canopyFill.opacityNode = canopyShadowMaterial.opacityNode;
+    canopyFill.alphaTest = canopyShadowMaterial.alphaTest;
+    const barkEdges = new MeshBasicNodeMaterial(edges);
+    const canopyEdges = new MeshBasicNodeMaterial(edges);
+    const { geometry: barkGeometry } = barkShadowMesh;
+    const { geometry: canopyGeometry } = canopyShadowMesh;
+    const view = new Group();
+    view.add(
+      this.createShadowCasterMesh(barkGeometry, barkFill),
+      this.createShadowCasterMesh(barkGeometry, barkEdges),
+      this.createShadowCasterMesh(canopyGeometry, canopyFill),
+      this.createShadowCasterMesh(canopyGeometry, canopyEdges),
+    );
+    view.visible = false;
+    stage.mainScene.add(view);
+    return view;
+  }
+
+  private createShadowCasterMesh(
+    geometry: BufferGeometry,
+    material: MeshBasicNodeMaterial,
+  ) {
+    const { placements } = this.compute;
+    material.positionNode = this.compute.shadowPosition();
+    const mesh = new InstancedMesh(geometry, material, 0);
+    mesh.instanceMatrix = placements;
+    mesh.count = placements.count;
+    mesh.frustumCulled = false;
+    return mesh;
   }
 
   private createCanopyShadowMesh(proxy: Mesh) {
@@ -155,22 +199,17 @@ export class SpruceTrees {
       canopySway.speed * windSpeedup * delta;
   };
 
-  private debug(barkCaster: ShadowCaster, canopyCaster: ShadowCaster) {
+  private debug(casterView: Group) {
     const folder = debugPanel.world.addFolder({
       title: "Spruce trees",
       expanded: false,
     });
+    folder.addBinding(casterView, "visible", {
+      label: "Show shadow casters",
+    });
     const canopy = folder.addFolder({
       title: "Canopy",
     });
-    canopy
-      .addBinding(canopyShadow, "depthBias", {
-        label: "Shadow bias (m)",
-        min: 0,
-        max: 0.5,
-        step: 0.001,
-      })
-      .on("change", ({ value }) => canopyCaster.setDepthBias(value));
     canopy.addBinding(spruceUniforms.uCanopyDiffuseScale, "value", {
       label: "Diffuse scale",
       min: 0,
@@ -195,15 +234,6 @@ export class SpruceTrees {
     const bark = folder.addFolder({
       title: "Bark",
     });
-
-    bark
-      .addBinding(barkShadow, "depthBias", {
-        label: "Shadow bias (m)",
-        min: 0,
-        max: 0.5,
-        step: 0.001,
-      })
-      .on("change", ({ value }) => barkCaster.setDepthBias(value));
     bark.addBinding(spruceUniforms.uBarkUvScale, "value", {
       label: "UV scale",
       min: 0,

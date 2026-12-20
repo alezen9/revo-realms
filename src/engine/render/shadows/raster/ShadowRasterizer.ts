@@ -1,8 +1,8 @@
 import type { Box3 } from "three";
 import type { ComputeNode } from "three/webgpu";
-import { packGroupContent } from "../casters/groupContent";
 import { ShadowCasterGroup } from "../casters/ShadowCasterGroup";
 import { shadowCasters, type CasterEntry } from "../casters/ShadowCasters";
+import { packGroupContent } from "../casters/shadowClusters";
 import type { DynamicPageTouches } from "../pages/pageInvalidation";
 import type { ShadowPageCache } from "../pages/ShadowPageCache";
 import { shadowClipmap } from "../pages/ShadowClipmap";
@@ -108,17 +108,15 @@ export class ShadowRasterizer {
     const direction = shadowClipmap.uShadowDirection.value;
     let minimum = getNearDistance(terrain, direction);
     let maximum = getFarDistance(terrain, direction);
-    let biasedMaximum = maximum;
     for (const caster of shadowCasters.casters) {
       if (caster.bounds.isEmpty()) continue;
       const far = getFarDistance(caster.bounds, direction);
       const near = getNearDistance(caster.bounds, direction);
       minimum = Math.min(minimum, near);
       maximum = Math.max(maximum, far);
-      biasedMaximum = Math.max(biasedMaximum, far + caster.depthBias);
     }
     minimum = Math.floor(minimum);
-    maximum = Math.max(Math.ceil(maximum) + 1, Math.floor(biasedMaximum) + 1);
+    maximum = Math.ceil(maximum) + 1;
     const { uMinimumDistance, uMaximumDistance } = this.staticLayer.pool;
     if (!canShrink) {
       minimum = Math.min(minimum, uMinimumDistance.value);

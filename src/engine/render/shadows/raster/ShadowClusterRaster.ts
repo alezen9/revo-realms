@@ -31,7 +31,7 @@ import type { ShadowCasterGroup } from "../casters/ShadowCasterGroup";
 import {
   SHADOW_CLUSTER_TRIANGLES,
   SHADOW_CLUSTER_VERTICES,
-} from "../casters/shadowMeshlets";
+} from "../casters/shadowClusters";
 import type { ShadowPageCache } from "../pages/ShadowPageCache";
 import {
   getLightPosition,
@@ -111,8 +111,8 @@ export class ShadowClusterRaster {
             const vertexIndex = group
               .getVertexIndex(dataOffset, localVertex)
               .toVar();
-            const vertex = group.getVertex(instance, vertexIndex).toVar();
-            const projected = this.projectVertex(vertex, pageSize, pageOrigin);
+            const world = group.getVertex(instance, vertexIndex).toVar();
+            const projected = this.projectVertex(world, pageSize, pageOrigin);
             this.projectedVertices
               .element<"vec3">(localVertex)
               .assign(projected);
@@ -164,18 +164,16 @@ export class ShadowClusterRaster {
   });
 
   private projectVertex = Fn<
-    [vertex: Node<"vec4">, pageSize: Node<"float">, pageOrigin: Node<"vec2">],
+    [world: Node<"vec3">, pageSize: Node<"float">, pageOrigin: Node<"vec2">],
     Node<"vec3">
-  >(([vertex, pageSize, pageOrigin]) => {
+  >(([world, pageSize, pageOrigin]) => {
     const { uMinimumDistance, uMaximumDistance } = this.layer.pool;
-    const world = vertex.xyz;
     const lightPosition = getLightPosition(world);
     const pagePosition = lightPosition.div(pageSize).sub(pageOrigin);
     const texel = pagePosition.mul(SHADOW_PAGE_TEXELS);
     const sunDistance = world.dot(shadowClipmap.uShadowDirection);
-    const biasedDistance = sunDistance.add(vertex.w);
     const depthRange = uMaximumDistance.sub(uMinimumDistance);
-    const depth = biasedDistance.sub(uMinimumDistance).div(depthRange);
+    const depth = sunDistance.sub(uMinimumDistance).div(depthRange);
     return vec3(texel, depth);
   });
 

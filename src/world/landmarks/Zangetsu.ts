@@ -3,10 +3,7 @@ import { placeAtAnchor } from "./placeAtAnchor";
 import { createSwordCollider } from "./createSwordCollider";
 import { getSwordGraveyardFolder } from "./swordGraveyardDebug";
 import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandardMaterial";
-import {
-  shadowCasters,
-  type ShadowCaster,
-} from "../../engine/render/shadows/casters/ShadowCasters";
+import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
 
@@ -20,8 +17,6 @@ const uniforms = {
   uRoughnessScale: uniform(1),
 };
 
-const shadowSettings = { depthBias: 0 };
-
 export class Zangetsu {
   constructor() {
     const { zangetsuModel } = assets.resources;
@@ -29,24 +24,16 @@ export class Zangetsu {
     placeAtAnchor("zangetsu", [sword]);
     sword.material = new ZangetsuMaterial();
     stage.mainScene.add(sword);
-    const shadow = shadowCasters.add(sword, shadowSettings);
+    shadowCasters.add(sword);
     createSwordCollider(sword, BLADE);
-    this.debug(shadow);
+    this.debug();
   }
 
-  private debug(shadow: ShadowCaster) {
+  private debug() {
     const folder = getSwordGraveyardFolder().addFolder({
       title: "Zangetsu",
       expanded: false,
     });
-    folder
-      .addBinding(shadowSettings, "depthBias", {
-        label: "Shadow bias (m)",
-        min: 0,
-        max: 0.5,
-        step: 0.001,
-      })
-      .on("change", ({ value }) => shadow.setDepthBias(value));
     folder.addBinding(uniforms.uDiffuseScale, "value", {
       label: "Diffuse scale",
       min: 0,

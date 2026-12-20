@@ -5,10 +5,9 @@ import {
   playerConfig as config,
   playerUniforms,
 } from "./playerConfig";
-import type { ShadowCaster } from "../../engine/render/shadows/casters/ShadowCasters";
 import { debugPanel } from "../../engine/debug/DebugPanel";
 
-export const debugPlayer = (collider: Collider, shadow: ShadowCaster) => {
+export const debugPlayer = (collider: Collider) => {
   const folder = debugPanel.player;
 
   const physics = folder.addFolder({ title: "Physics" });
@@ -152,14 +151,6 @@ export const debugPlayer = (collider: Collider, shadow: ShadowCaster) => {
     step: 0.01,
   });
   const material = folder.addFolder({ title: "Material" });
-  material
-    .addBinding(config, "SHADOW_DEPTH_BIAS_METERS", {
-      label: "Shadow bias (m)",
-      min: 0,
-      max: 0.5,
-      step: 0.001,
-    })
-    .on("change", ({ value }) => shadow.setDepthBias(value));
   material.addBinding(playerUniforms.uSpinBlurMax, "value", {
     label: "Spin blur max",
     min: 0,

@@ -34,7 +34,8 @@ export class ShadowTexels {
     },
   );
 
-  // x -> visibility weighted by resident texels, y -> resident weight
+  // x -> visibility weighted by resident texels
+  // y -> resident weight
   sampleBilinear = Fn<SampleInput, Node<"vec2">>(
     ([corners, firstPage, position, receiver, slope]) => {
       const pageTexel = position.fract().mul(SHADOW_PAGE_TEXELS).sub(0.5);
@@ -113,7 +114,8 @@ export class ShadowTexels {
     return addTentRow(middleSum, bottom, weightsX, weightsY.z);
   });
 
-  // x -> visibility on a resident page, y -> 1 when the page is resident
+  // x -> visibility on a resident page
+  // y -> 1 when the page is resident
   private sampleTexel = Fn<
     [
       corners: Node<"uvec4">,

@@ -1,24 +1,18 @@
 import { Box3, Matrix4, type Mesh } from "three";
 import { InstancedMesh, NodeMaterial, type Node } from "three/webgpu";
-import { getShadowGeometry, type ShadowGeometry } from "./shadowMeshlets";
+import { getShadowGeometry, type ShadowGeometry } from "./shadowClusters";
 
 export type ShadowLayerKind = "static" | "dynamic";
 
 export type ShadowCasterOptions = {
-  isDynamic?: boolean;
-  depthBias?: number;
+  type?: ShadowLayerKind;
   positionNode?: Node<"vec3">;
   instanceMatrix?: InstancedMesh["instanceMatrix"];
-};
-
-export type ShadowCaster = {
-  setDepthBias: (depthBias: number) => void;
 };
 
 export type CasterEntry = {
   mesh: Mesh;
   type: ShadowLayerKind;
-  depthBias: number;
   positionNode?: Node<"vec3">;
   opacityNode?: Node;
   alphaTest: number;
@@ -44,15 +38,14 @@ export class ShadowCasters {
     return this.entries.values();
   }
 
-  add(mesh: Mesh, options: ShadowCasterOptions = {}): ShadowCaster {
-    const { isDynamic, depthBias = 0, positionNode, instanceMatrix } = options;
+  add(mesh: Mesh, options: ShadowCasterOptions = {}) {
+    const { type = "static", positionNode, instanceMatrix } = options;
     const { material } = mesh;
     const isMasked = material instanceof NodeMaterial && material.alphaTest > 0;
     const isInstanced = mesh instanceof InstancedMesh;
     const caster: CasterEntry = {
       mesh,
-      type: isDynamic ? "dynamic" : "static",
-      depthBias,
+      type,
       positionNode,
       opacityNode: isMasked ? (material.opacityNode ?? undefined) : undefined,
       alphaTest: isMasked ? material.alphaTest : 0,
@@ -68,9 +61,6 @@ export class ShadowCasters {
     };
     this.entries.set(mesh, caster);
     this.hasTopologyChanged = true;
-    return {
-      setDepthBias: this.setDepthBias.bind(this, caster),
-    };
   }
 
   prepare() {
@@ -84,13 +74,6 @@ export class ShadowCasters {
     this.hasTopologyChanged = false;
     this.hasStaticMoved = false;
     return { invalidations, hasTopologyChanged, hasStaticMoved };
-  }
-
-  private setDepthBias(caster: CasterEntry, depthBias: number) {
-    if (caster.depthBias === depthBias) return;
-    caster.depthBias = depthBias;
-    caster.matrixVersion++;
-    if (caster.type === "static") this.invalidate(caster.bounds);
   }
 
   private invalidate(bounds: Box3) {

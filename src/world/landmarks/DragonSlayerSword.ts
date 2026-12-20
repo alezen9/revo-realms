@@ -4,10 +4,7 @@ import { normalMap, texture, uniform, uv } from "three/tsl";
 import { placeAtAnchor } from "./placeAtAnchor";
 import { getSwordGraveyardFolder } from "./swordGraveyardDebug";
 import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandardMaterial";
-import {
-  shadowCasters,
-  type ShadowCaster,
-} from "../../engine/render/shadows/casters/ShadowCasters";
+import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
 import { physics } from "../../engine/physics/Physics";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
@@ -20,8 +17,6 @@ const uniforms = {
   uRoughnessScale: uniform(1.5),
 };
 
-const shadowSettings = { depthBias: 0 };
-
 export class DragonSlayerSword {
   constructor() {
     const { dragonSlayerModel } = assets.resources;
@@ -31,7 +26,7 @@ export class DragonSlayerSword {
     placeAtAnchor("dragon-slayer", [sword]);
     sword.material = new DragonSlayerSwordMaterial();
     stage.mainScene.add(sword);
-    const shadow = shadowCasters.add(sword, shadowSettings);
+    shadowCasters.add(sword);
 
     // physics
     sword.geometry.computeBoundingBox();
@@ -56,22 +51,14 @@ export class DragonSlayerSword {
       .setRestitution(0.4);
     physics.addCollider(colliderDesc);
 
-    this.debug(shadow);
+    this.debug();
   }
 
-  private debug(shadow: ShadowCaster) {
+  private debug() {
     const folder = getSwordGraveyardFolder().addFolder({
       title: "Dragon Slayer",
       expanded: false,
     });
-    folder
-      .addBinding(shadowSettings, "depthBias", {
-        label: "Shadow bias (m)",
-        min: 0,
-        max: 0.5,
-        step: 0.001,
-      })
-      .on("change", ({ value }) => shadow.setDepthBias(value));
     folder.addBinding(uniforms.uDiffuseScale, "value", {
       label: "Diffuse scale",
       min: 0,
