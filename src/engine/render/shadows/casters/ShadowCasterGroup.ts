@@ -25,6 +25,7 @@ import {
   workgroupId,
 } from "three/tsl";
 import { getLightPosition } from "../pages/ShadowClipmap";
+import { createReadView } from "../pages/ShadowPageCache";
 import {
   CULL_WORKGROUP_SIZE,
   SHADOW_WORK_CAPACITY,
@@ -198,7 +199,7 @@ export class ShadowCasterGroup {
     this.hasDirtyBounds = false;
   }
 
-  collectRequests(nodes: ComputeNode[]) {
+  collectDynamicPageRequests(nodes: ComputeNode[]) {
     if (!this.rowCount || !this.dynamicPagesNode) return;
     nodes.push(this.dynamicPagesNode);
   }
@@ -451,8 +452,3 @@ export class ShadowCasterGroup {
     this.writeData.element(maskStart.add(instanceIndex)).assign(word);
   });
 }
-
-const createReadView = <T extends "uint" | "vec4" | "uvec4">(
-  attribute: StorageBufferAttribute,
-  type: T,
-) => storage(attribute, type, attribute.count).toReadOnly();

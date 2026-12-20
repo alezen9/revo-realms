@@ -66,7 +66,7 @@ const LAYER_LANES = LEVEL_CURSORS + SHADOW_LEVEL_COUNT;
 const EMPTY = LAYER_LANES;
 const REUSABLE = LAYER_LANES + 1;
 const FIRST_LANE = { static: 0, dynamic: LAYER_LANES + 2 };
-const RESET_LANES = { static: LAYER_LANES + 2, dynamic: LAYER_LANES };
+const RESET_LANE_COUNT = { static: LAYER_LANES + 2, dynamic: LAYER_LANES };
 const COUNTER_COUNT = 2 * LAYER_LANES + 2;
 
 export class ShadowPageCache {
@@ -277,15 +277,14 @@ export class ShadowPageAllocation {
   collect(
     nodes: ComputeNode[],
     view: ShadowView,
-    casters: ShadowCasterChanges,
+    changes: ShadowCasterChanges,
   ) {
     const { kind, cache } = this;
-    const isCached = kind === "static";
-    const isEveryPageStale = !isCached || view.hasLightSpaceChanged;
-    if (isEveryPageStale) this.uGeneration.value++;
-    if (isCached) {
+    const isStatic = kind === "static";
+    if (!isStatic || view.hasLightSpaceChanged) this.uGeneration.value++;
+    if (isStatic) {
       cache.uFrame.value++;
-      cache.collectInvalidations(nodes, casters.invalidations);
+      cache.collectInvalidations(nodes, changes.invalidations);
     }
     nodes.push(...this.nodes);
   }
@@ -305,8 +304,11 @@ export class ShadowPageAllocation {
 
   private createNodes() {
     const { kind } = this;
+    const resetLaneCount = RESET_LANE_COUNT[kind];
     const nodes = [
-      this.resetCounters().compute(1, [1]).setName(`Shadow ${kind} reset`),
+      this.resetCounter()
+        .compute(resetLaneCount, [resetLaneCount])
+        .setName(`Shadow ${kind} reset`),
       this.classifyPages()
         .compute(PAGE_WORD_COUNT)
         .setName(`Shadow ${kind} classify`),
@@ -330,10 +332,9 @@ export class ShadowPageAllocation {
     return nodes;
   }
 
-  private resetCounters = Fn(() => {
-    const { counters } = this.cache;
-    for (let lane = 0; lane < RESET_LANES[this.kind]; lane++)
-      atomicStore(counters.element(this.firstLane + lane), 0);
+  private resetCounter = Fn(() => {
+    const lane = instanceIndex.add(this.firstLane);
+    atomicStore(this.cache.counters.element(lane), 0);
   });
 
   private classifyPages = Fn(() => {
@@ -400,13 +401,15 @@ export class ShadowPageAllocation {
     }
     const base = cursor.toVar();
     atomicStore(counters.element(firstLane + BASE), cursor);
-    for (let level = SHADOW_LEVEL_COUNT - 1; level >= 0; level--) {
-      atomicStore(counters.element(firstLane + LEVEL_CURSORS + level), cursor);
-      const misses = atomicLoad(
-        counters.element(firstLane + LEVEL_MISSES + level),
-      );
-      cursor.addAssign(misses);
-    }
+    Loop(
+      { start: SHADOW_LEVEL_COUNT - 1, end: 0, condition: ">=", type: "int" },
+      ({ i: level }) => {
+        const cursorLane = level.add(firstLane + LEVEL_CURSORS);
+        const missesLane = level.add(firstLane + LEVEL_MISSES);
+        atomicStore(counters.element(cursorLane), cursor);
+        cursor.addAssign(atomicLoad(counters.element(missesLane)));
+      },
+    );
     atomicStore(counters.element(firstLane + MISSES), cursor.sub(base));
   });
 

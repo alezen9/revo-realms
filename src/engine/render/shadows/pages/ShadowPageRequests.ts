@@ -74,8 +74,7 @@ export class ShadowPageRequests {
     this.requestNode.dispatchSize = this.dispatchSize;
   }
 
-  collect(nodes: ComputeNode[], kind: ShadowLayerKind) {
-    // the moving caster groups mark their dynamic pages after this reset
+  beginLayer(nodes: ComputeNode[], kind: ShadowLayerKind) {
     if (kind === "dynamic") {
       nodes.push(this.dynamicResetNode);
       return;

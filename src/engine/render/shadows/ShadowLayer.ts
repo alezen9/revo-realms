@@ -31,33 +31,29 @@ export class ShadowLayer {
     this.culling = new ShadowClusterCulling(allocation);
   }
 
-  prepare() {
-    this.updateGroups();
-  }
-
   collect(
     nodes: ComputeNode[],
     view: ShadowView,
-    casters: ShadowCasterChanges,
+    changes: ShadowCasterChanges,
   ) {
     const { kind, groups, requests, allocation } = this;
-    if (casters.hasTopologyChanged) this.updateGroups();
+    if (changes.hasTopologyChanged) this.syncGroups();
     for (const { group } of groups.values())
       group.syncMatrices(view.hasSunChanged);
 
     // reset before the bounds, marks right after them: measured 0.13 ms faster
-    requests.collect(nodes, kind);
+    requests.beginLayer(nodes, kind);
     for (const { group } of groups.values()) {
       group.collectBounds(nodes);
-      group.collectRequests(nodes);
+      group.collectDynamicPageRequests(nodes);
     }
 
-    allocation.collect(nodes, view, casters);
+    allocation.collect(nodes, view, changes);
 
     for (const { group } of groups.values()) group.collectRaster(nodes);
   }
 
-  private updateGroups() {
+  syncGroups() {
     const castersByKey = new Map<string, CasterEntry[]>();
     for (const caster of shadowCasters.casters) {
       if (caster.type !== this.kind) continue;
@@ -72,7 +68,7 @@ export class ShadowLayer {
       const topologyVersions = casters.map(
         ({ topologyVersion }) => topologyVersion,
       );
-      if (existing && isSameTopology(existing, casters, topologyVersions))
+      if (existing && hasSameTopology(existing, casters, topologyVersions))
         continue;
       const content = packGroupContent(casters);
       if (existing?.group.setContent(content)) {
@@ -87,7 +83,7 @@ export class ShadowLayer {
   }
 }
 
-const isSameTopology = (
+const hasSameTopology = (
   existing: GroupEntry,
   casters: CasterEntry[],
   topologyVersions: number[],

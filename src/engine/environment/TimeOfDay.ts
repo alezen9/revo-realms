@@ -4,7 +4,7 @@ export const HOURS_PER_DAY = 24;
 const SECONDS_PER_HOUR = 60;
 const TWILIGHT_DEGREES = 8;
 const TWILIGHT_FADE_DEGREES = 14;
-const START_HOUR = 17 + 41 / 60;
+const START_HOUR = 6 + 20 / 60;
 
 export class TimeOfDay {
   isRunning = false;

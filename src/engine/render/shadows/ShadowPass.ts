@@ -55,8 +55,8 @@ export class ShadowPass {
 
   warmup() {
     shadowCasters.prepare();
-    this.staticLayer.prepare();
-    this.dynamicLayer.prepare();
+    this.staticLayer.syncGroups();
+    this.dynamicLayer.syncGroups();
   }
 
   apply = Fn<[sceneColor: TextureNode], Node<"vec4">>(([sceneColor]) => {
@@ -91,20 +91,20 @@ export class ShadowPass {
       return;
     }
     const { staticLayer, dynamicLayer, computeNodes: nodes } = this;
-    const casters = shadowCasters.sync();
+    const casterChanges = shadowCasters.sync();
     const view = shadowClipmap.update(this.hasSkippedFrame);
     this.hasSkippedFrame = false;
-    const isStaticStale =
+    const isStaticLayerStale =
       view.hasViewChanged ||
       view.hasLevelBiasChanged ||
       view.hasLightSpaceChanged ||
-      casters.hasTopologyChanged ||
-      casters.hasStaticMoved;
+      casterChanges.hasTopologyChanged ||
+      casterChanges.hasStaticMoved;
 
     nodes.length = 0;
-    if (isStaticStale) staticLayer.collect(nodes, view, casters);
+    if (isStaticLayerStale) staticLayer.collect(nodes, view, casterChanges);
     // dynamic pages start as a copy of their finished static page
-    dynamicLayer.collect(nodes, view, casters);
+    dynamicLayer.collect(nodes, view, casterChanges);
     renderDevice.renderer.compute(nodes);
     this.refreshStatsOnInterval();
   }

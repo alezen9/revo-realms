@@ -38,8 +38,14 @@ const TEXEL_BIAS = 3;
 const NOISE_TEXELS = 512;
 
 export class ShadowPenumbra {
-  private readonly uSearch = uniformArray(searchOffsets, "vec2" as const);
-  private readonly uFilter = uniformArray(filterOffsets, "vec2" as const);
+  private readonly uSearchOffsets = uniformArray(
+    searchOffsets,
+    "vec2" as const,
+  );
+  private readonly uFilterOffsets = uniformArray(
+    filterOffsets,
+    "vec2" as const,
+  );
 
   constructor(
     private readonly cache: ShadowPageCache,
@@ -47,7 +53,7 @@ export class ShadowPenumbra {
   ) {}
 
   // x -> penumbra radius in meters
-  // y -> share of search samples that found a blocker
+  // y -> blocker count
   searchBlockers = Fn<
     [world: Node<"vec3">, slope: Node<"vec2">, level: Node<"uint">],
     Node<"vec2">
@@ -58,12 +64,12 @@ export class ShadowPenumbra {
     const position = getLightPosition(world).div(pageSize).toVar();
     const distance = world.dot(shadowClipmap.uShadowDirection).toVar();
     const maxGap = distance.sub(shadowClipmap.uMinimumLightDistance).max(0);
-    const searchMeters = maxGap
+    const searchRadiusMeters = maxGap
       .mul(uLightRadius)
       .min(SHADOW_MAX_PENUMBRA_METERS);
-    const searchRadius = searchMeters.div(texelMeters).toVar();
-    const start = getFootprintStart(position, searchRadius).toVar();
-    const slots = this.lookupFootprint(position, searchRadius, level).toVar();
+    const radiusTexels = searchRadiusMeters.div(texelMeters).toVar();
+    const start = getFootprintStart(position, radiusTexels).toVar();
+    const slots = this.lookupFootprint(position, radiusTexels, level).toVar();
 
     const blockers = vec2(0).toVar();
     If(this.hasCasters(slots), () => {
@@ -71,9 +77,9 @@ export class ShadowPenumbra {
       const depthGradient = slope.mul(texelMeters).toVar();
       const bias = getBias(texelMeters, depthGradient).toVar();
       const totalGap = float(0).toVar();
-      const count = float(0).toVar();
+      const blockerCount = float(0).toVar();
       Loop(SEARCH_SAMPLES, ({ i }) => {
-        const offset = this.uSearch.element(i).mul(searchRadius);
+        const offset = this.uSearchOffsets.element(i).mul(radiusTexels);
         const tap = center.add(offset).toVar();
         const slot = getTapSlot(slots, tap);
         const local = tap.mod(SHADOW_PAGE_TEXELS).floor();
@@ -81,32 +87,32 @@ export class ShadowPenumbra {
         const tapDistance = distance.add(depthGradient.dot(offset));
         const gap = cache.getBlockerGap(slot, texel, tapDistance, bias).toVar();
         totalGap.addAssign(gap);
-        count.addAssign(float(gap.greaterThan(0)));
+        blockerCount.addAssign(float(gap.greaterThan(0)));
       });
-      const averageGap = totalGap.div(count.max(1));
-      const radius = averageGap.mul(uLightRadius).min(searchMeters);
-      blockers.assign(vec2(radius, count.div(SEARCH_SAMPLES)));
+      const averageGap = totalGap.div(blockerCount.max(1));
+      const radius = averageGap.mul(uLightRadius).min(searchRadiusMeters);
+      blockers.assign(vec2(radius, blockerCount));
     });
     return blockers;
   });
 
   // x -> visibility
   // y -> 1 when the whole footprint is resident
-  filter = Fn<
+  filterVisibility = Fn<
     [
       world: Node<"vec3">,
       slope: Node<"vec2">,
-      radius: Node<"float">,
+      radiusMeters: Node<"float">,
       level: Node<"uint">,
       rotation: Node<"float">,
     ],
     Node<"vec2">
-  >(([world, slope, radius, level, rotation]) => {
+  >(([world, slope, radiusMeters, level, rotation]) => {
     const pageSize = getPageSize(level).toVar();
     const texelMeters = pageSize.div(SHADOW_PAGE_TEXELS).toVar();
     const position = getLightPosition(world).div(pageSize).toVar();
     const distance = world.dot(shadowClipmap.uShadowDirection).toVar();
-    const radiusTexels = radius
+    const radiusTexels = radiusMeters
       .div(texelMeters)
       .min(SHADOW_MAX_RADIUS_TEXELS)
       .toVar();
@@ -123,26 +129,26 @@ export class ShadowPenumbra {
       const center = position.sub(start).mul(SHADOW_PAGE_TEXELS).toVar();
       const depthGradient = slope.mul(texelMeters).toVar();
       const bias = getBias(texelMeters, depthGradient).toVar();
-      const sum = float(0).toVar();
-      const samples = radiusTexels
+      const visibilitySum = float(0).toVar();
+      const sampleCount = radiusTexels
         .greaterThan(0)
         .select(uint(FILTER_SAMPLES), uint(1))
         .toVar();
       // rotate() inside the loop would compute sine and cosine for every tap
       const cosine = rotation.cos().toVar();
       const sine = rotation.sin().toVar();
-      const turn = mat2(cosine, sine, sine.negate(), cosine).toVar();
-      Loop({ start: uint(0), end: samples, type: "uint" }, ({ i }) => {
-        const offset = turn
-          .mul(this.uFilter.element(i))
+      const rotationMatrix = mat2(cosine, sine, sine.negate(), cosine).toVar();
+      Loop({ start: uint(0), end: sampleCount, type: "uint" }, ({ i }) => {
+        const offset = rotationMatrix
+          .mul(this.uFilterOffsets.element(i))
           .mul(radiusTexels)
           .toVar();
         const tap = center.add(offset).toVar();
         const slot = getTapSlot(slots, tap).toVar();
         const tapDistance = distance.add(depthGradient.dot(offset)).sub(bias);
-        sum.addAssign(this.sampleBilinear(slot, tap, tapDistance));
+        visibilitySum.addAssign(this.sampleBilinear(slot, tap, tapDistance));
       });
-      visibility.assign(sum.div(float(samples)));
+      visibility.assign(visibilitySum.div(float(sampleCount)));
     });
     return vec2(visibility, float(isResident));
   });
@@ -157,12 +163,15 @@ export class ShadowPenumbra {
     const extent = radiusTexels.div(SHADOW_PAGE_TEXELS);
     const first = getPageCoordinate(position.sub(extent)).toVar();
     const last = getPageCoordinate(position.add(extent)).toVar();
-    return uvec4(
-      cache.lookupPage(first, level),
-      cache.lookupPage(uvec2(last.x, first.y), level),
-      cache.lookupPage(uvec2(first.x, last.y), level),
-      cache.lookupPage(last, level),
-    );
+    const topLeft = cache.lookupPage(first, level).toVar();
+    const slots = uvec4(topLeft).toVar();
+    const spansPages = first.x.notEqual(last.x).or(first.y.notEqual(last.y));
+    If(spansPages, () => {
+      slots.y.assign(cache.lookupPage(uvec2(last.x, first.y), level));
+      slots.z.assign(cache.lookupPage(uvec2(first.x, last.y), level));
+      slots.w.assign(cache.lookupPage(last, level));
+    });
+    return slots;
   });
 
   private hasCasters = Fn<[slots: Node<"uvec4">], Node<"bool">>(([slots]) => {

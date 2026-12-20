@@ -111,7 +111,7 @@ export const grassUniforms = {
   uRenderCameraPosition: uniform(new Vector3()),
   uIsGrounded: uniform(false),
 
-  uBladeWidth: uniform(0.1),
+  uBladeWidth: uniform(0.075),
   uWidthFarGain: uniform(4),
   uWidthNearRadius: uniform(15),
   uWidthFarRadius: uniform(45),
@@ -144,7 +144,7 @@ export const grassUniforms = {
   uWarmVariationStrength: uniform(0.48),
   uRustVariationStrength: uniform(0.21),
 
-  uAoScale: uniform(1.75),
+  uAoScale: uniform(5),
   uAoRimSmoothness: uniform(5),
   uAoRadius: uniform(65),
 

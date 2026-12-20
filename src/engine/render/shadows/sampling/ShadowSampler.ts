@@ -110,33 +110,36 @@ export class ShadowSampler {
     const receiverLevel = getBlendedReceiverLevel(receiver.w).toVar();
     const searchLevel = uint(receiverLevel.max(SHADOW_SEARCH_LEVEL));
     const blockers = penumbra.searchBlockers(world, slope, searchLevel).toVar();
-    const radius = blockers.x.toVar();
-    const radiusLevel = getBlendedRadiusLevel(radius);
-    const blendedLevel = receiverLevel.max(radiusLevel).toVar();
-    const level = uint(blendedLevel).toVar();
+    const radiusMeters = blockers.x.toVar();
+    const hasBlockers = blockers.y.greaterThan(0);
     const visibility = float(1).toVar();
-    If(blockers.y.greaterThan(0), () => {
+    If(hasBlockers, () => {
+      const radiusLevel = getBlendedRadiusLevel(radiusMeters);
+      const blendedLevel = receiverLevel.max(radiusLevel).toVar();
+      const fineLevel = uint(blendedLevel).toVar();
       const rotation = getFilterRotation(world, uint(receiverLevel)).toVar();
       const fine = penumbra
-        .filter(world, slope, radius, level, rotation)
+        .filterVisibility(world, slope, radiusMeters, fineLevel, rotation)
         .toVar();
-      const isResident = fine.y.greaterThan(0);
-      const fade = isResident.select(blendedLevel.fract(), float(1)).toVar();
       visibility.assign(fine.x);
-      const hasCoarserLevel = level.lessThan(SHADOW_LEVEL_COUNT - 1);
-      If(hasCoarserLevel.and(fade.greaterThan(0)), () => {
-        const coarserLevel = level.add(1);
-        const coarse = penumbra.filter(
+
+      const isFineResident = fine.y.greaterThan(0);
+      const coarseWeight = isFineResident
+        .select(blendedLevel.fract(), float(1))
+        .toVar();
+      const hasCoarserLevel = fineLevel.lessThan(SHADOW_LEVEL_COUNT - 1);
+      If(hasCoarserLevel.and(coarseWeight.greaterThan(0)), () => {
+        const coarse = penumbra.filterVisibility(
           world,
           slope,
-          radius,
-          coarserLevel,
+          radiusMeters,
+          fineLevel.add(1),
           rotation,
         );
-        visibility.assign(mix(visibility, coarse.x, fade));
+        visibility.assign(mix(visibility, coarse.x, coarseWeight));
       });
     });
-    return vec2(visibility, radius);
+    return vec2(visibility, radiusMeters);
   });
 }
 
