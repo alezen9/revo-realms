@@ -36,7 +36,7 @@ import {
   computeMapUvByPosition,
   sampleTerrainHeight,
 } from "./terrain/heightfield";
-import { guidingWind } from "./guidingWind/GuidingWind";
+import { weatherSystem } from "./weather/WeatherSystem";
 import { stage } from "../engine/render/Stage";
 import { weatherState } from "../engine/environment/weatherState";
 import { atmosphere } from "../engine/render/atmosphere/Atmosphere";
@@ -143,11 +143,11 @@ export class Rain {
   }
 
   private updateBend(delta: number) {
-    const { uDirection, uIntensityDirectional } = guidingWind;
-    const direction = uDirection.value;
+    const { uBlowDirection, uBlowStrength } = weatherSystem;
+    const direction = uBlowDirection.value;
     if (this.bendMagnitude === 0) this.bendDirection.copy(direction);
     const isSameDirection = direction.dot(this.bendDirection) > 0.999;
-    const target = isSameDirection ? uIntensityDirectional.value * 0.34 : 0;
+    const target = isSameDirection ? uBlowStrength.value * 0.34 : 0;
     this.bendMagnitude = approach(
       this.bendMagnitude,
       target,

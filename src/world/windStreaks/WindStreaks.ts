@@ -36,7 +36,6 @@ import { TOOLING_FLAGS } from "../../engine/debug/toolingFlags";
 import { uGameTimeInSeconds } from "../../engine/loop/gameTime";
 import { pipelineWarmup } from "../../engine/render/PipelineWarmup";
 import { stage } from "../../engine/render/Stage";
-import { guidingWind } from "../guidingWind/GuidingWind";
 import { player } from "../player/Player";
 import { realmConfig } from "../realmConfig";
 import { sampleTerrainHeight } from "../terrain/heightfield";
@@ -86,7 +85,7 @@ export class WindStreaks {
   }
 
   update = () => {
-    const isActive = guidingWind.uIntensityDirectional.value > 0;
+    const isActive = weatherSystem.uBlowStrength.value > 0;
     if (isActive && !this.mesh.visible) {
       streakUniforms.uActivationTimeInSeconds.value = uGameTimeInSeconds.value;
       streakUniforms.uSpawnOriginXZ.value.set(
@@ -94,7 +93,7 @@ export class WindStreaks {
         player.uPosition.value.z,
       );
       streakUniforms.uTravelSpeedInMetersPerSecond.value =
-        weatherSystem.guidingWindSpeedInMetersPerSecond;
+        weatherSystem.blowSpeedInMetersPerSecond;
     }
     this.mesh.visible = isActive;
   };
@@ -142,7 +141,7 @@ class WindStreakMaterial extends MeshBasicNodeMaterial {
     const ageInSeconds = cycleTimeInSeconds.mod(lifetimeInSeconds).toVar();
     const lifeProgress = ageInSeconds.div(lifetimeInSeconds);
     const headToTailProgress = uv().y;
-    const forwardDirectionXZ = guidingWind.uDirection;
+    const forwardDirectionXZ = weatherSystem.uBlowDirection;
     const lateralDirectionXZ = vec2(
       forwardDirectionXZ.y.negate(),
       forwardDirectionXZ.x,
@@ -301,15 +300,12 @@ class WindStreakMaterial extends MeshBasicNodeMaterial {
 
     const fadeRange = float(0.65);
     const fadeStart = headToTailProgress.mul(float(1).sub(fadeRange));
-    const guidingFadeIn = guidingWind.uDirectionalWindFadeInProgress
+    const guidingFadeIn = weatherSystem.uBlowFadeInProgress
       .sub(fadeStart)
       .div(fadeRange)
       .clamp();
     const guidingFadeOut = float(1).sub(
-      guidingWind.uDirectionalWindFadeOutProgress
-        .sub(fadeStart)
-        .div(fadeRange)
-        .clamp(),
+      weatherSystem.uBlowFadeOutProgress.sub(fadeStart).div(fadeRange).clamp(),
     );
 
     return this.vertexOpacityFactor

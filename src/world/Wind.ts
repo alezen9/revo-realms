@@ -1,7 +1,7 @@
 import { Vector2 } from "three";
 import { Fn, mix, smoothstep, uniform } from "three/tsl";
 import type { Node, TextureNode } from "three/webgpu";
-import { guidingWind } from "./guidingWind/GuidingWind";
+import { weatherSystem } from "./weather/WeatherSystem";
 
 const GUST_CELLS_PER_NOISE_TILE = 8;
 
@@ -14,7 +14,7 @@ export const gustUniforms = {
 
 export const advanceGusts = (delta: number) => {
   gustUniforms.uGustTravel.value.addScaledVector(
-    guidingWind.uDirection.value,
+    weatherSystem.uBlowDirection.value,
     gustUniforms.uGustTravelSpeed.value * delta,
   );
 };

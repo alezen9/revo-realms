@@ -1,55 +1,47 @@
+import { Vector2 } from "three";
 import { debugPanel } from "../../engine/debug/DebugPanel";
 import { TOOLING_FLAGS } from "../../engine/debug/toolingFlags";
 import { wind } from "./wind/Wind";
-import { guidingWind } from "../guidingWind/GuidingWind";
-import { MathUtils } from "three";
-
-const MIN_GUIDING_WIND_SPEED_IN_METERS_PER_SECOND = 18;
-
-export const weatherConditions = {
-  windSpeedInMetersPerSecond: 3,
-  windDirectionInRadians: 0,
-};
 
 export class WeatherSystem {
+  readonly sampleWind = wind.sample;
+  readonly uBlowDirection = wind.uBlowDirection;
+  readonly uBlowStrength = wind.uBlowStrength;
+  readonly uBlowFadeInProgress = wind.uBlowFadeInProgress;
+  readonly uBlowFadeOutProgress = wind.uBlowFadeOutProgress;
+
+  private readonly inputs = {
+    // meanTemperatureInCelsius: 15,
+    // dewPointInCelsius: 8,
+    // pressureInHectopascals: 1013,
+    // instability: 0,
+    windSpeedInMetersPerSecond: 3,
+    windDirectionInRadians: 0,
+  };
+  private readonly nextBlowDirectionXZ = new Vector2(0, -1);
+
   constructor() {
     if (TOOLING_FLAGS.debug) this.debug();
   }
 
-  get guidingWindSpeedInMetersPerSecond() {
-    return Math.max(
-      weatherConditions.windSpeedInMetersPerSecond,
-      MIN_GUIDING_WIND_SPEED_IN_METERS_PER_SECOND,
-    );
+  get blowSpeedInMetersPerSecond() {
+    return wind.blowSpeedInMetersPerSecond;
   }
 
-  update = () => {
-    const { windDirectionInRadians, windSpeedInMetersPerSecond } =
-      weatherConditions;
-    const guidingDirectionInRadians = Math.atan2(
-      guidingWind.uDirection.value.x,
-      guidingWind.uDirection.value.y,
-    );
-    const directionDifferenceInRadians =
-      guidingDirectionInRadians - windDirectionInRadians;
-    const shortestDirectionDifferenceInRadians = Math.atan2(
-      Math.sin(directionDifferenceInRadians),
-      Math.cos(directionDifferenceInRadians),
-    );
-    const effectiveWindDirectionInRadians =
-      windDirectionInRadians +
-      shortestDirectionDifferenceInRadians *
-        guidingWind.uIntensityDirectional.value;
-    const effectiveWindSpeedInMetersPerSecond = MathUtils.lerp(
-      windSpeedInMetersPerSecond,
-      this.guidingWindSpeedInMetersPerSecond,
-      guidingWind.uIntensityDirectional.value,
-    );
+  setWindDirection = (directionXZ: Vector2) => {
+    this.nextBlowDirectionXZ.copy(directionXZ);
+  };
 
-    wind.update(
-      effectiveWindDirectionInRadians,
-      effectiveWindSpeedInMetersPerSecond,
-    );
+  blowWind = () => {
+    if (wind.isBlowing) return;
+    const { x, y } = this.nextBlowDirectionXZ;
+    this.inputs.windDirectionInRadians = Math.atan2(x, y);
+    wind.blow(this.nextBlowDirectionXZ);
+  };
+
+  update = (delta: number) => {
+    const { windDirectionInRadians, windSpeedInMetersPerSecond } = this.inputs;
+    wind.update(delta, windDirectionInRadians, windSpeedInMetersPerSecond);
   };
 
   private debug = () => {
@@ -57,13 +49,13 @@ export class WeatherSystem {
       title: "Weather",
       expanded: false,
     });
-    folder.addBinding(weatherConditions, "windSpeedInMetersPerSecond", {
+    folder.addBinding(this.inputs, "windSpeedInMetersPerSecond", {
       label: "Wind speed (m/s)",
       min: 0,
       max: 30,
       step: 0.1,
     });
-    folder.addBinding(weatherConditions, "windDirectionInRadians", {
+    folder.addBinding(this.inputs, "windDirectionInRadians", {
       label: "Wind direction (rad)",
       min: -Math.PI,
       max: Math.PI,

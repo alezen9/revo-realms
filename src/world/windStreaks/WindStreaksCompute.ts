@@ -27,7 +27,7 @@ import { assets } from "../../engine/assets/Assets";
 import { player } from "../player/Player";
 import { realmConfig } from "../realmConfig";
 import { sampleTerrainHeight } from "../terrain/heightfield";
-import { guidingWind } from "../guidingWind/GuidingWind";
+import { weatherSystem } from "../weather/WeatherSystem";
 import { wind } from "../weather/wind/Wind";
 
 export const RIBBON_COUNT = 16;
@@ -78,7 +78,7 @@ export class WindStreaksCompute extends ComputeTasks {
       const headDistanceAlongWindInMeters = state.z;
       const smoothedWorldHeightInMeters = state.w;
       const deltaSeconds = uGameDeltaTimeInSeconds.clamp(0, 0.1);
-      const forwardDirectionXZ = guidingWind.uDirection;
+      const forwardDirectionXZ = weatherSystem.uBlowDirection;
       const lateralDirectionXZ = vec2(
         forwardDirectionXZ.y.negate(),
         forwardDirectionXZ.x,
@@ -171,7 +171,7 @@ export class WindStreaksCompute extends ComputeTasks {
         const spawnVelocityXZ = wind.sample(nextHeadWorldXZ).toVar();
         const spawnSpeedInMetersPerSecond = spawnVelocityXZ.length();
         const spawnDirectionXZ = mix(
-          guidingWind.uDirection,
+          weatherSystem.uBlowDirection,
           spawnVelocityXZ.div(spawnSpeedInMetersPerSecond.max(1e-5)),
           step(1e-5, spawnSpeedInMetersPerSecond),
         ).toVar();

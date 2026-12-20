@@ -21,6 +21,7 @@ type EngineEvents = {
 
 type InputEvents = {
   "swipe-up": VoidFunction;
+  "landmark-select": (landmarkId: string) => void;
 };
 
 type GameEvents = {

@@ -27,7 +27,7 @@ import {
 import { MeshBasicNodeMaterial, NodeMaterial } from "three/webgpu";
 import { SpruceTreesCompute } from "./SpruceTreesCompute";
 import { computeGust } from "../../Wind";
-import { guidingWind } from "../../guidingWind/GuidingWind";
+import { weatherSystem } from "../../weather/WeatherSystem";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
 import { RevoLambertMaterial } from "../../../engine/render/materials/RevoLambertMaterial";
@@ -185,8 +185,8 @@ export class SpruceTrees {
 
   update = (delta: number) => {
     const { value: canopyWind } = spruceUniforms.uCanopyWind;
-    const { value: direction } = guidingWind.uDirection;
-    const { value: intensity } = guidingWind.uIntensityDirectional;
+    const { value: direction } = weatherSystem.uBlowDirection;
+    const { value: intensity } = weatherSystem.uBlowStrength;
     const targetX = direction.x * intensity;
     const targetZ = direction.y * intensity;
     const windX = MathUtils.damp(canopyWind.x, targetX, WIND_RESPONSE, delta);

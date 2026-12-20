@@ -25,7 +25,7 @@ import {
   SEGMENTS_X,
   uniforms as flagUniforms,
 } from "./Expedition33FlagCompute";
-import { guidingWind } from "../../guidingWind/GuidingWind";
+import { weatherSystem } from "../../weather/WeatherSystem";
 
 export const COUNT = 256;
 export const MAX_LIFE_SECONDS = 9;
@@ -117,7 +117,7 @@ export class Expedition33PetalsCompute extends ComputeTasks {
 
     const column = float(instanceIndex).mod(POINTS_X);
     const isShedBand = step(MIN_SHED_WIDTH_RATIO, column.div(SEGMENTS_X));
-    const shedRate = guidingWind.uIntensityDirectional
+    const shedRate = weatherSystem.uBlowStrength
       .mul(petalUniforms.uWindShedRate)
       .add(petalUniforms.uCalmShedRate);
     const shedChance = isShedBand.mul(shedRate).mul(petalUniforms.uDelta);
@@ -144,14 +144,14 @@ export class Expedition33PetalsCompute extends ComputeTasks {
 
     If(isFlying, () => {
       const windDirection = vec3(
-        guidingWind.uDirection.x,
+        weatherSystem.uBlowDirection.x,
         0,
-        guidingWind.uDirection.y,
+        weatherSystem.uBlowDirection.y,
       );
       const windCatchSeed = getPetalSeed(instanceIndex, SEED_STREAMS.windCatch);
       const windCatch = mix(0.7, 1.3, windCatchSeed);
       const windSpeed = flagUniforms.uWindStrength
-        .add(guidingWind.uIntensityDirectional)
+        .add(weatherSystem.uBlowStrength)
         .mul(petalUniforms.uWindSpeed)
         .mul(windCatch);
       const fallSeed = getPetalSeed(instanceIndex, SEED_STREAMS.fall);

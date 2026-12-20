@@ -40,7 +40,7 @@ import { stage } from "../../engine/render/Stage";
 import { player } from "../player/Player";
 import { realmConfig } from "../realmConfig";
 import { sampleTerrainHeight } from "../terrain/heightfield";
-import { guidingWind } from "../guidingWind/GuidingWind";
+import { weatherSystem } from "../weather/WeatherSystem";
 import { wind } from "../weather/wind/Wind";
 
 const COUNT = 2048;
@@ -79,7 +79,7 @@ export class WindParticles {
   }
 
   update = () => {
-    const isActive = guidingWind.uIntensityDirectional.value > 0;
+    const isActive = weatherSystem.uBlowStrength.value > 0;
     particleUniforms.uReset.value = Number(isActive && !this.mesh.visible);
     this.mesh.visible = isActive;
   };
@@ -137,7 +137,7 @@ class WindParticlesMaterial extends SpriteNodeMaterial {
     const fadeIn = smoothstep(0, 0.14, lifeProgress);
     const fadeOut = float(1).sub(smoothstep(0.7, 1, lifeProgress));
     const offsetFromPlayerXZ = worldPosition.xz.sub(player.uPosition.xz);
-    const forwardDirection = guidingWind.uDirection;
+    const forwardDirection = weatherSystem.uBlowDirection;
     const lateralDirection = vec2(
       forwardDirection.y.negate(),
       forwardDirection.x,
@@ -155,7 +155,7 @@ class WindParticlesMaterial extends SpriteNodeMaterial {
     const intensitySizeFactor = smoothstep(
       intensityFadeStart,
       intensityFadeEnd,
-      guidingWind.uIntensityDirectional,
+      weatherSystem.uBlowStrength,
     );
     const sizeFactor = fadeIn
       .mul(fadeOut)
@@ -213,7 +213,7 @@ class WindParticlesCompute extends ComputeTasks {
       const worldPosition = state.xyz.toVar();
       const ageInSeconds = state.w;
       const deltaSeconds = uGameDeltaTimeInSeconds.clamp(0, 0.1);
-      const forwardDirection = guidingWind.uDirection;
+      const forwardDirection = weatherSystem.uBlowDirection;
       const lateralDirection = vec2(
         forwardDirection.y.negate(),
         forwardDirection.x,

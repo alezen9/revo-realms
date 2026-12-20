@@ -1,4 +1,4 @@
-import { Color, Vector2 } from "three";
+import { Color, MathUtils, Vector2 } from "three";
 import {
   DoubleSide,
   Float32BufferAttribute,
@@ -19,9 +19,9 @@ import {
   vec3,
 } from "three/tsl";
 import { assets } from "../../../engine/assets/Assets";
-import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
 import { debugPanel, type DebugFolder } from "../../../engine/debug/DebugPanel";
 import { TOOLING_FLAGS } from "../../../engine/debug/toolingFlags";
+import { eventBus } from "../../../engine/events/EventBus";
 import { stage } from "../../../engine/render/Stage";
 import { realmConfig } from "../../realmConfig";
 import { sampleTerrainHeight } from "../../terrain/heightfield";
@@ -31,7 +31,20 @@ const DEBUG_GRID_SIZE = realmConfig.MAP_SIZE / DEBUG_GRID_SPACING_IN_METERS;
 const DEBUG_ARROW_HEIGHT_IN_METERS = 3;
 const DEBUG_ARROW_LENGTH_SCALE = 0.6;
 
+const BLOW_MIN_SPEED_IN_METERS_PER_SECOND = 18;
+const BLOW_RAMP_RATE_PER_SECOND = 1.5;
+const BLOW_HOLD_SECONDS = 3;
+const BLOW_DECAY_RATE_PER_SECOND = 0.85;
+
+type BlowPhase = "idle" | "ramp" | "hold" | "decay";
+
 export class Wind {
+  readonly uBlowDirection = uniform(new Vector2(0, -1));
+  readonly uBlowStrength = uniform(0);
+  readonly uBlowFadeInProgress = uniform(0);
+  readonly uBlowFadeOutProgress = uniform(0);
+  blowSpeedInMetersPerSecond = BLOW_MIN_SPEED_IN_METERS_PER_SECOND;
+
   private readonly uBaseVelocityXZ = uniform(new Vector2());
   private readonly uTravelOffsetXZ = uniform(new Vector2());
   private readonly uGustTileSizeInMeters = uniform(96);
@@ -39,27 +52,101 @@ export class Wind {
   private readonly uGustStrength = uniform(0.85);
   private readonly uTurbulenceStrength = uniform(0.6);
 
+  private blowPhase: BlowPhase = "idle";
+  private blowProgress = 0;
+  private blowHoldElapsedSeconds = 0;
+  private readonly rampStartVelocityXZ = new Vector2();
+  private readonly breezeVelocityXZ = new Vector2();
+  private readonly blowVelocityXZ = new Vector2();
+
   constructor() {
     if (TOOLING_FLAGS.debug) this.debug();
   }
 
+  get isBlowing() {
+    return this.blowPhase !== "idle";
+  }
+
+  blow = (directionXZ: Vector2) => {
+    this.uBlowDirection.value.copy(directionXZ);
+    this.rampStartVelocityXZ.copy(this.uBaseVelocityXZ.value);
+    this.blowProgress = 0;
+    this.uBlowFadeInProgress.value = 0;
+    this.uBlowFadeOutProgress.value = 0;
+    this.blowPhase = "ramp";
+    eventBus.emit("game-wind-start");
+  };
+
   update = (
+    delta: number,
     windDirectionInRadians: number,
     windSpeedInMetersPerSecond: number,
   ) => {
     const directionX = Math.sin(windDirectionInRadians);
     const directionZ = Math.cos(windDirectionInRadians);
+    this.breezeVelocityXZ
+      .set(directionX, directionZ)
+      .multiplyScalar(windSpeedInMetersPerSecond);
 
-    const velocityX = directionX * windSpeedInMetersPerSecond;
-    const velocityZ = directionZ * windSpeedInMetersPerSecond;
+    this.blowSpeedInMetersPerSecond = Math.max(
+      windSpeedInMetersPerSecond,
+      BLOW_MIN_SPEED_IN_METERS_PER_SECOND,
+    );
+    this.blowVelocityXZ
+      .copy(this.uBlowDirection.value)
+      .multiplyScalar(this.blowSpeedInMetersPerSecond);
+    this.updateBlow(delta);
 
-    this.uBaseVelocityXZ.value.set(velocityX, velocityZ);
+    // the ramp starts from the old breeze velocity, so a new direction never rotates the wind
+    const isRamping = this.blowPhase === "ramp";
+    const fromVelocityXZ = isRamping
+      ? this.rampStartVelocityXZ
+      : this.breezeVelocityXZ;
+    this.uBaseVelocityXZ.value.lerpVectors(
+      fromVelocityXZ,
+      this.blowVelocityXZ,
+      this.uBlowStrength.value,
+    );
 
     this.uTravelOffsetXZ.value.addScaledVector(
       this.uBaseVelocityXZ.value,
-      uGameDeltaTimeInSeconds.value,
+      delta,
     );
   };
+
+  private updateBlow(delta: number) {
+    if (this.blowPhase === "ramp") return this.rampBlow(delta);
+    if (this.blowPhase === "hold") return this.holdBlow(delta);
+    if (this.blowPhase === "decay") return this.decayBlow(delta);
+  }
+
+  private rampBlow(delta: number) {
+    this.blowProgress = Math.min(
+      this.blowProgress + delta * BLOW_RAMP_RATE_PER_SECOND,
+      1,
+    );
+    this.uBlowStrength.value = MathUtils.smoothstep(this.blowProgress, 0, 1);
+    this.uBlowFadeInProgress.value = this.uBlowStrength.value;
+    if (this.blowProgress === 1) this.blowPhase = "hold";
+  }
+
+  private holdBlow(delta: number) {
+    this.blowHoldElapsedSeconds += delta;
+    if (this.blowHoldElapsedSeconds < BLOW_HOLD_SECONDS) return;
+    this.blowHoldElapsedSeconds = 0;
+    this.blowPhase = "decay";
+    eventBus.emit("game-wind-end");
+  }
+
+  private decayBlow(delta: number) {
+    this.blowProgress = Math.max(
+      this.blowProgress - delta * BLOW_DECAY_RATE_PER_SECOND,
+      0,
+    );
+    this.uBlowStrength.value = MathUtils.smoothstep(this.blowProgress, 0, 1);
+    this.uBlowFadeOutProgress.value = 1 - this.uBlowStrength.value;
+    if (this.blowProgress === 0) this.blowPhase = "idle";
+  }
 
   readonly sample = Fn<[positionWorldXZ: Node<"vec2">], Node<"vec2">>(
     ([positionWorldXZ]) => {

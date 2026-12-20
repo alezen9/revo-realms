@@ -22,7 +22,7 @@ import {
 import type { Node, StorageBufferNode } from "three/webgpu";
 import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
 import { assets } from "../../../engine/assets/Assets";
-import { guidingWind } from "../../guidingWind/GuidingWind";
+import { weatherSystem } from "../../weather/WeatherSystem";
 
 export const SEGMENTS_X = 24;
 export const SEGMENTS_Y = 16;
@@ -115,9 +115,9 @@ export class Expedition33FlagCompute extends ComputeTasks {
   private initParticles = Fn(() => {
     const coordinates = getGridCoordinates(instanceIndex);
     const windDirection = vec3(
-      guidingWind.uDirection.x,
+      weatherSystem.uBlowDirection.x,
       0,
-      guidingWind.uDirection.y,
+      weatherSystem.uBlowDirection.y,
     );
     const distanceFromStaff = coordinates.z.mul(uniforms.uFlagWidth);
     const restOffset = windDirection.mul(distanceFromStaff);
@@ -246,9 +246,9 @@ const getWindAcceleration = Fn<
   const widthRatio = coordinates.z;
   const heightRatio = coordinates.w;
   const windDirection = vec3(
-    guidingWind.uDirection.x,
+    weatherSystem.uBlowDirection.x,
     0,
-    guidingWind.uDirection.y,
+    weatherSystem.uBlowDirection.y,
   );
 
   const gustTime = uGameTimeInSeconds.mul(uniforms.uGustSpeed);
@@ -258,9 +258,7 @@ const getWindAcceleration = Fn<
   const calmGust = float(1).sub(uniforms.uGustStrength);
   const strongGust = float(1).add(uniforms.uGustStrength);
   const gustFactor = mix(calmGust, strongGust, gustNoise);
-  const baseWind = uniforms.uWindStrength.add(
-    guidingWind.uIntensityDirectional,
-  );
+  const baseWind = uniforms.uWindStrength.add(weatherSystem.uBlowStrength);
   const windSpeed = baseWind.mul(gustFactor).mul(uniforms.uWindSpeed).max(0);
 
   const relativeWind = windDirection.mul(windSpeed).sub(velocity);

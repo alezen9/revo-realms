@@ -37,9 +37,9 @@ export class Game {
     const { player, realm } = this;
     player.update(delta, alpha);
     stage.syncCameraUniforms();
-    guidingWind.update(delta, player.position);
+    guidingWind.update(player.position);
     advanceGusts(delta);
-    weatherSystem.update();
+    weatherSystem.update(delta);
     realm.update(delta, player, alpha);
     const { x, z } = player.position;
     eventBus.emit("game-player-pose", x, z, player.yaw);

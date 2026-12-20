@@ -45,7 +45,7 @@ import { assets } from "../../../engine/assets/Assets";
 import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
 import { stage } from "../../../engine/render/Stage";
 import { computeSphereFrustumVisibility } from "../../../engine/render/shaderLibrary/frustum";
-import { wind } from "../../weather/wind/Wind";
+import { weatherSystem } from "../../weather/WeatherSystem";
 import {
   computeMapUvByPosition,
   sampleTerrainHeight,
@@ -330,7 +330,7 @@ export class GrassCompute extends ComputeTasks {
     const visibleBits = uint(0).toVar();
     const visibleBladeCount = uint(0).toVar();
     const tallestVisibleScale = float(0).toVar();
-    const windVelocityXZ = wind.sample(rootXZ).toVar();
+    const windVelocityXZ = weatherSystem.sampleWind(rootXZ).toVar();
     const windSpeedInMetersPerSecond = windVelocityXZ.length();
     const windLoadXZ = windVelocityXZ
       .div(WIND_RESPONSE_SPEED_IN_METERS_PER_SECOND)

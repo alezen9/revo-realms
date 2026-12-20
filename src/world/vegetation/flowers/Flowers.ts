@@ -37,7 +37,7 @@ import {
 } from "./FlowersCompute";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { assets } from "../../../engine/assets/Assets";
-import { guidingWind } from "../../guidingWind/GuidingWind";
+import { weatherSystem } from "../../weather/WeatherSystem";
 import { FlowersPetals } from "./FlowersPetals";
 import { petalUniforms } from "./FlowersPetalsCompute";
 import { computePass } from "../../../engine/render/compute/ComputePass";
@@ -222,8 +222,8 @@ class FlowersMaterial extends MeshBasicNodeMaterial {
       positionLocal,
       gust,
       flowersCompute.heightRange,
-      guidingWind.uDirection,
-      guidingWind.uIntensityDirectional,
+      weatherSystem.uBlowDirection,
+      weatherSystem.uBlowStrength,
     );
 
     const flower = texture(assets.resources.edelweiss, uv());
