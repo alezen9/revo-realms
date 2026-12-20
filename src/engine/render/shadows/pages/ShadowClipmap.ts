@@ -12,6 +12,7 @@ import {
   uvec4,
   vec2,
 } from "three/tsl";
+import { timeOfDay } from "../../../environment/TimeOfDay";
 import { atmosphere } from "../../atmosphere/Atmosphere";
 import { renderDevice } from "../../RenderDevice";
 import { stage } from "../../Stage";
@@ -35,6 +36,8 @@ const SUN_DIRECTION_THRESHOLD_SQUARED =
   (SHADOW_MIN_TEXEL_METERS / SUN_REPROJECTION_DISTANCE_METERS) ** 2;
 const RECEIVER_LEVEL_FADE = 0.25;
 
+export type ShadowView = ReturnType<ShadowClipmap["update"]>;
+
 export class ShadowClipmap {
   readonly uShadowDirection = uniform(new Vector3());
   readonly uLightX = uniform(new Vector3(1, 0, 0));
@@ -52,11 +55,15 @@ export class ShadowClipmap {
     drawingBufferSize: new Vector2(),
     shadowDirection: new Vector3(),
     resolutionBias: -1,
+    jumpRevision: -1,
   };
 
-  update(isForced: boolean) {
+  update(hasSkippedFrame: boolean) {
     const { previous, drawingBufferSize, cameraPosition, cameraQuaternion } =
       this;
+    const { jumpRevision } = timeOfDay;
+    const hasTimeJumped = jumpRevision !== previous.jumpRevision;
+    const isForced = hasTimeJumped || hasSkippedFrame;
     const shadowDirection = this.uShadowDirection.value;
     const sunRayDirection = this.sunRayDirection
       .copy(atmosphere.uSunDirection.value)
@@ -93,11 +100,17 @@ export class ShadowClipmap {
     previous.projectionMatrix.copy(camera.projectionMatrix);
     previous.drawingBufferSize.copy(drawingBufferSize);
     previous.resolutionBias = resolutionBias;
+    previous.jumpRevision = jumpRevision;
     if (hasSunChanged) {
       previous.shadowDirection.copy(shadowDirection);
       this.updateLightBasis();
     }
-    return { hasSunChanged, hasViewChanged, hasLevelBiasChanged };
+    return {
+      hasSunChanged,
+      hasViewChanged,
+      hasLevelBiasChanged,
+      hasSkippedFrame,
+    };
   }
 
   private updateLightBasis() {

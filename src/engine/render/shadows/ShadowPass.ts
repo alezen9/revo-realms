@@ -11,7 +11,6 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { timeOfDay } from "../../environment/TimeOfDay";
 import { assets } from "../../assets/Assets";
 import type { DebugFolder } from "../../debug/DebugPanel";
 import { TOOLING_FLAGS } from "../../debug/toolingFlags";
@@ -57,7 +56,6 @@ export class ShadowPass {
   private isShadowDebugActive = false;
   private isReadingStats = false;
   private nextReadbackTime = 0;
-  private lastJumpRevision = -1;
 
   constructor(private readonly mainScenePass: MainScenePass) {
     const requests = new ShadowPageRequests(mainScenePass.depth.value);
@@ -102,46 +100,25 @@ export class ShadowPass {
       this.hasSkippedFrame = true;
       return;
     }
-    const { jumpRevision } = timeOfDay;
-    const hasTimeJumped = jumpRevision !== this.lastJumpRevision;
-    this.lastJumpRevision = jumpRevision;
-    const isForced = hasTimeJumped || this.hasSkippedFrame;
-    const view = shadowClipmap.update(isForced);
-    const { hasSunChanged } = view;
-    const casters = this.rasterizer.sync(this.terrainBounds, hasSunChanged);
-    const shouldInvalidateStatic =
-      hasSunChanged || casters.hasStaticRangeChanged || this.hasSkippedFrame;
-    const { staticLayer, dynamicLayer } = this.cache;
-    if (shouldInvalidateStatic) staticLayer.invalidateAll();
-
-    const shouldRequestPages =
-      view.hasViewChanged ||
-      hasSunChanged ||
-      view.hasLevelBiasChanged ||
-      casters.hasTopologyChanged ||
-      casters.hasStaticMoved ||
-      this.hasSkippedFrame;
+    const { requests, cache, rasterizer, computeNodes: nodes } = this;
+    const view = shadowClipmap.update(this.hasSkippedFrame);
     this.hasSkippedFrame = false;
+    const casters = rasterizer.sync(this.terrainBounds, view.hasSunChanged);
 
-    const { requests, cache, rasterizer, computeNodes } = this;
-    computeNodes.length = 0;
-    if (shouldRequestPages) {
-      requests.update(shadowClipmap.drawingBufferSize);
-      computeNodes.push(requests.resetNode, requests.requestNode);
-    }
-    const hasInvalidations = casters.invalidations.length > 0;
-    if (shouldRequestPages || hasInvalidations || shouldInvalidateStatic) {
-      cache.updateInvalidations(casters.invalidations);
-      computeNodes.push(cache.invalidationNode);
-      staticLayer.collect(computeNodes);
-      rasterizer.collectStatic(computeNodes);
-    }
-    computeNodes.push(requests.dynamicResetNode);
-    rasterizer.collectDynamicBounds(computeNodes);
-    dynamicLayer.invalidateAll();
-    dynamicLayer.collect(computeNodes);
-    rasterizer.collectDynamicWork(computeNodes);
-    renderDevice.renderer.compute(computeNodes);
+    nodes.length = 0;
+    const hasNewRequests = requests.collect(nodes, view, casters);
+    const hasStaticWork = cache.collectStatic(
+      nodes,
+      view,
+      casters,
+      hasNewRequests,
+    );
+    if (hasStaticWork) rasterizer.collectStatic(nodes);
+
+    rasterizer.collectDynamicBounds(nodes);
+    cache.collectDynamic(nodes);
+    rasterizer.collectDynamicWork(nodes);
+    renderDevice.renderer.compute(nodes);
     this.penumbra.render();
     this.refreshStatsOnInterval();
   }
@@ -212,7 +189,7 @@ export class ShadowPass {
       // surfaces that left no sun here have nothing to darken
       const hasDirectSun = directSun.dot(vec3(1)).greaterThan(0);
       If(depth.lessThan(1).and(hasDirectSun), () => {
-        const visibility = this.penumbra.sampleVisibility(receiver);
+        const visibility = this.penumbra.sampleVisibility();
         const sunVisibility = this.getSunVisibility(visibility, receiver.xyz);
         const sunOcclusion = float(1).sub(sunVisibility);
         const occludedSun = vec4(directSun.mul(sunOcclusion), 0);

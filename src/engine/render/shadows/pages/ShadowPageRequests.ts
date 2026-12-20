@@ -1,6 +1,7 @@
 import { Vector2, type Texture } from "three";
 import {
   StorageBufferAttribute,
+  type ComputeNode,
   type Node,
   type StorageBufferNode,
 } from "three/webgpu";
@@ -24,6 +25,7 @@ import {
   vec4,
 } from "three/tsl";
 import { stage } from "../../Stage";
+import type { ShadowCasterChanges } from "../raster/ShadowRasterizer";
 import {
   SHADOW_LEVEL_COUNT,
   SHADOW_PAGE_COUNT,
@@ -39,6 +41,8 @@ import {
   getWindowCenter,
   getWindowRectangle,
   isPageInWindow,
+  shadowClipmap,
+  type ShadowView,
 } from "./ShadowClipmap";
 
 const REQUEST_PIXEL_STRIDE = 2;
@@ -52,13 +56,13 @@ export class ShadowPageRequests {
   readonly bits = createPageBits("Shadow page requests");
   // one bit per needed page a dynamic caster overlaps
   readonly dynamicBits = createPageBits("Shadow dynamic pages");
-  readonly resetNode = resetPageBits(this.bits)
+  private readonly resetNode = resetPageBits(this.bits)
     .compute(PAGE_WORD_COUNT)
     .setName("Shadow request reset");
   readonly dynamicResetNode = resetPageBits(this.dynamicBits)
     .compute(PAGE_WORD_COUNT)
     .setName("Shadow dynamic page reset");
-  readonly requestNode;
+  private readonly requestNode;
   private readonly uSize = uniform(new Vector2(1, 1));
   private readonly dispatchSize = [1, 1, 1];
 
@@ -69,13 +73,29 @@ export class ShadowPageRequests {
     this.requestNode.dispatchSize = this.dispatchSize;
   }
 
-  update(drawingBufferSize: Vector2) {
+  collect(
+    nodes: ComputeNode[],
+    view: ShadowView,
+    casters: ShadowCasterChanges,
+  ) {
+    const shouldRequestPages =
+      view.hasViewChanged ||
+      view.hasSunChanged ||
+      view.hasLevelBiasChanged ||
+      view.hasSkippedFrame ||
+      casters.hasTopologyChanged ||
+      casters.hasStaticMoved;
+    if (!shouldRequestPages) return false;
+
+    const { drawingBufferSize } = shadowClipmap;
     this.uSize.value.copy(drawingBufferSize);
     const groupSpan = REQUEST_WORKGROUP_SIZE * REQUEST_PIXEL_STRIDE;
     const columns = Math.ceil(drawingBufferSize.x / groupSpan);
     const rows = Math.ceil(drawingBufferSize.y / groupSpan);
     this.dispatchSize[0] = Math.max(1, columns);
     this.dispatchSize[1] = Math.max(1, rows);
+    nodes.push(this.resetNode, this.requestNode);
+    return true;
   }
 
   markDynamicPages = Fn<[bounds: Node<"vec4">], void>(([bounds]) => {

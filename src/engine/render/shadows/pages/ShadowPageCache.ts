@@ -26,6 +26,7 @@ import {
 } from "three/tsl";
 import type { ShadowLayerKind } from "../casters/ShadowCasters";
 import { ShadowClusterCulling } from "../raster/ShadowClusterCulling";
+import type { ShadowCasterChanges } from "../raster/ShadowRasterizer";
 import {
   DEPTH_SCALE,
   SHADOW_LEVEL_COUNT,
@@ -41,6 +42,7 @@ import {
   getWindowPage,
   growPageRanges,
   isPageInWindow,
+  type ShadowView,
 } from "./ShadowClipmap";
 import { PAGE_WORD_COUNT, type ShadowPageRequests } from "./ShadowPageRequests";
 
@@ -88,7 +90,7 @@ export class ShadowPageCache {
   readonly counters;
   readonly staticLayer;
   readonly dynamicLayer;
-  readonly invalidationNode;
+  private readonly invalidationNode;
   // per box and level: xy -> first page, zw -> last page
   private readonly ranges = new Uint32Array(RECTANGLE_COUNT * 4);
   private readonly rangeAttribute = new StorageBufferAttribute(this.ranges, 4);
@@ -127,7 +129,31 @@ export class ShadowPageCache {
     return empty.add(atomicLoad(this.counters.element(REUSABLE)));
   }
 
-  updateInvalidations(boxes: readonly Box3[]) {
+  collectStatic(
+    nodes: ComputeNode[],
+    view: ShadowView,
+    casters: ShadowCasterChanges,
+    hasNewRequests: boolean,
+  ) {
+    const { invalidations, hasStaticRangeChanged } = casters;
+    const shouldInvalidateStatic =
+      view.hasSunChanged || hasStaticRangeChanged || view.hasSkippedFrame;
+    if (!hasNewRequests && !shouldInvalidateStatic && !invalidations.length)
+      return false;
+
+    if (shouldInvalidateStatic) this.staticLayer.invalidateAll();
+    this.updateInvalidations(invalidations);
+    nodes.push(this.invalidationNode);
+    this.staticLayer.collect(nodes);
+    return true;
+  }
+
+  collectDynamic(nodes: ComputeNode[]) {
+    this.dynamicLayer.invalidateAll();
+    this.dynamicLayer.collect(nodes);
+  }
+
+  private updateInvalidations(boxes: readonly Box3[]) {
     const count = Math.min(boxes.length, MAX_INVALIDATION_BOXES);
     this.uRangeCount.value = count;
     if (count === 0) return;

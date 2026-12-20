@@ -49,22 +49,13 @@ const pagesDebug = Fn<
   return vec4(depth.lessThan(1).select(color, vec3(0)), 1);
 });
 
-const shadowDebug = Fn<
-  [sampler: ShadowSampler, penumbra: ShadowPenumbra],
-  Node<"vec4">
->(([sampler, penumbra]) => {
-  const depth = sampler.sampleDepth(screenUV).toVar();
-  const receiver = sampler.getReceiver(screenUV, depth).toVar();
-  return vec4(vec3(penumbra.sampleVisibility(receiver)), 1);
-});
-
 export const createShadowDebugOutputs = (
   sampler: ShadowSampler,
   cache: ShadowPageCache,
   penumbra: ShadowPenumbra,
 ) => ({
   Pages: pagesDebug(sampler, cache),
-  Shadow: shadowDebug(sampler, penumbra),
+  Shadow: vec4(vec3(penumbra.sampleVisibility()), 1),
 });
 
 export const createShadowDebugLegends = (): Record<string, string> => {

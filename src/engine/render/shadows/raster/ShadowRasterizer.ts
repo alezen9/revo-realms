@@ -16,6 +16,8 @@ type GroupEntry = {
   group: ShadowCasterGroup;
 };
 
+export type ShadowCasterChanges = ReturnType<ShadowRasterizer["sync"]>;
+
 export class ShadowRasterizer {
   private readonly staticGroups = new Map<string, GroupEntry>();
   private readonly dynamicGroups = new Map<string, GroupEntry>();
@@ -52,6 +54,7 @@ export class ShadowRasterizer {
   }
 
   collectDynamicBounds(nodes: ComputeNode[]) {
+    nodes.push(this.requests.dynamicResetNode);
     for (const { group } of this.dynamicGroups.values())
       group.collectBounds(nodes);
   }
