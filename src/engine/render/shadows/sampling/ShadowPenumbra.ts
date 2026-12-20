@@ -5,8 +5,8 @@ import {
   Fn,
   If,
   Loop,
+  mat2,
   mix,
-  rotate,
   texture,
   uint,
   uniformArray,
@@ -128,8 +128,13 @@ export class ShadowPenumbra {
         .greaterThan(0)
         .select(uint(FILTER_SAMPLES), uint(1))
         .toVar();
+      // rotate() inside the loop would compute sine and cosine for every tap
+      const cosine = rotation.cos().toVar();
+      const sine = rotation.sin().toVar();
+      const turn = mat2(cosine, sine, sine.negate(), cosine).toVar();
       Loop({ start: uint(0), end: samples, type: "uint" }, ({ i }) => {
-        const offset = rotate(this.uFilter.element(i), rotation)
+        const offset = turn
+          .mul(this.uFilter.element(i))
           .mul(radiusTexels)
           .toVar();
         const tap = center.add(offset).toVar();
