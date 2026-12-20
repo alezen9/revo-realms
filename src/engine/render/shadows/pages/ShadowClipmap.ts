@@ -20,9 +20,11 @@ import {
   SHADOW_FIRST_PAGE_SIZE,
   SHADOW_LEVEL_COUNT,
   SHADOW_MIN_TEXEL_METERS,
+  SHADOW_PAGE_APRON,
   SHADOW_PAGE_GRID_SIZE,
   SHADOW_PAGE_OFFSET,
   SHADOW_PAGES_PER_LEVEL,
+  SHADOW_PAGE_TEXELS,
 } from "../shadowConfig";
 
 const SHADOW_PAGE_WINDOW_HALF = SHADOW_PAGE_GRID_SIZE / 2;
@@ -38,7 +40,6 @@ export class ShadowClipmap {
   readonly uLightX = uniform(new Vector3(1, 0, 0));
   readonly uLightY = uniform(new Vector3(0, 1, 0));
   readonly uResolutionBias = uniform(1);
-  readonly uSoftReceiverLevelBias = uniform(5);
   readonly drawingBufferSize = new Vector2();
   private readonly sunRayDirection = new Vector3();
   private readonly cameraPosition = new Vector3();
@@ -51,7 +52,6 @@ export class ShadowClipmap {
     drawingBufferSize: new Vector2(),
     shadowDirection: new Vector3(),
     resolutionBias: -1,
-    softReceiverLevelBias: -1,
   };
 
   update(isForced: boolean) {
@@ -82,10 +82,7 @@ export class ShadowClipmap {
       !previous.projectionMatrix.equals(camera.projectionMatrix) ||
       !previous.drawingBufferSize.equals(drawingBufferSize);
     const resolutionBias = this.uResolutionBias.value;
-    const softReceiverLevelBias = this.uSoftReceiverLevelBias.value;
-    const hasLevelBiasChanged =
-      previous.resolutionBias !== resolutionBias ||
-      previous.softReceiverLevelBias !== softReceiverLevelBias;
+    const hasLevelBiasChanged = previous.resolutionBias !== resolutionBias;
     const hasSunChanged = !previous.shadowDirection.equals(shadowDirection);
 
     previous.camera = camera;
@@ -96,7 +93,6 @@ export class ShadowClipmap {
     previous.projectionMatrix.copy(camera.projectionMatrix);
     previous.drawingBufferSize.copy(drawingBufferSize);
     previous.resolutionBias = resolutionBias;
-    previous.softReceiverLevelBias = softReceiverLevelBias;
     if (hasSunChanged) {
       previous.shadowDirection.copy(shadowDirection);
       this.updateLightBasis();
@@ -151,20 +147,6 @@ export const getBlendedReceiverLevel = Fn<
   const progress = distanceLevel.sub(level).add(1);
   const fade = smoothstep(1 - RECEIVER_LEVEL_FADE, 1, progress);
   return level.add(fade).min(SHADOW_LEVEL_COUNT - 1);
-});
-
-export const getSoftReceiverLevel = Fn<
-  [viewDistance: Node<"float">, softness: Node<"float">],
-  Node<"float">
->(([viewDistance, softness]) => {
-  const { uResolutionBias, uSoftReceiverLevelBias } = shadowClipmap;
-  const distanceLevel = log2(viewDistance.max(0.0001)).add(0.5);
-  const softnessBias = softness.mul(uSoftReceiverLevelBias);
-  const biasedLevel = distanceLevel
-    .add(uResolutionBias)
-    .add(softnessBias)
-    .sub(SHADOW_FIRST_LEVEL);
-  return biasedLevel.clamp(0, SHADOW_LEVEL_COUNT - 1);
 });
 
 export const getPageSize = Fn<[level: Node<"uint">], Node<"float">>(
@@ -239,8 +221,9 @@ export const getWindowRectangle = Fn<
   const center = getWindowCenter(level).toVar();
   const windowStart = vec2(center.sub(SHADOW_PAGE_WINDOW_HALF));
   const windowEnd = vec2(center.add(SHADOW_PAGE_WINDOW_HALF - 1));
-  const first = getPageCoordinate(bounds.xy.div(pageSize));
-  const last = getPageCoordinate(bounds.zw.div(pageSize));
+  const apron = pageSize.mul(SHADOW_PAGE_APRON / SHADOW_PAGE_TEXELS);
+  const first = getPageCoordinate(bounds.xy.sub(apron).div(pageSize));
+  const last = getPageCoordinate(bounds.zw.add(apron).div(pageSize));
   const clippedFirst = uvec2(vec2(first).max(windowStart));
   const clippedLast = uvec2(vec2(last).min(windowEnd));
   return uvec4(clippedFirst, clippedLast);
@@ -285,11 +268,16 @@ export const growPageRanges = (
   }
   for (let level = 0; level < SHADOW_LEVEL_COUNT; level++) {
     const pageSize = SHADOW_FIRST_PAGE_SIZE * 2 ** level;
+    const apron = (pageSize * SHADOW_PAGE_APRON) / SHADOW_PAGE_TEXELS;
     const rangeOffset = offset + level * 4;
-    const firstPageX = Math.floor(minimumX / pageSize) + SHADOW_PAGE_OFFSET;
-    const firstPageY = Math.floor(minimumY / pageSize) + SHADOW_PAGE_OFFSET;
-    const lastPageX = Math.floor(maximumX / pageSize) + SHADOW_PAGE_OFFSET;
-    const lastPageY = Math.floor(maximumY / pageSize) + SHADOW_PAGE_OFFSET;
+    const firstX = Math.floor((minimumX - apron) / pageSize);
+    const firstY = Math.floor((minimumY - apron) / pageSize);
+    const lastX = Math.floor((maximumX + apron) / pageSize);
+    const lastY = Math.floor((maximumY + apron) / pageSize);
+    const firstPageX = firstX + SHADOW_PAGE_OFFSET;
+    const firstPageY = firstY + SHADOW_PAGE_OFFSET;
+    const lastPageX = lastX + SHADOW_PAGE_OFFSET;
+    const lastPageY = lastY + SHADOW_PAGE_OFFSET;
     ranges[rangeOffset] = Math.min(ranges[rangeOffset], firstPageX);
     ranges[rangeOffset + 1] = Math.min(ranges[rangeOffset + 1], firstPageY);
     ranges[rangeOffset + 2] = Math.max(ranges[rangeOffset + 2], lastPageX);

@@ -3,9 +3,12 @@ import type { ComputeNode } from "three/webgpu";
 import { ShadowCasterGroup } from "../casters/ShadowCasterGroup";
 import { shadowCasters, type CasterEntry } from "../casters/ShadowCasters";
 import { packGroupContent } from "../casters/shadowClusters";
-import type { DynamicPageTouches } from "../pages/pageInvalidation";
-import type { ShadowPageCache } from "../pages/ShadowPageCache";
 import { shadowClipmap } from "../pages/ShadowClipmap";
+import type {
+  ShadowPageCache,
+  ShadowPageLayer,
+} from "../pages/ShadowPageCache";
+import type { ShadowPageRequests } from "../pages/ShadowPageRequests";
 
 type GroupEntry = {
   casters: CasterEntry[];
@@ -18,9 +21,8 @@ export class ShadowRasterizer {
   private readonly dynamicGroups = new Map<string, GroupEntry>();
 
   constructor(
-    private readonly staticLayer: ShadowPageCache,
-    private readonly dynamicLayer: ShadowPageCache,
-    private readonly touches: DynamicPageTouches,
+    private readonly cache: ShadowPageCache,
+    private readonly requests: ShadowPageRequests,
   ) {}
 
   prepare() {
@@ -70,14 +72,15 @@ export class ShadowRasterizer {
       if (group) group.push(caster);
       else groups.set(key, [caster]);
     }
-    this.syncGroups(this.staticGroups, staticCasters, this.staticLayer);
-    this.syncGroups(this.dynamicGroups, dynamicCasters, this.dynamicLayer);
+    const { staticLayer, dynamicLayer } = this.cache;
+    this.syncGroups(this.staticGroups, staticCasters, staticLayer);
+    this.syncGroups(this.dynamicGroups, dynamicCasters, dynamicLayer);
   }
 
   private syncGroups(
     groups: Map<string, GroupEntry>,
     castersByKey: Map<string, CasterEntry[]>,
-    layer: ShadowPageCache,
+    layer: ShadowPageLayer,
   ) {
     for (const [key, { group }] of groups) {
       if (castersByKey.has(key)) continue;
@@ -97,8 +100,8 @@ export class ShadowRasterizer {
         existing.topologyVersions = topologyVersions;
         continue;
       }
-      const touches = layer.kind === "dynamic" ? this.touches : undefined;
-      const group = new ShadowCasterGroup(layer, content, touches);
+      const requests = layer.kind === "dynamic" ? this.requests : undefined;
+      const group = new ShadowCasterGroup(layer, content, requests);
       groups.set(key, { casters, topologyVersions, group });
       existing?.group.dispose();
     }
@@ -117,7 +120,7 @@ export class ShadowRasterizer {
     }
     minimum = Math.floor(minimum);
     maximum = Math.ceil(maximum) + 1;
-    const { uMinimumDistance, uMaximumDistance } = this.staticLayer.pool;
+    const { uMinimumDistance, uMaximumDistance } = this.cache;
     if (!canShrink) {
       minimum = Math.min(minimum, uMinimumDistance.value);
       maximum = Math.max(maximum, uMaximumDistance.value);

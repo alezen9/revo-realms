@@ -4,6 +4,7 @@ import {
   exp,
   float,
   Fn,
+  If,
   Loop,
   mix,
   screenUV,
@@ -12,9 +13,11 @@ import {
   vec2,
   vec4,
 } from "three/tsl";
+import type { MainScenePass } from "../../passes/MainScenePass";
 import { TexturePass } from "../../passes/TexturePass";
 import { stage } from "../../Stage";
 import { SHADOW_SOFT_RECEIVER_THRESHOLD } from "../shadowConfig";
+import { getReceiverSlope, type ShadowSampler } from "./ShadowSampler";
 
 const BLUR_SCALE = 0.5;
 // blur distances are in half resolution pixels
@@ -29,8 +32,9 @@ const DEPTH_TOLERANCE = 0.02;
 const SOFT_DEPTH_TOLERANCE = 0.1;
 const SHARP_RADIUS_PIXELS = 1;
 const BLURRED_RADIUS_PIXELS = 2;
+const EDGE_EPSILON = 0.001;
 
-export class ShadowPenumbraBlur {
+export class ShadowPenumbra {
   // x -> sharp visibility
   // y -> penumbra radius in meters
   // z -> view distance
@@ -42,15 +46,19 @@ export class ShadowPenumbraBlur {
   // w -> 1 when shadowed
   private readonly horizontalPass;
   private readonly verticalPass;
-  private readonly uSharpSize: UniformNode<"vec2", Vector2>;
   private readonly uSize: UniformNode<"vec2", Vector2>;
 
   constructor(
-    sharpShadow: Node<"vec4">,
-    private readonly softness: Node<"float">,
+    private readonly scene: MainScenePass,
+    private readonly sampler: ShadowSampler,
+    private readonly uLightRadius: UniformNode<"float", number>,
   ) {
     const options = { scale: BLUR_SCALE };
-    this.sharpPass = new TexturePass("Shadow visibility", sharpShadow);
+    this.sharpPass = new TexturePass(
+      "Shadow visibility",
+      this.sharpShadow(),
+      options,
+    );
     const horizontal = this.blur(this.sharpPass.output, vec2(1, 0));
     this.horizontalPass = new TexturePass(
       "Shadow penumbra horizontal",
@@ -63,7 +71,6 @@ export class ShadowPenumbraBlur {
       vertical,
       options,
     );
-    this.uSharpSize = uniform(this.sharpPass.size);
     this.uSize = uniform(this.horizontalPass.size);
   }
 
@@ -74,23 +81,57 @@ export class ShadowPenumbraBlur {
   }
 
   // small penumbras keep the full resolution edge, wide ones take the blur
-  sampleVisibility = Fn<[], Node<"float">>(() => {
-    const sharp = this.sharpPass.output.sample(screenUV).toVar();
-    const blurred = this.verticalPass.output.sample(screenUV).toVar();
-    const distance = sharp.z;
-    const pixelMeters = distance.mul(getPixelAngle(this.uSharpSize.y));
-    const isShadowed = sharp.w.greaterThan(SHADOWED_THRESHOLD);
-    const radius = isShadowed.select(sharp.y, blurred.y);
-    const radiusPixels = radius.div(pixelMeters);
-    const blend = smoothstep(
-      SHARP_RADIUS_PIXELS,
-      BLURRED_RADIUS_PIXELS,
-      radiusPixels,
-    );
-    const surfaceError = blurred.z.sub(distance).abs();
-    const isSameSurface = surfaceError.lessThan(distance.mul(DEPTH_TOLERANCE));
-    const visibility = mix(sharp.x, blurred.x, blend);
-    return isSameSurface.select(visibility, sharp.x);
+  sampleVisibility = Fn<[receiver: Node<"vec4">], Node<"float">>(
+    ([receiver]) => {
+      const slope = getReceiverSlope(receiver.xyz).toVar();
+      const coarse = this.sharpPass.output.sample(screenUV).toVar();
+      const blurred = this.verticalPass.output.sample(screenUV).toVar();
+      // x -> visibility
+      // y -> penumbra radius in meters
+      const sharp = coarse.xy.toVar();
+      const isEdge = coarse.x
+        .greaterThan(EDGE_EPSILON)
+        .and(coarse.x.lessThan(1 - EDGE_EPSILON));
+      // away from shadow edges the half resolution result is already exact
+      If(isEdge, () => {
+        const shadow = this.sampler.resolveVisibility(receiver, slope);
+        sharp.assign(vec2(shadow.x, shadow.y.mul(this.uLightRadius)));
+      });
+      const distance = receiver.w;
+      const fullHeight = this.uSize.y.div(BLUR_SCALE);
+      const pixelMeters = distance.mul(getPixelAngle(fullHeight));
+      const isShadowed = sharp.x.lessThan(SHADOWED_THRESHOLD);
+      const radius = isShadowed.select(sharp.y, blurred.y);
+      const radiusPixels = radius.div(pixelMeters);
+      const blend = smoothstep(
+        SHARP_RADIUS_PIXELS,
+        BLURRED_RADIUS_PIXELS,
+        radiusPixels,
+      );
+      const surfaceError = blurred.z.sub(distance).abs();
+      const tolerance = distance.mul(DEPTH_TOLERANCE);
+      const isSameSurface = surfaceError.lessThan(tolerance);
+      const visibility = mix(sharp.x, blurred.x, blend);
+      return isSameSurface.select(visibility, sharp.x);
+    },
+  );
+
+  // x -> sharp visibility
+  // y -> penumbra radius in meters
+  // z -> view distance
+  // w -> 1 when shadowed
+  private sharpShadow = Fn(() => {
+    const { sampler } = this;
+    const depth = sampler.sampleDepth(screenUV).toVar();
+    const receiver = sampler.getReceiver(screenUV, depth).toVar();
+    const slope = getReceiverSlope(receiver.xyz).toVar();
+    const shadow = vec2(1, 0).toVar();
+    If(depth.lessThan(1), () => {
+      shadow.assign(sampler.resolveVisibility(receiver, slope));
+    });
+    const radius = shadow.y.mul(this.uLightRadius);
+    const isShadowed = float(shadow.x.lessThan(SHADOWED_THRESHOLD));
+    return vec4(shadow.x, radius, receiver.w, isShadowed);
   });
 
   private blur = Fn<[input: TextureNode, axis: Node<"vec2">], Node<"vec4">>(
@@ -105,7 +146,8 @@ export class ShadowPenumbraBlur {
       const isBeforeFlatter = stepBefore.abs().lessThan(stepAfter.abs());
       const surfaceGradient = isBeforeFlatter.select(stepBefore, stepAfter);
       // grass depth is blade noise, so treat it as camera facing and match loosely
-      const isSoftReceiver = this.softness.greaterThan(
+      const softness = this.scene.softShadow.sample(screenUV).level(float(0));
+      const isSoftReceiver = softness.r.greaterThan(
         SHADOW_SOFT_RECEIVER_THRESHOLD,
       );
       const gradient = isSoftReceiver.select(float(0), surfaceGradient).toVar();

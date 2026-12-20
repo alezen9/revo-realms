@@ -64,7 +64,6 @@ const uniforms = {
   uSpecular: uniform(10),
   uShininess: uniform(500),
   uOpacity: uniform(0.5),
-  uShadowSoftness: uniform(1),
   uFlightStart: uniform(new Vector3()),
   uFlightEnd: uniform(new Vector3()),
   uFlightHeight: uniform(0),
@@ -263,7 +262,6 @@ export class DragonBalls {
     });
     const ball = folder.addFolder({ title: "Ball", expanded: false });
     const stars = folder.addFolder({ title: "Stars", expanded: false });
-    const shadow = folder.addFolder({ title: "Shadow", expanded: false });
     ball.addBinding(srgbColorTarget(uniforms.uTint.value), "value", {
       label: "Tint",
       view: "color",
@@ -327,11 +325,6 @@ export class DragonBalls {
       min: 0,
       max: 30,
     });
-    shadow.addBinding(uniforms.uShadowSoftness, "value", {
-      label: "Softness",
-      min: 0,
-      max: 1,
-    });
   }
 }
 
@@ -357,8 +350,6 @@ class DragonBallsMaterial extends RevoLambertMaterial {
     const sunHighlight = sunRadiance.mul(highlight);
     this.emissiveNode = sunHighlight;
     this.extraDirectSunNode = sunHighlight;
-
-    this.softShadowNode = uniforms.uShadowSoftness;
 
     this.transparent = true;
     this.opacityNode = uniforms.uOpacity;

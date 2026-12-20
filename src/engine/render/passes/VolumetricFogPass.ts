@@ -34,7 +34,6 @@ import { timeOfDay } from "../../environment/TimeOfDay";
 import { weatherState } from "../../environment/weatherState";
 import { assets } from "../../assets/Assets";
 import { stage } from "../Stage";
-import { getReceiverLevel } from "../shadows/pages/ShadowClipmap";
 import type { ShadowPass } from "../shadows/ShadowPass";
 import type { DebugFolder } from "../../debug/DebugPanel";
 import { renderDevice } from "../RenderDevice";
@@ -297,11 +296,7 @@ export class VolumetricFogPass {
           .and(density.greaterThan(0.00005)),
         () => {
           const searchDistance = centerDistance.mul(SEARCH_DISTANCE_SCALE);
-          const level = getReceiverLevel(searchDistance);
-          const shadow = this.shadowPass.sampler.sampleSunVisibility(
-            position,
-            level,
-          );
+          const shadow = this.shadowPass.sample(position, searchDistance);
           const clouds = atmosphere.sunlightThroughClouds(position);
           const cosTheta = rayDirection.dot(atmosphere.uSunDirection);
           const phase = getPhase(cosTheta);

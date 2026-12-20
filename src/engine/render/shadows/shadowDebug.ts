@@ -1,7 +1,8 @@
 import type { Node, UniformNode } from "three/webgpu";
-import { Fn, float, mix, screenUV, step, vec3, vec4 } from "three/tsl";
+import { Fn, float, mix, screenUV, step, uint, vec3, vec4 } from "three/tsl";
 import type { DebugFolder } from "../../debug/DebugPanel";
 import {
+  getBlendedReceiverLevel,
   getLightPosition,
   getPageCoordinate,
   getPageSize,
@@ -9,9 +10,9 @@ import {
   isPageInWindow,
   shadowClipmap,
 } from "./pages/ShadowClipmap";
-import type { ShadowPenumbraBlur } from "./sampling/ShadowPenumbraBlur";
+import type { ShadowPageCache } from "./pages/ShadowPageCache";
+import type { ShadowPenumbra } from "./sampling/ShadowPenumbra";
 import type { ShadowSampler } from "./sampling/ShadowSampler";
-import { isPageResident } from "./sampling/shadowDepth";
 import {
   SHADOW_LEVEL_COUNT,
   SHADOW_MIN_TEXEL_METERS,
@@ -21,18 +22,20 @@ import {
 export const isShadowDebugView = (view: string) =>
   view === "Shadow" || view === "Pages";
 
-const pagesDebug = Fn<[sampler: ShadowSampler], Node<"vec4">>(([sampler]) => {
-  const { filter } = sampler;
+const pagesDebug = Fn<
+  [sampler: ShadowSampler, cache: ShadowPageCache],
+  Node<"vec4">
+>(([sampler, cache]) => {
   const depth = sampler.sampleDepth(screenUV).toVar();
   const receiver = sampler.getReceiver(screenUV, depth).toVar();
-  const level = sampler.getSurfaceLevel(screenUV, receiver).toVar();
+  const level = uint(getBlendedReceiverLevel(receiver.w)).toVar();
   const lightPosition = getLightPosition(receiver.xyz);
   const pagePosition = lightPosition.div(getPageSize(level)).toVar();
   const pageCoordinate = getPageCoordinate(pagePosition).toVar();
   const windowCenter = getWindowCenter(level);
-  const page = filter.lookupPage(pageCoordinate, level);
+  const slot = cache.lookupPage(pageCoordinate, level);
   const isInWindow = isPageInWindow(pageCoordinate, windowCenter);
-  const isResident = isPageResident(page).and(isInWindow);
+  const isResident = slot.greaterThan(0).and(isInWindow);
   const pageUv = pagePosition.fract();
   const edgeDistance = pageUv.min(float(1).sub(pageUv));
   const pageColor = vec3(0.37, 0.61, 0.83)
@@ -46,12 +49,22 @@ const pagesDebug = Fn<[sampler: ShadowSampler], Node<"vec4">>(([sampler]) => {
   return vec4(depth.lessThan(1).select(color, vec3(0)), 1);
 });
 
+const shadowDebug = Fn<
+  [sampler: ShadowSampler, penumbra: ShadowPenumbra],
+  Node<"vec4">
+>(([sampler, penumbra]) => {
+  const depth = sampler.sampleDepth(screenUV).toVar();
+  const receiver = sampler.getReceiver(screenUV, depth).toVar();
+  return vec4(vec3(penumbra.sampleVisibility(receiver)), 1);
+});
+
 export const createShadowDebugOutputs = (
   sampler: ShadowSampler,
-  penumbra: ShadowPenumbraBlur,
+  cache: ShadowPageCache,
+  penumbra: ShadowPenumbra,
 ) => ({
-  Pages: pagesDebug(sampler),
-  Shadow: vec4(vec3(penumbra.sampleVisibility()), 1),
+  Pages: pagesDebug(sampler, cache),
+  Shadow: shadowDebug(sampler, penumbra),
 });
 
 export const createShadowDebugLegends = (): Record<string, string> => {
@@ -84,12 +97,6 @@ export const addShadowBindings = (
     min: 0,
     max: 1,
     step: 0.05,
-  });
-  folder.addBinding(shadowClipmap.uSoftReceiverLevelBias, "value", {
-    label: "Soft receiver level bias",
-    min: 0,
-    max: 5,
-    step: 1,
   });
   folder.addBinding(shadowClipmap.uResolutionBias, "value", {
     label: "Resolution bias",

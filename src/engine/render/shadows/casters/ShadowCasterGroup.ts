@@ -24,13 +24,13 @@ import {
   vec4,
   workgroupId,
 } from "three/tsl";
+import { getLightPosition } from "../pages/ShadowClipmap";
+import type { ShadowPageLayer } from "../pages/ShadowPageCache";
+import type { ShadowPageRequests } from "../pages/ShadowPageRequests";
 import {
   CULL_WORKGROUP_SIZE,
   SHADOW_WORK_CAPACITY,
-} from "../raster/ClusterCulling";
-import type { DynamicPageTouches } from "../pages/pageInvalidation";
-import type { ShadowPageCache } from "../pages/ShadowPageCache";
-import { getLightPosition } from "../pages/ShadowClipmap";
+} from "../raster/ShadowClusterCulling";
 import { ShadowClusterRaster } from "../raster/ShadowClusterRaster";
 import { readInstanceMatrix, type CasterEntry } from "./ShadowCasters";
 import {
@@ -70,7 +70,7 @@ export class ShadowCasterGroup {
   private readonly readProjectedBounds;
   private readonly writeProjectedBounds;
   private readonly boundsNode;
-  private readonly touchNode;
+  private readonly dynamicPagesNode;
   private readonly bakeNodes;
   private readonly cullNodes: ComputeNode[] = [];
   private readonly raster;
@@ -84,9 +84,9 @@ export class ShadowCasterGroup {
   private hasDirtyBounds = true;
 
   constructor(
-    private readonly layer: ShadowPageCache,
+    private readonly layer: ShadowPageLayer,
     content: ShadowGroupContent,
-    private readonly touches?: DynamicPageTouches,
+    private readonly requests?: ShadowPageRequests,
   ) {
     const { casters, masks, vertices, data, bounds, rows, instances } = content;
     const { mesh, positionNode } = casters[0];
@@ -137,9 +137,9 @@ export class ShadowCasterGroup {
     this.boundsNode = this.projectBounds()
       .compute(1, [64])
       .setName("Shadow bounds");
-    this.touchNode =
-      touches &&
-      this.touchPages().compute(1, [64]).setName("Shadow dynamic touch");
+    this.dynamicPagesNode =
+      requests &&
+      this.markDynamicPages().compute(1, [64]).setName("Shadow dynamic pages");
     this.bakeNodes = this.createBakeNodes();
     this.raster = new ShadowClusterRaster(this, layer);
     this.writeContent(content);
@@ -194,7 +194,7 @@ export class ShadowCasterGroup {
     if (!this.rowCount) return;
     if (this.hasDirtyBounds || this.positionNode) nodes.push(this.boundsNode);
     this.hasDirtyBounds = false;
-    if (this.touchNode) nodes.push(this.touchNode);
+    if (this.dynamicPagesNode) nodes.push(this.dynamicPagesNode);
   }
 
   collectWork(nodes: ComputeNode[]) {
@@ -207,7 +207,7 @@ export class ShadowCasterGroup {
 
   dispose() {
     this.boundsNode.dispose();
-    this.touchNode?.dispose();
+    this.dynamicPagesNode?.dispose();
     for (const node of this.cullNodes) node.dispose();
     for (const node of this.bakeNodes) node.dispose();
     this.raster.node.dispose();
@@ -314,7 +314,7 @@ export class ShadowCasterGroup {
     this.matrixVersions.clear();
     this.rowCount = rows.length / 4;
     this.boundsNode.count = this.rowCount;
-    if (this.touchNode) this.touchNode.count = this.rowCount;
+    if (this.dynamicPagesNode) this.dynamicPagesNode.count = this.rowCount;
     this.syncCullNodes();
     this.hasDirtyBounds = true;
     this.syncMatrices(false);
@@ -339,9 +339,9 @@ export class ShadowCasterGroup {
     }
   }
 
-  private touchPages = Fn(() => {
+  private markDynamicPages = Fn(() => {
     const bounds = this.readProjectedBounds.element(instanceIndex);
-    this.touches?.touch(bounds);
+    this.requests?.markDynamicPages(bounds);
   });
 
   private cullBatch = Fn<[firstCluster: Node<"uint">], void>(

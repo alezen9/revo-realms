@@ -8,7 +8,6 @@ import {
   atomicLoad,
   atomicOr,
   atomicStore,
-  float,
   Fn,
   getViewPosition,
   globalId,
@@ -24,13 +23,11 @@ import {
   vec2,
   vec4,
 } from "three/tsl";
-import { MAIN_SCENE_PASS_SAMPLES } from "../../passes/MainScenePass";
 import { stage } from "../../Stage";
 import {
   SHADOW_LEVEL_COUNT,
   SHADOW_PAGE_COUNT,
   SHADOW_PAGE_TEXELS,
-  SHADOW_SOFT_RECEIVER_THRESHOLD,
 } from "../shadowConfig";
 import {
   getBlendedReceiverLevel,
@@ -38,35 +35,34 @@ import {
   getPageCoordinate,
   getPageKey,
   getPageSize,
-  getSoftReceiverLevel,
+  getRectangleArea,
   getWindowCenter,
+  getWindowRectangle,
   isPageInWindow,
 } from "./ShadowClipmap";
 
 const REQUEST_PIXEL_STRIDE = 2;
 const REQUEST_WORKGROUP_SIZE = 8;
+// the stride leaves pixels unread, the margin covers their pages
+const REQUEST_MARGIN_TEXELS = 2;
 export const PAGE_WORD_COUNT = SHADOW_PAGE_COUNT / 32;
 
-const FILTER_REACH_TEXELS = 2;
-
 export class ShadowPageRequests {
-  readonly bitsAttribute = createPageBits("Shadow page requests");
-  readonly bits = storage(
-    this.bitsAttribute,
-    "uint",
-    PAGE_WORD_COUNT,
-  ).toAtomic();
+  // one bit per virtual page a visible pixel needs
+  readonly bits = createPageBits("Shadow page requests");
+  // one bit per needed page a dynamic caster overlaps
+  readonly dynamicBits = createPageBits("Shadow dynamic pages");
   readonly resetNode = resetPageBits(this.bits)
     .compute(PAGE_WORD_COUNT)
     .setName("Shadow request reset");
+  readonly dynamicResetNode = resetPageBits(this.dynamicBits)
+    .compute(PAGE_WORD_COUNT)
+    .setName("Shadow dynamic page reset");
   readonly requestNode;
   private readonly uSize = uniform(new Vector2(1, 1));
   private readonly dispatchSize = [1, 1, 1];
 
-  constructor(
-    private readonly depth: Texture,
-    private readonly softReceiver: Texture,
-  ) {
+  constructor(private readonly depth: Texture) {
     this.requestNode = this.requestVisiblePages()
       .computeKernel([REQUEST_WORKGROUP_SIZE, REQUEST_WORKGROUP_SIZE])
       .setName("Shadow page requests");
@@ -82,79 +78,53 @@ export class ShadowPageRequests {
     this.dispatchSize[1] = Math.max(1, rows);
   }
 
+  markDynamicPages = Fn<[bounds: Node<"vec4">], void>(([bounds]) => {
+    Loop({ start: 0, end: SHADOW_LEVEL_COUNT, type: "uint" }, ({ i }) => {
+      const level = i.toVar();
+      const rectangle = getWindowRectangle(bounds, level).toVar();
+      const width = rectangle.z.sub(rectangle.x).add(1).toVar();
+      const pageCount = getRectangleArea(rectangle);
+      Loop({ start: 0, end: pageCount, type: "uint" }, ({ i: page }) => {
+        const offset = uvec2(page.mod(width), page.div(width));
+        const coordinate = rectangle.xy.add(offset);
+        const key = getPageKey(level, coordinate).toVar();
+        If(hasPageBit(this.bits, key), () => {
+          setPageBit(this.dynamicBits, key);
+        });
+      });
+    });
+  }, "void");
+
   private requestVisiblePages = Fn(() => {
-    const depth = texture(this.depth);
-    const softReceiver = texture(this.softReceiver);
     const size = this.uSize;
     const pixel = uvec2(globalId.xy).mul(REQUEST_PIXEL_STRIDE).toVar();
     const isInside = pixel.x
       .lessThan(uint(size.x))
       .and(pixel.y.lessThan(uint(size.y)));
-    If(isInside, () => {
-      const uv = vec2(pixel).add(0.5).div(size).toVar();
-      const firstDepth = textureLoad(depth, pixel).level(uint(0)).r.toVar();
-      const softness = textureLoad(softReceiver, pixel)
-        .level(uint(0))
-        .r.toVar();
-      If(softness.greaterThan(SHADOW_SOFT_RECEIVER_THRESHOLD), () => {
-        const nearDepth = float(firstDepth).toVar();
-        const farDepth = float(firstDepth).toVar();
-        for (
-          let sampleIndex = 1;
-          sampleIndex < MAIN_SCENE_PASS_SAMPLES;
-          sampleIndex++
-        ) {
-          const sampleDepth = textureLoad(depth, pixel)
-            .level(uint(sampleIndex))
-            .r.toVar();
-          nearDepth.assign(nearDepth.min(sampleDepth));
-          farDepth.assign(farDepth.max(sampleDepth));
-        }
-        this.requestSurface(uv, nearDepth, softness);
-        If(farDepth.greaterThan(nearDepth), () => {
-          this.requestSurface(uv, farDepth, softness);
-        });
-      }).Else(() => {
-        this.requestSurface(uv, firstDepth, softness);
-      });
-    });
-  });
-
-  private requestSurface = Fn<
-    [uv: Node<"vec2">, depth: Node<"float">, softness: Node<"float">],
-    void
-  >(([uv, depth, softness]) => {
-    If(depth.lessThan(1), () => {
-      const view = getViewPosition(
-        uv,
-        depth,
-        stage.uCurrentCameraProjectionInverse,
-      ).toVar();
+    const depth = textureLoad(texture(this.depth), pixel)
+      .level(uint(0))
+      .r.toVar();
+    If(isInside.and(depth.lessThan(1)), () => {
+      const uv = vec2(pixel).add(0.5).div(size);
+      const projectionInverse = stage.uCurrentCameraProjectionInverse;
+      const view = getViewPosition(uv, depth, projectionInverse).toVar();
       const world = stage.uCurrentCameraWorldMatrix.mul(vec4(view, 1)).xyz;
       const lightPosition = getLightPosition(world).toVar();
-      const distance = view.length().toVar();
-      const isSoft = softness.greaterThan(SHADOW_SOFT_RECEIVER_THRESHOLD);
-      const receiverLevel = isSoft
-        .select(
-          getSoftReceiverLevel(distance, softness),
-          getBlendedReceiverLevel(distance),
-        )
-        .toVar();
-      const level = uint(receiverLevel).toVar();
+      const level = uint(getBlendedReceiverLevel(view.length())).toVar();
+      // a page missing after the pool ran out falls back to the next coarser one
+      const isLastLevel = level.equal(SHADOW_LEVEL_COUNT - 1);
+      const fallbackLevel = isLastLevel.select(level, level.add(1));
       this.requestFootprint(level, lightPosition);
-      const needsUpperLevel = isSoft.or(receiverLevel.fract().greaterThan(0));
-      If(needsUpperLevel.and(level.lessThan(SHADOW_LEVEL_COUNT - 1)), () => {
-        this.requestFootprint(level.add(1), lightPosition);
-      });
+      this.requestFootprint(fallbackLevel, lightPosition);
     });
-  }, "void");
+  });
 
   private requestFootprint = Fn<
     [level: Node<"uint">, lightPosition: Node<"vec2">],
     void
   >(([level, lightPosition]) => {
     const pageSize = getPageSize(level).toVar();
-    const margin = pageSize.mul(FILTER_REACH_TEXELS / SHADOW_PAGE_TEXELS);
+    const margin = pageSize.mul(REQUEST_MARGIN_TEXELS / SHADOW_PAGE_TEXELS);
     const firstPosition = lightPosition.sub(margin).div(pageSize);
     const lastPosition = lightPosition.add(margin).div(pageSize);
     const firstPage = getPageCoordinate(firstPosition).toVar();
@@ -173,22 +143,20 @@ export class ShadowPageRequests {
   }, "void");
 }
 
-export const createPageBits = (name: string) => {
+const createPageBits = (name: string) => {
   const attribute = new StorageBufferAttribute(
     new Uint32Array(PAGE_WORD_COUNT),
     1,
   );
   attribute.name = name;
-  return attribute;
+  return storage(attribute, "uint", PAGE_WORD_COUNT).toAtomic();
 };
 
-export const resetPageBits = Fn<[bits: StorageBufferNode<"uint">], void>(
-  ([bits]) => {
-    atomicStore(bits.element(instanceIndex), 0);
-  },
-);
+const resetPageBits = Fn<[bits: StorageBufferNode<"uint">], void>(([bits]) => {
+  atomicStore(bits.element(instanceIndex), 0);
+});
 
-export const hasPageBit = Fn<
+const hasPageBit = Fn<
   [bits: StorageBufferNode<"uint">, key: Node<"uint">],
   Node<"bool">
 >(([bits, key]) => {
@@ -196,7 +164,7 @@ export const hasPageBit = Fn<
   return word.shiftRight(key.mod(32)).bitAnd(1).notEqual(0);
 });
 
-export const setPageBit = Fn<
+const setPageBit = Fn<
   [bits: StorageBufferNode<"uint">, key: Node<"uint">],
   void
 >(([bits, key]) => {

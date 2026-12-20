@@ -368,7 +368,5 @@ class SpruceTreesBarkMaterial extends RevoLambertMaterial {
 
     const normal = texture(assets.resources.spruceBarkNormal, barkUv);
     this.normalNode = normalMap(normal, spruceUniforms.uBarkNormalScale);
-
-    this.softShadowNode = float(1);
   }
 }

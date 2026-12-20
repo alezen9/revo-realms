@@ -1,119 +1,87 @@
 import type { Node } from "three/webgpu";
 import {
   Break,
+  dFdx,
+  dFdy,
   float,
   Fn,
+  getViewPosition,
   If,
   Loop,
   mix,
-  screenSize,
-  texture,
-  textureLoad,
   uint,
   uvec2,
   vec2,
   vec3,
   vec4,
 } from "three/tsl";
-import { assets } from "../../../assets/Assets";
-import {
-  MAIN_SCENE_PASS_SAMPLES,
-  type MainScenePass,
-} from "../../passes/MainScenePass";
-import type { ShadowPageCache } from "../pages/ShadowPageCache";
+import type { MainScenePass } from "../../passes/MainScenePass";
+import { stage } from "../../Stage";
 import {
   getBlendedReceiverLevel,
   getLightPosition,
   getPageCoordinate,
   getPageSize,
   getReceiverLevel,
-  getSoftReceiverLevel,
   shadowClipmap,
 } from "../pages/ShadowClipmap";
+import type { ShadowPageCache } from "../pages/ShadowPageCache";
 import {
   SHADOW_LEVEL_COUNT,
+  SHADOW_PAGE_APRON,
   SHADOW_PAGE_TEXELS,
-  SHADOW_SOFT_RECEIVER_THRESHOLD,
 } from "../shadowConfig";
-import { getReceiver } from "./shadowReceiver";
-import type { ShadowFilter } from "./ShadowFilter";
-import { isPageResident } from "./shadowDepth";
 
-const SURFACE_SPLIT_RATIO = 0.01;
-const NOISE_SIZE = 512;
+const MAX_RECEIVER_SLOPE = 4;
+const MIN_DETERMINANT = 1e-12;
+const TEXEL_BIAS = 3;
 
 export class ShadowSampler {
   constructor(
     private readonly scene: MainScenePass,
-    readonly filter: ShadowFilter,
-    private readonly staticLayer: ShadowPageCache,
+    private readonly cache: ShadowPageCache,
   ) {}
 
   sampleDepth = Fn<[uv: Node<"vec2">], Node<"float">>(
     ([uv]) => this.scene.depth.sample(uv).r,
   );
 
-  readonly getReceiver = getReceiver;
-
-  getSoftness = Fn<[uv: Node<"vec2">], Node<"float">>(
-    ([uv]) => this.scene.softShadow.sample(uv).level(float(0)).r,
+  // xyz -> world position
+  // w -> view distance
+  getReceiver = Fn<[uv: Node<"vec2">, depth: Node<"float">], Node<"vec4">>(
+    ([uv, depth]) => {
+      const projectionInverse = stage.uCurrentCameraProjectionInverse;
+      const view = getViewPosition(uv, depth, projectionInverse).toVar();
+      const viewPosition = vec4(view, 1);
+      const world = stage.uCurrentCameraWorldMatrix.mul(viewPosition).xyz;
+      return vec4(world, view.length());
+    },
   );
 
-  getSurfaceLevel = Fn<
-    [uv: Node<"vec2">, receiver: Node<"vec4">],
-    Node<"uint">
-  >(([uv, receiver]) => {
-    const softness = this.getSoftness(uv).toVar();
-    const isSoftReceiver = softness.greaterThan(SHADOW_SOFT_RECEIVER_THRESHOLD);
-    const softLevel = getDitheredSoftLevel(receiver, softness);
-    const receiverLevel = uint(getBlendedReceiverLevel(receiver.w).round());
-    return isSoftReceiver.select(softLevel, receiverLevel);
-  });
-
-  // x -> visibility
-  // y -> blocker gap in meters
-  resolveVisibility = Fn<
-    [
-      uv: Node<"vec2">,
-      depth: Node<"float">,
-      receiver: Node<"vec4">,
-      slope: Node<"vec2">,
-    ],
-    Node<"vec2">
-  >(([uv, depth, receiver, slope]) => {
-    const softness = this.getSoftness(uv).toVar();
-    const isSoftReceiver = softness.greaterThan(SHADOW_SOFT_RECEIVER_THRESHOLD);
-    return isSoftReceiver.select(
-      this.resolveSoftSurfaces(uv, softness),
-      this.resolveHardSurfaces(receiver, depth, slope),
-    );
-  });
-
-  sampleSunVisibility = Fn<
-    [worldPosition: Node<"vec3">, level: Node<"uint">],
+  // 1 -> lit
+  // 0 -> shadowed
+  sample = Fn<
+    [position: Node<"vec3">, viewDistance: Node<"float">],
     Node<"float">
-  >(([worldPosition, level]) => {
-    const { filter, staticLayer } = this;
-    const lightPosition = getLightPosition(worldPosition).toVar();
+  >(([position, viewDistance]) => {
+    const { cache } = this;
+    const lightPosition = getLightPosition(position).toVar();
     const sunDirection = shadowClipmap.uShadowDirection;
-    const lightDistance = worldPosition.dot(sunDirection).toVar();
+    const lightDistance = position.dot(sunDirection).toVar();
     const visibility = float(1).toVar();
     Loop(
-      { start: level, end: uint(SHADOW_LEVEL_COUNT), type: "uint" },
-      ({ i: candidateLevel }) => {
-        const pageSize = getPageSize(candidateLevel);
-        const pagePosition = lightPosition.div(pageSize).toVar();
+      {
+        start: getReceiverLevel(viewDistance),
+        end: uint(SHADOW_LEVEL_COUNT),
+        type: "uint",
+      },
+      ({ i: level }) => {
+        const pagePosition = lightPosition.div(getPageSize(level)).toVar();
         const coordinate = getPageCoordinate(pagePosition);
-        const page = filter.lookupPage(coordinate, candidateLevel).toVar();
-        If(isPageResident(page), () => {
-          const pageTexel = pagePosition.fract().mul(SHADOW_PAGE_TEXELS);
-          const clampedTexel = pageTexel
-            .floor()
-            .clamp(0, SHADOW_PAGE_TEXELS - 1);
-          const texel = uvec2(clampedTexel).toVar();
-          visibility.assign(
-            staticLayer.isTexelLit(page.sub(1), texel, lightDistance),
-          );
+        const slot = cache.lookupPage(coordinate, level).toVar();
+        If(slot.greaterThan(0), () => {
+          const texel = getStoredTexel(pagePosition);
+          visibility.assign(cache.isTexelLit(slot, texel, lightDistance));
           Break();
         });
       },
@@ -123,162 +91,180 @@ export class ShadowSampler {
 
   // x -> visibility
   // y -> blocker gap in meters
-  private resolveHardSurfaces = Fn<
-    [receiver: Node<"vec4">, depth: Node<"float">, slope: Node<"vec2">],
+  resolveVisibility = Fn<
+    [receiver: Node<"vec4">, slope: Node<"vec2">],
     Node<"vec2">
-  >(([receiver, depth, slope]) => {
-    const { computeHardVisibility } = this;
+  >(([receiver, slope]) => {
     const world = receiver.xyz;
-    const receiverLevel = getBlendedReceiverLevel(receiver.w).toVar();
-    const level = uint(receiverLevel).toVar();
-    const shadow = computeHardVisibility(world, depth, level, slope).toVar();
-    const visibility = shadow.x.toVar();
-    const fade = receiverLevel.fract().toVar();
+    const blendedLevel = getBlendedReceiverLevel(receiver.w).toVar();
+    const level = uint(blendedLevel).toVar();
+    const fine = getShadowReceiver(world, level, slope).toVar();
+    const fineCoordinate = getPageCoordinate(fine.xy);
+    const fineSlot = this.cache.lookupPage(fineCoordinate, level).toVar();
+    // a missing page reads the coarser level, which is always requested
+    const isResident = fineSlot.greaterThan(0);
+    const fade = isResident.select(blendedLevel.fract(), float(1)).toVar();
+    const shadow = vec2(1, 0).toVar();
+    If(fade.lessThan(1), () => {
+      const fineSlope = slope.mul(getPageSize(level));
+      shadow.assign(this.filterPage(fine, fineSlot, fineSlope));
+    });
+    // only the level crossfade band and missing pages pay for a second page
     If(fade.greaterThan(0), () => {
-      const next = computeHardVisibility(world, depth, level.add(1), slope);
-      visibility.assign(mix(visibility, next.x, fade));
+      const isLastLevel = level.equal(SHADOW_LEVEL_COUNT - 1);
+      const coarseLevel = isLastLevel.select(level, level.add(1)).toVar();
+      const coarse = getShadowReceiver(world, coarseLevel, slope).toVar();
+      const coarseCoordinate = getPageCoordinate(coarse.xy);
+      const coarseSlot = this.cache.lookupPage(coarseCoordinate, coarseLevel);
+      const coarseSlope = slope.mul(getPageSize(coarseLevel));
+      const coarseShadow = this.filterPage(coarse, coarseSlot, coarseSlope);
+      shadow.assign(mix(shadow, coarseShadow, fade));
     });
-    return vec2(visibility, shadow.y);
+    return shadow;
   });
 
   // x -> visibility
   // y -> blocker gap in meters
-  private resolveSoftSurfaces = Fn<
-    [uv: Node<"vec2">, softness: Node<"float">],
+  private filterPage = Fn<
+    [receiver: Node<"vec4">, slot: Node<"uint">, slope: Node<"vec2">],
     Node<"vec2">
-  >(([uv, softness]) => {
-    const pixel = uvec2(uv.mul(screenSize).floor()).toVar();
-    const depths: Node<"float">[] = [];
-    for (
-      let sampleIndex = 0;
-      sampleIndex < MAIN_SCENE_PASS_SAMPLES;
-      sampleIndex++
-    ) {
-      const sampleLevel = uint(sampleIndex);
-      const sample = textureLoad(this.scene.depth, pixel).level(sampleLevel);
-      depths.push(sample.r.toVar());
-    }
-    let nearestDepth = depths[0];
-    let farthestDepth = depths[0];
-    for (const depth of depths) {
-      nearestDepth = nearestDepth.min(depth);
-      farthestDepth = farthestDepth.max(depth);
-    }
-    const nearDepth = nearestDepth.toVar();
-    const farDepth = farthestDepth.toVar();
-    const near = this.getReceiver(uv, nearDepth).toVar();
-    const far = this.getReceiver(uv, farDepth).toVar();
-    const nearViewDistance = near.w;
-    const farViewDistance = far.w;
-    const middleDepth = nearDepth.add(farDepth).mul(0.5);
-    let farCount: Node<"float"> = float(0);
-    for (const depth of depths)
-      farCount = farCount.add(float(depth.greaterThan(middleDepth)));
-    const farCoverage = farCount.div(MAIN_SCENE_PASS_SAMPLES).toVar();
-    const nearShadow = this.computeSoftVisibility(
-      near,
-      nearDepth,
-      softness,
-    ).toVar();
-    const visibility = nearShadow.x.toVar();
-    const surfaceGap = farViewDistance.sub(nearViewDistance);
-    const splitDistance = nearViewDistance.mul(SURFACE_SPLIT_RATIO);
-    const hasFarSurface = surfaceGap.greaterThan(splitDistance);
-    const needsFarSurface = hasFarSurface.and(nearShadow.y.greaterThan(0));
-    If(needsFarSurface, () => {
-      const farShadow = this.computeSoftVisibility(far, farDepth, softness);
-      visibility.assign(mix(visibility, farShadow.x, farCoverage));
+  >(([receiver, slot, slope]) => {
+    const { cache } = this;
+    const visibility = float(1).toVar();
+    // most pages hold no casters, skip their nine depth reads
+    If(cache.hasCasters(slot), () => {
+      visibility.assign(this.sampleTent(slot, receiver, slope));
     });
-    return vec2(visibility, nearShadow.z);
+    const texel = getStoredTexel(receiver.xy);
+    const minimumGap = receiver.w.mul(2);
+    const gap = cache.getBlockerGap(slot, texel, receiver.z, minimumGap);
+    return vec2(visibility, gap);
   });
 
-  // x -> visibility
-  // y -> blocker gap in meters
-  private computeHardVisibility = Fn<
+  private sampleTent = Fn<
+    [slot: Node<"uint">, receiver: Node<"vec4">, slope: Node<"vec2">],
+    Node<"float">
+  >(([slot, receiver, slope]) => {
+    const position = receiver.xy.fract().mul(SHADOW_PAGE_TEXELS).sub(1);
+    const origin = position.floor().toVar();
+    const fraction = position.sub(origin).toVar();
+    const weightsX = getTentWeights(fraction.x);
+    const weightsY = getTentWeights(fraction.y);
+    const base = uvec2(origin.add(SHADOW_PAGE_APRON)).toVar();
+    const row = this.sampleTentRow;
+    const top = row(slot, base, receiver, slope);
+    const middle = row(slot, base.add(uvec2(0, 1)), receiver, slope);
+    const bottom = row(slot, base.add(uvec2(0, 2)), receiver, slope);
+
+    const topSum = addTentRow(float(0), top, weightsX, weightsY.x);
+    const middleSum = addTentRow(topSum, middle, weightsX, weightsY.y);
+    return addTentRow(middleSum, bottom, weightsX, weightsY.z);
+  });
+
+  private sampleTentRow = Fn<
     [
-      worldPosition: Node<"vec3">,
-      sceneDepth: Node<"float">,
-      level: Node<"uint">,
+      slot: Node<"uint">,
+      start: Node<"uvec2">,
+      receiver: Node<"vec4">,
       slope: Node<"vec2">,
     ],
-    Node<"vec2">
-  >(([worldPosition, sceneDepth, level, slope]) => {
-    const shadow = vec2(1, 0).toVar();
-    const isReady = this.staticLayer.uIsReady.greaterThan(0);
-    If(isReady.and(sceneDepth.lessThan(1)), () => {
-      const pageSize = getPageSize(level).toVar();
-      const distancePerPage = slope.mul(pageSize).toVar();
-      const texelBias = pageSize.div(SHADOW_PAGE_TEXELS).mul(3);
-      const slopeBias = distancePerPage.length().div(SHADOW_PAGE_TEXELS);
-      const bias = texelBias.add(slopeBias);
-      const receiver = getShadowReceiver(worldPosition, pageSize, bias);
-      const filtered = this.filter
-        .filterSharpShadow(receiver, distancePerPage, level)
-        .toVar();
-      shadow.assign(vec2(filtered.x, filtered.z));
-    });
-    return shadow;
+    Node<"vec3">
+  >(([slot, start, receiver, slope]) => {
+    const middle = start.add(uvec2(1, 0));
+    const end = start.add(uvec2(2, 0));
+    const left = this.sampleTentTexel(slot, start, receiver, slope);
+    const center = this.sampleTentTexel(slot, middle, receiver, slope);
+    const right = this.sampleTentTexel(slot, end, receiver, slope);
+    return vec3(left, center, right);
   });
 
-  // x -> visibility
-  // y -> 1 when the page has casters
-  // z -> blocker gap in meters
-  private computeSoftVisibility = Fn<
+  private sampleTentTexel = Fn<
     [
+      slot: Node<"uint">,
+      texel: Node<"uvec2">,
       receiver: Node<"vec4">,
-      sceneDepth: Node<"float">,
-      softness: Node<"float">,
+      slope: Node<"vec2">,
     ],
-    Node<"vec3">
-  >(([receiver, sceneDepth, softness]) => {
-    const shadow = vec3(1, 0, 0).toVar();
-    const isReady = this.staticLayer.uIsReady.greaterThan(0);
-    If(isReady.and(sceneDepth.lessThan(1)), () => {
-      const viewDistance = receiver.w;
-      const texelLevel = getReceiverLevel(viewDistance);
-      const level = getDitheredSoftLevel(receiver, softness).toVar();
-      const pageSize = getPageSize(level);
-      const texelMeters = getPageSize(texelLevel).div(SHADOW_PAGE_TEXELS);
-      const bias = texelMeters.mul(3);
-      const shadowReceiver = getShadowReceiver(receiver.xyz, pageSize, bias);
-      const slope = vec2(0);
-      const filtered = this.filter.filterSharpShadow(
-        shadowReceiver,
-        slope,
-        level,
-      );
-      shadow.assign(filtered.xyz);
-    });
-    return shadow;
+    Node<"float">
+  >(([slot, texel, receiver, slope]) => {
+    const texelCenter = vec2(texel).add(0.5 - SHADOW_PAGE_APRON);
+    const texelUv = texelCenter.div(SHADOW_PAGE_TEXELS);
+    const position = receiver.xy.floor().add(texelUv);
+    const pageOffset = position.sub(receiver.xy);
+    const distance = receiver.z.add(slope.dot(pageOffset));
+    const biasedDistance = distance.sub(receiver.w);
+    const visibility = this.cache
+      .isTexelLit(slot, texel, biasedDistance)
+      .toVar();
+    // materialize the binary result before weighting to preserve tent rounding
+    return float(uint(visibility));
   });
 }
+
+export const getReceiverSlope = Fn<[world: Node<"vec3">], Node<"vec2">>(
+  ([world]) => {
+    const lightPosition = getLightPosition(world);
+    const lightDistance = world.dot(shadowClipmap.uShadowDirection);
+    const lightDx = dFdx(lightPosition).toVar();
+    const lightDy = dFdy(lightPosition).toVar();
+    const distanceDx = dFdx(lightDistance).toVar();
+    const distanceDy = dFdy(lightDistance).toVar();
+    const determinant = lightDx.x.mul(lightDy.y).sub(lightDx.y.mul(lightDy.x));
+    const determinantSize = determinant.abs();
+    const divisor = determinantSize.max(MIN_DETERMINANT);
+    const safeDeterminant = determinant
+      .greaterThanEqual(0)
+      .select(divisor, divisor.negate());
+    const slopeX = distanceDx.mul(lightDy.y).sub(distanceDy.mul(lightDx.y));
+    const slopeY = lightDx.x.mul(distanceDy).sub(lightDy.x.mul(distanceDx));
+    const slope = vec2(slopeX, slopeY).div(safeDeterminant);
+    const slopeLength = slope.length().max(MAX_RECEIVER_SLOPE);
+    const slopeScale = float(MAX_RECEIVER_SLOPE).div(slopeLength);
+    const clampedSlope = slope.mul(slopeScale);
+    const hasSlope = determinantSize.greaterThan(MIN_DETERMINANT);
+    return hasSlope.select(clampedSlope, vec2(0));
+  },
+);
 
 // xy -> page position
 // z -> light distance
 // w -> depth bias
 const getShadowReceiver = Fn<
-  [worldPosition: Node<"vec3">, pageSize: Node<"float">, bias: Node<"float">],
+  [world: Node<"vec3">, level: Node<"uint">, slope: Node<"vec2">],
   Node<"vec4">
->(([worldPosition, pageSize, bias]) => {
-  const lightPosition = getLightPosition(worldPosition);
-  const pagePosition = lightPosition.div(pageSize);
-  const lightDistance = worldPosition.dot(shadowClipmap.uShadowDirection);
+>(([world, level, slope]) => {
+  const pageSize = getPageSize(level).toVar();
+  const texelMeters = pageSize.div(SHADOW_PAGE_TEXELS);
+  const slopeBias = slope.mul(pageSize).length().div(SHADOW_PAGE_TEXELS);
+  const bias = texelMeters.mul(TEXEL_BIAS).add(slopeBias);
+  const pagePosition = getLightPosition(world).div(pageSize);
+  const lightDistance = world.dot(shadowClipmap.uShadowDirection);
   return vec4(pagePosition, lightDistance, bias);
 });
 
-const getDitheredSoftLevel = Fn<
-  [receiver: Node<"vec4">, softness: Node<"float">],
-  Node<"uint">
->(([receiver, softness]) => {
-  const softLevel = getSoftReceiverLevel(receiver.w, softness).toVar();
-  const flooredLevel = softLevel.floor();
-  const lowerLevel = uint(flooredLevel);
-  const lightPosition = getLightPosition(receiver.xyz);
-  const pageSize = getPageSize(lowerLevel);
-  const texelSize = pageSize.div(SHADOW_PAGE_TEXELS);
-  const texelPosition = lightPosition.div(texelSize);
-  const noiseTexel = getPageCoordinate(texelPosition).mod(NOISE_SIZE);
-  const noise = texture(assets.resources.noise).load(noiseTexel).b;
-  const ditheredLevel = softLevel.add(noise).floor();
-  return uint(ditheredLevel.min(SHADOW_LEVEL_COUNT - 1));
+const getStoredTexel = Fn<[pagePosition: Node<"vec2">], Node<"uvec2">>(
+  ([pagePosition]) => {
+    const pageTexel = pagePosition.fract().mul(SHADOW_PAGE_TEXELS).floor();
+    const texel = pageTexel.clamp(0, SHADOW_PAGE_TEXELS - 1);
+    return uvec2(texel.add(SHADOW_PAGE_APRON));
+  },
+);
+
+const getTentWeights = Fn<[fraction: Node<"float">], Node<"vec3">>(
+  ([fraction]) => vec3(float(1).sub(fraction).mul(0.5), 0.5, fraction.mul(0.5)),
+);
+
+const addTentRow = Fn<
+  [
+    sum: Node<"float">,
+    row: Node<"vec3">,
+    weights: Node<"vec3">,
+    rowWeight: Node<"float">,
+  ],
+  Node<"float">
+>(([sum, row, weights, rowWeight]) => {
+  const left = row.x.mul(weights.x.mul(rowWeight));
+  const middle = row.y.mul(weights.y.mul(rowWeight));
+  const right = row.z.mul(weights.z.mul(rowWeight));
+  return sum.add(left).add(middle).add(right);
 });

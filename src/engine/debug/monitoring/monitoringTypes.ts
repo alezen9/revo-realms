@@ -67,7 +67,6 @@ export type ShadowPageStats = {
   needed: number;
   capacity: number;
   dynamic: number;
-  dynamicCapacity: number;
 };
 
 export type GrassMonitoringStats = {

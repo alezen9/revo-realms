@@ -11,9 +11,12 @@ import {
 } from "three/tsl";
 import type { ShadowLayerKind } from "../casters/ShadowCasters";
 import { getPageCoordinate, getPageSize } from "../pages/ShadowClipmap";
-import { SHADOW_PAGES_PER_LEVEL } from "../shadowConfig";
-import type { ShadowPageCache } from "../pages/ShadowPageCache";
-import { createReadView } from "../pages/ShadowPagePool";
+import {
+  createReadView,
+  getRecordLevel,
+  type ShadowPageLayer,
+} from "../pages/ShadowPageCache";
+import { SHADOW_PAGE_APRON, SHADOW_PAGE_TEXELS } from "../shadowConfig";
 
 export const SHADOW_WORK_CAPACITY = 262144;
 const MAX_RASTER_WORKGROUPS = 128;
@@ -22,14 +25,14 @@ const WORKGROUP_COUNT = 0;
 export const PAIR_COUNT = 3;
 export const FIRST_PAIR = 4;
 
-export class ClusterCulling {
+export class ShadowClusterCulling {
   // workgroups, 1, 1, pair count, then (slot, cluster) pairs
   readonly queueAttribute;
   private readonly queue;
   readonly readQueue;
   readonly resetQueueNode;
 
-  constructor(private readonly layer: ShadowPageCache) {
+  constructor(private readonly layer: ShadowPageLayer) {
     const { kind } = layer;
     this.queueAttribute = createQueueBuffer(kind);
     const queueCount = this.queueAttribute.count;
@@ -52,7 +55,7 @@ export class ClusterCulling {
         },
         ({ i }) => {
           const slot = this.layer.jobs.element(i).toVar();
-          const record = this.layer.readRecords.element(slot);
+          const record = this.layer.cache.readRecords.element(slot);
           If(isRecordInBounds(bounds, record), () => {
             this.enqueue(slot, cluster);
           });
@@ -94,9 +97,10 @@ const isRecordInBounds = Fn<
   [bounds: Node<"vec4">, record: Node<"uvec4">],
   Node<"bool">
 >(([bounds, record]) => {
-  const pageSize = getPageSize(record.z.div(SHADOW_PAGES_PER_LEVEL)).toVar();
-  const first = getPageCoordinate(bounds.xy.div(pageSize));
-  const last = getPageCoordinate(bounds.zw.div(pageSize));
+  const pageSize = getPageSize(getRecordLevel(record)).toVar();
+  const apron = pageSize.mul(SHADOW_PAGE_APRON / SHADOW_PAGE_TEXELS);
+  const first = getPageCoordinate(bounds.xy.sub(apron).div(pageSize));
+  const last = getPageCoordinate(bounds.zw.add(apron).div(pageSize));
   const isPastFirst = record.x
     .greaterThanEqual(first.x)
     .and(record.y.greaterThanEqual(first.y));

@@ -166,7 +166,7 @@
 				<span class="category">Shadows</span>
 				<div class="metrics">
 					<span class="cell">
-						<span class="label">Static</span>
+						<span class="label">Pages</span>
 						<span class={["value", headroomClass(shadowPages.needed, shadowPages.capacity)]}>
 							{integerFormat.format(shadowPages.needed)}
 							<span class="aside">/{integerFormat.format(shadowPages.capacity)}</span>
@@ -174,10 +174,7 @@
 					</span>
 					<span class="cell">
 						<span class="label">Dynamic</span>
-						<span class={["value", headroomClass(shadowPages.dynamic, shadowPages.dynamicCapacity)]}>
-							{integerFormat.format(shadowPages.dynamic)}
-							<span class="aside">/{integerFormat.format(shadowPages.dynamicCapacity)}</span>
-						</span>
+						<span class="value">{integerFormat.format(shadowPages.dynamic)}</span>
 					</span>
 				</div>
 			</section>

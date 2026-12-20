@@ -1,4 +1,8 @@
 export const SHADOW_PAGE_TEXELS = 64;
+// pages store a one texel apron so the filter never leaves its page
+export const SHADOW_PAGE_APRON = 1;
+export const SHADOW_STORED_PAGE_TEXELS =
+  SHADOW_PAGE_TEXELS + 2 * SHADOW_PAGE_APRON;
 export const SHADOW_PAGE_GRID_SIZE = 128;
 export const SHADOW_FIRST_LEVEL = 4;
 const SHADOW_LAST_LEVEL = 11;
@@ -11,6 +15,5 @@ export const SHADOW_MIN_TEXEL_METERS =
   SHADOW_FIRST_PAGE_SIZE / SHADOW_PAGE_TEXELS;
 export const SHADOW_PAGE_OFFSET = 1 << 20;
 export const SHADOW_POOL_CAPACITY = 1024;
-export const SHADOW_DYNAMIC_CAPACITY = 512;
 export const SHADOW_SOFT_RECEIVER_THRESHOLD = 0.02;
 export const DEPTH_SCALE = 2 ** 24 - 1;
