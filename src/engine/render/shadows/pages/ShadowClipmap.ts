@@ -20,12 +20,14 @@ import {
   SHADOW_FIRST_LEVEL,
   SHADOW_FIRST_PAGE_SIZE,
   SHADOW_LEVEL_COUNT,
+  SHADOW_MAX_RADIUS_TEXELS,
   SHADOW_MIN_TEXEL_METERS,
   SHADOW_PAGE_APRON,
   SHADOW_PAGE_GRID_SIZE,
   SHADOW_PAGE_OFFSET,
   SHADOW_PAGES_PER_LEVEL,
   SHADOW_PAGE_TEXELS,
+  SHADOW_SEARCH_LEVEL,
 } from "../shadowConfig";
 
 const SHADOW_PAGE_WINDOW_HALF = SHADOW_PAGE_GRID_SIZE / 2;
@@ -34,7 +36,7 @@ const CAMERA_TURN_DOT_THRESHOLD = 1 - Math.cos(0.0005 / 2);
 const SUN_REPROJECTION_DISTANCE_METERS = 8;
 const SUN_DIRECTION_THRESHOLD_SQUARED =
   (SHADOW_MIN_TEXEL_METERS / SUN_REPROJECTION_DISTANCE_METERS) ** 2;
-const RECEIVER_LEVEL_FADE = 0.25;
+const LEVEL_FADE = 0.25;
 
 export type ShadowView = ReturnType<ShadowClipmap["update"]>;
 
@@ -147,20 +149,36 @@ export const getReceiverLevel = Fn<[viewDistance: Node<"float">], Node<"uint">>(
   },
 );
 
+// integer part -> level
+// fraction -> crossfade toward the next coarser level
+const getBlendedLevel = Fn<[continuousLevel: Node<"float">], Node<"float">>(
+  ([continuousLevel]) => {
+    const clampedLevel = continuousLevel.max(-LEVEL_FADE).toVar();
+    const level = ceil(clampedLevel).toVar();
+    const progress = clampedLevel.sub(level).add(1);
+    const fade = smoothstep(1 - LEVEL_FADE, 1, progress);
+    return level.add(fade).min(SHADOW_LEVEL_COUNT - 1);
+  },
+);
+
 export const getBlendedReceiverLevel = Fn<
   [viewDistance: Node<"float">],
   Node<"float">
 >(([viewDistance]) => {
   const distanceLevel = log2(viewDistance.max(0.0001))
     .add(shadowClipmap.uResolutionBias)
-    .sub(SHADOW_FIRST_LEVEL)
-    .max(-RECEIVER_LEVEL_FADE)
-    .toVar();
-  const level = ceil(distanceLevel).toVar();
-  const progress = distanceLevel.sub(level).add(1);
-  const fade = smoothstep(1 - RECEIVER_LEVEL_FADE, 1, progress);
-  return level.add(fade).min(SHADOW_LEVEL_COUNT - 1);
+    .sub(SHADOW_FIRST_LEVEL);
+  return getBlendedLevel(distanceLevel);
 });
+
+export const getBlendedRadiusLevel = Fn<[radius: Node<"float">], Node<"float">>(
+  ([radius]) => {
+    const maxRadiusMeters = SHADOW_MAX_RADIUS_TEXELS * SHADOW_MIN_TEXEL_METERS;
+    const radiusLevel = log2(radius.div(maxRadiusMeters).max(0.0001));
+    // the widest radius fits the search level exactly, so it must not fade past it
+    return getBlendedLevel(radiusLevel).min(SHADOW_SEARCH_LEVEL);
+  },
+);
 
 export const getPageSize = Fn<[level: Node<"uint">], Node<"float">>(
   ([level]) => {

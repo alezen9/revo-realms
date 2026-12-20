@@ -65,7 +65,6 @@ export class RevoLambertMaterial extends MeshLambertNodeMaterial {
     this.receiveShadow = receiveShadow;
   }
 
-  softShadowNode?: Node<"float">;
   extraDirectSunNode?: Node<"vec3">;
   declare emissiveNode: Node<"vec3"> | null;
 
@@ -74,12 +73,7 @@ export class RevoLambertMaterial extends MeshLambertNodeMaterial {
     let sunLight: Node<"vec3"> = lightingModel.directSun;
     if (this.extraDirectSunNode)
       sunLight = sunLight.add(this.extraDirectSunNode);
-    this.mrtNode = createShadowOutputs(
-      this.receiveShadow ? sunLight : vec3(0),
-      {
-        softShadow: this.softShadowNode,
-      },
-    );
+    this.mrtNode = createShadowOutputs(this.receiveShadow ? sunLight : vec3(0));
     return lightingModel;
   }
 }

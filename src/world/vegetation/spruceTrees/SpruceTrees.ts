@@ -12,7 +12,6 @@ import {
   Vector3,
 } from "three";
 import {
-  float,
   mix,
   normalMap,
   positionGeometry,
@@ -353,8 +352,6 @@ class SpruceTreesCanopyMaterial extends RevoLambertMaterial {
 
     const sway = ambientSway.add(gustSway).mul(reach);
     this.positionNode = positionLocal.add(sway);
-
-    this.softShadowNode = float(1);
   }
 }
 

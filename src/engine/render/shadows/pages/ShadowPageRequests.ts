@@ -28,8 +28,10 @@ import type { ShadowCasterChanges } from "../raster/ShadowRasterizer";
 import { getReceiverDepth } from "../sampling/ShadowSampler";
 import {
   SHADOW_LEVEL_COUNT,
+  SHADOW_MAX_RADIUS_TEXELS,
   SHADOW_PAGE_COUNT,
   SHADOW_PAGE_TEXELS,
+  SHADOW_SEARCH_LEVEL,
 } from "../shadowConfig";
 import {
   getBlendedReceiverLevel,
@@ -48,7 +50,7 @@ import {
 const REQUEST_PIXEL_STRIDE = 2;
 const REQUEST_WORKGROUP_SIZE = 8;
 // the stride leaves pixels unread, the margin covers their pages
-const REQUEST_MARGIN_TEXELS = 2;
+const REQUEST_MARGIN_TEXELS = SHADOW_MAX_RADIUS_TEXELS + 2;
 export const PAGE_WORD_COUNT = SHADOW_PAGE_COUNT / 32;
 
 export class ShadowPageRequests {
@@ -128,12 +130,19 @@ export class ShadowPageRequests {
       const view = getViewPosition(uv, depth, projectionInverse).toVar();
       const world = stage.uCurrentCameraWorldMatrix.mul(vec4(view, 1)).xyz;
       const lightPosition = getLightPosition(world).toVar();
-      const level = uint(getBlendedReceiverLevel(view.length())).toVar();
-      // a page missing after the pool ran out falls back to the next coarser one
-      const isLastLevel = level.equal(SHADOW_LEVEL_COUNT - 1);
-      const fallbackLevel = isLastLevel.select(level, level.add(1));
-      this.requestFootprint(level, lightPosition);
-      this.requestFootprint(fallbackLevel, lightPosition);
+      const blendedLevel = getBlendedReceiverLevel(view.length()).toVar();
+      const level = uint(blendedLevel).toVar();
+      // penumbrae filter up to the search level, and the level past it covers missing pages
+      const lastLevel = blendedLevel
+        .max(SHADOW_SEARCH_LEVEL)
+        .add(1)
+        .min(SHADOW_LEVEL_COUNT - 1);
+      const endLevel = uint(lastLevel).add(1);
+      Loop({ start: level, end: endLevel, type: "uint" }, ({ i }) => {
+        // requestFootprint loops over its own i, which would shadow this one
+        const requestLevel = i.toVar();
+        this.requestFootprint(requestLevel, lightPosition);
+      });
     });
   });
 

@@ -34,7 +34,6 @@ export class FramePipelineDebug {
       outputPass,
     } = passes;
     const directSun = mainScenePass.directSun.sample(screenUV);
-    const softShadow = mainScenePass.softShadow.sample(screenUV);
     const { sampler } = shadowPass;
     const depth = sampler.sampleDepth(screenUV);
     const viewDistance = sampler.getReceiver(screenUV, depth).w;
@@ -46,7 +45,6 @@ export class FramePipelineDebug {
     this.views = {
       Scene: outputPass.toneMapped,
       "Direct sun": vec4(directSun.rgb, 1),
-      "Shadow softness": vec4(vec3(softShadow.r), 1),
       ...shadowPass.createDebugOutputs(),
       "Volumetric fog light": vec4(fog.rgb, 1),
       "Volumetric fog transmittance": vec4(vec3(fogTransmittance), 1),

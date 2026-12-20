@@ -1,202 +1,246 @@
-import type { Node, TextureNode, UniformNode } from "three/webgpu";
+import { Vector2 } from "three";
+import type { Node, UniformNode } from "three/webgpu";
 import {
-  exp,
   float,
   Fn,
   If,
   Loop,
   mix,
-  screenSize,
-  screenUV,
-  smoothstep,
+  rotate,
+  texture,
+  uint,
+  uniformArray,
+  uvec2,
+  uvec3,
+  uvec4,
   vec2,
-  vec4,
 } from "three/tsl";
-import type { MainScenePass } from "../../passes/MainScenePass";
-import { TexturePass } from "../../passes/TexturePass";
-import { stage } from "../../Stage";
-import { SHADOW_SOFT_RECEIVER_THRESHOLD } from "../shadowConfig";
-import { getReceiverSlope, type ShadowSampler } from "./ShadowSampler";
+import { assets } from "../../../assets/Assets";
+import {
+  getLightPosition,
+  getPageCoordinate,
+  getPageSize,
+  shadowClipmap,
+} from "../pages/ShadowClipmap";
+import type { ShadowPageCache } from "../pages/ShadowPageCache";
+import {
+  SHADOW_MAX_PENUMBRA_METERS,
+  SHADOW_MAX_RADIUS_TEXELS,
+  SHADOW_PAGE_APRON,
+  SHADOW_PAGE_OFFSET,
+  SHADOW_PAGE_TEXELS,
+} from "../shadowConfig";
 
-const BLUR_SCALE = 0.5;
-// blur distances are in half resolution pixels
-const MAX_BLUR_PIXELS = 24;
-const MIN_REACH_PIXELS = 1;
-const TAPS_PER_SIDE = 8;
-const REACH_SCALE = MAX_BLUR_PIXELS / TAPS_PER_SIDE ** 2;
-const KERNEL_FALLOFF = 2;
-const LIT_THRESHOLD = 0.99;
-const SHADOWED_THRESHOLD = 0.5;
-const DEPTH_TOLERANCE = 0.02;
-const SOFT_DEPTH_TOLERANCE = 0.1;
-const SHARP_RADIUS_PIXELS = 1;
-const BLURRED_RADIUS_PIXELS = 2;
+const SEARCH_SAMPLES = 16;
+const FILTER_SAMPLES = 16;
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+const TEXEL_BIAS = 3;
+const NOISE_TEXELS = 512;
 
 export class ShadowPenumbra {
-  // x -> sharp visibility
-  // y -> penumbra radius in meters
-  // z -> view distance
-  // w -> 1 when shadowed
-  private readonly sharpPass;
-  // x -> visibility
-  // y -> penumbra radius in meters
-  // z -> view distance
-  // w -> 1 when shadowed
-  private readonly horizontalPass;
-  private readonly verticalPass;
-  private readonly isSoftReceiver;
-  private readonly depthTolerance;
+  private readonly uSearch = uniformArray(searchOffsets, "vec2" as const);
+  private readonly uFilter = uniformArray(filterOffsets, "vec2" as const);
 
   constructor(
-    scene: MainScenePass,
-    private readonly sampler: ShadowSampler,
+    private readonly cache: ShadowPageCache,
     private readonly uLightRadius: UniformNode<"float", number>,
-  ) {
-    const softness = scene.softShadow.sample(screenUV).level(float(0));
-    this.isSoftReceiver = softness.r.greaterThan(
-      SHADOW_SOFT_RECEIVER_THRESHOLD,
-    );
-    this.depthTolerance = this.isSoftReceiver.select(
-      float(SOFT_DEPTH_TOLERANCE),
-      float(DEPTH_TOLERANCE),
-    );
+  ) {}
 
-    this.sharpPass = new TexturePass("Shadow visibility", this.sharpShadow());
-    const options = { scale: BLUR_SCALE };
-    const horizontal = this.blur(this.sharpPass.output, vec2(1, 0));
-    this.horizontalPass = new TexturePass(
-      "Shadow penumbra horizontal",
-      horizontal,
-      options,
-    );
-    const vertical = this.blur(this.horizontalPass.output, vec2(0, 1));
-    this.verticalPass = new TexturePass(
-      "Shadow penumbra vertical",
-      vertical,
-      options,
-    );
-  }
+  // x -> penumbra radius in meters
+  // y -> share of search samples that found a blocker
+  searchBlockers = Fn<
+    [world: Node<"vec3">, slope: Node<"vec2">, level: Node<"uint">],
+    Node<"vec2">
+  >(([world, slope, level]) => {
+    const { cache, uLightRadius } = this;
+    const pageSize = getPageSize(level).toVar();
+    const texelMeters = pageSize.div(SHADOW_PAGE_TEXELS).toVar();
+    const position = getLightPosition(world).div(pageSize).toVar();
+    const distance = world.dot(shadowClipmap.uShadowDirection).toVar();
+    const maxGap = distance.sub(cache.uMinimumDistance).max(0);
+    const searchMeters = maxGap
+      .mul(uLightRadius)
+      .min(SHADOW_MAX_PENUMBRA_METERS);
+    const searchRadius = searchMeters.div(texelMeters).toVar();
+    const start = getFootprintStart(position, searchRadius).toVar();
+    const slots = this.lookupFootprint(position, searchRadius, level).toVar();
 
-  render() {
-    this.sharpPass.render();
-    this.horizontalPass.render();
-    this.verticalPass.render();
-  }
-
-  // small penumbras keep the full resolution edge, wide ones take the blur
-  sampleVisibility = Fn(() => {
-    const sharp = this.sharpPass.output.sample(screenUV).toVar();
-    const blurred = this.verticalPass.output.sample(screenUV).toVar();
-    const distance = sharp.z;
-    const pixelMeters = distance.mul(getPixelAngle());
-    const isShadowed = sharp.w.greaterThan(SHADOWED_THRESHOLD);
-    const radius = isShadowed.select(sharp.y, blurred.y);
-    const radiusPixels = radius.div(pixelMeters);
-    const blend = smoothstep(
-      SHARP_RADIUS_PIXELS,
-      BLURRED_RADIUS_PIXELS,
-      radiusPixels,
-    );
-    const surfaceError = blurred.z.sub(distance).abs();
-    const tolerance = distance.mul(this.depthTolerance);
-    const isSameSurface = surfaceError.lessThan(tolerance);
-    return mix(sharp.x, blurred.x, blend.mul(float(isSameSurface)));
-  });
-
-  // x -> sharp visibility
-  // y -> penumbra radius in meters
-  // z -> view distance
-  // w -> 1 when shadowed
-  private sharpShadow = Fn(() => {
-    const { sampler } = this;
-    const depth = sampler.sampleDepth(screenUV).toVar();
-    const receiver = sampler.getReceiver(screenUV, depth).toVar();
-    const slope = getReceiverSlope(receiver.xyz).toVar();
-    const shadow = vec2(1, 0).toVar();
-    If(depth.lessThan(1), () => {
-      shadow.assign(sampler.resolveVisibility(receiver, slope));
+    const blockers = vec2(0).toVar();
+    If(this.hasCasters(slots), () => {
+      const center = position.sub(start).mul(SHADOW_PAGE_TEXELS).toVar();
+      const depthGradient = slope.mul(texelMeters).toVar();
+      const bias = getBias(texelMeters, depthGradient).toVar();
+      const totalGap = float(0).toVar();
+      const count = float(0).toVar();
+      Loop(SEARCH_SAMPLES, ({ i }) => {
+        const offset = this.uSearch.element(i).mul(searchRadius);
+        const tap = center.add(offset).toVar();
+        const slot = getTapSlot(slots, tap);
+        const local = tap.mod(SHADOW_PAGE_TEXELS).floor();
+        const texel = uvec2(local.add(SHADOW_PAGE_APRON));
+        const tapDistance = distance.add(depthGradient.dot(offset));
+        const gap = cache.getBlockerGap(slot, texel, tapDistance, bias).toVar();
+        totalGap.addAssign(gap);
+        count.addAssign(float(gap.greaterThan(0)));
+      });
+      const averageGap = totalGap.div(count.max(1));
+      const radius = averageGap.mul(uLightRadius).min(searchMeters);
+      blockers.assign(vec2(radius, count.div(SEARCH_SAMPLES)));
     });
-    const radius = shadow.y.mul(this.uLightRadius);
-    const isShadowed = float(shadow.x.lessThan(SHADOWED_THRESHOLD));
-    return vec4(shadow.x, radius, receiver.w, isShadowed);
+    return blockers;
   });
 
-  private blur = Fn<[input: TextureNode, axis: Node<"vec2">], Node<"vec4">>(
-    ([input, axis]) => {
-      const texel = axis.div(screenSize).toVar();
-      const center = input.sample(screenUV).toVar();
-      const distance = center.z;
-      const before = input.sample(screenUV.sub(texel)).z;
-      const after = input.sample(screenUV.add(texel)).z;
-      const stepBefore = distance.sub(before);
-      const stepAfter = after.sub(distance);
-      const isBeforeFlatter = stepBefore.abs().lessThan(stepAfter.abs());
-      const surfaceGradient = isBeforeFlatter.select(stepBefore, stepAfter);
-      // grass depth is blade noise, so treat it as camera facing and match loosely
-      const gradient = this.isSoftReceiver
-        .select(float(0), surfaceGradient)
-        .toVar();
-      const tolerance = distance.mul(this.depthTolerance).toVar();
-      const lateralMeters = distance.mul(getPixelAngle());
-      const pixelMeters = vec2(lateralMeters, gradient).length().toVar();
+  // x -> visibility
+  // y -> 1 when the whole footprint is resident
+  filter = Fn<
+    [
+      world: Node<"vec3">,
+      slope: Node<"vec2">,
+      radius: Node<"float">,
+      level: Node<"uint">,
+      rotation: Node<"float">,
+    ],
+    Node<"vec2">
+  >(([world, slope, radius, level, rotation]) => {
+    const pageSize = getPageSize(level).toVar();
+    const texelMeters = pageSize.div(SHADOW_PAGE_TEXELS).toVar();
+    const position = getLightPosition(world).div(pageSize).toVar();
+    const distance = world.dot(shadowClipmap.uShadowDirection).toVar();
+    const radiusTexels = radius
+      .div(texelMeters)
+      .min(SHADOW_MAX_RADIUS_TEXELS)
+      .toVar();
+    const start = getFootprintStart(position, radiusTexels).toVar();
+    const slots = this.lookupFootprint(position, radiusTexels, level).toVar();
+    const isResident = slots.x
+      .greaterThan(0)
+      .and(slots.y.greaterThan(0))
+      .and(slots.z.greaterThan(0))
+      .and(slots.w.greaterThan(0));
 
-      const ownRadius = center.y.div(pixelMeters).toVar();
-      const reachRadius = ownRadius.toVar();
-      Loop(
-        { start: -TAPS_PER_SIDE, end: TAPS_PER_SIDE + 1, type: "int" },
-        ({ i }) => {
-          // quadratic spacing keeps small radii detectable near the center
-          const tapIndex = float(i);
-          const offset = tapIndex.mul(tapIndex.abs()).mul(REACH_SCALE);
-          const tap = input.sample(screenUV.add(texel.mul(offset))).toVar();
-          const expected = distance.add(gradient.mul(offset));
-          const isSameSurface = tap.z.sub(expected).abs().lessThan(tolerance);
-          const tapRadius = tap.y.div(pixelMeters);
-          const isInReach = tapRadius.greaterThanEqual(offset.abs());
-          const isReaching = isSameSurface.and(isInReach);
-          const reachingRadius = isReaching.select(tapRadius, float(0));
-          reachRadius.assign(reachRadius.max(reachingRadius));
-        },
-      );
-
-      const isShadowed = center.w.greaterThan(SHADOWED_THRESHOLD);
-      const radius = isShadowed.select(ownRadius, reachRadius);
-      const blurRadius = radius.min(MAX_BLUR_PIXELS).toVar();
+    const visibility = float(1).toVar();
+    If(this.hasCasters(slots), () => {
+      const center = position.sub(start).mul(SHADOW_PAGE_TEXELS).toVar();
+      const depthGradient = slope.mul(texelMeters).toVar();
+      const bias = getBias(texelMeters, depthGradient).toVar();
       const sum = float(0).toVar();
-      const weightSum = float(0).toVar();
-      Loop(
-        { start: -TAPS_PER_SIDE, end: TAPS_PER_SIDE + 1, type: "int" },
-        ({ i }) => {
-          const kernelPosition = float(i).div(TAPS_PER_SIDE);
-          const offset = kernelPosition.mul(blurRadius);
-          const tap = input.sample(screenUV.add(texel.mul(offset))).toVar();
-          const expected = distance.add(gradient.mul(offset));
-          const surfaceError = tap.z.sub(expected).abs();
-          const surfaceMatch = smoothstep(0, tolerance, surfaceError);
-          const surfaceWeight = float(1).sub(surfaceMatch);
-          const falloff = kernelPosition
-            .mul(kernelPosition)
-            .mul(KERNEL_FALLOFF);
-          const kernelWeight = exp(falloff.negate());
-          // a shadow only darkens pixels within its own penumbra
-          const tapReach = tap.y.div(pixelMeters).max(MIN_REACH_PIXELS);
-          const isLitTap = tap.x.greaterThanEqual(LIT_THRESHOLD);
-          const isReachingTap = tapReach.greaterThanEqual(offset.abs());
-          const reachWeight = float(isLitTap.or(isReachingTap));
-          const weight = surfaceWeight.mul(kernelWeight).mul(reachWeight);
-          sum.addAssign(tap.x.mul(weight));
-          weightSum.addAssign(weight);
-        },
-      );
-      const visibility = sum.div(weightSum);
-      const radiusMeters = blurRadius.mul(pixelMeters);
-      return vec4(visibility, radiusMeters, distance, center.w);
-    },
-  );
+      const samples = radiusTexels
+        .greaterThan(0)
+        .select(uint(FILTER_SAMPLES), uint(1))
+        .toVar();
+      Loop({ start: uint(0), end: samples, type: "uint" }, ({ i }) => {
+        const offset = rotate(this.uFilter.element(i), rotation)
+          .mul(radiusTexels)
+          .toVar();
+        const tap = center.add(offset).toVar();
+        const slot = getTapSlot(slots, tap).toVar();
+        const tapDistance = distance.add(depthGradient.dot(offset)).sub(bias);
+        sum.addAssign(this.sampleBilinear(slot, tap, tapDistance));
+      });
+      visibility.assign(sum.div(float(samples)));
+    });
+    return vec2(visibility, float(isResident));
+  });
+
+  // xy -> top left, top right slots
+  // zw -> bottom left, bottom right slots
+  private lookupFootprint = Fn<
+    [position: Node<"vec2">, radiusTexels: Node<"float">, level: Node<"uint">],
+    Node<"uvec4">
+  >(([position, radiusTexels, level]) => {
+    const { cache } = this;
+    const extent = radiusTexels.div(SHADOW_PAGE_TEXELS);
+    const first = getPageCoordinate(position.sub(extent)).toVar();
+    const last = getPageCoordinate(position.add(extent)).toVar();
+    return uvec4(
+      cache.lookupPage(first, level),
+      cache.lookupPage(uvec2(last.x, first.y), level),
+      cache.lookupPage(uvec2(first.x, last.y), level),
+      cache.lookupPage(last, level),
+    );
+  });
+
+  private hasCasters = Fn<[slots: Node<"uvec4">], Node<"bool">>(([slots]) => {
+    const { cache } = this;
+    return cache
+      .hasCasters(slots.x)
+      .or(cache.hasCasters(slots.y))
+      .or(cache.hasCasters(slots.z))
+      .or(cache.hasCasters(slots.w));
+  });
+
+  private sampleBilinear = Fn<
+    [slot: Node<"uint">, tap: Node<"vec2">, distance: Node<"float">],
+    Node<"float">
+  >(([slot, tap, distance]) => {
+    const { cache } = this;
+    const local = tap.mod(SHADOW_PAGE_TEXELS).add(SHADOW_PAGE_APRON - 0.5);
+    const base = uvec2(local.floor()).toVar();
+    const fraction = local.fract().toVar();
+    const topLeft = cache.isTexelLit(slot, base, distance);
+    const topRight = cache.isTexelLit(slot, base.add(uvec2(1, 0)), distance);
+    const bottomLeft = cache.isTexelLit(slot, base.add(uvec2(0, 1)), distance);
+    const bottomRight = cache.isTexelLit(slot, base.add(uvec2(1, 1)), distance);
+    const top = mix(topLeft, topRight, fraction.x);
+    const bottom = mix(bottomLeft, bottomRight, fraction.x);
+    return mix(top, bottom, fraction.y);
+  });
 }
 
-const getPixelAngle = Fn(() => {
-  const { uCurrentCameraProjectionInverse } = stage;
-  const tanHalfFov = uCurrentCameraProjectionInverse.mul(vec4(0, 1, 0, 0)).y;
-  return tanHalfFov.mul(2).div(screenSize.y);
+// world cells of receiver texel size keep the grain near pixel size, where
+// light texels would stretch into streaks on ground lit at a grazing angle
+export const getFilterRotation = Fn<
+  [world: Node<"vec3">, level: Node<"uint">],
+  Node<"float">
+>(([world, level]) => {
+  const noise = texture(assets.resources.noise);
+  const cellMeters = getPageSize(level).div(SHADOW_PAGE_TEXELS);
+  const cell = uvec3(world.div(cellMeters).floor().add(SHADOW_PAGE_OFFSET))
+    .mod(NOISE_TEXELS)
+    .toVar();
+  // every height gets its own offset, so walls do not repeat one noise row
+  const rowOffset = uint(noise.load(uvec2(cell.y, 0)).b.mul(NOISE_TEXELS));
+  const noiseTexel = cell.xz.add(rowOffset).mod(NOISE_TEXELS);
+  return noise.load(noiseTexel).b.mul(Math.PI * 2);
 });
+
+const getFootprintStart = Fn<
+  [position: Node<"vec2">, radiusTexels: Node<"float">],
+  Node<"vec2">
+>(([position, radiusTexels]) =>
+  position.sub(radiusTexels.div(SHADOW_PAGE_TEXELS)).floor(),
+);
+
+const getBias = Fn<
+  [texelMeters: Node<"float">, depthGradient: Node<"vec2">],
+  Node<"float">
+>(([texelMeters, depthGradient]) =>
+  texelMeters.mul(TEXEL_BIAS).add(depthGradient.length()),
+);
+
+// the footprint diameter fits one page, so all taps fall in these four slots
+const getTapSlot = Fn<[slots: Node<"uvec4">, tap: Node<"vec2">], Node<"uint">>(
+  ([slots, tap]) => {
+    const isRight = tap.x.greaterThanEqual(SHADOW_PAGE_TEXELS);
+    const isBottom = tap.y.greaterThanEqual(SHADOW_PAGE_TEXELS);
+    const top = isRight.select(slots.y, slots.x);
+    const bottom = isRight.select(slots.w, slots.z);
+    return isBottom.select(bottom, top);
+  },
+);
+
+const diskOffset = (index: number, radius: number) => {
+  const angle = index * GOLDEN_ANGLE;
+  return new Vector2(Math.cos(angle), Math.sin(angle)).multiplyScalar(radius);
+};
+
+const searchOffsets: Vector2[] = [];
+const filterOffsets: Vector2[] = [];
+for (let index = 0; index < SEARCH_SAMPLES; index++) {
+  const radius = index / SEARCH_SAMPLES;
+  searchOffsets.push(diskOffset(index, radius));
+}
+for (let index = 0; index < FILTER_SAMPLES; index++) {
+  const radius = Math.sqrt((index + 0.5) / FILTER_SAMPLES);
+  filterOffsets.push(diskOffset(index, radius));
+}

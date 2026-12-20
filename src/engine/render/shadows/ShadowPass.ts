@@ -11,8 +11,7 @@ import { shadowClipmap } from "./pages/ShadowClipmap";
 import { ShadowPageCache } from "./pages/ShadowPageCache";
 import { ShadowPageRequests } from "./pages/ShadowPageRequests";
 import { ShadowRasterizer } from "./raster/ShadowRasterizer";
-import { ShadowPenumbra } from "./sampling/ShadowPenumbra";
-import { ShadowSampler } from "./sampling/ShadowSampler";
+import { getReceiverSlope, ShadowSampler } from "./sampling/ShadowSampler";
 import { SHADOW_POOL_CAPACITY } from "./shadowConfig";
 import {
   addShadowBindings,
@@ -26,7 +25,6 @@ const LIGHT_SIZE_DEGREES = 1;
 
 export class ShadowPass {
   readonly sampler;
-  readonly penumbra;
   readonly stats = {
     needed: 0,
     capacity: SHADOW_POOL_CAPACITY - 1,
@@ -34,7 +32,7 @@ export class ShadowPass {
   };
   private readonly uShadowIntensity = uniform(0.8);
   private readonly uLightRadius = uniform(
-    MathUtils.degToRad(LIGHT_SIZE_DEGREES) / 2,
+    Math.tan(MathUtils.degToRad(LIGHT_SIZE_DEGREES) / 2),
   );
   private readonly settings = { lightSize: LIGHT_SIZE_DEGREES };
   private readonly requests;
@@ -50,16 +48,10 @@ export class ShadowPass {
   constructor(private readonly mainScenePass: MainScenePass) {
     const requests = new ShadowPageRequests(mainScenePass.depth);
     const cache = new ShadowPageCache(requests);
-    const sampler = new ShadowSampler(mainScenePass, cache);
     this.requests = requests;
     this.cache = cache;
     this.rasterizer = new ShadowRasterizer(cache, requests);
-    this.sampler = sampler;
-    this.penumbra = new ShadowPenumbra(
-      mainScenePass,
-      sampler,
-      this.uLightRadius,
-    );
+    this.sampler = new ShadowSampler(mainScenePass, cache, this.uLightRadius);
   }
 
   warmup() {
@@ -67,14 +59,16 @@ export class ShadowPass {
   }
 
   apply = Fn<[sceneColor: TextureNode], Node<"vec4">>(([sceneColor]) => {
-    const { sampler, mainScenePass, penumbra } = this;
+    const { sampler, mainScenePass } = this;
     const color = sceneColor.sample(screenUV).toVar();
     const directSun = mainScenePass.directSun.sample(screenUV).rgb.toVar();
     const hasDirectSun = directSun.dot(vec3(1)).greaterThan(0);
-    If(atmosphere.sunIntensity.greaterThan(0).and(hasDirectSun), () => {
-      const depth = sampler.sampleDepth(screenUV).toVar();
-      const receiver = sampler.getReceiver(screenUV, depth).toVar();
-      const visibility = penumbra.sampleVisibility();
+    const depth = sampler.sampleDepth(screenUV).toVar();
+    const receiver = sampler.getReceiver(screenUV, depth).toVar();
+    const slope = getReceiverSlope(receiver.xyz).toVar();
+    const hasSun = atmosphere.sunIntensity.greaterThan(0).and(hasDirectSun);
+    If(hasSun.and(depth.lessThan(1)), () => {
+      const visibility = sampler.resolveVisibility(receiver, slope).x;
       const shadow = mix(float(1), visibility, this.uShadowIntensity);
       const clouds = atmosphere.sunlightThroughClouds(receiver.xyz);
       const occlusion = float(1).sub(shadow.mul(clouds));
@@ -114,7 +108,6 @@ export class ShadowPass {
     cache.collectDynamic(nodes);
     rasterizer.collectDynamicWork(nodes);
     renderDevice.renderer.compute(nodes);
-    this.penumbra.render();
     this.refreshStatsOnInterval();
   }
 
@@ -132,7 +125,7 @@ export class ShadowPass {
         step: 0.01,
       })
       .on("change", ({ value }) => {
-        this.uLightRadius.value = MathUtils.degToRad(value) / 2;
+        this.uLightRadius.value = Math.tan(MathUtils.degToRad(value) / 2);
       });
   }
 
@@ -141,7 +134,7 @@ export class ShadowPass {
   }
 
   createDebugOutputs() {
-    return createShadowDebugOutputs(this.sampler, this.cache, this.penumbra);
+    return createShadowDebugOutputs(this.sampler, this.cache);
   }
 
   private refreshStatsOnInterval() {

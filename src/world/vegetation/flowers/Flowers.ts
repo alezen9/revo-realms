@@ -243,9 +243,7 @@ class FlowersMaterial extends MeshBasicNodeMaterial {
     this.colorNode = flowerColor
       .mul(atmosphere.uMeanIrradiance.rgb)
       .add(sunlight);
-    this.mrtNode = createShadowOutputs(sunlight, {
-      softShadow: float(1),
-    });
+    this.mrtNode = createShadowOutputs(sunlight);
 
     this.opacityNode = flower.a;
     this.alphaTest = 0.15;

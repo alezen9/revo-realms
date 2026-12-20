@@ -47,7 +47,6 @@ export class GrassMaterial extends SpriteNodeMaterial {
       playerDistanceSquared,
       worldPosition,
       dryness,
-      scaleY,
       windProjection,
       bendShape,
     } = getGrassPositioning(compute);
@@ -102,7 +101,6 @@ export class GrassMaterial extends SpriteNodeMaterial {
     const diffuseSunResponse = getGrassDiffuseSunResponse(signedNdotL);
 
     const bladeColor = variedColor.mul(faceExposure).mul(bladeTone);
-    const bladeGrowth = scaleY.div(grassUniforms.uBladeMaxScale).clamp();
 
     const bladeEdgeDistance = bladeUv.x.mul(2).sub(1).abs();
 
@@ -136,7 +134,6 @@ export class GrassMaterial extends SpriteNodeMaterial {
 
     this.mrtNode = createShadowOutputs(
       mix(directSun, vec3(0), grassUniforms.uLodDebugEnabled),
-      { softShadow: varying(bladeGrowth) },
     );
 
     const lodDebugColor = grassUniforms.uLodDebugColors.element(lod);
@@ -450,7 +447,6 @@ const getGrassPositioning = (compute: GrassCompute) => {
     playerDistanceSquared,
     worldPosition,
     dryness,
-    scaleY,
     windProjection,
     bendShape,
   };

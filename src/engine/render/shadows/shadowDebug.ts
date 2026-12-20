@@ -1,5 +1,16 @@
 import type { Node, UniformNode } from "three/webgpu";
-import { Fn, float, mix, screenUV, step, uint, vec3, vec4 } from "three/tsl";
+import {
+  Fn,
+  If,
+  float,
+  mix,
+  screenUV,
+  step,
+  uint,
+  vec2,
+  vec3,
+  vec4,
+} from "three/tsl";
 import type { DebugFolder } from "../../debug/DebugPanel";
 import {
   getBlendedReceiverLevel,
@@ -11,16 +22,16 @@ import {
   shadowClipmap,
 } from "./pages/ShadowClipmap";
 import type { ShadowPageCache } from "./pages/ShadowPageCache";
-import type { ShadowPenumbra } from "./sampling/ShadowPenumbra";
-import type { ShadowSampler } from "./sampling/ShadowSampler";
+import { getReceiverSlope, type ShadowSampler } from "./sampling/ShadowSampler";
 import {
   SHADOW_LEVEL_COUNT,
+  SHADOW_MAX_PENUMBRA_METERS,
   SHADOW_MIN_TEXEL_METERS,
   SHADOW_PAGE_TEXELS,
 } from "./shadowConfig";
 
 export const isShadowDebugView = (view: string) =>
-  view === "Shadow" || view === "Pages";
+  view === "Shadow" || view === "Shadow softness" || view === "Pages";
 
 const pagesDebug = Fn<
   [sampler: ShadowSampler, cache: ShadowPageCache],
@@ -49,14 +60,28 @@ const pagesDebug = Fn<
   return vec4(depth.lessThan(1).select(color, vec3(0)), 1);
 });
 
+const shadowDebug = Fn<[sampler: ShadowSampler], Node<"vec2">>(([sampler]) => {
+  const depth = sampler.sampleDepth(screenUV).toVar();
+  const receiver = sampler.getReceiver(screenUV, depth).toVar();
+  const slope = getReceiverSlope(receiver.xyz).toVar();
+  const shadow = vec2(1, 0).toVar();
+  If(depth.lessThan(1), () => {
+    shadow.assign(sampler.resolveVisibility(receiver, slope));
+  });
+  return shadow;
+});
+
 export const createShadowDebugOutputs = (
   sampler: ShadowSampler,
   cache: ShadowPageCache,
-  penumbra: ShadowPenumbra,
-) => ({
-  Pages: pagesDebug(sampler, cache),
-  Shadow: vec4(vec3(penumbra.sampleVisibility()), 1),
-});
+) => {
+  const shadow = shadowDebug(sampler);
+  return {
+    Pages: pagesDebug(sampler, cache),
+    Shadow: vec4(vec3(shadow.x), 1),
+    "Shadow softness": vec4(vec3(shadow.y.div(SHADOW_MAX_PENUMBRA_METERS)), 1),
+  };
+};
 
 export const createShadowDebugLegends = (): Record<string, string> => {
   const widths: string[] = [];
@@ -75,6 +100,7 @@ export const createShadowDebugLegends = (): Record<string, string> => {
       "Page widths by clipmap index",
       widths.join(" · "),
     ].join("\n"),
+    "Shadow softness": `Black: contact\nWhite: ${SHADOW_MAX_PENUMBRA_METERS * 100} cm radius`,
     Shadow: "White: lit\nBlack: shadow\nGrey: penumbra",
   };
 };

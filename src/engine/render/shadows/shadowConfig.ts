@@ -1,5 +1,5 @@
 export const SHADOW_PAGE_TEXELS = 64;
-// pages store a one texel apron so the filter never leaves its page
+// one texel of overlap keeps each bilinear tap inside its page
 export const SHADOW_PAGE_APRON = 1;
 export const SHADOW_STORED_PAGE_TEXELS =
   SHADOW_PAGE_TEXELS + 2 * SHADOW_PAGE_APRON;
@@ -14,6 +14,13 @@ export const SHADOW_FIRST_PAGE_SIZE =
 export const SHADOW_MIN_TEXEL_METERS =
   SHADOW_FIRST_PAGE_SIZE / SHADOW_PAGE_TEXELS;
 export const SHADOW_PAGE_OFFSET = 1 << 20;
-export const SHADOW_POOL_CAPACITY = 1024;
-export const SHADOW_SOFT_RECEIVER_THRESHOLD = 0.02;
+export const SHADOW_POOL_CAPACITY = 2048;
+export const SHADOW_MAX_RADIUS_TEXELS = 12;
+export const SHADOW_MAX_PENUMBRA_METERS = 0.75;
+export const SHADOW_SEARCH_LEVEL = Math.ceil(
+  Math.log2(
+    SHADOW_MAX_PENUMBRA_METERS /
+      (SHADOW_MAX_RADIUS_TEXELS * SHADOW_MIN_TEXEL_METERS),
+  ),
+);
 export const DEPTH_SCALE = 2 ** 24 - 1;
