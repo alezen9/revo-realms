@@ -1,16 +1,6 @@
 import { MathUtils } from "three";
 import type { ComputeNode, Node, TextureNode } from "three/webgpu";
-import {
-  Fn,
-  If,
-  cameraPosition,
-  float,
-  mix,
-  screenUV,
-  uniform,
-  vec3,
-  vec4,
-} from "three/tsl";
+import { Fn, If, float, mix, screenUV, uniform, vec3, vec4 } from "three/tsl";
 import { assets } from "../../assets/Assets";
 import type { DebugFolder } from "../../debug/DebugPanel";
 import { TOOLING_FLAGS } from "../../debug/toolingFlags";
@@ -58,7 +48,7 @@ export class ShadowPass {
   private nextReadbackTime = 0;
 
   constructor(private readonly mainScenePass: MainScenePass) {
-    const requests = new ShadowPageRequests(mainScenePass.depth.value);
+    const requests = new ShadowPageRequests(mainScenePass.depth);
     const cache = new ShadowPageCache(requests);
     const sampler = new ShadowSampler(mainScenePass, cache);
     this.requests = requests;
@@ -77,8 +67,21 @@ export class ShadowPass {
   }
 
   apply = Fn<[sceneColor: TextureNode], Node<"vec4">>(([sceneColor]) => {
-    const color = sceneColor.sample(screenUV);
-    return this.resolveShadows(color, screenUV);
+    const { sampler, mainScenePass, penumbra } = this;
+    const color = sceneColor.sample(screenUV).toVar();
+    const directSun = mainScenePass.directSun.sample(screenUV).rgb.toVar();
+    const hasDirectSun = directSun.dot(vec3(1)).greaterThan(0);
+    If(atmosphere.sunIntensity.greaterThan(0).and(hasDirectSun), () => {
+      const depth = sampler.sampleDepth(screenUV).toVar();
+      const receiver = sampler.getReceiver(screenUV, depth).toVar();
+      const visibility = penumbra.sampleVisibility();
+      const shadow = mix(float(1), visibility, this.uShadowIntensity);
+      const clouds = atmosphere.sunlightThroughClouds(receiver.xyz);
+      const occlusion = float(1).sub(shadow.mul(clouds));
+      const occludedSun = vec4(directSun.mul(occlusion), 0);
+      color.assign(color.sub(occludedSun).max(0));
+    });
+    return color;
   });
 
   // 1 -> lit
@@ -86,14 +89,6 @@ export class ShadowPass {
   sample(position: Node<"vec3">, viewDistance: Node<"float">) {
     return this.sampler.sample(position, viewDistance);
   }
-
-  // 1 -> full sun
-  // 0 -> shadowed by casters or clouds
-  sampleSunlight = Fn<[world: Node<"vec3">], Node<"float">>(([world]) => {
-    const viewDistance = world.distance(cameraPosition);
-    const shadow = this.sampler.sampleSoft(world, viewDistance);
-    return this.getSunVisibility(shadow, world);
-  });
 
   render() {
     if (atmosphere.sunIntensity.value <= 0 && !this.isShadowDebugActive) {
@@ -167,35 +162,4 @@ export class ShadowPass {
       this.isReadingStats = false;
     }
   }
-
-  private getSunVisibility = Fn<
-    [visibility: Node<"float">, world: Node<"vec3">],
-    Node<"float">
-  >(([visibility, world]) => {
-    const shadowVisibility = mix(float(1), visibility, this.uShadowIntensity);
-    return shadowVisibility.mul(atmosphere.sunlightThroughClouds(world));
-  });
-
-  private resolveShadows = Fn<
-    [sceneColor: Node<"vec4">, uv: Node<"vec2">],
-    Node<"vec4">
-  >(([sceneColor, uv]) => {
-    const result = sceneColor.toVar();
-    If(atmosphere.sunIntensity.greaterThan(0), () => {
-      const { sampler } = this;
-      const depth = sampler.sampleDepth(uv).toVar();
-      const receiver = sampler.getReceiver(uv, depth).toVar();
-      const directSun = this.mainScenePass.directSun.sample(uv).rgb.toVar();
-      // surfaces that left no sun here have nothing to darken
-      const hasDirectSun = directSun.dot(vec3(1)).greaterThan(0);
-      If(depth.lessThan(1).and(hasDirectSun), () => {
-        const visibility = this.penumbra.sampleVisibility();
-        const sunVisibility = this.getSunVisibility(visibility, receiver.xyz);
-        const sunOcclusion = float(1).sub(sunVisibility);
-        const occludedSun = vec4(directSun.mul(sunOcclusion), 0);
-        result.assign(sceneColor.sub(occludedSun).max(0));
-      });
-    });
-    return result;
-  });
 }

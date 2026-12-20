@@ -1,4 +1,4 @@
-import type { Node } from "three/webgpu";
+import type { Node, TextureNode } from "three/webgpu";
 import {
   Break,
   dFdx,
@@ -8,7 +8,9 @@ import {
   getViewPosition,
   If,
   Loop,
+  min,
   mix,
+  screenSize,
   uint,
   uvec2,
   vec2,
@@ -42,9 +44,11 @@ export class ShadowSampler {
     private readonly cache: ShadowPageCache,
   ) {}
 
-  sampleDepth = Fn<[uv: Node<"vec2">], Node<"float">>(
-    ([uv]) => this.scene.depth.sample(uv).r,
-  );
+  sampleDepth = Fn<[uv: Node<"vec2">], Node<"float">>(([uv]) => {
+    const { depth } = this.scene;
+    const pixel = uv.mul(screenSize).toUVec2();
+    return getReceiverDepth(depth, pixel);
+  });
 
   // xyz -> world position
   // w -> view distance
@@ -86,40 +90,6 @@ export class ShadowSampler {
         });
       },
     );
-    return visibility;
-  });
-
-  // 1 -> lit
-  // 0 -> shadowed
-  // one bilinear read a level coarser, soft and cheap enough to run per vertex
-  sampleSoft = Fn<
-    [position: Node<"vec3">, viewDistance: Node<"float">],
-    Node<"float">
-  >(([position, viewDistance]) => {
-    const { cache } = this;
-    const blendedLevel = getBlendedReceiverLevel(viewDistance)
-      .add(1)
-      .min(SHADOW_LEVEL_COUNT - 1)
-      .toVar();
-    const level = uint(blendedLevel).toVar();
-    const flat = vec2(0);
-    const fine = getShadowReceiver(position, level, flat).toVar();
-    const fineSlot = cache.lookupPage(getPageCoordinate(fine.xy), level);
-    const visibility = this.filterBilinear(fine, fineSlot).toVar();
-    const fade = blendedLevel.fract().toVar();
-    If(fade.greaterThan(0), () => {
-      const coarseLevel = level.add(1).toVar();
-      const coarse = getShadowReceiver(position, coarseLevel, flat).toVar();
-      const coarseCoordinate = getPageCoordinate(coarse.xy);
-      const coarseSlot = cache
-        .lookupPage(coarseCoordinate, coarseLevel)
-        .toVar();
-      // only pixels past the band request that level, without it keep this one
-      If(coarseSlot.greaterThan(0), () => {
-        const coarseVisibility = this.filterBilinear(coarse, coarseSlot);
-        visibility.assign(mix(visibility, coarseVisibility, fade));
-      });
-    });
     return visibility;
   });
 
@@ -173,36 +143,6 @@ export class ShadowSampler {
     const minimumGap = receiver.w.mul(2);
     const gap = cache.getBlockerGap(slot, texel, receiver.z, minimumGap);
     return vec2(visibility, gap);
-  });
-
-  private filterBilinear = Fn<
-    [receiver: Node<"vec4">, slot: Node<"uint">],
-    Node<"float">
-  >(([receiver, slot]) => {
-    const visibility = float(1).toVar();
-    If(this.cache.hasCasters(slot), () => {
-      visibility.assign(this.sampleBilinear(slot, receiver));
-    });
-    return visibility;
-  });
-
-  private sampleBilinear = Fn<
-    [slot: Node<"uint">, receiver: Node<"vec4">],
-    Node<"float">
-  >(([slot, receiver]) => {
-    const { cache } = this;
-    const position = receiver.xy.fract().mul(SHADOW_PAGE_TEXELS).sub(0.5);
-    const origin = position.floor().toVar();
-    const fraction = position.sub(origin).toVar();
-    const base = uvec2(origin.add(SHADOW_PAGE_APRON)).toVar();
-    const distance = receiver.z.sub(receiver.w).toVar();
-    const topLeft = cache.isTexelLit(slot, base, distance);
-    const topRight = cache.isTexelLit(slot, base.add(uvec2(1, 0)), distance);
-    const bottomLeft = cache.isTexelLit(slot, base.add(uvec2(0, 1)), distance);
-    const bottomRight = cache.isTexelLit(slot, base.add(uvec2(1, 1)), distance);
-    const top = mix(topLeft, topRight, fraction.x);
-    const bottom = mix(bottomLeft, bottomRight, fraction.x);
-    return mix(top, bottom, fraction.y);
   });
 
   private sampleTent = Fn<
@@ -264,6 +204,18 @@ export class ShadowSampler {
     return float(uint(visibility));
   });
 }
+
+export const getReceiverDepth = Fn<
+  [depth: TextureNode, pixel: Node<"uvec2">],
+  Node<"float">
+>(([depth, pixel]) => {
+  return min(
+    depth.load(pixel).level(uint(0)).r,
+    depth.load(pixel).level(uint(1)).r,
+    depth.load(pixel).level(uint(2)).r,
+    depth.load(pixel).level(uint(3)).r,
+  );
+});
 
 export const getReceiverSlope = Fn<[world: Node<"vec3">], Node<"vec2">>(
   ([world]) => {

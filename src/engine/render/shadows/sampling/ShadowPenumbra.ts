@@ -44,12 +44,23 @@ export class ShadowPenumbra {
   // w -> 1 when shadowed
   private readonly horizontalPass;
   private readonly verticalPass;
+  private readonly isSoftReceiver;
+  private readonly depthTolerance;
 
   constructor(
-    private readonly scene: MainScenePass,
+    scene: MainScenePass,
     private readonly sampler: ShadowSampler,
     private readonly uLightRadius: UniformNode<"float", number>,
   ) {
+    const softness = scene.softShadow.sample(screenUV).level(float(0));
+    this.isSoftReceiver = softness.r.greaterThan(
+      SHADOW_SOFT_RECEIVER_THRESHOLD,
+    );
+    this.depthTolerance = this.isSoftReceiver.select(
+      float(SOFT_DEPTH_TOLERANCE),
+      float(DEPTH_TOLERANCE),
+    );
+
     this.sharpPass = new TexturePass("Shadow visibility", this.sharpShadow());
     const options = { scale: BLUR_SCALE };
     const horizontal = this.blur(this.sharpPass.output, vec2(1, 0));
@@ -87,7 +98,7 @@ export class ShadowPenumbra {
       radiusPixels,
     );
     const surfaceError = blurred.z.sub(distance).abs();
-    const tolerance = distance.mul(DEPTH_TOLERANCE);
+    const tolerance = distance.mul(this.depthTolerance);
     const isSameSurface = surfaceError.lessThan(tolerance);
     return mix(sharp.x, blurred.x, blend.mul(float(isSameSurface)));
   });
@@ -122,16 +133,10 @@ export class ShadowPenumbra {
       const isBeforeFlatter = stepBefore.abs().lessThan(stepAfter.abs());
       const surfaceGradient = isBeforeFlatter.select(stepBefore, stepAfter);
       // grass depth is blade noise, so treat it as camera facing and match loosely
-      const softness = this.scene.softShadow.sample(screenUV).level(float(0));
-      const isSoftReceiver = softness.r.greaterThan(
-        SHADOW_SOFT_RECEIVER_THRESHOLD,
-      );
-      const gradient = isSoftReceiver.select(float(0), surfaceGradient).toVar();
-      const toleranceScale = isSoftReceiver.select(
-        float(SOFT_DEPTH_TOLERANCE),
-        float(DEPTH_TOLERANCE),
-      );
-      const tolerance = distance.mul(toleranceScale).toVar();
+      const gradient = this.isSoftReceiver
+        .select(float(0), surfaceGradient)
+        .toVar();
+      const tolerance = distance.mul(this.depthTolerance).toVar();
       const lateralMeters = distance.mul(getPixelAngle());
       const pixelMeters = vec2(lateralMeters, gradient).length().toVar();
 

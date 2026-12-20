@@ -1,9 +1,10 @@
-import { Vector2, type Texture } from "three";
+import { Vector2 } from "three";
 import {
   StorageBufferAttribute,
   type ComputeNode,
   type Node,
   type StorageBufferNode,
+  type TextureNode,
 } from "three/webgpu";
 import {
   atomicLoad,
@@ -16,8 +17,6 @@ import {
   instanceIndex,
   Loop,
   storage,
-  texture,
-  textureLoad,
   uint,
   uniform,
   uvec2,
@@ -26,6 +25,7 @@ import {
 } from "three/tsl";
 import { stage } from "../../Stage";
 import type { ShadowCasterChanges } from "../raster/ShadowRasterizer";
+import { getReceiverDepth } from "../sampling/ShadowSampler";
 import {
   SHADOW_LEVEL_COUNT,
   SHADOW_PAGE_COUNT,
@@ -66,7 +66,7 @@ export class ShadowPageRequests {
   private readonly uSize = uniform(new Vector2(1, 1));
   private readonly dispatchSize = [1, 1, 1];
 
-  constructor(private readonly depth: Texture) {
+  constructor(private readonly depth: TextureNode) {
     this.requestNode = this.requestVisiblePages()
       .computeKernel([REQUEST_WORKGROUP_SIZE, REQUEST_WORKGROUP_SIZE])
       .setName("Shadow page requests");
@@ -121,9 +121,7 @@ export class ShadowPageRequests {
     const isInside = pixel.x
       .lessThan(uint(size.x))
       .and(pixel.y.lessThan(uint(size.y)));
-    const depth = textureLoad(texture(this.depth), pixel)
-      .level(uint(0))
-      .r.toVar();
+    const depth = getReceiverDepth(this.depth, pixel).toVar();
     If(isInside.and(depth.lessThan(1)), () => {
       const uv = vec2(pixel).add(0.5).div(size);
       const projectionInverse = stage.uCurrentCameraProjectionInverse;
