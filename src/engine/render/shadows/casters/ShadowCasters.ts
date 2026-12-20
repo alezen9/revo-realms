@@ -26,6 +26,8 @@ export type CasterEntry = {
   topologyVersion: number;
 };
 
+export type ShadowCasterChanges = ReturnType<ShadowCasters["sync"]>;
+
 export class ShadowCasters {
   private entries = new Map<Mesh, CasterEntry>();
   private invalidations: Box3[] = [];

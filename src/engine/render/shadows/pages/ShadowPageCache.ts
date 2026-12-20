@@ -24,9 +24,10 @@ import {
   uvec4,
   workgroupId,
 } from "three/tsl";
-import type { ShadowLayerKind } from "../casters/ShadowCasters";
-import { ShadowClusterCulling } from "../raster/ShadowClusterCulling";
-import type { ShadowCasterChanges } from "../raster/ShadowRasterizer";
+import type {
+  ShadowCasterChanges,
+  ShadowLayerKind,
+} from "../casters/ShadowCasters";
 import {
   DEPTH_SCALE,
   SHADOW_LEVEL_COUNT,
@@ -42,6 +43,7 @@ import {
   getWindowPage,
   growPageRanges,
   isPageInWindow,
+  shadowClipmap,
   type ShadowView,
 } from "./ShadowClipmap";
 import { PAGE_WORD_COUNT, type ShadowPageRequests } from "./ShadowPageRequests";
@@ -68,8 +70,6 @@ const RESET_LANES = { static: LAYER_LANES + 2, dynamic: LAYER_LANES };
 const COUNTER_COUNT = 2 * LAYER_LANES + 2;
 
 export class ShadowPageCache {
-  readonly uMinimumDistance = uniform(-8);
-  readonly uMaximumDistance = uniform(64);
   readonly uFrame = uniform(0, "uint");
   readonly depth;
   readonly readDepth;
@@ -88,8 +88,8 @@ export class ShadowPageCache {
   // empty and cached slot counts
   // dynamic lanes
   readonly counters;
-  readonly staticLayer;
-  readonly dynamicLayer;
+  readonly staticAllocation;
+  readonly dynamicAllocation;
   private readonly invalidationNode;
   // per box and level: xy -> first page, zw -> last page
   private readonly ranges = new Uint32Array(RECTANGLE_COUNT * 4);
@@ -113,8 +113,12 @@ export class ShadowPageCache {
     this.counters = createStorage(COUNTER_COUNT, "counters").toAtomic();
     this.rangeAttribute.name = "Shadow invalidation";
     this.rectangles = createReadView(this.rangeAttribute, "uvec4");
-    this.staticLayer = new ShadowPageLayer("static", this, requests.bits);
-    this.dynamicLayer = new ShadowPageLayer(
+    this.staticAllocation = new ShadowPageAllocation(
+      "static",
+      this,
+      requests.bits,
+    );
+    this.dynamicAllocation = new ShadowPageAllocation(
       "dynamic",
       this,
       requests.dynamicBits,
@@ -129,31 +133,8 @@ export class ShadowPageCache {
     return empty.add(atomicLoad(this.counters.element(REUSABLE)));
   }
 
-  collectStatic(
-    nodes: ComputeNode[],
-    view: ShadowView,
-    casters: ShadowCasterChanges,
-    hasNewRequests: boolean,
-  ) {
-    const { invalidations, hasStaticRangeChanged } = casters;
-    const shouldInvalidateStatic =
-      view.hasSunChanged || hasStaticRangeChanged || view.hasSkippedFrame;
-    if (!hasNewRequests && !shouldInvalidateStatic && !invalidations.length)
-      return false;
-
-    if (shouldInvalidateStatic) this.staticLayer.invalidateAll();
-    this.updateInvalidations(invalidations);
+  collectInvalidations(nodes: ComputeNode[], boxes: readonly Box3[]) {
     nodes.push(this.invalidationNode);
-    this.staticLayer.collect(nodes);
-    return true;
-  }
-
-  collectDynamic(nodes: ComputeNode[]) {
-    this.dynamicLayer.invalidateAll();
-    this.dynamicLayer.collect(nodes);
-  }
-
-  private updateInvalidations(boxes: readonly Box3[]) {
     const count = Math.min(boxes.length, MAX_INVALIDATION_BOXES);
     this.uRangeCount.value = count;
     if (count === 0) return;
@@ -183,9 +164,11 @@ export class ShadowPageCache {
     const entry = this.readTable.element(key).toVar();
     const staticSlot = entry.bitAnd(0xffff);
     const dynamicSlot = entry.shiftRight(16);
-    const { staticLayer, dynamicLayer } = this;
-    const cached = staticLayer.findSlot(staticSlot, key, coordinate);
-    const moving = dynamicLayer.findSlot(dynamicSlot, key, coordinate).toVar();
+    const { staticAllocation, dynamicAllocation } = this;
+    const cached = staticAllocation.findSlot(staticSlot, key, coordinate);
+    const moving = dynamicAllocation
+      .findSlot(dynamicSlot, key, coordinate)
+      .toVar();
     return moving.greaterThan(0).select(moving, cached);
   });
 
@@ -206,8 +189,9 @@ export class ShadowPageCache {
     [slot: Node<"uint">, texel: Node<"uvec2">, distance: Node<"float">],
     Node<"float">
   >(([slot, texel, distance]) => {
-    const range = this.uMaximumDistance.sub(this.uMinimumDistance);
-    const depth = distance.sub(this.uMinimumDistance).div(range).min(1);
+    const { uMinimumLightDistance, uMaximumLightDistance } = shadowClipmap;
+    const range = uMaximumLightDistance.sub(uMinimumLightDistance);
+    const depth = distance.sub(uMinimumLightDistance).div(range).min(1);
     return float(depth.lessThanEqual(this.loadDepth(slot, texel)));
   });
 
@@ -220,9 +204,10 @@ export class ShadowPageCache {
     ],
     Node<"float">
   >(([slot, texel, distance, minimumGap]) => {
+    const { uMinimumLightDistance, uMaximumLightDistance } = shadowClipmap;
     const depth = this.loadDepth(slot, texel).toVar();
-    const range = this.uMaximumDistance.sub(this.uMinimumDistance);
-    const blockerDistance = depth.mul(range).add(this.uMinimumDistance);
+    const range = uMaximumLightDistance.sub(uMinimumLightDistance);
+    const blockerDistance = depth.mul(range).add(uMinimumLightDistance);
     const gap = distance.sub(blockerDistance);
     const isBlocked = depth.lessThan(1).and(gap.greaterThan(minimumGap));
     return isBlocked.select(gap, float(0));
@@ -232,7 +217,7 @@ export class ShadowPageCache {
     const slot = this.records.element(instanceIndex);
     const record = slot.toVar();
     const isStatic = record.z.bitAnd(uint(DYNAMIC_KEY_FLAG)).equal(0);
-    const isCached = record.w.equal(this.staticLayer.uGeneration);
+    const isCached = record.w.equal(this.staticAllocation.uGeneration);
     If(isStatic.and(isCached), () => {
       const level = record.z.div(SHADOW_PAGES_PER_LEVEL).toVar();
       const center = getWindowCenter(level);
@@ -258,11 +243,9 @@ export class ShadowPageCache {
   });
 }
 
-export class ShadowPageLayer {
+export class ShadowPageAllocation {
   readonly uGeneration = uniform(1, "uint");
-  readonly capacity = SHADOW_POOL_CAPACITY;
   readonly jobs;
-  readonly culling;
   private readonly firstLane;
   private readonly keyFlag;
   private readonly misses;
@@ -277,7 +260,6 @@ export class ShadowPageLayer {
     this.keyFlag = kind === "dynamic" ? DYNAMIC_KEY_FLAG : 0;
     this.misses = createStorage(PAGE_WORD_COUNT, `${kind} misses`);
     this.jobs = createStorage(SHADOW_POOL_CAPACITY, `${kind} jobs`);
-    this.culling = new ShadowClusterCulling(this);
     this.nodes = this.createNodes();
   }
 
@@ -292,12 +274,19 @@ export class ShadowPageLayer {
     return misses.lessThan(available).select(misses, available);
   }
 
-  invalidateAll() {
-    this.uGeneration.value++;
-  }
-
-  collect(nodes: ComputeNode[]) {
-    if (this.kind === "static") this.cache.uFrame.value++;
+  collect(
+    nodes: ComputeNode[],
+    view: ShadowView,
+    casters: ShadowCasterChanges,
+  ) {
+    const { kind, cache } = this;
+    const isCached = kind === "static";
+    const isEveryPageStale = !isCached || view.hasLightSpaceChanged;
+    if (isEveryPageStale) this.uGeneration.value++;
+    if (isCached) {
+      cache.uFrame.value++;
+      cache.collectInvalidations(nodes, casters.invalidations);
+    }
     nodes.push(...this.nodes);
   }
 
@@ -488,8 +477,10 @@ export class ShadowPageLayer {
           const record = cache.readRecords.element(slot).toVar();
           const key = record.z.bitAnd(uint(PAGE_KEY_MASK)).toVar();
           const staticSlot = cache.readTable.element(key).bitAnd(0xffff);
-          const { staticLayer } = cache;
-          source = staticLayer.findSlot(staticSlot, key, record.xy).toVar();
+          const { staticAllocation } = cache;
+          source = staticAllocation
+            .findSlot(staticSlot, key, record.xy)
+            .toVar();
         }
         const sourceStart = source?.mul(PAGE_TEXEL_COUNT).toVar();
         If(localId.x.equal(0), () => {

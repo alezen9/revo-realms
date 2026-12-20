@@ -24,7 +24,7 @@ import {
   vec4,
 } from "three/tsl";
 import { stage } from "../../Stage";
-import type { ShadowCasterChanges } from "../raster/ShadowRasterizer";
+import type { ShadowLayerKind } from "../casters/ShadowCasters";
 import { getReceiverDepth } from "../sampling/ShadowSampler";
 import {
   SHADOW_LEVEL_COUNT,
@@ -44,7 +44,6 @@ import {
   getWindowRectangle,
   isPageInWindow,
   shadowClipmap,
-  type ShadowView,
 } from "./ShadowClipmap";
 
 const REQUEST_PIXEL_STRIDE = 2;
@@ -61,7 +60,7 @@ export class ShadowPageRequests {
   private readonly resetNode = resetPageBits(this.bits)
     .compute(PAGE_WORD_COUNT)
     .setName("Shadow request reset");
-  readonly dynamicResetNode = resetPageBits(this.dynamicBits)
+  private readonly dynamicResetNode = resetPageBits(this.dynamicBits)
     .compute(PAGE_WORD_COUNT)
     .setName("Shadow dynamic page reset");
   private readonly requestNode;
@@ -75,20 +74,12 @@ export class ShadowPageRequests {
     this.requestNode.dispatchSize = this.dispatchSize;
   }
 
-  collect(
-    nodes: ComputeNode[],
-    view: ShadowView,
-    casters: ShadowCasterChanges,
-  ) {
-    const shouldRequestPages =
-      view.hasViewChanged ||
-      view.hasSunChanged ||
-      view.hasLevelBiasChanged ||
-      view.hasSkippedFrame ||
-      casters.hasTopologyChanged ||
-      casters.hasStaticMoved;
-    if (!shouldRequestPages) return false;
-
+  collect(nodes: ComputeNode[], kind: ShadowLayerKind) {
+    // the moving caster groups mark their dynamic pages after this reset
+    if (kind === "dynamic") {
+      nodes.push(this.dynamicResetNode);
+      return;
+    }
     const { drawingBufferSize } = shadowClipmap;
     this.uSize.value.copy(drawingBufferSize);
     const groupSpan = REQUEST_WORKGROUP_SIZE * REQUEST_PIXEL_STRIDE;
@@ -97,7 +88,6 @@ export class ShadowPageRequests {
     this.dispatchSize[0] = Math.max(1, columns);
     this.dispatchSize[1] = Math.max(1, rows);
     nodes.push(this.resetNode, this.requestNode);
-    return true;
   }
 
   markDynamicPages = Fn<[bounds: Node<"vec4">], void>(([bounds]) => {

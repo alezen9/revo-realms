@@ -24,7 +24,6 @@ import {
   FLAG_START,
   getRecordLevel,
   PAGE_TEXEL_COUNT,
-  type ShadowPageLayer,
 } from "../pages/ShadowPageCache";
 import {
   DEPTH_SCALE,
@@ -43,6 +42,7 @@ import {
   getPageSize,
   shadowClipmap,
 } from "../pages/ShadowClipmap";
+import type { ShadowLayer } from "../ShadowLayer";
 import { FIRST_PAIR, PAIR_COUNT } from "./ShadowClusterCulling";
 
 const TRIANGLES_PER_MASK = 32;
@@ -69,7 +69,7 @@ export class ShadowClusterRaster {
 
   constructor(
     private readonly group: ShadowCasterGroup,
-    private readonly layer: ShadowPageLayer,
+    private readonly layer: ShadowLayer,
   ) {
     this.node = this.rasterizeClusters()
       .computeKernel([SHADOW_CLUSTER_TRIANGLES])
@@ -92,7 +92,7 @@ export class ShadowClusterRaster {
         const pairStart = pairIndex.mul(2).add(FIRST_PAIR).toVar();
         const slot = layer.culling.readQueue.element(pairStart).toVar();
         const cluster = layer.culling.readQueue.element(pairStart.add(1));
-        const record = layer.cache.readRecords.element(slot).toVar();
+        const record = layer.allocation.cache.readRecords.element(slot).toVar();
         const row = group.getRow(cluster).toVar();
         const instance = row.x;
         const dataOffset = row.y;
@@ -172,13 +172,13 @@ export class ShadowClusterRaster {
     [world: Node<"vec3">, pageSize: Node<"float">, pageOrigin: Node<"vec2">],
     Node<"vec3">
   >(([world, pageSize, pageOrigin]) => {
-    const { uMinimumDistance, uMaximumDistance } = this.layer.cache;
+    const { uMinimumLightDistance, uMaximumLightDistance } = shadowClipmap;
     const lightPosition = getLightPosition(world);
     const pagePosition = lightPosition.div(pageSize).sub(pageOrigin);
     const texel = pagePosition.mul(SHADOW_PAGE_TEXELS).add(SHADOW_PAGE_APRON);
     const sunDistance = world.dot(shadowClipmap.uShadowDirection);
-    const depthRange = uMaximumDistance.sub(uMinimumDistance);
-    const depth = sunDistance.sub(uMinimumDistance).div(depthRange);
+    const depthRange = uMaximumLightDistance.sub(uMinimumLightDistance);
+    const depth = sunDistance.sub(uMinimumLightDistance).div(depthRange);
     return vec3(texel, depth);
   });
 
@@ -232,7 +232,7 @@ export class ShadowClusterRaster {
     const pageStart = slot.mul(PAGE_TEXEL_COUNT).toVar();
     If(rasterCount.greaterThan(0).and(firstLane.equal(0)), () => {
       const flagIndex = slot.add(FLAG_START);
-      atomicStore(layer.cache.depth.element(flagIndex), 1);
+      atomicStore(layer.allocation.cache.depth.element(flagIndex), 1);
     });
     Loop(
       { start: firstLane, end: rasterCount, type: "uint", update: laneStride },
@@ -273,7 +273,10 @@ export class ShadowClusterRaster {
           const storedDepth = uint(texelDepth.clamp(0, 1).mul(DEPTH_SCALE));
           const texelOffset = y.mul(SHADOW_STORED_PAGE_TEXELS).add(x);
           const depthIndex = pageStart.add(texelOffset);
-          atomicMin(layer.cache.depth.element(depthIndex), storedDepth);
+          atomicMin(
+            layer.allocation.cache.depth.element(depthIndex),
+            storedDepth,
+          );
         });
       },
     );

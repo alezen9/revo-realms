@@ -12,10 +12,12 @@ import {
   uvec4,
   vec2,
 } from "three/tsl";
+import { assets } from "../../../assets/Assets";
 import { timeOfDay } from "../../../environment/TimeOfDay";
 import { atmosphere } from "../../atmosphere/Atmosphere";
 import { renderDevice } from "../../RenderDevice";
 import { stage } from "../../Stage";
+import { shadowCasters } from "../casters/ShadowCasters";
 import {
   SHADOW_FIRST_LEVEL,
   SHADOW_FIRST_PAGE_SIZE,
@@ -45,6 +47,8 @@ export class ShadowClipmap {
   readonly uLightX = uniform(new Vector3(1, 0, 0));
   readonly uLightY = uniform(new Vector3(0, 1, 0));
   readonly uResolutionBias = uniform(1);
+  readonly uMinimumLightDistance = uniform(-8);
+  readonly uMaximumLightDistance = uniform(64);
   readonly drawingBufferSize = new Vector2();
   private readonly sunRayDirection = new Vector3();
   private readonly cameraPosition = new Vector3();
@@ -93,6 +97,9 @@ export class ShadowClipmap {
     const resolutionBias = this.uResolutionBias.value;
     const hasLevelBiasChanged = previous.resolutionBias !== resolutionBias;
     const hasSunChanged = !previous.shadowDirection.equals(shadowDirection);
+    const hasDepthRangeChanged = this.updateDepthRange(hasSunChanged);
+    const hasLightSpaceChanged =
+      hasSunChanged || hasDepthRangeChanged || hasSkippedFrame;
 
     previous.camera = camera;
     if (hasViewChanged) {
@@ -109,10 +116,37 @@ export class ShadowClipmap {
     }
     return {
       hasSunChanged,
+      hasLightSpaceChanged,
       hasViewChanged,
       hasLevelBiasChanged,
-      hasSkippedFrame,
     };
+  }
+
+  private updateDepthRange(canShrink: boolean) {
+    const direction = this.uShadowDirection.value;
+    const terrain = assets.resources.heightfield.shadowBounds;
+    let minimum = getNearDistance(terrain, direction);
+    let maximum = getFarDistance(terrain, direction);
+    for (const caster of shadowCasters.casters) {
+      if (caster.bounds.isEmpty()) continue;
+      const far = getFarDistance(caster.bounds, direction);
+      const near = getNearDistance(caster.bounds, direction);
+      minimum = Math.min(minimum, near);
+      maximum = Math.max(maximum, far);
+    }
+    minimum = Math.floor(minimum);
+    maximum = Math.ceil(maximum) + 1;
+    const { uMinimumLightDistance, uMaximumLightDistance } = this;
+    if (!canShrink) {
+      minimum = Math.min(minimum, uMinimumLightDistance.value);
+      maximum = Math.max(maximum, uMaximumLightDistance.value);
+    }
+    const hasChanged =
+      uMinimumLightDistance.value !== minimum ||
+      uMaximumLightDistance.value !== maximum;
+    uMinimumLightDistance.value = minimum;
+    uMaximumLightDistance.value = maximum;
+    return hasChanged;
   }
 
   private updateLightBasis() {
@@ -314,4 +348,22 @@ export const growPageRanges = (
     ranges[rangeOffset + 2] = Math.max(ranges[rangeOffset + 2], lastPageX);
     ranges[rangeOffset + 3] = Math.max(ranges[rangeOffset + 3], lastPageY);
   }
+};
+
+const getNearDistance = (box: Box3, direction: Vector3) => {
+  const { min, max } = box;
+  const { x, y, z } = direction;
+  const nearX = (x >= 0 ? min.x : max.x) * x;
+  const nearY = (y >= 0 ? min.y : max.y) * y;
+  const nearZ = (z >= 0 ? min.z : max.z) * z;
+  return nearX + nearY + nearZ;
+};
+
+const getFarDistance = (box: Box3, direction: Vector3) => {
+  const { min, max } = box;
+  const { x, y, z } = direction;
+  const farX = (x >= 0 ? max.x : min.x) * x;
+  const farY = (y >= 0 ? max.y : min.y) * y;
+  const farZ = (z >= 0 ? max.z : min.z) * z;
+  return farX + farY + farZ;
 };

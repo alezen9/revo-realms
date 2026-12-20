@@ -1,16 +1,15 @@
 import { MathUtils } from "three";
 import type { ComputeNode, Node, TextureNode } from "three/webgpu";
 import { Fn, If, float, mix, screenUV, uniform, vec3, vec4 } from "three/tsl";
-import { assets } from "../../assets/Assets";
 import type { DebugFolder } from "../../debug/DebugPanel";
 import { TOOLING_FLAGS } from "../../debug/toolingFlags";
 import { atmosphere } from "../atmosphere/Atmosphere";
 import type { MainScenePass } from "../passes/MainScenePass";
 import { renderDevice } from "../RenderDevice";
+import { shadowCasters } from "./casters/ShadowCasters";
 import { shadowClipmap } from "./pages/ShadowClipmap";
 import { ShadowPageCache } from "./pages/ShadowPageCache";
 import { ShadowPageRequests } from "./pages/ShadowPageRequests";
-import { ShadowRasterizer } from "./raster/ShadowRasterizer";
 import { getReceiverSlope, ShadowSampler } from "./sampling/ShadowSampler";
 import { SHADOW_POOL_CAPACITY } from "./shadowConfig";
 import {
@@ -19,6 +18,7 @@ import {
   createShadowDebugOutputs,
   isShadowDebugView,
 } from "./shadowDebug";
+import { ShadowLayer } from "./ShadowLayer";
 
 const READBACK_INTERVAL_MS = 1000;
 const LIGHT_SIZE_DEGREES = 1;
@@ -35,11 +35,10 @@ export class ShadowPass {
     Math.tan(MathUtils.degToRad(LIGHT_SIZE_DEGREES) / 2),
   );
   private readonly settings = { lightSize: LIGHT_SIZE_DEGREES };
-  private readonly requests;
   private readonly cache;
-  private readonly rasterizer;
+  private readonly staticLayer;
+  private readonly dynamicLayer;
   private readonly computeNodes: ComputeNode[] = [];
-  private readonly terrainBounds = assets.resources.heightfield.shadowBounds;
   private hasSkippedFrame = true;
   private isShadowDebugActive = false;
   private isReadingStats = false;
@@ -48,14 +47,16 @@ export class ShadowPass {
   constructor(private readonly mainScenePass: MainScenePass) {
     const requests = new ShadowPageRequests(mainScenePass.depth);
     const cache = new ShadowPageCache(requests);
-    this.requests = requests;
     this.cache = cache;
-    this.rasterizer = new ShadowRasterizer(cache, requests);
+    this.staticLayer = new ShadowLayer(cache.staticAllocation, requests);
+    this.dynamicLayer = new ShadowLayer(cache.dynamicAllocation, requests);
     this.sampler = new ShadowSampler(mainScenePass, cache, this.uLightRadius);
   }
 
   warmup() {
-    this.rasterizer.prepare();
+    shadowCasters.prepare();
+    this.staticLayer.prepare();
+    this.dynamicLayer.prepare();
   }
 
   apply = Fn<[sceneColor: TextureNode], Node<"vec4">>(([sceneColor]) => {
@@ -89,24 +90,21 @@ export class ShadowPass {
       this.hasSkippedFrame = true;
       return;
     }
-    const { requests, cache, rasterizer, computeNodes: nodes } = this;
+    const { staticLayer, dynamicLayer, computeNodes: nodes } = this;
+    const casters = shadowCasters.sync();
     const view = shadowClipmap.update(this.hasSkippedFrame);
     this.hasSkippedFrame = false;
-    const casters = rasterizer.sync(this.terrainBounds, view.hasSunChanged);
+    const isStaticStale =
+      view.hasViewChanged ||
+      view.hasLevelBiasChanged ||
+      view.hasLightSpaceChanged ||
+      casters.hasTopologyChanged ||
+      casters.hasStaticMoved;
 
     nodes.length = 0;
-    const hasNewRequests = requests.collect(nodes, view, casters);
-    const hasStaticWork = cache.collectStatic(
-      nodes,
-      view,
-      casters,
-      hasNewRequests,
-    );
-    if (hasStaticWork) rasterizer.collectStatic(nodes);
-
-    rasterizer.collectDynamicBounds(nodes);
-    cache.collectDynamic(nodes);
-    rasterizer.collectDynamicWork(nodes);
+    if (isStaticStale) staticLayer.collect(nodes, view, casters);
+    // dynamic pages start as a copy of their finished static page
+    dynamicLayer.collect(nodes, view, casters);
     renderDevice.renderer.compute(nodes);
     this.refreshStatsOnInterval();
   }

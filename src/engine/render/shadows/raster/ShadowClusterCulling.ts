@@ -14,7 +14,7 @@ import { getPageCoordinate, getPageSize } from "../pages/ShadowClipmap";
 import {
   createReadView,
   getRecordLevel,
-  type ShadowPageLayer,
+  type ShadowPageAllocation,
 } from "../pages/ShadowPageCache";
 import { SHADOW_PAGE_APRON, SHADOW_PAGE_TEXELS } from "../shadowConfig";
 
@@ -32,8 +32,8 @@ export class ShadowClusterCulling {
   readonly readQueue;
   readonly resetQueueNode;
 
-  constructor(private readonly layer: ShadowPageLayer) {
-    const { kind } = layer;
+  constructor(private readonly allocation: ShadowPageAllocation) {
+    const { kind } = allocation;
     this.queueAttribute = createQueueBuffer(kind);
     const queueCount = this.queueAttribute.count;
     this.queue = storage(this.queueAttribute, "uint", queueCount).toAtomic();
@@ -45,7 +45,7 @@ export class ShadowClusterCulling {
 
   cull = Fn<[bounds: Node<"vec4">, cluster: Node<"uint">], void>(
     ([bounds, cluster]) => {
-      const jobCount = this.layer.jobCount.toVar();
+      const jobCount = this.allocation.jobCount.toVar();
       Loop(
         {
           start: localId.x,
@@ -54,8 +54,8 @@ export class ShadowClusterCulling {
           update: CULL_WORKGROUP_SIZE,
         },
         ({ i }) => {
-          const slot = this.layer.jobs.element(i).toVar();
-          const record = this.layer.cache.readRecords.element(slot);
+          const slot = this.allocation.jobs.element(i).toVar();
+          const record = this.allocation.cache.readRecords.element(slot);
           If(isRecordInBounds(bounds, record), () => {
             this.enqueue(slot, cluster);
           });

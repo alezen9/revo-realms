@@ -57,7 +57,7 @@ export class ShadowPenumbra {
     const texelMeters = pageSize.div(SHADOW_PAGE_TEXELS).toVar();
     const position = getLightPosition(world).div(pageSize).toVar();
     const distance = world.dot(shadowClipmap.uShadowDirection).toVar();
-    const maxGap = distance.sub(cache.uMinimumDistance).max(0);
+    const maxGap = distance.sub(shadowClipmap.uMinimumLightDistance).max(0);
     const searchMeters = maxGap
       .mul(uLightRadius)
       .min(SHADOW_MAX_PENUMBRA_METERS);
