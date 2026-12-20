@@ -1,6 +1,16 @@
 import { MathUtils } from "three";
 import type { ComputeNode, Node, TextureNode } from "three/webgpu";
-import { Fn, If, float, mix, screenUV, uniform, vec4 } from "three/tsl";
+import {
+  Fn,
+  If,
+  cameraPosition,
+  float,
+  mix,
+  screenUV,
+  uniform,
+  vec3,
+  vec4,
+} from "three/tsl";
 import { timeOfDay } from "../../environment/TimeOfDay";
 import { assets } from "../../assets/Assets";
 import type { DebugFolder } from "../../debug/DebugPanel";
@@ -78,6 +88,14 @@ export class ShadowPass {
   sample(position: Node<"vec3">, viewDistance: Node<"float">) {
     return this.sampler.sample(position, viewDistance);
   }
+
+  // 1 -> full sun
+  // 0 -> shadowed by casters or clouds
+  sampleSunlight = Fn<[world: Node<"vec3">], Node<"float">>(([world]) => {
+    const viewDistance = world.distance(cameraPosition);
+    const shadow = this.sampler.sampleSoft(world, viewDistance);
+    return this.getSunVisibility(shadow, world);
+  });
 
   render() {
     if (atmosphere.sunIntensity.value <= 0 && !this.isShadowDebugActive) {
@@ -173,6 +191,14 @@ export class ShadowPass {
     }
   }
 
+  private getSunVisibility = Fn<
+    [visibility: Node<"float">, world: Node<"vec3">],
+    Node<"float">
+  >(([visibility, world]) => {
+    const shadowVisibility = mix(float(1), visibility, this.uShadowIntensity);
+    return shadowVisibility.mul(atmosphere.sunlightThroughClouds(world));
+  });
+
   private resolveShadows = Fn<
     [sceneColor: Node<"vec4">, uv: Node<"vec2">],
     Node<"vec4">
@@ -182,18 +208,12 @@ export class ShadowPass {
       const { sampler } = this;
       const depth = sampler.sampleDepth(uv).toVar();
       const receiver = sampler.getReceiver(uv, depth).toVar();
-      If(depth.lessThan(1), () => {
-        const directSun = this.mainScenePass.directSun.sample(uv).rgb;
+      const directSun = this.mainScenePass.directSun.sample(uv).rgb.toVar();
+      // surfaces that left no sun here have nothing to darken
+      const hasDirectSun = directSun.dot(vec3(1)).greaterThan(0);
+      If(depth.lessThan(1).and(hasDirectSun), () => {
         const visibility = this.penumbra.sampleVisibility(receiver);
-        const sunlightThroughClouds = atmosphere.sunlightThroughClouds(
-          receiver.xyz,
-        );
-        const shadowVisibility = mix(
-          float(1),
-          visibility,
-          this.uShadowIntensity,
-        );
-        const sunVisibility = shadowVisibility.mul(sunlightThroughClouds);
+        const sunVisibility = this.getSunVisibility(visibility, receiver.xyz);
         const sunOcclusion = float(1).sub(sunVisibility);
         const occludedSun = vec4(directSun.mul(sunOcclusion), 0);
         result.assign(sceneColor.sub(occludedSun).max(0));

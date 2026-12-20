@@ -1,20 +1,24 @@
 import {
   array,
   cameraPosition,
+  cameraWorldMatrix,
   float,
   Fn,
   hash,
   instanceIndex,
   mix,
+  positionView,
   saturate,
   smoothstep,
   uv,
   varying,
   vec2,
   vec3,
+  vec4,
 } from "three/tsl";
 import { type ArrayNode, type Node, SpriteNodeMaterial } from "three/webgpu";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
+import { framePipeline } from "../../../engine/render/FramePipeline";
 import { createShadowOutputs } from "../../../engine/render/materials/shadowOutputs";
 import {
   BEND_CONTROL_POINT,
@@ -131,15 +135,18 @@ export class GrassMaterial extends SpriteNodeMaterial {
       lightAngles,
     });
 
-    const shadedColor = varying(shaded.element(GRASS_COLOR));
-    const shadedDirectSun = varying(shaded.element(GRASS_DIRECT_SUN));
+    const directSun = shaded.element(GRASS_DIRECT_SUN);
+    const vertexPosition = vec4(positionView, 1);
+    const vertexWorld = cameraWorldMatrix.mul(vertexPosition).xyz;
+    const sunlight = framePipeline.shadowPass.sampleSunlight(vertexWorld);
+    const occludedSun = directSun.mul(float(1).sub(sunlight));
+    const litColor = shaded.element(GRASS_COLOR);
+    const shadedColor = varying(litColor.sub(occludedSun).max(0));
 
-    this.mrtNode = createShadowOutputs(
-      mix(shadedDirectSun, vec3(0), grassUniforms.uLodDebugEnabled),
-      {
-        softShadow: varying(bladeGrowth),
-      },
-    );
+    // blades are thinner than a pixel, so they shade their own vertices
+    this.mrtNode = createShadowOutputs(vec3(0), {
+      softShadow: varying(bladeGrowth),
+    });
 
     const lodDebugColor = grassUniforms.uLodDebugColors.element(lod);
 
