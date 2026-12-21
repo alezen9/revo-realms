@@ -8,8 +8,10 @@ import {
 } from "three/webgpu";
 import {
   atomicLoad,
+  atomicMin,
   atomicOr,
   atomicStore,
+  float,
   Fn,
   getViewPosition,
   globalId,
@@ -23,15 +25,15 @@ import {
   vec2,
   vec4,
 } from "three/tsl";
-import { stage } from "../../Stage";
 import type { ShadowLayerKind } from "../casters/ShadowCasters";
 import { getReceiverDepth } from "../sampling/ShadowSampler";
 import {
+  DEPTH_SCALE,
+  SHADOW_FULL_RANGE_LEVEL,
   SHADOW_LEVEL_COUNT,
-  SHADOW_MAX_RADIUS_TEXELS,
+  SHADOW_LOCAL_RANGE,
   SHADOW_PAGE_COUNT,
   SHADOW_PAGE_TEXELS,
-  SHADOW_SEARCH_LEVEL,
 } from "../shadowConfig";
 import {
   getBlendedReceiverLevel,
@@ -49,16 +51,26 @@ import {
 const REQUEST_PIXEL_STRIDE = 2;
 const REQUEST_WORKGROUP_SIZE = 8;
 // the stride leaves pixels unread, the margin covers their pages
-const REQUEST_MARGIN_TEXELS = SHADOW_MAX_RADIUS_TEXELS + 2;
+const REQUEST_MARGIN_TEXELS = 2;
 export const PAGE_WORD_COUNT = SHADOW_PAGE_COUNT / 32;
 
 export class ShadowPageRequests {
   // one bit per virtual page a visible pixel needs
   readonly bits = createPageBits("Shadow page requests");
+  readonly cutoffs = storage(
+    new StorageBufferAttribute(new Uint32Array(SHADOW_PAGE_COUNT), 1),
+    "uint",
+    SHADOW_PAGE_COUNT,
+  ).toAtomic();
   // one bit per needed page a dynamic caster overlaps
   readonly dynamicBits = createPageBits("Shadow dynamic pages");
-  private readonly resetNode = resetPageBits(this.bits)
-    .compute(PAGE_WORD_COUNT)
+  private readonly resetNode = Fn(() => {
+    atomicStore(this.cutoffs.element(instanceIndex), uint(0xffffffff));
+    If(instanceIndex.lessThan(PAGE_WORD_COUNT), () => {
+      atomicStore(this.bits.element(instanceIndex), 0);
+    });
+  })()
+    .compute(SHADOW_PAGE_COUNT)
     .setName("Shadow request reset");
   private readonly dynamicResetNode = resetPageBits(this.dynamicBits)
     .compute(PAGE_WORD_COUNT)
@@ -115,30 +127,46 @@ export class ShadowPageRequests {
     const depth = getReceiverDepth(this.depth, pixel).toVar();
     If(isInside.and(depth.lessThan(1)), () => {
       const uv = vec2(pixel).add(0.5).div(size);
-      const projectionInverse = stage.uCurrentCameraProjectionInverse;
+      const projectionInverse = shadowClipmap.uCameraProjectionInverse;
       const view = getViewPosition(uv, depth, projectionInverse).toVar();
-      const world = stage.uCurrentCameraWorldMatrix.mul(vec4(view, 1)).xyz;
+      const world = shadowClipmap.uCameraWorldMatrix.mul(vec4(view, 1)).xyz;
       const lightPosition = getLightPosition(world).toVar();
-      const blendedLevel = getBlendedReceiverLevel(view.length()).toVar();
-      const level = uint(blendedLevel).toVar();
-      // penumbrae filter up to the search level, and the level past it covers missing pages
-      const lastLevel = blendedLevel
-        .max(SHADOW_SEARCH_LEVEL)
-        .add(1)
-        .min(SHADOW_LEVEL_COUNT - 1);
-      const endLevel = uint(lastLevel).add(1);
-      Loop({ start: level, end: endLevel, type: "uint" }, ({ i }) => {
-        // requestFootprint loops over its own i, which would shadow this one
-        const requestLevel = i.toVar();
-        this.requestFootprint(requestLevel, lightPosition);
+      const level = uint(getBlendedReceiverLevel(view.length())).toVar();
+      const { uMinimumLightDistance, uMaximumLightDistance, uShadowDirection } =
+        shadowClipmap;
+      const range = uMaximumLightDistance.sub(uMinimumLightDistance);
+      const distance = world.dot(uShadowDirection).sub(uMinimumLightDistance);
+      const cutoff = uint(
+        distance
+          .sub(SHADOW_LOCAL_RANGE)
+          .div(range)
+          .clamp(0, 1)
+          .mul(DEPTH_SCALE),
+      ).toVar();
+      const localEnd = float(level)
+        .add(2)
+        .min(SHADOW_FULL_RANGE_LEVEL)
+        .toUint();
+      Loop({ start: level, end: localEnd, type: "uint" }, ({ i }) => {
+        this.requestFootprint(i.toVar(), lightPosition, cutoff);
       });
+      Loop(
+        {
+          start: SHADOW_FULL_RANGE_LEVEL,
+          end: SHADOW_LEVEL_COUNT,
+          type: "uint",
+        },
+        ({ i }) => {
+          this.requestFootprint(i.toVar(), lightPosition, uint(0));
+        },
+      );
     });
   });
 
   private requestFootprint = Fn<
-    [level: Node<"uint">, lightPosition: Node<"vec2">],
+    [level: Node<"uint">, lightPosition: Node<"vec2">, cutoff: Node<"uint">],
     void
-  >(([level, lightPosition]) => {
+  >(([level, lightPosition, cutoff]) => {
     const pageSize = getPageSize(level).toVar();
     const margin = pageSize.mul(REQUEST_MARGIN_TEXELS / SHADOW_PAGE_TEXELS);
     const firstPosition = lightPosition.sub(margin).div(pageSize);
@@ -152,7 +180,11 @@ export class ShadowPageRequests {
       const offset = uvec2(i.mod(width), i.div(width));
       const coordinate = firstPage.add(offset).toVar();
       If(isPageInWindow(coordinate, center), () => {
-        const key = getPageKey(level, coordinate);
+        const key = getPageKey(level, coordinate).toVar();
+        const current = this.cutoffs.element(key);
+        If(cutoff.lessThan(atomicLoad(current)), () => {
+          atomicMin(current, cutoff);
+        });
         setPageBit(this.bits, key);
       });
     });

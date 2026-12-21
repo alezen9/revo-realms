@@ -1,4 +1,11 @@
-import { Matrix4, Quaternion, Vector2, Vector3, type Box3 } from "three";
+import {
+  Matrix4,
+  Quaternion,
+  Vector2,
+  Vector3,
+  type Box3,
+  type Camera,
+} from "three";
 import type { Node } from "three/webgpu";
 import {
   ceil,
@@ -12,24 +19,17 @@ import {
   uvec4,
   vec2,
 } from "three/tsl";
-import { assets } from "../../../assets/Assets";
-import { timeOfDay } from "../../../environment/TimeOfDay";
-import { atmosphere } from "../../atmosphere/Atmosphere";
-import { renderDevice } from "../../RenderDevice";
-import { stage } from "../../Stage";
 import { shadowCasters } from "../casters/ShadowCasters";
 import {
   SHADOW_FIRST_LEVEL,
   SHADOW_FIRST_PAGE_SIZE,
   SHADOW_LEVEL_COUNT,
-  SHADOW_MAX_RADIUS_TEXELS,
   SHADOW_MIN_TEXEL_METERS,
   SHADOW_PAGE_APRON,
   SHADOW_PAGE_GRID_SIZE,
   SHADOW_PAGE_OFFSET,
   SHADOW_PAGES_PER_LEVEL,
   SHADOW_PAGE_TEXELS,
-  SHADOW_SEARCH_LEVEL,
 } from "../shadowConfig";
 
 const SHADOW_PAGE_WINDOW_HALF = SHADOW_PAGE_GRID_SIZE / 2;
@@ -39,6 +39,13 @@ const SUN_REPROJECTION_DISTANCE_METERS = 8;
 const SUN_DIRECTION_THRESHOLD_SQUARED =
   (SHADOW_MIN_TEXEL_METERS / SUN_REPROJECTION_DISTANCE_METERS) ** 2;
 const LEVEL_FADE = 0.25;
+
+export type ShadowFrame = {
+  camera: Camera;
+  directionToLight: Vector3;
+  receiverBounds: Box3;
+  lightRevision: number;
+};
 
 export type ShadowView = ReturnType<ShadowClipmap["update"]>;
 
@@ -50,11 +57,13 @@ export class ShadowClipmap {
   readonly uMinimumLightDistance = uniform(-8);
   readonly uMaximumLightDistance = uniform(64);
   readonly drawingBufferSize = new Vector2();
+  readonly uCameraPosition = uniform(new Vector3());
+  readonly uCameraProjectionInverse = uniform(new Matrix4());
+  readonly uCameraWorldMatrix = uniform(new Matrix4());
   private readonly sunRayDirection = new Vector3();
-  private readonly cameraPosition = new Vector3();
   private readonly cameraQuaternion = new Quaternion();
+  private previousCamera?: Camera;
   private readonly previous = {
-    camera: stage.currentCamera,
     cameraPosition: new Vector3(),
     cameraQuaternion: new Quaternion(),
     projectionMatrix: new Matrix4(),
@@ -64,24 +73,24 @@ export class ShadowClipmap {
     jumpRevision: -1,
   };
 
-  update(hasSkippedFrame: boolean) {
-    const { previous, drawingBufferSize, cameraPosition, cameraQuaternion } =
-      this;
-    const { jumpRevision } = timeOfDay;
-    const hasTimeJumped = jumpRevision !== previous.jumpRevision;
-    const isForced = hasTimeJumped || hasSkippedFrame;
+  update(frame: ShadowFrame, hasSkippedFrame: boolean) {
+    const { previous, drawingBufferSize, cameraQuaternion } = this;
+    const { camera, directionToLight, receiverBounds, lightRevision } = frame;
+    const hasLightJumped = lightRevision !== previous.jumpRevision;
+    const isForced = hasLightJumped || hasSkippedFrame;
     const shadowDirection = this.uShadowDirection.value;
     const sunRayDirection = this.sunRayDirection
-      .copy(atmosphere.uSunDirection.value)
+      .copy(directionToLight)
       .negate();
     const sunMove = shadowDirection.distanceToSquared(sunRayDirection);
     if (isForced || sunMove >= SUN_DIRECTION_THRESHOLD_SQUARED)
       shadowDirection.copy(sunRayDirection);
 
-    const camera = stage.currentCamera;
-    renderDevice.renderer.getDrawingBufferSize(drawingBufferSize);
-    cameraPosition.copy(stage.uCurrentCameraPosition.value);
     camera.getWorldQuaternion(cameraQuaternion);
+    const cameraPosition = this.uCameraPosition.value;
+    cameraPosition.setFromMatrixPosition(camera.matrixWorld);
+    this.uCameraProjectionInverse.value.copy(camera.projectionMatrixInverse);
+    this.uCameraWorldMatrix.value.copy(camera.matrixWorld);
     const hasCameraMoved =
       cameraPosition.distanceToSquared(previous.cameraPosition) >
       CAMERA_MOVE_EPSILON_SQUARED;
@@ -89,7 +98,7 @@ export class ShadowClipmap {
       1 - Math.abs(cameraQuaternion.dot(previous.cameraQuaternion));
     const hasCameraTurned = cameraTurn > CAMERA_TURN_DOT_THRESHOLD;
     const hasViewChanged =
-      camera !== previous.camera ||
+      camera !== this.previousCamera ||
       hasCameraMoved ||
       hasCameraTurned ||
       !previous.projectionMatrix.equals(camera.projectionMatrix) ||
@@ -97,11 +106,14 @@ export class ShadowClipmap {
     const resolutionBias = this.uResolutionBias.value;
     const hasLevelBiasChanged = previous.resolutionBias !== resolutionBias;
     const hasSunChanged = !previous.shadowDirection.equals(shadowDirection);
-    const hasDepthRangeChanged = this.updateDepthRange(hasSunChanged);
+    const hasDepthRangeChanged = this.updateDepthRange(
+      receiverBounds,
+      hasSunChanged,
+    );
     const hasLightSpaceChanged =
       hasSunChanged || hasDepthRangeChanged || hasSkippedFrame;
 
-    previous.camera = camera;
+    this.previousCamera = camera;
     if (hasViewChanged) {
       previous.cameraPosition.copy(cameraPosition);
       previous.cameraQuaternion.copy(cameraQuaternion);
@@ -109,7 +121,7 @@ export class ShadowClipmap {
     previous.projectionMatrix.copy(camera.projectionMatrix);
     previous.drawingBufferSize.copy(drawingBufferSize);
     previous.resolutionBias = resolutionBias;
-    previous.jumpRevision = jumpRevision;
+    previous.jumpRevision = lightRevision;
     if (hasSunChanged) {
       previous.shadowDirection.copy(shadowDirection);
       this.updateLightBasis();
@@ -122,11 +134,10 @@ export class ShadowClipmap {
     };
   }
 
-  private updateDepthRange(canShrink: boolean) {
+  private updateDepthRange(receiverBounds: Box3, canShrink: boolean) {
     const direction = this.uShadowDirection.value;
-    const terrain = assets.resources.heightfield.shadowBounds;
-    let minimum = getNearDistance(terrain, direction);
-    let maximum = getFarDistance(terrain, direction);
+    let minimum = getNearDistance(receiverBounds, direction);
+    let maximum = getFarDistance(receiverBounds, direction);
     for (const caster of shadowCasters.casters) {
       if (caster.bounds.isEmpty()) continue;
       const far = getFarDistance(caster.bounds, direction);
@@ -205,15 +216,6 @@ export const getBlendedReceiverLevel = Fn<
   return getBlendedLevel(distanceLevel);
 });
 
-export const getBlendedRadiusLevel = Fn<[radius: Node<"float">], Node<"float">>(
-  ([radius]) => {
-    const maxRadiusMeters = SHADOW_MAX_RADIUS_TEXELS * SHADOW_MIN_TEXEL_METERS;
-    const radiusLevel = log2(radius.div(maxRadiusMeters).max(0.0001));
-    // the widest radius fits the search level exactly, so it must not fade past it
-    return getBlendedLevel(radiusLevel).min(SHADOW_SEARCH_LEVEL);
-  },
-);
-
 export const getPageSize = Fn<[level: Node<"uint">], Node<"float">>(
   ([level]) => {
     const levelScale = float(uint(1).shiftLeft(level));
@@ -238,7 +240,7 @@ export const getPageCoordinate = Fn<
 
 export const getWindowCenter = Fn<[level: Node<"uint">], Node<"uvec2">>(
   ([level]) => {
-    const lightPosition = getLightPosition(stage.uCurrentCameraPosition);
+    const lightPosition = getLightPosition(shadowClipmap.uCameraPosition);
     const pageSize = getPageSize(level);
     return getPageCoordinate(lightPosition.div(pageSize));
   },

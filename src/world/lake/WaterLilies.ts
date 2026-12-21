@@ -146,6 +146,7 @@ export class WaterLilies {
     shadowCasters.add(this.pads, {
       type: "dynamic",
       positionNode: lilyPosition,
+      getMaskUv: getPadUv,
     });
     stage.mainScene.add(this.stems);
     shadowCasters.add(this.stems, {
@@ -403,7 +404,7 @@ class WaterLilyPadsMaterial extends RevoStandardMaterial {
     this.metalness = 0;
 
     const { waterLilyDiffuse, waterLilyNormal } = assets.resources;
-    const padUv = getPadUv();
+    const padUv = getPadUv(uv(), instanceIndex);
     const diffuse = texture(waterLilyDiffuse, padUv);
     const tinted = diffuse.rgb.mul(uniforms.uTint);
     this.colorNode = tinted.mul(uniforms.uDiffuseScale);
@@ -430,15 +431,18 @@ class WaterLilyStemsMaterial extends RevoLambertMaterial {
   }
 }
 
-const getPadUv = Fn(() => {
+const getPadUv = Fn<
+  [baseUv: Node<"vec2">, instance: Node<"uint">],
+  Node<"vec2">
+>(([baseUv, instance]) => {
   const padCount = PADS_PER_SIDE * PADS_PER_SIDE;
-  const seededInstance = instanceIndex.add(PAD_SEED);
+  const seededInstance = instance.add(PAD_SEED);
   const padHash = hash(seededInstance);
   const padIndex = padHash.mul(padCount).floor();
   const padColumn = padIndex.mod(PADS_PER_SIDE);
   const padRow = padIndex.div(PADS_PER_SIDE).floor();
   const quadrantOffset = vec2(padColumn, padRow).div(PADS_PER_SIDE);
-  return uv().add(quadrantOffset);
+  return baseUv.add(quadrantOffset);
 });
 
 const getLilyPosition = Fn<

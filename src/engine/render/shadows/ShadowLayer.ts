@@ -57,8 +57,8 @@ export class ShadowLayer {
     const castersByKey = new Map<string, CasterEntry[]>();
     for (const caster of shadowCasters.casters) {
       if (caster.type !== this.kind) continue;
-      // a position node is compiled into the group kernels, so it needs its own group
-      const key = caster.positionNode ? caster.mesh.uuid : "shared";
+      const hasCustomNodes = Boolean(caster.positionNode || caster.getMaskUv);
+      const key = hasCustomNodes ? caster.mesh.uuid : "shared";
       const casters = castersByKey.get(key);
       if (casters) casters.push(caster);
       else castersByKey.set(key, [caster]);

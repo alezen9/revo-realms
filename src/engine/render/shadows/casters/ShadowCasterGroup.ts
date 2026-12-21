@@ -49,6 +49,7 @@ export class ShadowCasterGroup {
   private readonly maskWords;
   private readonly rowCapacity;
   private readonly positionNode;
+  private readonly getMaskUv;
   private readonly instancedObjectMatrix;
   // xyz -> rest position, w -> packed uv
   private readonly vertices;
@@ -89,9 +90,10 @@ export class ShadowCasterGroup {
     content: ShadowGroupContent,
   ) {
     const { casters, masks, vertices, data, bounds, rows, instances } = content;
-    const { mesh, positionNode } = casters[0];
+    const { mesh, positionNode, getMaskUv } = casters[0];
     const hasInstancedPosition = positionNode && mesh instanceof InstancedMesh;
     this.positionNode = positionNode;
+    this.getMaskUv = getMaskUv;
     this.instancedObjectMatrix = hasInstancedPosition
       ? uniform(mesh.matrixWorld)
       : undefined;
@@ -150,6 +152,7 @@ export class ShadowCasterGroup {
 
   setContent(content: ShadowGroupContent) {
     const { masks, vertices, data, bounds, rows, instances } = content;
+    if (content.casters[0].getMaskUv !== this.getMaskUv) return false;
     if (masks.length !== this.masks.length) return false;
     for (let index = 0; index < masks.length; index++) {
       const current = this.masks[index];
@@ -256,11 +259,16 @@ export class ShadowCasterGroup {
     return this.getWorldPosition(instance, local);
   });
 
-  getUv = Fn<[vertexIndex: Node<"uint">], Node<"vec2">>(([vertexIndex]) => {
+  getVertexUv = Fn<
+    [instance: Node<"uint">, vertexIndex: Node<"uint">],
+    Node<"vec2">
+  >(([instance, vertexIndex]) => {
     const packed = this.readVertices.element(vertexIndex).w;
     const v = packed.div(SHADOW_UV_STEPS).floor();
     const u = packed.sub(v.mul(SHADOW_UV_STEPS));
-    return vec2(u, v).div(SHADOW_UV_STEPS - 1);
+    const uv = vec2(u, v).div(SHADOW_UV_STEPS - 1);
+    if (!this.getMaskUv) return uv;
+    return this.getMaskUv(uv, this.getSourceInstance(instance));
   });
 
   isMaskSolid = Fn<[maskId: Node<"uint">, uv: Node<"vec2">], Node<"bool">>(
@@ -374,6 +382,10 @@ export class ShadowCasterGroup {
     return scaledX.add(scaledY).add(scaledZ).add(translation);
   });
 
+  private getSourceInstance = Fn<[instance: Node<"uint">], Node<"uint">>(
+    ([instance]) => uint(this.readMatrices.element(instance.mul(4)).w),
+  );
+
   private getWorldPosition = Fn<
     [instance: Node<"uint">, local: Node<"vec3">],
     Node<"vec3">
@@ -383,8 +395,7 @@ export class ShadowCasterGroup {
     const input = instancedObjectMatrix
       ? this.transform(instance, local)
       : local;
-    const sourceColumn = this.readMatrices.element(instance.mul(4));
-    const sourceInstance = uint(sourceColumn.w);
+    const sourceInstance = this.getSourceInstance(instance);
     const deformed = positionNode.context({
       overrideNodes: new Map<Node, () => Node>([
         [instanceIndex, () => sourceInstance],

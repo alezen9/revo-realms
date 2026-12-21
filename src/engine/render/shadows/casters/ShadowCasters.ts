@@ -7,16 +7,15 @@ export type ShadowLayerKind = "static" | "dynamic";
 export type ShadowCasterOptions = {
   type?: ShadowLayerKind;
   positionNode?: Node<"vec3">;
+  getMaskUv?: (uv: Node<"vec2">, instance: Node<"uint">) => Node<"vec2">;
   instanceMatrix?: InstancedMesh["instanceMatrix"];
 };
 
-export type CasterEntry = {
+export type CasterEntry = ShadowCasterOptions & {
   mesh: Mesh;
   type: ShadowLayerKind;
-  positionNode?: Node<"vec3">;
   opacityNode?: Node;
   alphaTest: number;
-  instanceMatrix?: InstancedMesh["instanceMatrix"];
   geometry: ShadowGeometry;
   instanceCount: number;
   bounds: Box3;
@@ -41,7 +40,12 @@ export class ShadowCasters {
   }
 
   add(mesh: Mesh, options: ShadowCasterOptions = {}) {
-    const { type = "static", positionNode, instanceMatrix } = options;
+    const {
+      type = "static",
+      positionNode,
+      getMaskUv,
+      instanceMatrix,
+    } = options;
     const { material } = mesh;
     const isMasked = material instanceof NodeMaterial && material.alphaTest > 0;
     const isInstanced = mesh instanceof InstancedMesh;
@@ -49,6 +53,7 @@ export class ShadowCasters {
       mesh,
       type,
       positionNode,
+      getMaskUv,
       opacityNode: isMasked ? (material.opacityNode ?? undefined) : undefined,
       alphaTest: isMasked ? material.alphaTest : 0,
       instanceMatrix:

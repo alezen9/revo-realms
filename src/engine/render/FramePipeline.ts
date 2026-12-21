@@ -1,4 +1,7 @@
 import { ColorManagement, NoToneMapping } from "three";
+import { assets } from "../assets/Assets";
+import { timeOfDay } from "../environment/TimeOfDay";
+import { stage } from "./Stage";
 import { debugPanel } from "../debug/DebugPanel";
 import { TOOLING_FLAGS } from "../debug/toolingFlags";
 import { renderDevice } from "./RenderDevice";
@@ -50,7 +53,13 @@ export class FramePipeline {
     renderDevice.renderer.toneMappingExposure = atmosphere.exposure;
 
     const mainScenePass = new MainScenePass();
-    const shadowPass = new ShadowPass(mainScenePass);
+    const shadowPass = new ShadowPass({
+      renderer: renderDevice.renderer,
+      depth: mainScenePass.depth,
+      directLight: mainScenePass.directSun,
+      lightIntensity: atmosphere.sunIntensity,
+      lightVisibility: atmosphere.sunlightThroughClouds,
+    });
     const sceneColorPass = new SceneColorPass(mainScenePass, shadowPass);
     const waterPass = new WaterPass();
     const volumetricFogPass = new VolumetricFogPass(shadowPass);
@@ -74,7 +83,18 @@ export class FramePipeline {
       { pass: computePass },
       this.slots["water-ripples"],
       { pass: mainScenePass },
-      { pass: shadowPass },
+      {
+        pass: {
+          warmup: () => shadowPass.warmup(),
+          render: () =>
+            shadowPass.render({
+              camera: stage.currentCamera,
+              directionToLight: atmosphere.uSunDirection.value,
+              receiverBounds: assets.resources.heightfield.shadowBounds,
+              lightRevision: timeOfDay.jumpRevision,
+            }),
+        },
+      },
       { pass: sceneColorPass, when: this.getIsLakeVisible },
       { pass: waterPass, when: this.getIsLakeVisible },
       { pass: volumetricFogPass },

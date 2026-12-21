@@ -3,24 +3,32 @@ import {
   atomicAdd,
   atomicMax,
   atomicStore,
+  Break,
+  countTrailingZeros,
   Fn,
   If,
   localId,
   Loop,
   storage,
+  uint,
+  uvec2,
 } from "three/tsl";
 import type { ShadowLayerKind } from "../casters/ShadowCasters";
-import { getPageCoordinate, getPageSize } from "../pages/ShadowClipmap";
+import {
+  getPageKey,
+  getRectangleArea,
+  getWindowRectangle,
+} from "../pages/ShadowClipmap";
 import {
   createReadView,
-  getRecordLevel,
   type ShadowPageAllocation,
 } from "../pages/ShadowPageCache";
-import { SHADOW_PAGE_APRON, SHADOW_PAGE_TEXELS } from "../shadowConfig";
+import { SHADOW_LEVEL_COUNT } from "../shadowConfig";
 
 export const SHADOW_WORK_CAPACITY = 262144;
 const MAX_RASTER_WORKGROUPS = 512;
 export const CULL_WORKGROUP_SIZE = 64;
+const LANES_PER_LEVEL = CULL_WORKGROUP_SIZE / SHADOW_LEVEL_COUNT;
 const WORKGROUP_COUNT = 0;
 export const PAIR_COUNT = 3;
 export const FIRST_PAIR = 4;
@@ -45,22 +53,59 @@ export class ShadowClusterCulling {
 
   cull = Fn<[bounds: Node<"vec4">, cluster: Node<"uint">], void>(
     ([bounds, cluster]) => {
-      const jobCount = this.allocation.jobCount.toVar();
-      Loop(
-        {
-          start: localId.x,
-          end: jobCount,
-          type: "uint",
-          update: CULL_WORKGROUP_SIZE,
-        },
-        ({ i }) => {
-          const slot = this.allocation.jobs.element(i).toVar();
-          const record = this.allocation.cache.readRecords.element(slot);
-          If(isRecordInBounds(bounds, record), () => {
-            this.enqueue(slot, cluster);
-          });
-        },
-      );
+      const { allocation } = this;
+      const level = localId.x.div(LANES_PER_LEVEL).toVar();
+      const lane = localId.x.mod(LANES_PER_LEVEL).toVar();
+      const rectangle = getWindowRectangle(bounds, level).toVar();
+      const pageCount = getRectangleArea(rectangle).toVar();
+      const jobCount = allocation.jobCount.toVar();
+
+      If(pageCount.greaterThan(0).and(jobCount.greaterThan(0)), () => {
+        // each word covers 32 adjacent pages in a clipmap row
+        const firstWord = rectangle.x.div(32).toVar();
+        const wordsPerRow = rectangle.z.div(32).sub(firstWord).add(1).toVar();
+        const rowCount = rectangle.w.sub(rectangle.y).add(1);
+        const wordCount = wordsPerRow.mul(rowCount);
+
+        Loop(
+          {
+            start: lane,
+            end: wordCount,
+            type: "uint",
+            update: LANES_PER_LEVEL,
+          },
+          ({ i }) => {
+            const x = firstWord.add(i.mod(wordsPerRow)).mul(32).toVar();
+            const y = rectangle.y.add(i.div(wordsPerRow));
+            const key = getPageKey(level, uvec2(x, y)).toVar();
+            const firstBit = rectangle.x
+              .greaterThan(x)
+              .select(rectangle.x.sub(x), uint(0));
+            const end = rectangle.z.sub(x);
+            const lastBit = end.lessThan(31).select(end, uint(31));
+            const leftMask = uint(0xffffffff).shiftLeft(firstBit);
+            const rightMask = uint(0xffffffff).shiftRight(
+              uint(31).sub(lastBit),
+            );
+            const bits = allocation
+              .getJobWord(key)
+              .bitAnd(leftMask)
+              .bitAnd(rightMask)
+              .toVar();
+
+            Loop(() => {
+              If(bits.equal(0), () => {
+                Break();
+              });
+              const bit = uint(0).toVar();
+              bit.assign(countTrailingZeros(bits));
+              const slot = allocation.getJobSlot(key.add(bit));
+              this.enqueue(slot, cluster);
+              bits.assign(bits.bitAnd(bits.sub(1)));
+            });
+          },
+        );
+      });
     },
     "void",
   );
@@ -92,20 +137,3 @@ const createQueueBuffer = (kind: ShadowLayerKind) => {
   attribute.name = `Shadow ${kind} raster queue`;
   return attribute;
 };
-
-const isRecordInBounds = Fn<
-  [bounds: Node<"vec4">, record: Node<"uvec4">],
-  Node<"bool">
->(([bounds, record]) => {
-  const pageSize = getPageSize(getRecordLevel(record)).toVar();
-  const apron = pageSize.mul(SHADOW_PAGE_APRON / SHADOW_PAGE_TEXELS);
-  const first = getPageCoordinate(bounds.xy.sub(apron).div(pageSize));
-  const last = getPageCoordinate(bounds.zw.add(apron).div(pageSize));
-  const isPastFirst = record.x
-    .greaterThanEqual(first.x)
-    .and(record.y.greaterThanEqual(first.y));
-  const isBeforeLast = record.x
-    .lessThanEqual(last.x)
-    .and(record.y.lessThanEqual(last.y));
-  return isPastFirst.and(isBeforeLast);
-});

@@ -6,6 +6,7 @@ import {
   atomicStore,
   Break,
   countTrailingZeros,
+  float,
   Fn,
   If,
   localId,
@@ -21,6 +22,7 @@ import {
   workgroupId,
 } from "three/tsl";
 import {
+  CUTOFF_START,
   FLAG_START,
   getRecordLevel,
   PAGE_TEXEL_COUNT,
@@ -93,6 +95,10 @@ export class ShadowClusterRaster {
         const slot = layer.culling.readQueue.element(pairStart).toVar();
         const cluster = layer.culling.readQueue.element(pairStart.add(1));
         const record = layer.allocation.cache.readRecords.element(slot).toVar();
+        const cutoff = atomicLoad(
+          layer.allocation.cache.depth.element(slot.add(CUTOFF_START)),
+        ).toVar();
+        const minimumDepth = float(cutoff).div(DEPTH_SCALE).toVar();
         const row = group.getRow(cluster).toVar();
         const instance = row.x;
         const dataOffset = row.y;
@@ -123,7 +129,7 @@ export class ShadowClusterRaster {
               .assign(projected);
             if (group.hasMasks)
               If(maskId.notEqual(0), () => {
-                const uv = group.getUv(vertexIndex);
+                const uv = group.getVertexUv(instance, vertexIndex);
                 this.triangleUvs.element<"vec2">(localVertex).assign(uv);
               });
           },
@@ -133,7 +139,13 @@ export class ShadowClusterRaster {
         If(lane.lessThan(triangleCount), () => {
           const triangle = group.getTriangle(dataOffset, vertexCount, lane);
           const target = uvec3(slot, maskId, lane);
-          this.rasterizeTriangle(triangle, target, uint(0), uint(1));
+          this.rasterizeTriangle(
+            triangle,
+            target,
+            minimumDepth,
+            uint(0),
+            uint(1),
+          );
         });
         workgroupBarrier();
 
@@ -157,6 +169,7 @@ export class ShadowClusterRaster {
             this.rasterizeTriangle(
               triangle,
               target,
+              minimumDepth,
               lane,
               uint(SHADOW_CLUSTER_TRIANGLES),
             );
@@ -187,11 +200,12 @@ export class ShadowClusterRaster {
     [
       triangle: Node<"uvec3">,
       target: Node<"uvec3">,
+      minimumDepth: Node<"float">,
       firstLane: Node<"uint">,
       laneStride: Node<"uint">,
     ],
     void
-  >(([triangle, target, firstLane, laneStride]) => {
+  >(([triangle, target, minimumDepth, firstLane, laneStride]) => {
     const { group, layer, projectedVertices, triangleUvs } = this;
     const slot = target.x;
     const maskId = target.y;
@@ -207,7 +221,14 @@ export class ShadowClusterRaster {
       .max(minimum.y)
       .lessThan(SHADOW_STORED_PAGE_TEXELS);
     const hasArea = area.abs().greaterThan(1e-8);
-    const isOnPage = isPastPageStart.and(isBeforePageEnd).and(hasArea);
+    const isInRange = first.z
+      .max(second.z)
+      .max(third.z)
+      .greaterThanEqual(minimumDepth);
+    const isOnPage = isPastPageStart
+      .and(isBeforePageEnd)
+      .and(hasArea)
+      .and(isInRange);
     const firstTexel = uvec2(
       minimum.ceil().clamp(0, SHADOW_STORED_PAGE_TEXELS - 1),
     ).toVar();
@@ -250,7 +271,15 @@ export class ShadowClusterRaster {
           .div(area)
           .toVar();
         const smallestWeight = firstWeight.min(secondWeight).min(thirdWeight);
-        const isCovered = smallestWeight.greaterThanEqual(0).toVar();
+        const texelDepth = first.z
+          .mul(firstWeight)
+          .add(second.z.mul(secondWeight))
+          .add(third.z.mul(thirdWeight))
+          .toVar();
+        const isCovered = smallestWeight
+          .greaterThanEqual(0)
+          .and(texelDepth.greaterThanEqual(minimumDepth))
+          .toVar();
         if (group.hasMasks)
           If(isCovered.and(maskId.notEqual(0)), () => {
             const firstUv = triangleUvs
@@ -266,10 +295,6 @@ export class ShadowClusterRaster {
             isCovered.assign(group.isMaskSolid(maskId, texelUv));
           });
         If(isCovered, () => {
-          const firstDepth = first.z.mul(firstWeight);
-          const secondDepth = second.z.mul(secondWeight);
-          const thirdDepth = third.z.mul(thirdWeight);
-          const texelDepth = firstDepth.add(secondDepth).add(thirdDepth);
           const storedDepth = uint(texelDepth.clamp(0, 1).mul(DEPTH_SCALE));
           const texelOffset = y.mul(SHADOW_STORED_PAGE_TEXELS).add(x);
           const depthIndex = pageStart.add(texelOffset);
