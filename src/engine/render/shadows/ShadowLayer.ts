@@ -1,15 +1,12 @@
-import type { ComputeNode } from "three/webgpu";
+import type { ComputeNode, StorageBufferNode } from "three/webgpu";
 import { ShadowCasterGroup } from "./casters/ShadowCasterGroup";
 import {
   shadowCasters,
   type CasterEntry,
-  type ShadowCasterChanges,
   type ShadowLayerKind,
 } from "./casters/ShadowCasters";
 import { packGroupContent } from "./casters/shadowClusters";
-import type { ShadowView } from "./pages/ShadowClipmap";
-import type { ShadowPageAllocation } from "./pages/ShadowPageCache";
-import type { ShadowPageRequests } from "./pages/ShadowPageRequests";
+import type { ShadowPageCache } from "./pages/ShadowPageCache";
 import { ShadowClusterCulling } from "./raster/ShadowClusterCulling";
 
 type GroupEntry = {
@@ -19,37 +16,33 @@ type GroupEntry = {
 };
 
 export class ShadowLayer {
-  readonly kind: ShadowLayerKind;
   readonly culling;
   private readonly groups = new Map<string, GroupEntry>();
 
   constructor(
-    readonly allocation: ShadowPageAllocation,
-    readonly requests: ShadowPageRequests,
+    readonly kind: ShadowLayerKind,
+    readonly cache: ShadowPageCache,
+    wantedPages: StorageBufferNode<"uint">,
   ) {
-    this.kind = allocation.kind;
-    this.culling = new ShadowClusterCulling(allocation);
+    this.culling = new ShadowClusterCulling(kind, cache, wantedPages);
   }
 
   collect(
     nodes: ComputeNode[],
-    view: ShadowView,
-    changes: ShadowCasterChanges,
+    hasSunChanged: boolean,
+    hasTopologyChanged: boolean,
   ) {
-    const { kind, groups, requests, allocation } = this;
-    if (changes.hasTopologyChanged) this.syncGroups();
-    for (const { group } of groups.values())
-      group.syncMatrices(view.hasSunChanged);
+    const { cache, groups } = this;
+    if (hasTopologyChanged) this.syncGroups();
+    for (const { group } of groups.values()) group.syncMatrices(hasSunChanged);
 
     // reset before the bounds, marks right after them: measured 0.13 ms faster
-    requests.beginLayer(nodes, kind);
+    cache.collectLayerStart(nodes);
     for (const { group } of groups.values()) {
       group.collectBounds(nodes);
-      group.collectDynamicPageRequests(nodes);
+      group.collectMarks(nodes);
     }
-
-    allocation.collect(nodes, view, changes);
-
+    cache.collectAllocation(nodes);
     for (const { group } of groups.values()) group.collectRaster(nodes);
   }
 

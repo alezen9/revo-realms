@@ -40,6 +40,7 @@ export class ShadowPass {
     dynamic: 0,
   };
   private readonly uShadowIntensity = uniform(0.8);
+  private readonly requests;
   private readonly cache;
   private readonly staticLayer;
   private readonly dynamicLayer;
@@ -53,10 +54,11 @@ export class ShadowPass {
     const { depth } = inputs;
     const requests = new ShadowPageRequests(depth);
     const cache = new ShadowPageCache(requests);
+    this.requests = requests;
     this.cache = cache;
-    this.staticLayer = new ShadowLayer(cache.staticAllocation, requests);
-    this.dynamicLayer = new ShadowLayer(cache.dynamicAllocation, requests);
-    this.sampler = new ShadowSampler(depth, cache);
+    this.staticLayer = new ShadowLayer("static", cache, cache.missingPages);
+    this.dynamicLayer = new ShadowLayer("dynamic", cache, cache.neededPages);
+    this.sampler = new ShadowSampler(depth, cache, requests);
   }
 
   warmup() {
@@ -75,7 +77,7 @@ export class ShadowPass {
     const slope = getReceiverSlope(receiver.xyz).toVar();
     const hasLight = inputs.lightIntensity.greaterThan(0).and(hasDirectLight);
     If(hasLight.and(depth.lessThan(1)), () => {
-      const visibility = sampler.resolveVisibility(receiver, slope);
+      const visibility = sampler.sampleSurface(receiver, slope);
       const shadow = mix(float(1), visibility, this.uShadowIntensity);
       const lightVisibility = inputs.lightVisibility(receiver.xyz);
       const occlusion = float(1).sub(shadow.mul(lightVisibility));
@@ -88,7 +90,7 @@ export class ShadowPass {
   // 1 -> lit
   // 0 -> shadowed
   sample(position: Node<"vec3">, viewDistance: Node<"float">) {
-    return this.sampler.sample(position, viewDistance);
+    return this.sampler.samplePoint(position, viewDistance);
   }
 
   render(frame: ShadowFrame) {
@@ -97,22 +99,20 @@ export class ShadowPass {
       this.hasSkippedFrame = true;
       return;
     }
-    const { staticLayer, dynamicLayer, computeNodes: nodes } = this;
-    const casterChanges = shadowCasters.sync();
+    const { requests, cache, computeNodes: nodes } = this;
+    const { invalidations, hasTopologyChanged } = shadowCasters.sync();
     renderer.getDrawingBufferSize(shadowClipmap.drawingBufferSize);
-    const view = shadowClipmap.update(frame, this.hasSkippedFrame);
+    const light = shadowClipmap.update(frame, this.hasSkippedFrame);
     this.hasSkippedFrame = false;
-    const isStaticLayerStale =
-      view.hasViewChanged ||
-      view.hasLevelBiasChanged ||
-      view.hasLightSpaceChanged ||
-      casterChanges.hasTopologyChanged ||
-      casterChanges.hasStaticMoved;
+    const { hasSunChanged, hasLightSpaceChanged } = light;
 
     nodes.length = 0;
-    if (isStaticLayerStale) staticLayer.collect(nodes, view, casterChanges);
-    // dynamic pages start as a copy of their finished static page
-    dynamicLayer.collect(nodes, view, casterChanges);
+    requests.updateSize();
+    nodes.push(requests.node);
+    cache.collectFrame(nodes, hasLightSpaceChanged, invalidations);
+    // moving pages start as a copy of their finished static page
+    this.staticLayer.collect(nodes, hasSunChanged, hasTopologyChanged);
+    this.dynamicLayer.collect(nodes, hasSunChanged, hasTopologyChanged);
     renderer.compute(nodes);
     this.refreshStatsOnInterval();
   }

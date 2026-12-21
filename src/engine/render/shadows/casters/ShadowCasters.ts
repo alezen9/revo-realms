@@ -25,13 +25,10 @@ export type CasterEntry = ShadowCasterOptions & {
   topologyVersion: number;
 };
 
-export type ShadowCasterChanges = ReturnType<ShadowCasters["sync"]>;
-
 export class ShadowCasters {
   private entries = new Map<Mesh, CasterEntry>();
   private invalidations: Box3[] = [];
   private hasTopologyChanged = false;
-  private hasStaticMoved = false;
   private instanceMatrix = new Matrix4();
   private instanceBounds = new Box3();
 
@@ -76,11 +73,10 @@ export class ShadowCasters {
 
   sync() {
     this.prepare();
-    const { invalidations, hasTopologyChanged, hasStaticMoved } = this;
+    const { invalidations, hasTopologyChanged } = this;
     this.invalidations = [];
     this.hasTopologyChanged = false;
-    this.hasStaticMoved = false;
-    return { invalidations, hasTopologyChanged, hasStaticMoved };
+    return { invalidations, hasTopologyChanged };
   }
 
   private invalidate(bounds: Box3) {
@@ -108,7 +104,6 @@ export class ShadowCasters {
       caster.topologyVersion++;
       this.hasTopologyChanged = true;
     }
-    if (isStatic && hasMoved) this.hasStaticMoved = true;
     caster.instanceMatrixVersion = instanceMatrixVersion;
     caster.worldMatrix.copy(mesh.matrixWorld);
     caster.matrixVersion++;

@@ -1,5 +1,4 @@
 import { ColorManagement, NoToneMapping } from "three";
-import { assets } from "../assets/Assets";
 import { timeOfDay } from "../environment/TimeOfDay";
 import { stage } from "./Stage";
 import { debugPanel } from "../debug/DebugPanel";
@@ -90,7 +89,6 @@ export class FramePipeline {
             shadowPass.render({
               camera: stage.currentCamera,
               directionToLight: atmosphere.uSunDirection.value,
-              receiverBounds: assets.resources.heightfield.shadowBounds,
               lightRevision: timeOfDay.jumpRevision,
             }),
         },

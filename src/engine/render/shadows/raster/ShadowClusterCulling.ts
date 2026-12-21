@@ -1,7 +1,13 @@
-import { IndirectStorageBufferAttribute, type Node } from "three/webgpu";
+import {
+  IndirectStorageBufferAttribute,
+  type Node,
+  type StorageBufferNode,
+} from "three/webgpu";
 import {
   atomicAdd,
+  atomicLoad,
   atomicMax,
+  atomicOr,
   atomicStore,
   Break,
   countTrailingZeros,
@@ -12,23 +18,18 @@ import {
   storage,
   uint,
   uvec2,
+  uvec3,
 } from "three/tsl";
 import type { ShadowLayerKind } from "../casters/ShadowCasters";
-import {
-  getPageKey,
-  getRectangleArea,
-  getWindowRectangle,
-} from "../pages/ShadowClipmap";
-import {
-  createReadView,
-  type ShadowPageAllocation,
-} from "../pages/ShadowPageCache";
-import { SHADOW_LEVEL_COUNT } from "../shadowConfig";
+import { getFirstPage, getLastPage, getPageKey } from "../pages/ShadowClipmap";
+import { createReadView, type ShadowPageCache } from "../pages/ShadowPageCache";
+import { SHADOW_LEVEL_COUNT, SHADOW_PAGES_PER_WORD } from "../shadowConfig";
 
 export const SHADOW_WORK_CAPACITY = 262144;
 const MAX_RASTER_WORKGROUPS = 512;
 export const CULL_WORKGROUP_SIZE = 64;
 const LANES_PER_LEVEL = CULL_WORKGROUP_SIZE / SHADOW_LEVEL_COUNT;
+const ALL_PAGES = 0xffffffff;
 const WORKGROUP_COUNT = 0;
 export const PAIR_COUNT = 3;
 export const FIRST_PAIR = 4;
@@ -40,8 +41,12 @@ export class ShadowClusterCulling {
   readonly readQueue;
   readonly resetQueueNode;
 
-  constructor(private readonly allocation: ShadowPageAllocation) {
-    const { kind } = allocation;
+  constructor(
+    kind: ShadowLayerKind,
+    private readonly cache: ShadowPageCache,
+    // pages this layer draws when it has casters for them
+    private readonly wantedPages: StorageBufferNode<"uint">,
+  ) {
     this.queueAttribute = createQueueBuffer(kind);
     const queueCount = this.queueAttribute.count;
     this.queue = storage(this.queueAttribute, "uint", queueCount).toAtomic();
@@ -51,64 +56,63 @@ export class ShadowClusterCulling {
       .setName(`Shadow ${kind} queue reset`);
   }
 
-  cull = Fn<[bounds: Node<"vec4">, cluster: Node<"uint">], void>(
-    ([bounds, cluster]) => {
-      const { allocation } = this;
+  // marks the wanted pages a cluster touches
+  markPages = Fn<[minimum: Node<"vec3">, maximum: Node<"vec3">], void>(
+    ([minimum, maximum]) => {
       const level = localId.x.div(LANES_PER_LEVEL).toVar();
-      const lane = localId.x.mod(LANES_PER_LEVEL).toVar();
-      const rectangle = getWindowRectangle(bounds, level).toVar();
-      const pageCount = getRectangleArea(rectangle).toVar();
-      const jobCount = allocation.jobCount.toVar();
-
-      If(pageCount.greaterThan(0).and(jobCount.greaterThan(0)), () => {
-        // each word covers 32 adjacent pages in a clipmap row
-        const firstWord = rectangle.x.div(32).toVar();
-        const wordsPerRow = rectangle.z.div(32).sub(firstWord).add(1).toVar();
-        const rowCount = rectangle.w.sub(rectangle.y).add(1);
-        const wordCount = wordsPerRow.mul(rowCount);
-
-        Loop(
-          {
-            start: lane,
-            end: wordCount,
-            type: "uint",
-            update: LANES_PER_LEVEL,
-          },
-          ({ i }) => {
-            const x = firstWord.add(i.mod(wordsPerRow)).mul(32).toVar();
-            const y = rectangle.y.add(i.div(wordsPerRow));
-            const key = getPageKey(level, uvec2(x, y)).toVar();
-            const firstBit = rectangle.x
-              .greaterThan(x)
-              .select(rectangle.x.sub(x), uint(0));
-            const end = rectangle.z.sub(x);
-            const lastBit = end.lessThan(31).select(end, uint(31));
-            const leftMask = uint(0xffffffff).shiftLeft(firstBit);
-            const rightMask = uint(0xffffffff).shiftRight(
-              uint(31).sub(lastBit),
-            );
-            const bits = allocation
-              .getJobWord(key)
-              .bitAnd(leftMask)
-              .bitAnd(rightMask)
-              .toVar();
-
-            Loop(() => {
-              If(bits.equal(0), () => {
-                Break();
-              });
-              const bit = uint(0).toVar();
-              bit.assign(countTrailingZeros(bits));
-              const slot = allocation.getJobSlot(key.add(bit));
-              this.enqueue(slot, cluster);
-              bits.assign(bits.bitAnd(bits.sub(1)));
-            });
-          },
-        );
-      });
+      const lane = localId.x.mod(LANES_PER_LEVEL);
+      const first = getFirstPage(minimum, level).toVar();
+      const last = getLastPage(maximum, level).toVar();
+      const wordGrid = getWordGrid(first, last).toVar();
+      const wordCount = wordGrid.x.mul(wordGrid.y).mul(wordGrid.z);
+      Loop(
+        { start: lane, end: wordCount, type: "uint", update: LANES_PER_LEVEL },
+        ({ i }) => {
+          const key = getWordKey(first, wordGrid, level, i);
+          const word = key.div(SHADOW_PAGES_PER_WORD).toVar();
+          const touchedPages = getTouchedPages(first, last, wordGrid, i);
+          const wanted = this.wantedPages.element(word);
+          const pages = wanted.bitAnd(touchedPages).toVar();
+          If(pages.notEqual(0), () => {
+            atomicOr(this.cache.drawnPages.element(word), pages);
+          });
+        },
+      );
     },
     "void",
   );
+
+  // queues the cluster for every page drawn this frame that it touches
+  cull = Fn<
+    [minimum: Node<"vec3">, maximum: Node<"vec3">, cluster: Node<"uint">],
+    void
+  >(([minimum, maximum, cluster]) => {
+    const level = localId.x.div(LANES_PER_LEVEL).toVar();
+    const lane = localId.x.mod(LANES_PER_LEVEL);
+    const first = getFirstPage(minimum, level).toVar();
+    const last = getLastPage(maximum, level).toVar();
+    const wordGrid = getWordGrid(first, last).toVar();
+    const wordCount = wordGrid.x.mul(wordGrid.y).mul(wordGrid.z);
+    Loop(
+      { start: lane, end: wordCount, type: "uint", update: LANES_PER_LEVEL },
+      ({ i }) => {
+        const key = getWordKey(first, wordGrid, level, i).toVar();
+        const word = key.div(SHADOW_PAGES_PER_WORD);
+        const touchedPages = getTouchedPages(first, last, wordGrid, i);
+        const drawn = atomicLoad(this.cache.drawnPages.element(word));
+        const pages = drawn.bitAnd(touchedPages).toVar();
+        Loop(() => {
+          If(pages.equal(0), () => {
+            Break();
+          });
+          const page = uint(0).toVar();
+          page.assign(countTrailingZeros(pages));
+          this.enqueue(this.cache.getSlot(key.add(page)), cluster);
+          pages.assign(pages.bitAnd(pages.sub(1)));
+        });
+      },
+    );
+  }, "void");
 
   private enqueue = Fn<[slot: Node<"uint">, cluster: Node<"uint">], void>(
     ([slot, cluster]) => {
@@ -128,6 +132,62 @@ export class ShadowClusterCulling {
     atomicStore(this.queue.element(PAIR_COUNT), 0);
   });
 }
+
+// a word holds 32 neighbouring pages of a row
+// x -> words per row, y -> rows, z -> slices
+const getWordGrid = Fn<
+  [first: Node<"uvec3">, last: Node<"uvec3">],
+  Node<"uvec3">
+>(([first, last]) => {
+  const firstWord = first.x.div(SHADOW_PAGES_PER_WORD);
+  const lastWord = last.x.div(SHADOW_PAGES_PER_WORD);
+  const rows = last.yz.sub(first.yz).add(1);
+  const grid = uvec3(lastWord.sub(firstWord).add(1), rows);
+  const isOutside = last.x
+    .lessThan(first.x)
+    .or(last.y.lessThan(first.y))
+    .or(last.z.lessThan(first.z));
+  return isOutside.select(uvec3(0), grid);
+});
+
+const getWordKey = Fn<
+  [
+    first: Node<"uvec3">,
+    wordGrid: Node<"uvec3">,
+    level: Node<"uint">,
+    index: Node<"uint">,
+  ],
+  Node<"uint">
+>(([first, wordGrid, level, index]) => {
+  const row = index.div(wordGrid.x).toVar();
+  const firstWord = first.x.div(SHADOW_PAGES_PER_WORD);
+  const word = firstWord.add(index.mod(wordGrid.x));
+  const offset = uvec2(row.mod(wordGrid.y), row.div(wordGrid.y));
+  const x = word.mul(SHADOW_PAGES_PER_WORD);
+  return getPageKey(uvec3(x, first.yz.add(offset)), level);
+});
+
+const getTouchedPages = Fn<
+  [
+    first: Node<"uvec3">,
+    last: Node<"uvec3">,
+    wordGrid: Node<"uvec3">,
+    index: Node<"uint">,
+  ],
+  Node<"uint">
+>(([first, last, wordGrid, index]) => {
+  const column = index.mod(wordGrid.x).toVar();
+  const isFirstWord = column.equal(0);
+  const isLastWord = column.add(1).equal(wordGrid.x);
+  const pagesBefore = first.x.mod(SHADOW_PAGES_PER_WORD);
+  const lastPage = last.x.mod(SHADOW_PAGES_PER_WORD);
+  const pagesAfter = uint(SHADOW_PAGES_PER_WORD - 1).sub(lastPage);
+  const skippedStart = isFirstWord.select(pagesBefore, uint(0));
+  const skippedEnd = isLastWord.select(pagesAfter, uint(0));
+  const fromStart = uint(ALL_PAGES).shiftLeft(skippedStart);
+  const untilEnd = uint(ALL_PAGES).shiftRight(skippedEnd);
+  return fromStart.bitAnd(untilEnd);
+});
 
 const createQueueBuffer = (kind: ShadowLayerKind) => {
   const array = new Uint32Array(FIRST_PAIR + SHADOW_WORK_CAPACITY * 2);

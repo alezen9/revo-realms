@@ -1,4 +1,3 @@
-import { Box3, Vector3 } from "three";
 import {
   DataTexture,
   FloatType,
@@ -10,9 +9,7 @@ import { Fn, float, vec2 } from "three/tsl";
 import type { Node, TextureNode } from "three/webgpu";
 import { realmConfig } from "../realmConfig";
 
-const { HEIGHTMAP_GRID_SIZE, OUTER_HALF_MAP_SIZE } = realmConfig;
-const SHADOW_DEPTH_PADDING_BELOW_METERS = 8;
-const SHADOW_DEPTH_PADDING_ABOVE_METERS = 64;
+const { HEIGHTMAP_GRID_SIZE } = realmConfig;
 
 export const decodeHeightfield = (data: Uint8Array) => {
   const { buffer, byteOffset, byteLength } = data;
@@ -48,16 +45,7 @@ export const decodeHeightfield = (data: Uint8Array) => {
   texture.generateMipmaps = false;
   texture.needsUpdate = true;
 
-  const extent = OUTER_HALF_MAP_SIZE;
-  const shadowBounds = new Box3(
-    new Vector3(
-      -extent,
-      minHeight - SHADOW_DEPTH_PADDING_BELOW_METERS,
-      -extent,
-    ),
-    new Vector3(extent, maxHeight + SHADOW_DEPTH_PADDING_ABOVE_METERS, extent),
-  );
-  return { samples, texture, minHeight, maxHeight, shadowBounds };
+  return { samples, texture, minHeight, maxHeight };
 };
 
 export const computeMapUvByPosition = Fn<

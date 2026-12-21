@@ -1,21 +1,23 @@
+export const SHADOW_LEVEL_COUNT = 8;
+export const SHADOW_LAST_LEVEL = SHADOW_LEVEL_COUNT - 1;
+// each level reaches twice as far as the one before, with pages twice as wide
+export const SHADOW_FIRST_LEVEL_REACH_METERS = 8;
+export const SHADOW_FIRST_PAGE_METERS = 0.25;
 export const SHADOW_PAGE_TEXELS = 64;
-// one texel of overlap keeps each bilinear tap inside its page
+export const SHADOW_FIRST_TEXEL_METERS =
+  SHADOW_FIRST_PAGE_METERS / SHADOW_PAGE_TEXELS;
+// one texel of overlap keeps every blur tap inside its page
 export const SHADOW_PAGE_APRON = 1;
 export const SHADOW_STORED_PAGE_TEXELS =
   SHADOW_PAGE_TEXELS + 2 * SHADOW_PAGE_APRON;
-export const SHADOW_PAGE_GRID_SIZE = 128;
-export const SHADOW_FIRST_LEVEL = 4;
-export const SHADOW_FULL_RANGE_LEVEL = 5;
-export const SHADOW_LOCAL_RANGE = 16;
-export const SHADOW_CONTACT_RANGE = 4;
-const SHADOW_LAST_LEVEL = 11;
-export const SHADOW_LEVEL_COUNT = SHADOW_LAST_LEVEL - SHADOW_FIRST_LEVEL + 1;
-export const SHADOW_PAGES_PER_LEVEL = SHADOW_PAGE_GRID_SIZE ** 2;
+// pages a level can address around the camera
+export const SHADOW_PAGES_ACROSS = 64;
+export const SHADOW_SLICE_COUNT = 32;
+export const SHADOW_PAGES_PER_LEVEL =
+  SHADOW_PAGES_ACROSS ** 2 * SHADOW_SLICE_COUNT;
 export const SHADOW_PAGE_COUNT = SHADOW_PAGES_PER_LEVEL * SHADOW_LEVEL_COUNT;
-export const SHADOW_FIRST_PAGE_SIZE =
-  2 ** (SHADOW_FIRST_LEVEL + 1) / SHADOW_PAGE_GRID_SIZE;
-export const SHADOW_MIN_TEXEL_METERS =
-  SHADOW_FIRST_PAGE_SIZE / SHADOW_PAGE_TEXELS;
-export const SHADOW_PAGE_OFFSET = 1 << 20;
-export const SHADOW_POOL_CAPACITY = 2048;
-export const DEPTH_SCALE = 2 ** 24 - 1;
+// one bit per page
+export const SHADOW_PAGES_PER_WORD = 32;
+export const SHADOW_PAGE_WORD_COUNT = SHADOW_PAGE_COUNT / SHADOW_PAGES_PER_WORD;
+export const SHADOW_POOL_CAPACITY = 1024;
+export const SHADOW_LIGHT_SIZE_DEGREES = 1;

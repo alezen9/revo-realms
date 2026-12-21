@@ -7,11 +7,13 @@ import {
   type WebGPURenderer,
 } from "three/webgpu";
 import {
+  all,
   atomicAdd,
   atomicLoad,
   atomicStore,
   Break,
   countOneBits,
+  countTrailingZeros,
   float,
   Fn,
   If,
@@ -22,85 +24,101 @@ import {
   uint,
   uniform,
   uvec4,
+  vec2,
+  vec3,
   workgroupId,
 } from "three/tsl";
-import type {
-  ShadowCasterChanges,
-  ShadowLayerKind,
-} from "../casters/ShadowCasters";
 import {
-  DEPTH_SCALE,
-  SHADOW_CONTACT_RANGE,
+  SHADOW_LAST_LEVEL,
   SHADOW_LEVEL_COUNT,
-  SHADOW_LOCAL_RANGE,
+  SHADOW_PAGE_APRON,
   SHADOW_PAGE_COUNT,
-  SHADOW_PAGES_PER_LEVEL,
+  SHADOW_PAGE_WORD_COUNT,
+  SHADOW_PAGES_PER_WORD,
   SHADOW_POOL_CAPACITY,
   SHADOW_STORED_PAGE_TEXELS,
 } from "../shadowConfig";
 import {
-  EMPTY_PAGE_RANGE,
   getPageKey,
-  getWindowCenter,
+  getPageMeters,
+  getPageOrigin,
+  getTexelMeters,
   getWindowPage,
-  growPageRanges,
   isPageInWindow,
+  LIGHT_SPACE_DEPTH_METERS,
   shadowClipmap,
-  type ShadowView,
 } from "./ShadowClipmap";
-import { PAGE_WORD_COUNT, type ShadowPageRequests } from "./ShadowPageRequests";
+import type { ShadowPageRequests } from "./ShadowPageRequests";
 
-export const PAGE_TEXEL_COUNT = SHADOW_STORED_PAGE_TEXELS ** 2;
-export const FLAG_START = SHADOW_POOL_CAPACITY * PAGE_TEXEL_COUNT;
-export const CUTOFF_START = FLAG_START + SHADOW_POOL_CAPACITY;
-const DYNAMIC_KEY_FLAG = 0x80000000;
-const PAGE_KEY_MASK = DYNAMIC_KEY_FLAG - 1;
-const TABLE_SHIFT = { static: 0, dynamic: 16 };
-const CLEAR_WORKGROUP_SIZE = 256;
-const CLEAR_WORKGROUPS = 128;
-const MAX_INVALIDATION_BOXES = 512;
-const RECTANGLE_COUNT = MAX_INVALIDATION_BOXES * SHADOW_LEVEL_COUNT;
-const NEEDED = 0;
-const MISSES = 1;
-const BASE = 2;
-const LEVEL_MISSES = 3;
-const LEVEL_CURSORS = LEVEL_MISSES + SHADOW_LEVEL_COUNT;
-const LAYER_LANES = LEVEL_CURSORS + SHADOW_LEVEL_COUNT;
-const EMPTY = LAYER_LANES;
-const REUSABLE = LAYER_LANES + 1;
-const FIRST_LANE = { static: 0, dynamic: LAYER_LANES + 2 };
-const RESET_LANE_COUNT = { static: LAYER_LANES + 2, dynamic: LAYER_LANES };
-const COUNTER_COUNT = 2 * LAYER_LANES + 2;
+// the page's own slice, then the next one toward the sun
+export const SLICES_PER_PAGE = 2;
+const PAGE_VALUE_COUNT = SHADOW_STORED_PAGE_TEXELS ** 2 * SLICES_PER_PAGE;
+export const DEPTH_STEPS_PER_METER = 4096;
+const WORDS_PER_LEVEL = SHADOW_PAGE_WORD_COUNT / SHADOW_LEVEL_COUNT;
+const FREE_LEVEL = SHADOW_LEVEL_COUNT;
+const SEED_WORKGROUP_SIZE = 256;
+const SEED_WORKGROUPS = 128;
+const MAX_CHANGED_BOXES = 512;
+
+const RESIDENT_COUNT = 0;
+const EMPTY_COUNT = 1;
+const REUSABLE_COUNT = 2;
+const FIRST_JOB = 3;
+const JOB_END = 4;
+const COUNTER_COUNT = 5;
 
 export class ShadowPageCache {
-  readonly uFrame = uniform(0, "uint");
+  // per texel and slice: distance along the sun ray of the caster nearest the sun
   readonly depth;
-  readonly readDepth;
-  // low 16 bits -> static slot
-  // high 16 bits -> dynamic slot
+  // per page: slot to read, 0 -> no casters
   readonly table;
-  readonly readTable;
-  // xy -> page coordinate, z -> page key, w -> generation
-  readonly records;
+  // xyz -> page coordinate, w -> level
   readonly readRecords;
-  readonly lastNeededFrame;
-  // front -> empty slots
-  // back -> cached slots
-  readonly freeSlots;
-  // static lanes
-  // empty and cached slot counts
-  // dynamic lanes
-  readonly counters;
-  readonly staticAllocation;
-  readonly dynamicAllocation;
-  private readonly invalidationNode;
-  // per box and level: xy -> first page, zw -> last page
-  private readonly ranges = new Uint32Array(RECTANGLE_COUNT * 4);
-  private readonly rangeAttribute = new StorageBufferAttribute(this.ranges, 4);
-  private readonly rectangles;
-  private readonly uRangeCount = uniform(0, "uint");
+  // pages visible surfaces read this frame
+  readonly neededPages = createStorage(SHADOW_PAGE_WORD_COUNT, "needed");
+  // the ones among them without a finished static page
+  readonly missingPages = createStorage(SHADOW_PAGE_WORD_COUNT, "missing");
+  // pages a layer has casters for, then the ones that got a slot
+  readonly drawnPages = createStorage(
+    SHADOW_PAGE_WORD_COUNT,
+    "drawn",
+  ).toAtomic();
+  private readonly readDepth;
+  private readonly readTable;
+  private readonly records;
+  // the static page a moving page replaces for one frame, 0 -> none
+  private readonly coveredSlots = createStorage(
+    SHADOW_POOL_CAPACITY,
+    "covered slots",
+  );
+  private readonly lastNeededFrame = createStorage(
+    SHADOW_POOL_CAPACITY,
+    "last needed frame",
+  );
+  // front -> empty slots, back -> slots with a finished page nobody reads
+  // a job draws into the free slot with its own index
+  private readonly freeSlots = createStorage(
+    SHADOW_POOL_CAPACITY,
+    "free slots",
+  );
+  private readonly counters = createStorage(
+    COUNTER_COUNT,
+    "counters",
+  ).toAtomic();
+  // two per box: light space min, then max
+  private readonly changedBoxes = new StorageBufferAttribute(
+    new Float32Array(MAX_CHANGED_BOXES * 2 * 4),
+    4,
+  );
+  private readonly readChangedBoxes = createReadView(this.changedBoxes, "vec4");
+  private readonly uChangedBoxCount = uniform(0, "uint");
+  private readonly uHasLightSpaceChanged = uniform(0, "uint");
+  private readonly uFrame = uniform(0, "uint");
+  private readonly frameNodes: ComputeNode[];
+  private readonly layerNode;
+  private readonly allocationNodes: ComputeNode[] = [];
 
-  constructor(readonly requests: ShadowPageRequests) {
+  constructor(private readonly requests: ShadowPageRequests) {
     const depthAttribute = createDepthAttribute();
     const tableAttribute = createAttribute(SHADOW_PAGE_COUNT, 1, "table");
     const recordAttribute = createRecordAttribute();
@@ -111,434 +129,289 @@ export class ShadowPageCache {
     this.readTable = createReadView(tableAttribute, "uint");
     this.records = storage(recordAttribute, "uvec4", SHADOW_POOL_CAPACITY);
     this.readRecords = createReadView(recordAttribute, "uvec4");
-    this.lastNeededFrame = createStorage(SHADOW_POOL_CAPACITY, "frames");
-    this.freeSlots = createStorage(SHADOW_POOL_CAPACITY, "free slots");
-    this.counters = createStorage(COUNTER_COUNT, "counters").toAtomic();
-    this.rangeAttribute.name = "Shadow invalidation";
-    this.rectangles = createReadView(this.rangeAttribute, "uvec4");
-    this.staticAllocation = new ShadowPageAllocation(
-      "static",
-      this,
-      requests.bits,
+
+    this.frameNodes = [
+      this.removeMovingPages()
+        .compute(SHADOW_POOL_CAPACITY)
+        .setName("Shadow remove moving pages"),
+      this.removeStalePages()
+        .compute(SHADOW_POOL_CAPACITY)
+        .setName("Shadow remove stale pages"),
+      this.resetCounters()
+        .compute(COUNTER_COUNT, [COUNTER_COUNT])
+        .setName("Shadow counters"),
+      this.findMissingPages()
+        .compute(SHADOW_PAGE_WORD_COUNT)
+        .setName("Shadow missing pages"),
+      this.collectFreeSlots()
+        .compute(SHADOW_POOL_CAPACITY)
+        .setName("Shadow free slots"),
+    ];
+    this.layerNode = this.beginLayer()
+      .compute(SHADOW_PAGE_WORD_COUNT)
+      .setName("Shadow layer start");
+    // coarse levels take slots first, so a full pool drops the finest pages
+    for (let level = SHADOW_LAST_LEVEL; level >= 0; level--)
+      this.allocationNodes.push(
+        this.allocateLevel(uint(level))
+          .compute(WORDS_PER_LEVEL)
+          .setName("Shadow allocate"),
+      );
+    this.allocationNodes.push(
+      this.seedPages()
+        .compute(SEED_WORKGROUPS * SEED_WORKGROUP_SIZE, [SEED_WORKGROUP_SIZE])
+        .setName("Shadow seed pages"),
     );
-    this.dynamicAllocation = new ShadowPageAllocation(
-      "dynamic",
-      this,
-      requests.dynamicBits,
-    );
-    this.invalidationNode = this.invalidateBoxes()
-      .compute(SHADOW_POOL_CAPACITY)
-      .setName("Shadow static invalidation");
   }
 
-  get freeCount() {
-    const empty = atomicLoad(this.counters.element(EMPTY));
-    return empty.add(atomicLoad(this.counters.element(REUSABLE)));
+  collectFrame(
+    nodes: ComputeNode[],
+    hasLightSpaceChanged: boolean,
+    changedBounds: readonly Box3[],
+  ) {
+    this.uFrame.value++;
+    this.uHasLightSpaceChanged.value = Number(hasLightSpaceChanged);
+    this.writeChangedBoxes(changedBounds);
+    nodes.push(...this.frameNodes);
   }
 
-  collectInvalidations(nodes: ComputeNode[], boxes: readonly Box3[]) {
-    nodes.push(this.invalidationNode);
-    const count = Math.min(boxes.length, MAX_INVALIDATION_BOXES);
-    this.uRangeCount.value = count;
-    if (count === 0) return;
-    for (let range = 0; range < count * SHADOW_LEVEL_COUNT; range++)
-      this.ranges.set(EMPTY_PAGE_RANGE, range * 4);
-    for (let index = 0; index < boxes.length; index++) {
-      const offset = Math.min(index, count - 1) * SHADOW_LEVEL_COUNT * 4;
-      growPageRanges(this.ranges, offset, boxes[index]);
-    }
-    this.rangeAttribute.needsUpdate = true;
+  collectLayerStart(nodes: ComputeNode[]) {
+    nodes.push(this.layerNode);
+  }
+
+  collectAllocation(nodes: ComputeNode[]) {
+    nodes.push(...this.allocationNodes);
   }
 
   async readStats(renderer: WebGPURenderer) {
     const buffer = await renderer.getArrayBufferAsync(this.counters.value);
     const values = new Uint32Array(buffer);
-    const staticNeeded = values[FIRST_LANE.static + NEEDED];
-    const dynamicNeeded = values[FIRST_LANE.dynamic + NEEDED];
-    return { needed: staticNeeded + dynamicNeeded, dynamic: dynamicNeeded };
+    // the moving layer draws last, so the job range is its own
+    const dynamic = values[JOB_END] - values[FIRST_JOB];
+    return { needed: values[RESIDENT_COUNT] + values[JOB_END], dynamic };
   }
 
-  // 0 -> missing, which reads as the reserved lit page
-  lookupPage = Fn<
-    [coordinate: Node<"uvec2">, level: Node<"uint">],
-    Node<"uint">
-  >(([coordinate, level]) => {
-    const key = getPageKey(level, coordinate).toVar();
-    const entry = this.readTable.element(key).toVar();
-    const staticSlot = entry.bitAnd(0xffff);
-    const dynamicSlot = entry.shiftRight(16);
-    const { staticAllocation, dynamicAllocation } = this;
-    const cached = staticAllocation.findSlot(staticSlot, key, coordinate);
-    const moving = dynamicAllocation
-      .findSlot(dynamicSlot, key, coordinate)
-      .toVar();
-    return moving.greaterThan(0).select(moving, cached);
+  getSlot = Fn<[key: Node<"uint">], Node<"uint">>(([key]) =>
+    this.readTable.element(key),
+  );
+
+  // x -> caster in the page's own slice
+  // y -> caster in the next slice toward the sun
+  loadCasters = Fn<[depthIndex: Node<"uint">], Node<"vec2">>(([depthIndex]) => {
+    const own = this.readDepth.element(depthIndex);
+    const next = this.readDepth.element(depthIndex.add(1));
+    return vec2(float(own), float(next)).div(DEPTH_STEPS_PER_METER);
   });
 
-  hasCasters = Fn<[slot: Node<"uint">], Node<"bool">>(([slot]) => {
-    const flagIndex = slot.add(FLAG_START);
-    return this.readDepth.element(flagIndex).notEqual(0);
+  private get freeCount() {
+    const empty = atomicLoad(this.counters.element(EMPTY_COUNT));
+    return empty.add(atomicLoad(this.counters.element(REUSABLE_COUNT)));
+  }
+
+  // jobs past the free slots never got a page
+  private get drawnJobEnd() {
+    // an atomic read used twice must be held, or three emits it as a dropped statement
+    const jobEnd = atomicLoad(this.counters.element(JOB_END)).toVar();
+    const freeCount = this.freeCount.toVar();
+    return jobEnd.lessThan(freeCount).select(jobEnd, freeCount);
+  }
+
+  private getFreeSlot = Fn<[job: Node<"uint">], Node<"uint">>(([job]) => {
+    const emptyCount = atomicLoad(this.counters.element(EMPTY_COUNT)).toVar();
+    const reusableIndex = uint(SHADOW_POOL_CAPACITY - 1)
+      .add(emptyCount)
+      .sub(job);
+    const isEmpty = job.lessThan(emptyCount);
+    return this.freeSlots.element(isEmpty.select(job, reusableIndex));
   });
 
-  private loadDepth = Fn<
-    [slot: Node<"uint">, texel: Node<"uvec2">],
-    Node<"float">
-  >(([slot, texel]) => {
-    const index = getDepthIndex(slot, texel);
-    return float(this.readDepth.element(index)).div(DEPTH_SCALE);
+  private writeChangedBoxes(bounds: readonly Box3[]) {
+    const { array } = this.changedBoxes;
+    const count = Math.min(bounds.length, MAX_CHANGED_BOXES);
+    this.uChangedBoxCount.value = count;
+    if (!count) return;
+    // boxes past the last one grow it
+    const boxes = bounds.slice(0, count).map((box) => box.clone());
+    for (const box of bounds.slice(count)) boxes[count - 1].union(box);
+    for (let index = 0; index < count; index++) {
+      const box = boxes[index].applyMatrix4(shadowClipmap.uLightMatrix.value);
+      box.min.toArray(array, index * 8);
+      box.max.toArray(array, index * 8 + 4);
+    }
+    this.changedBoxes.needsUpdate = true;
+  }
+
+  // last frame's moving pages hand their place back to the static page
+  private removeMovingPages = Fn(() => {
+    const job = instanceIndex;
+    const firstJob = atomicLoad(this.counters.element(FIRST_JOB));
+    const jobEnd = this.drawnJobEnd.toVar();
+    If(job.greaterThanEqual(firstJob).and(job.lessThan(jobEnd)), () => {
+      const slot = this.getFreeSlot(job).toVar();
+      const record = this.records.element(slot);
+      const key = getPageKey(record.xyz, record.w);
+      this.table.element(key).assign(this.coveredSlots.element(slot));
+      record.w.assign(uint(FREE_LEVEL));
+    });
   });
 
-  isTexelLit = Fn<
-    [slot: Node<"uint">, texel: Node<"uvec2">, distance: Node<"float">],
-    Node<"float">
-  >(([slot, texel, distance]) => {
-    const depth = getNormalizedDepth(distance);
-    return float(depth.lessThanEqual(this.loadDepth(slot, texel)));
-  });
-
-  getBlockerGap = Fn<
-    [slot: Node<"uint">, texel: Node<"uvec2">, distance: Node<"float">],
-    Node<"float">
-  >(([slot, texel, distance]) => {
-    const { uMinimumLightDistance, uMaximumLightDistance } = shadowClipmap;
-    const range = uMaximumLightDistance.sub(uMinimumLightDistance);
-    const depth = this.loadDepth(slot, texel).toVar();
-    const gap = distance.sub(uMinimumLightDistance).sub(depth.mul(range));
-    return depth.lessThan(1).select(gap, float(0));
-  });
-
-  private invalidateBoxes = Fn(() => {
-    const slot = this.records.element(instanceIndex);
-    const record = slot.toVar();
-    const isStatic = record.z.bitAnd(uint(DYNAMIC_KEY_FLAG)).equal(0);
-    const isCached = record.w.equal(this.staticAllocation.uGeneration);
-    If(isStatic.and(isCached), () => {
-      const level = record.z.div(SHADOW_PAGES_PER_LEVEL).toVar();
-      const center = getWindowCenter(level);
-      const requested = atomicLoad(
-        this.requests.cutoffs.element(record.z),
-      ).toVar();
-      const cached = this.readDepth.element(instanceIndex.add(CUTOFF_START));
-      const { uMaximumLightDistance, uMinimumLightDistance } = shadowClipmap;
-      const range = uMaximumLightDistance.sub(uMinimumLightDistance);
-      const shift = float(requested)
-        .sub(float(cached))
-        .abs()
-        .mul(range)
-        .div(DEPTH_SCALE);
-      const hasMoved = requested
-        .notEqual(uint(0xffffffff))
-        .and(shift.greaterThan(SHADOW_LOCAL_RANGE - SHADOW_CONTACT_RANGE));
-      const isInvalid = isPageInWindow(record.xy, center)
+  private removeStalePages = Fn(() => {
+    const record = this.records.element(instanceIndex);
+    const page = record.toVar();
+    If(page.w.notEqual(FREE_LEVEL), () => {
+      const isStale = isPageInWindow(page.xyz, page.w)
         .not()
-        .or(hasMoved)
+        .or(this.uHasLightSpaceChanged.equal(1))
         .toVar();
-      Loop({ start: 0, end: this.uRangeCount, type: "uint" }, ({ i }) => {
-        const rectangleIndex = i.mul(SHADOW_LEVEL_COUNT).add(level);
-        const rectangle = this.rectangles.element(rectangleIndex).toVar();
-        const isPastStart = record.x
-          .greaterThanEqual(rectangle.x)
-          .and(record.y.greaterThanEqual(rectangle.y));
-        const isBeforeEnd = record.x
-          .lessThanEqual(rectangle.z)
-          .and(record.y.lessThanEqual(rectangle.w));
-        If(isPastStart.and(isBeforeEnd), () => {
-          isInvalid.assign(true);
+      // a page also stores the slice before its own
+      const meters = getPageMeters(page.w).toVar();
+      const apron = getTexelMeters(page.w).mul(SHADOW_PAGE_APRON);
+      const corner = getPageOrigin(page.xyz).mul(meters).toVar();
+      const minimum = corner.sub(vec3(apron, apron, meters.z)).toVar();
+      const maximum = corner
+        .add(meters)
+        .add(vec3(apron, apron, 0))
+        .toVar();
+      Loop({ start: 0, end: this.uChangedBoxCount, type: "uint" }, ({ i }) => {
+        const boxMinimum = this.readChangedBoxes.element(i.mul(2)).xyz;
+        const boxMaximum = this.readChangedBoxes.element(i.mul(2).add(1)).xyz;
+        const isBeforeEnd = all(boxMinimum.lessThanEqual(maximum));
+        const isPastStart = all(boxMaximum.greaterThanEqual(minimum));
+        isStale.assign(isStale.or(isBeforeEnd.and(isPastStart)));
+      });
+      If(isStale, () => {
+        this.table.element(getPageKey(page.xyz, page.w)).assign(0);
+        record.w.assign(uint(FREE_LEVEL));
+      });
+    });
+  });
+
+  private resetCounters = Fn(() => {
+    atomicStore(this.counters.element(instanceIndex), 0);
+  });
+
+  private findMissingPages = Fn(() => {
+    const requested = this.requests.bits.element(instanceIndex);
+    const needed = atomicLoad(requested).toVar();
+    const missing = uint(0).toVar();
+    If(needed.notEqual(0), () => {
+      atomicStore(requested, 0);
+      const pages = needed.toVar();
+      Loop(() => {
+        If(pages.equal(0), () => {
           Break();
         });
-      });
-      If(isInvalid, () => {
-        slot.w.assign(uint(0));
-      });
-    });
-  });
-}
-
-export class ShadowPageAllocation {
-  readonly uGeneration = uniform(1, "uint");
-  readonly jobs;
-  private readonly firstLane;
-  private readonly keyFlag;
-  // contains cache misses during classification, then only allocated jobs
-  private readonly jobBits;
-  private readonly nodes;
-
-  constructor(
-    readonly kind: ShadowLayerKind,
-    readonly cache: ShadowPageCache,
-    private readonly neededBits: StorageBufferNode<"uint">,
-  ) {
-    this.firstLane = FIRST_LANE[kind];
-    this.keyFlag = kind === "dynamic" ? DYNAMIC_KEY_FLAG : 0;
-    this.jobBits = createStorage(PAGE_WORD_COUNT, `${kind} job bits`);
-    this.jobs = createStorage(SHADOW_POOL_CAPACITY, `${kind} jobs`);
-    this.nodes = this.createNodes();
-  }
-
-  get jobCount() {
-    const { cache, firstLane } = this;
-    const missLane = cache.counters.element(firstLane + MISSES);
-    const baseLane = cache.counters.element(firstLane + BASE);
-    // an atomic read used twice must be held, or three emits it as a dropped statement
-    const misses = atomicLoad(missLane).toVar();
-    const base = atomicLoad(baseLane).toVar();
-    const available = cache.freeCount.sub(base).toVar();
-    return misses.lessThan(available).select(misses, available);
-  }
-
-  collect(
-    nodes: ComputeNode[],
-    view: ShadowView,
-    changes: ShadowCasterChanges,
-  ) {
-    const { kind, cache } = this;
-    const isStatic = kind === "static";
-    if (!isStatic || view.hasLightSpaceChanged) this.uGeneration.value++;
-    if (isStatic) {
-      cache.uFrame.value++;
-      cache.collectInvalidations(nodes, changes.invalidations);
-    }
-    nodes.push(...this.nodes);
-  }
-
-  findSlot = Fn<
-    [slot: Node<"uint">, key: Node<"uint">, coordinate: Node<"uvec2">],
-    Node<"uint">
-  >(([slot, key, coordinate]) => {
-    const record = this.cache.readRecords.element(slot).toVar();
-    const isResident = record.x
-      .equal(coordinate.x)
-      .and(record.y.equal(coordinate.y))
-      .and(record.z.equal(key.bitOr(uint(this.keyFlag))))
-      .and(record.w.equal(this.uGeneration));
-    return isResident.select(slot, uint(0));
-  });
-
-  getJobWord = Fn<[key: Node<"uint">], Node<"uint">>(([key]) =>
-    this.jobBits.element(key.div(32)),
-  );
-
-  // only call for a set bit in the allocated job mask
-  getJobSlot = Fn<[key: Node<"uint">], Node<"uint">>(([key]) =>
-    this.cache.readTable
-      .element(key)
-      .shiftRight(TABLE_SHIFT[this.kind])
-      .bitAnd(0xffff),
-  );
-
-  private createNodes() {
-    const { kind } = this;
-    const resetLaneCount = RESET_LANE_COUNT[kind];
-    const nodes = [
-      this.resetCounter()
-        .compute(resetLaneCount, [resetLaneCount])
-        .setName(`Shadow ${kind} reset`),
-      this.classifyPages()
-        .compute(PAGE_WORD_COUNT)
-        .setName(`Shadow ${kind} classify`),
-    ];
-    if (kind === "static")
-      nodes.push(
-        this.collectFreeSlots()
-          .compute(SHADOW_POOL_CAPACITY)
-          .setName("Shadow free slots"),
-      );
-    const clearCount = CLEAR_WORKGROUPS * CLEAR_WORKGROUP_SIZE;
-    nodes.push(
-      this.orderLevels().compute(1, [1]).setName(`Shadow ${kind} order`),
-      this.allocatePages()
-        .compute(PAGE_WORD_COUNT)
-        .setName(`Shadow ${kind} allocate`),
-      this.clearPages()
-        .compute(clearCount, [CLEAR_WORKGROUP_SIZE])
-        .setName(`Shadow ${kind} clear`),
-    );
-    return nodes;
-  }
-
-  private resetCounter = Fn(() => {
-    const lane = instanceIndex.add(this.firstLane);
-    atomicStore(this.cache.counters.element(lane), 0);
-  });
-
-  private classifyPages = Fn(() => {
-    const { cache, firstLane, kind } = this;
-    const word = atomicLoad(this.neededBits.element(instanceIndex)).toVar();
-    const misses = uint(0).toVar();
-    If(word.notEqual(0), () => {
-      atomicAdd(cache.counters.element(firstLane + NEEDED), countOneBits(word));
-      const firstKey = instanceIndex.mul(32).toVar();
-      const level = firstKey.div(SHADOW_PAGES_PER_LEVEL).toVar();
-      if (kind === "dynamic") misses.assign(word);
-      else {
-        const center = getWindowCenter(level).toVar();
-        Loop({ start: 0, end: 32, type: "uint" }, ({ i }) => {
-          const bit = uint(1).shiftLeft(i).toVar();
-          If(word.bitAnd(bit).notEqual(0), () => {
-            const key = firstKey.add(i).toVar();
-            const coordinate = getWindowPage(key, center).toVar();
-            const slot = cache.readTable.element(key).bitAnd(0xffff);
-            const resident = this.findSlot(slot, key, coordinate).toVar();
-            If(resident.greaterThan(0), () => {
-              cache.lastNeededFrame.element(resident).assign(cache.uFrame);
-            }).Else(() => {
-              misses.assign(misses.bitOr(bit));
-            });
-          });
+        const page = uint(0).toVar();
+        page.assign(countTrailingZeros(pages));
+        const key = instanceIndex.mul(SHADOW_PAGES_PER_WORD).add(page);
+        const slot = this.readTable.element(key).toVar();
+        If(slot.greaterThan(0), () => {
+          this.lastNeededFrame.element(slot).assign(this.uFrame);
+        }).Else(() => {
+          missing.assign(missing.bitOr(uint(1).shiftLeft(page)));
         });
-      }
-      const levelLane = level.add(firstLane + LEVEL_MISSES);
-      atomicAdd(cache.counters.element(levelLane), countOneBits(misses));
+        pages.assign(pages.bitAnd(pages.sub(1)));
+      });
+      const residentCount = countOneBits(needed.bitXor(missing));
+      atomicAdd(this.counters.element(RESIDENT_COUNT), residentCount);
     });
-    this.jobBits.element(instanceIndex).assign(misses);
+    this.neededPages.element(instanceIndex).assign(needed);
+    this.missingPages.element(instanceIndex).assign(missing);
   });
 
   private collectFreeSlots = Fn(() => {
-    const { cache } = this;
-    const isNeeded = cache.lastNeededFrame
-      .element(instanceIndex)
-      .equal(cache.uFrame);
-    // slot 0 stays the reserved lit page
-    If(instanceIndex.greaterThan(0).and(isNeeded.not()), () => {
-      const record = cache.readRecords.element(instanceIndex).toVar();
-      const isStatic = record.z.bitAnd(uint(DYNAMIC_KEY_FLAG)).equal(0);
-      const isCached = isStatic.and(record.w.equal(this.uGeneration));
-      const lane = isCached.select(uint(REUSABLE), uint(EMPTY));
-      const index = atomicAdd(cache.counters.element(lane), 1).toVar();
+    const slot = instanceIndex;
+    const isNeeded = this.lastNeededFrame.element(slot).equal(this.uFrame);
+    // slot 0 stays the page without casters
+    If(slot.greaterThan(0).and(isNeeded.not()), () => {
+      const isEmpty = this.readRecords
+        .element(slot)
+        .w.equal(FREE_LEVEL)
+        .toVar();
+      const lane = isEmpty.select(uint(EMPTY_COUNT), uint(REUSABLE_COUNT));
+      const index = atomicAdd(this.counters.element(lane), 1).toVar();
       const backIndex = uint(SHADOW_POOL_CAPACITY - 1).sub(index);
-      const freeIndex = isCached.select(backIndex, index);
-      cache.freeSlots.element(freeIndex).assign(instanceIndex);
+      const freeIndex = isEmpty.select(index, backIndex);
+      this.freeSlots.element(freeIndex).assign(slot);
     });
   });
 
-  // coarse levels take the first slots, so a full pool drops fine pages
-  private orderLevels = Fn(() => {
-    const { cache, firstLane, kind } = this;
-    const { counters } = cache;
-    const cursor = uint(0).toVar();
-    if (kind === "dynamic") {
-      const staticLane = FIRST_LANE.static + MISSES;
-      const staticMisses = atomicLoad(counters.element(staticLane)).toVar();
-      const freeCount = cache.freeCount.toVar();
-      const isFull = staticMisses.greaterThan(freeCount);
-      cursor.assign(isFull.select(freeCount, staticMisses));
-    }
-    const base = cursor.toVar();
-    atomicStore(counters.element(firstLane + BASE), cursor);
-    Loop(
-      { start: SHADOW_LEVEL_COUNT - 1, end: 0, condition: ">=", type: "int" },
-      ({ i: level }) => {
-        const cursorLane = level.add(firstLane + LEVEL_CURSORS);
-        const missesLane = level.add(firstLane + LEVEL_MISSES);
-        atomicStore(counters.element(cursorLane), cursor);
-        cursor.addAssign(atomicLoad(counters.element(missesLane)));
-      },
-    );
-    atomicStore(counters.element(firstLane + MISSES), cursor.sub(base));
+  private beginLayer = Fn(() => {
+    atomicStore(this.drawnPages.element(instanceIndex), 0);
+    If(instanceIndex.equal(0), () => {
+      const jobEnd = atomicLoad(this.counters.element(JOB_END)).toVar();
+      atomicStore(this.counters.element(FIRST_JOB), jobEnd);
+    });
   });
 
-  private allocatePages = Fn(() => {
-    const { cache, firstLane } = this;
-    const { counters } = cache;
-    const word = this.jobBits.element(instanceIndex).toVar();
-    If(word.notEqual(0), () => {
-      const firstKey = instanceIndex.mul(32).toVar();
-      const level = firstKey.div(SHADOW_PAGES_PER_LEVEL).toVar();
-      const center = getWindowCenter(level).toVar();
-      const cursorLane = level.add(firstLane + LEVEL_CURSORS);
-      const counter = counters.element(cursorLane);
-      const index = atomicAdd(counter, countOneBits(word)).toVar();
-      const base = atomicLoad(counters.element(firstLane + BASE)).toVar();
-      const emptyCount = atomicLoad(counters.element(EMPTY)).toVar();
-      const freeCount = cache.freeCount.toVar();
+  private allocateLevel = Fn<[level: Node<"uint">], void>(([level]) => {
+    const wordIndex = level.mul(WORDS_PER_LEVEL).add(instanceIndex).toVar();
+    const word = this.drawnPages.element(wordIndex);
+    const pages = atomicLoad(word).toVar();
+    If(pages.notEqual(0), () => {
+      const jobCounter = this.counters.element(JOB_END);
+      const job = atomicAdd(jobCounter, countOneBits(pages)).toVar();
+      const freeCount = this.freeCount.toVar();
       const allocated = uint(0).toVar();
-      Loop({ start: 0, end: 32, type: "uint" }, ({ i }) => {
-        If(word.shiftRight(i).bitAnd(1).notEqual(0), () => {
-          If(index.lessThan(freeCount), () => {
-            const isEmpty = index.lessThan(emptyCount);
-            const backIndex = uint(SHADOW_POOL_CAPACITY - 1)
-              .add(emptyCount)
-              .sub(index);
-            const freeIndex = isEmpty.select(index, backIndex);
-            const slot = cache.freeSlots.element(freeIndex).toVar();
-            const key = firstKey.add(i).toVar();
-            const coordinate = getWindowPage(key, center);
-            const flaggedKey = key.bitOr(uint(this.keyFlag));
-            const record = uvec4(coordinate, flaggedKey, this.uGeneration);
-            cache.records.element(slot).assign(record);
-            this.writeTableSlot(key, slot);
-            this.jobs.element(index.sub(base)).assign(slot);
-            allocated.assign(allocated.bitOr(uint(1).shiftLeft(i)));
-          });
-          index.addAssign(1);
+      Loop(() => {
+        If(pages.equal(0).or(job.greaterThanEqual(freeCount)), () => {
+          Break();
         });
+        const page = uint(0).toVar();
+        page.assign(countTrailingZeros(pages));
+        const key = wordIndex.mul(SHADOW_PAGES_PER_WORD).add(page).toVar();
+        const slot = this.getFreeSlot(job).toVar();
+        this.placePage(slot, key);
+        allocated.assign(allocated.bitOr(uint(1).shiftLeft(page)));
+        pages.assign(pages.bitAnd(pages.sub(1)));
+        job.addAssign(1);
       });
-      this.jobBits.element(instanceIndex).assign(allocated);
+      atomicStore(word, allocated);
     });
   });
 
-  private writeTableSlot = Fn<[key: Node<"uint">, slot: Node<"uint">], void>(
-    ([key, slot]) => {
-      const shift = TABLE_SHIFT[this.kind];
-      const entry = this.cache.table.element(key);
-      const keepMask = uint(0xffff).shiftLeft(16 - shift);
-      const slotBits = slot.shiftLeft(shift);
-      entry.assign(entry.bitAnd(keepMask).bitOr(slotBits));
+  private placePage = Fn<[slot: Node<"uint">, key: Node<"uint">], void>(
+    ([slot, key]) => {
+      const record = this.records.element(slot);
+      const oldPage = record.toVar();
+      If(oldPage.w.notEqual(FREE_LEVEL), () => {
+        this.table.element(getPageKey(oldPage.xyz, oldPage.w)).assign(0);
+      });
+      const entry = this.table.element(key);
+      const level = key.div(SHADOW_PAGE_COUNT / SHADOW_LEVEL_COUNT);
+      this.coveredSlots.element(slot).assign(entry);
+      entry.assign(slot);
+      record.assign(uvec4(getWindowPage(key), level));
     },
     "void",
   );
 
-  private clearPages = Fn(() => {
-    const { cache, kind } = this;
-    const { depth } = cache;
+  // a new page starts as a copy of the page it covers, slot 0 is the empty one
+  private seedPages = Fn(() => {
+    const firstJob = atomicLoad(this.counters.element(FIRST_JOB)).toVar();
+    const jobEnd = this.drawnJobEnd.toVar();
     Loop(
       {
-        start: workgroupId.x,
-        end: this.jobCount,
+        start: firstJob.add(workgroupId.x),
+        end: jobEnd,
         type: "uint",
-        update: CLEAR_WORKGROUPS,
+        update: SEED_WORKGROUPS,
       },
       ({ i: job }) => {
-        const slot = this.jobs.element(job).toVar();
-        const pageStart = slot.mul(PAGE_TEXEL_COUNT).toVar();
-        let source: Node<"uint"> | undefined;
-        if (kind === "dynamic") {
-          // seed the scratch page so the cached page stays intact
-          const record = cache.readRecords.element(slot).toVar();
-          const key = record.z.bitAnd(uint(PAGE_KEY_MASK)).toVar();
-          const staticSlot = cache.readTable.element(key).bitAnd(0xffff);
-          const { staticAllocation } = cache;
-          source = staticAllocation
-            .findSlot(staticSlot, key, record.xy)
-            .toVar();
-        }
-        const sourceStart = source?.mul(PAGE_TEXEL_COUNT).toVar();
-        If(localId.x.equal(0), () => {
-          const flag = source
-            ? atomicLoad(depth.element(source.add(FLAG_START)))
-            : uint(0);
-          atomicStore(depth.element(slot.add(FLAG_START)), flag);
-          const cutoff = source
-            ? atomicLoad(depth.element(source.add(CUTOFF_START)))
-            : atomicLoad(
-                cache.requests.cutoffs.element(
-                  cache.readRecords.element(slot).z,
-                ),
-              );
-          atomicStore(depth.element(slot.add(CUTOFF_START)), cutoff);
-        });
+        const slot = this.getFreeSlot(job).toVar();
+        const covered = this.coveredSlots.element(slot);
+        const target = slot.mul(PAGE_VALUE_COUNT).toVar();
+        const source = covered.mul(PAGE_VALUE_COUNT).toVar();
         Loop(
           {
             start: localId.x,
-            end: uint(PAGE_TEXEL_COUNT),
+            end: uint(PAGE_VALUE_COUNT),
             type: "uint",
-            update: CLEAR_WORKGROUP_SIZE,
+            update: SEED_WORKGROUP_SIZE,
           },
-          ({ i: texel }) => {
-            const initialDepth = sourceStart
-              ? atomicLoad(depth.element(sourceStart.add(texel)))
-              : uint(DEPTH_SCALE);
-            atomicStore(depth.element(pageStart.add(texel)), initialDepth);
+          ({ i: value }) => {
+            const seed = atomicLoad(this.depth.element(source.add(value)));
+            atomicStore(this.depth.element(target.add(value)), seed);
           },
         );
       },
@@ -546,31 +419,26 @@ export class ShadowPageAllocation {
   });
 }
 
-const getDepthIndex = Fn<
+// texel counts from the apron
+export const getDepthIndex = Fn<
   [slot: Node<"uint">, texel: Node<"uvec2">],
   Node<"uint">
 >(([slot, texel]) => {
   const row = texel.y.mul(SHADOW_STORED_PAGE_TEXELS);
-  return slot.mul(PAGE_TEXEL_COUNT).add(row).add(texel.x);
+  const texelIndex = row.add(texel.x).mul(SLICES_PER_PAGE);
+  return slot.mul(PAGE_VALUE_COUNT).add(texelIndex);
 });
-
-const getNormalizedDepth = Fn<[distance: Node<"float">], Node<"float">>(
-  ([distance]) => {
-    const { uMinimumLightDistance, uMaximumLightDistance } = shadowClipmap;
-    const range = uMaximumLightDistance.sub(uMinimumLightDistance);
-    return distance.sub(uMinimumLightDistance).div(range).min(1);
-  },
-);
 
 export const createReadView = <T extends "uint" | "uvec4" | "vec4">(
   attribute: StorageBufferAttribute,
   type: T,
 ) => storage(attribute, type, attribute.count).toReadOnly();
 
-export const getRecordLevel = Fn<[record: Node<"uvec4">], Node<"uint">>(
-  ([record]) =>
-    record.z.bitAnd(uint(PAGE_KEY_MASK)).div(SHADOW_PAGES_PER_LEVEL),
-);
+export const createStorage = (
+  count: number,
+  name: string,
+): StorageBufferNode<"uint"> =>
+  storage(createAttribute(count, 1, name), "uint", count);
 
 const createAttribute = (count: number, itemSize: number, name: string) => {
   const attribute = new StorageBufferAttribute(
@@ -581,21 +449,17 @@ const createAttribute = (count: number, itemSize: number, name: string) => {
   return attribute;
 };
 
-const createStorage = (count: number, name: string) =>
-  storage(createAttribute(count, 1, name), "uint", count);
-
 const createDepthAttribute = () => {
-  const attribute = createAttribute(
-    CUTOFF_START + SHADOW_POOL_CAPACITY,
-    1,
-    "depth",
-  );
-  attribute.array.fill(DEPTH_SCALE, 0, PAGE_TEXEL_COUNT);
+  const count = SHADOW_POOL_CAPACITY * PAGE_VALUE_COUNT;
+  const attribute = createAttribute(count, 1, "depth");
+  // no caster reads as one behind every surface
+  const emptyDepth = LIGHT_SPACE_DEPTH_METERS * DEPTH_STEPS_PER_METER;
+  attribute.array.fill(emptyDepth, 0, PAGE_VALUE_COUNT);
   return attribute;
 };
 
 const createRecordAttribute = () => {
   const attribute = createAttribute(SHADOW_POOL_CAPACITY, 4, "records");
-  attribute.array.fill(0xffffffff, 0, 3);
+  attribute.array.fill(FREE_LEVEL);
   return attribute;
 };

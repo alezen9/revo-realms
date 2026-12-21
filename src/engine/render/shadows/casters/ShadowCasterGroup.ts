@@ -61,7 +61,7 @@ export class ShadowCasterGroup {
   private readonly rows;
   // four columns per instance, first w -> source instance id
   private readonly matrices;
-  // xy -> light space min, zw -> light space max
+  // two per cluster: light space min, then light space max
   private readonly projectedBounds;
   private readonly readVertices;
   private readonly readData;
@@ -72,7 +72,7 @@ export class ShadowCasterGroup {
   private readonly readProjectedBounds;
   private readonly writeProjectedBounds;
   private readonly boundsNode;
-  private readonly dynamicPagesNode;
+  private readonly markNode;
   private readonly bakeNodes;
   private readonly cullNodes: ComputeNode[] = [];
   private readonly raster;
@@ -116,7 +116,7 @@ export class ShadowCasterGroup {
     this.rows = this.createBuffer(this.rowCapacity * 4, 4, "uint", "rows");
     const matrixCount = nextBufferCapacity(instances.length) * 16;
     this.matrices = this.createBuffer(matrixCount, 4, "float", "matrices");
-    const boundsCount = this.rowCapacity * 4;
+    const boundsCount = this.rowCapacity * 2 * 4;
     this.projectedBounds = this.createBuffer(
       boundsCount,
       4,
@@ -141,10 +141,9 @@ export class ShadowCasterGroup {
     this.boundsNode = this.projectBounds()
       .compute(1, [64])
       .setName("Shadow bounds");
-    const isDynamic = layer.kind === "dynamic";
-    this.dynamicPagesNode = isDynamic
-      ? this.markDynamicPages().compute(1, [64]).setName("Shadow dynamic pages")
-      : undefined;
+    this.markNode = this.markPages()
+      .compute(CULL_WORKGROUP_SIZE, [CULL_WORKGROUP_SIZE])
+      .setName(`Shadow ${layer.kind} mark pages`);
     this.bakeNodes = this.createBakeNodes();
     this.raster = new ShadowClusterRaster(this, layer);
     this.writeContent(content);
@@ -202,9 +201,8 @@ export class ShadowCasterGroup {
     this.hasDirtyBounds = false;
   }
 
-  collectDynamicPageRequests(nodes: ComputeNode[]) {
-    if (!this.rowCount || !this.dynamicPagesNode) return;
-    nodes.push(this.dynamicPagesNode);
+  collectMarks(nodes: ComputeNode[]) {
+    if (this.rowCount) nodes.push(this.markNode);
   }
 
   collectRaster(nodes: ComputeNode[]) {
@@ -217,7 +215,7 @@ export class ShadowCasterGroup {
 
   dispose() {
     this.boundsNode.dispose();
-    this.dynamicPagesNode?.dispose();
+    this.markNode.dispose();
     for (const node of this.cullNodes) node.dispose();
     for (const node of this.bakeNodes) node.dispose();
     this.raster.node.dispose();
@@ -329,7 +327,7 @@ export class ShadowCasterGroup {
     this.matrixVersions.clear();
     this.rowCount = rows.length / 4;
     this.boundsNode.count = this.rowCount;
-    if (this.dynamicPagesNode) this.dynamicPagesNode.count = this.rowCount;
+    this.markNode.count = this.rowCount * CULL_WORKGROUP_SIZE;
     this.syncCullNodes();
     this.hasDirtyBounds = true;
     this.syncMatrices(false);
@@ -354,17 +352,28 @@ export class ShadowCasterGroup {
     }
   }
 
-  private markDynamicPages = Fn(() => {
-    const bounds = this.readProjectedBounds.element(instanceIndex);
-    this.layer.requests.markDynamicPages(bounds);
+  private markPages = Fn(() => {
+    const cluster = instanceIndex.div(CULL_WORKGROUP_SIZE).toVar();
+    const minimum = this.getLightMinimum(cluster).toVar();
+    const maximum = this.getLightMaximum(cluster).toVar();
+    this.layer.culling.markPages(minimum, maximum);
   });
 
   private cullBatch = Fn<[firstCluster: Node<"uint">], void>(
     ([firstCluster]) => {
       const cluster = firstCluster.add(workgroupId.x).toVar();
-      const bounds = this.readProjectedBounds.element(cluster).toVar();
-      this.layer.culling.cull(bounds, cluster);
+      const minimum = this.getLightMinimum(cluster).toVar();
+      const maximum = this.getLightMaximum(cluster).toVar();
+      this.layer.culling.cull(minimum, maximum, cluster);
     },
+  );
+
+  private getLightMinimum = Fn<[cluster: Node<"uint">], Node<"vec3">>(
+    ([cluster]) => this.readProjectedBounds.element(cluster.mul(2)).xyz,
+  );
+
+  private getLightMaximum = Fn<[cluster: Node<"uint">], Node<"vec3">>(
+    ([cluster]) => this.readProjectedBounds.element(cluster.mul(2).add(1)).xyz,
   );
 
   private transform = Fn<
@@ -410,15 +419,17 @@ export class ShadowCasterGroup {
 
   private projectBounds = Fn(() => {
     const row = this.readRows.element(instanceIndex).toVar();
-    const bounds = vec4(1e8, 1e8, -1e8, -1e8).toVar();
+    const lightMinimum = vec3(1e8).toVar();
+    const lightMaximum = vec3(-1e8).toVar();
     if (this.positionNode) {
       const vertexCount = row.w.shiftRight(8).bitAnd(255);
       Loop({ start: 0, end: vertexCount, type: "uint" }, ({ i }) => {
         const vertexIndex = this.readData.element(row.y.add(i));
         const local = this.readVertices.element(vertexIndex).xyz;
         const world = this.getWorldPosition(row.x, local);
-        const light = getLightPosition(world);
-        bounds.assign(vec4(bounds.xy.min(light), bounds.zw.max(light)));
+        const light = getLightPosition(world).toVar();
+        lightMinimum.assign(lightMinimum.min(light));
+        lightMaximum.assign(lightMaximum.max(light));
       });
     } else {
       const boundsIndex = row.z.mul(2);
@@ -433,11 +444,16 @@ export class ShadowCasterGroup {
         );
         const local = size.mul(side).add(minimum);
         const world = this.transform(row.x, local);
-        const light = getLightPosition(world);
-        bounds.assign(vec4(bounds.xy.min(light), bounds.zw.max(light)));
+        const light = getLightPosition(world).toVar();
+        lightMinimum.assign(lightMinimum.min(light));
+        lightMaximum.assign(lightMaximum.max(light));
       });
     }
-    this.writeProjectedBounds.element(instanceIndex).assign(bounds);
+    const boundsStart = instanceIndex.mul(2).toVar();
+    const minimumBounds = this.writeProjectedBounds.element(boundsStart);
+    const maximumBounds = this.writeProjectedBounds.element(boundsStart.add(1));
+    minimumBounds.assign(vec4(lightMinimum, 0));
+    maximumBounds.assign(vec4(lightMaximum, 0));
   });
 
   private bakeOpacity = Fn<
