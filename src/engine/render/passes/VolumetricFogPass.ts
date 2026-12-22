@@ -1,29 +1,29 @@
 import {
+  Box3,
   HalfFloatType,
   MathUtils,
   Matrix4,
   Vector2,
   Vector3,
-  type Camera,
 } from "three";
-import { Storage3DTexture, type ComputeNode, type Node } from "three/webgpu";
+import { Storage3DTexture, type Node } from "three/webgpu";
 import {
   exp,
   float,
   Fn,
+  getScreenPosition,
   getViewPosition,
-  If,
   instanceIndex,
-  log,
   Loop,
+  max,
   mix,
+  PI,
+  screenSize,
   smoothstep,
-  texture,
   texture3D,
   textureStore,
-  uniform,
   uint,
-  screenSize,
+  uniform,
   uvec2,
   uvec3,
   vec2,
@@ -42,95 +42,145 @@ import { renderDevice } from "../RenderDevice";
 
 const GRID_WIDTH = 80;
 const GRID_HEIGHT = 45;
-const SLICE_COUNT = 48;
-const COLUMN_COUNT = GRID_WIDTH * GRID_HEIGHT;
-const FROXEL_COUNT = COLUMN_COUNT * SLICE_COUNT;
-const NEAR_DISTANCE = 0.5;
+const SLICE_COUNT = 32;
 const FAR_DISTANCE = 250;
-const SLICE_GROWTH = Math.log(FAR_DISTANCE / NEAR_DISTANCE);
+const VOLUME_REGION = new Box3(
+  new Vector3(),
+  new Vector3(GRID_WIDTH, GRID_HEIGHT, SLICE_COUNT),
+);
+const HISTORY_WEIGHT = 0.93;
+// spreads the points of consecutive frames evenly over a cell
+const CELL_OFFSET_STEP = new Vector3(0.8191725, 0.6710436, 0.5497005);
+const SHADOW_DISTANCE_SCALE = 6;
+const ANISOTROPY = 0.6;
+const HAZE_HEIGHT = 22;
+const HUMID_HAZE_DENSITY = 0.0035;
 const MIST_RISE_START_HOUR = 3;
 const MIST_RISE_END_HOUR = 5.5;
 const MIST_CLEAR_START_HOUR = 7;
 const MIST_CLEAR_END_HOUR = 9.5;
 const MIST_TILE_METERS = 48;
 const MIST_DRIFT_SCALE = 0.004;
-const ANISOTROPY = 0.6;
-const HISTORY_WEIGHT = 0.94;
-const SEARCH_DISTANCE_SCALE = 4;
-const JITTER_FRAMES = 64;
-const JITTER_TEXEL_STRIDE = new Vector2(59, 97);
-const JITTER_SLICE_STRIDE = vec2(17, 31);
-const NOISE_TEXELS = 512;
-const HUMID_HAZE_DENSITY = 0.0035;
-const HAZE_HEIGHT = 22;
-
-const getSliceDistance = Fn<[slice: Node<"float">], Node<"float">>(([slice]) =>
-  exp(slice.div(SLICE_COUNT).mul(SLICE_GROWTH)).mul(NEAR_DISTANCE),
-);
-
-const getSliceCoordinate = Fn<[distance: Node<"float">], Node<"float">>(
-  ([distance]) => {
-    const relativeDistance = distance.max(NEAR_DISTANCE).div(NEAR_DISTANCE);
-    return log(relativeDistance).div(SLICE_GROWTH);
-  },
-);
-
-const getPhase = Fn<[cosTheta: Node<"float">], Node<"float">>(([cosTheta]) => {
-  const g = ANISOTROPY;
-  const falloff = float(1 + g * g)
-    .sub(cosTheta.mul(2 * g))
-    .pow(1.5);
-  return float((1 - g * g) / (4 * Math.PI)).div(falloff);
-});
-
-const createVolume = () => {
-  const volume = new Storage3DTexture(GRID_WIDTH, GRID_HEIGHT, SLICE_COUNT);
-  volume.type = HalfFloatType;
-  volume.generateMipmaps = false;
-  return volume;
-};
 
 export class VolumetricFogPass {
-  private readonly previousViewProjection = uniform(new Matrix4());
-  private readonly previousCameraPosition = uniform(new Vector3());
-  private readonly jitterOffset = uniform(new Vector2());
-  private readonly historyWeight = uniform(0);
-  private readonly mistOffset = uniform(new Vector3());
-  private readonly fogAmount = uniform(0);
-  private readonly hazeDensity = uniform(0.0037);
-  private readonly weatherHaze = uniform(0);
-  private readonly mistDensity = uniform(0);
+  private readonly uHazeDensity = uniform(0.0037);
+  private readonly uHumidHaze = uniform(0);
+  private readonly uMistDensity = uniform(0);
+  private readonly uMistHeight = uniform(4.5);
+  private readonly uMistOffset = uniform(new Vector2());
+  private readonly uSunScattering = uniform(2);
   private readonly mistSettings = { morningDensity: 0.0115 };
-  private readonly mistHeight = uniform(4.5);
-  private readonly sunScattering = uniform(0.35);
-  private readonly media = [createVolume(), createVolume()];
-  private readonly integrated = createVolume();
-  private readonly injections: ComputeNode[];
-  private readonly integrations: ComputeNode[];
-  private readonly viewProjection = new Matrix4();
-  private readonly cameraPosition = new Vector3();
-  private readonly mistDrift = new Vector2();
-  private camera?: Camera;
-  private jumpRevision = -1;
-  private lastCloudCover = 0;
-  private readonly projection = new Matrix4();
-  private frame = 0;
+  private readonly uCellOffset = uniform(new Vector3());
+  private readonly uPreviousView = uniform(new Matrix4());
+  private readonly uPreviousProjection = uniform(new Matrix4());
+  // rgb -> light the fog adds between the camera and the cell
+  // a -> share of the light behind the fog that gets through
+  private readonly volume = createVolume();
+  private readonly previousVolume = createVolume();
+  private readonly updateNode;
 
   constructor(
     private readonly mainScenePass: MainScenePass,
     private readonly shadowPass: ShadowPass,
   ) {
-    const [first, second] = this.media;
-    this.injections = [
-      this.createInjection(first, second),
-      this.createInjection(second, first),
-    ];
-    this.integrations = [
-      this.createIntegration(second),
-      this.createIntegration(first),
-    ];
-    this.integrated.name = "Volumetric fog";
+    this.updateNode = this.fillColumn()
+      .compute(GRID_WIDTH * GRID_HEIGHT)
+      .setName("Volumetric fog");
   }
+
+  private getRayDirection = Fn<[uv: Node<"vec2">], Node<"vec3">>(([uv]) => {
+    const projectionInverse = stage.uCurrentCameraProjectionInverse;
+    const viewPoint = getViewPosition(uv, float(0.5), projectionInverse);
+    const viewDirection = vec4(viewPoint.normalize(), 0);
+    return stage.uCurrentCameraWorldMatrix.mul(viewDirection).xyz;
+  });
+
+  private getDensity = Fn<[position: Node<"vec3">], Node<"float">>(
+    ([position]) => {
+      const height = position.y.max(0);
+      const hazeFade = exp(height.div(-HAZE_HEIGHT));
+      const haze = this.uHazeDensity.add(this.uHumidHaze).mul(hazeFade);
+
+      const mistOffset = vec3(this.uMistOffset.x, 0, this.uMistOffset.y);
+      const noiseCoordinate = position.div(MIST_TILE_METERS).add(mistOffset);
+      const volumeNoise = texture3D(assets.resources.volumeNoise);
+      const billows = volumeNoise.sample(noiseCoordinate).level(float(0)).r;
+      const mistShape = smoothstep(0.35, 0.8, billows);
+      const mistFade = exp(height.div(this.uMistHeight.negate()));
+      const mist = this.uMistDensity.mul(mistShape).mul(mistFade);
+
+      return haze.add(mist);
+    },
+  );
+
+  private blendWithPrevious = Fn<
+    [fog: Node<"vec4">, position: Node<"vec3">],
+    Node<"vec4">
+  >(([fog, position]) => {
+    const viewPoint = this.uPreviousView.mul(vec4(position, 1)).xyz.toVar();
+    const uv = getScreenPosition(viewPoint, this.uPreviousProjection).toVar();
+    const coordinate = getVolumeCoordinate(uv, viewPoint.length());
+    const previousVolume = texture3D(this.previousVolume);
+    const previousFog = previousVolume.sample(coordinate).level(float(0));
+    const fromCenter = uv.sub(0.5).abs().toVar();
+    const wasOnScreen = max(fromCenter.x, fromCenter.y).lessThan(0.5);
+    return mix(fog, previousFog, wasOnScreen.select(HISTORY_WEIGHT, 0));
+  });
+
+  private fillColumn = Fn(() => {
+    const column = uvec2(
+      instanceIndex.mod(GRID_WIDTH),
+      instanceIndex.div(GRID_WIDTH),
+    ).toVar();
+    const gridSize = vec2(GRID_WIDTH, GRID_HEIGHT);
+    const centerUv = vec2(column).add(0.5).div(gridSize);
+    const centerDirection = this.getRayDirection(centerUv).toVar();
+    const uv = vec2(column).add(this.uCellOffset.xy).div(gridSize);
+    const rayDirection = this.getRayDirection(uv).toVar();
+    const phase = getPhase(rayDirection.dot(atmosphere.uSunDirection));
+    const sunLight = atmosphere.sunRadiance
+      .mul(phase)
+      .mul(this.uSunScattering)
+      .toVar();
+    const light = vec3(0).toVar();
+    const transmittance = float(1).toVar();
+    const start = float(0).toVar();
+
+    Loop(SLICE_COUNT, ({ i }) => {
+      const fraction = float(i).add(1).div(SLICE_COUNT);
+      const end = fraction.mul(fraction).mul(FAR_DISTANCE).toVar();
+      const distance = mix(start, end, this.uCellOffset.z).toVar();
+      const position = stage.uCurrentCameraPosition
+        .add(rayDirection.mul(distance))
+        .toVar();
+
+      const shadowDistance = distance.mul(SHADOW_DISTANCE_SCALE);
+      const shadow = this.shadowPass.samplePoint(position, shadowDistance);
+      const clouds = atmosphere.sunlightThroughClouds(position);
+      const visibleSun = sunLight.mul(shadow).mul(clouds);
+      const sliceLight = visibleSun.add(atmosphere.horizonFogColor.rgb);
+
+      const opticalDepth = this.getDensity(position).mul(end.sub(start));
+      const sliceTransmittance = exp(opticalDepth.negate()).toVar();
+      const opacity = float(1).sub(sliceTransmittance);
+      light.addAssign(sliceLight.mul(opacity).mul(transmittance));
+      transmittance.mulAssign(sliceTransmittance);
+
+      const cellEnd = stage.uCurrentCameraPosition.add(
+        centerDirection.mul(end),
+      );
+      const fog = this.blendWithPrevious(vec4(light, transmittance), cellEnd);
+      textureStore(this.volume, uvec3(column, uint(i)), fog);
+      start.assign(end);
+    });
+  });
+
+  sampleFog = Fn<[uv: Node<"vec2">, distance: Node<"float">], Node<"vec4">>(
+    ([uv, distance]) => {
+      const coordinate = getVolumeCoordinate(uv, distance);
+      return texture3D(this.volume, coordinate).level(float(0));
+    },
+  );
 
   apply = Fn<
     [color: Node<"vec4">, uv: Node<"vec2">, waterDistance: Node<"float">],
@@ -145,73 +195,37 @@ export class VolumetricFogPass {
       .greaterThan(0)
       .select(waterDistance, sceneDistance);
     const fog = this.sampleFog(uv, viewDistance).toVar();
-    const fogged = vec4(color.rgb.mul(fog.a).add(fog.rgb), color.a);
-    return mix(color, fogged, this.fogAmount);
+    return vec4(color.rgb.mul(fog.a).add(fog.rgb), color.a);
   });
-
-  sampleFog = Fn<[uv: Node<"vec2">, distance: Node<"float">], Node<"vec4">>(
-    ([uv, distance]) => {
-      const slice = getSliceCoordinate(distance).sub(0.5 / SLICE_COUNT);
-      const coordinate = vec3(uv, slice);
-      return texture3D(this.integrated, coordinate).level(float(0));
-    },
-  );
-
-  render() {
-    const camera = stage.currentCamera;
-    const isPlayerCamera = camera === stage.mainCamera;
-    this.fogAmount.value = isPlayerCamera ? 1 : 0;
-    if (!isPlayerCamera) {
-      this.camera = undefined;
-      return;
-    }
-
-    const { jumpRevision } = timeOfDay;
-    const { cloudCover } = weatherState;
-    const isSameView =
-      !atmosphere.hasLightingSnapped &&
-      camera === this.camera &&
-      camera.projectionMatrix.equals(this.projection) &&
-      this.cameraPosition.distanceToSquared(
-        stage.uCurrentCameraPosition.value,
-      ) < 144 &&
-      jumpRevision === this.jumpRevision &&
-      Math.abs(cloudCover - this.lastCloudCover) < 0.1;
-    this.camera = camera;
-    this.jumpRevision = jumpRevision;
-    this.lastCloudCover = cloudCover;
-    this.projection.copy(camera.projectionMatrix);
-    this.historyWeight.value = isSameView ? HISTORY_WEIGHT : 0;
-
-    this.previousViewProjection.value.copy(this.viewProjection);
-    this.previousCameraPosition.value.copy(this.cameraPosition);
-    this.cameraPosition.copy(stage.uCurrentCameraPosition.value);
-    this.viewProjection.copy(stage.uMainCameraViewProjection.value);
-    this.frame = (this.frame + 1) % JITTER_FRAMES;
-    this.jitterOffset.value
-      .copy(JITTER_TEXEL_STRIDE)
-      .multiplyScalar(this.frame);
-
-    const parity = this.frame % 2;
-    renderDevice.renderer.compute([
-      this.injections[parity],
-      this.integrations[parity],
-    ]);
-  }
 
   update(delta: number) {
     const { cloudCover, cloudSpeed } = weatherState;
     const drift = cloudSpeed * delta * MIST_DRIFT_SCALE;
-    this.mistDrift.x = (this.mistDrift.x + drift) % 1;
-    this.mistDrift.y = (this.mistDrift.y + drift * 0.6) % 1;
-    this.mistOffset.value.set(this.mistDrift.x, 0, this.mistDrift.y);
+    const mistOffset = this.uMistOffset.value;
+    mistOffset.x = (mistOffset.x + drift) % 1;
+    mistOffset.y = (mistOffset.y + drift * 0.6) % 1;
     const morningMist = getMorningMist(timeOfDay.hour);
-    this.mistDensity.value = this.mistSettings.morningDensity * morningMist;
-    this.weatherHaze.value = cloudCover * cloudCover * HUMID_HAZE_DENSITY;
+    this.uMistDensity.value = this.mistSettings.morningDensity * morningMist;
+    this.uHumidHaze.value = cloudCover * cloudCover * HUMID_HAZE_DENSITY;
+  }
+
+  render() {
+    const { renderer } = renderDevice;
+    const { projectionMatrix, matrixWorldInverse } = stage.currentCamera;
+    const cellOffset = this.uCellOffset.value.add(CELL_OFFSET_STEP);
+    cellOffset.set(cellOffset.x % 1, cellOffset.y % 1, cellOffset.z % 1);
+    renderer.compute(this.updateNode);
+    renderer.copyTextureToTexture(
+      this.volume,
+      this.previousVolume,
+      VOLUME_REGION,
+    );
+    this.uPreviousView.value.copy(matrixWorldInverse);
+    this.uPreviousProjection.value.copy(projectionMatrix);
   }
 
   addBindings(folder: DebugFolder) {
-    folder.addBinding(this.hazeDensity, "value", {
+    folder.addBinding(this.uHazeDensity, "value", {
       label: "Haze density",
       min: 0,
       max: 0.03,
@@ -223,159 +237,44 @@ export class VolumetricFogPass {
       max: 0.05,
       step: 0.0005,
     });
-    folder.addBinding(this.mistHeight, "value", {
+    folder.addBinding(this.uMistHeight, "value", {
       label: "Mist height",
       min: 0.5,
       max: 20,
       step: 0.5,
     });
-    folder.addBinding(this.sunScattering, "value", {
+    folder.addBinding(this.uSunScattering, "value", {
       label: "Sun scattering",
       min: 0,
       max: 3,
       step: 0.05,
     });
   }
-
-  private getRayDirection = Fn<[uv: Node<"vec2">], Node<"vec3">>(([uv]) => {
-    const projectionInverse = stage.uCurrentCameraProjectionInverse;
-    const viewPoint = getViewPosition(uv, float(0.5), projectionInverse);
-    const viewDirection = vec4(viewPoint.normalize(), 0);
-    const worldDirection = stage.uCurrentCameraWorldMatrix.mul(viewDirection);
-    return worldDirection.xyz.normalize();
-  });
-
-  private sampleMedium = Fn<[position: Node<"vec3">], Node<"float">>(
-    ([position]) => {
-      const height = position.y.max(0);
-      const haze = this.hazeDensity
-        .add(this.weatherHaze)
-        .mul(exp(height.div(-HAZE_HEIGHT)));
-      const density = haze.toVar();
-      If(
-        this.mistDensity
-          .greaterThan(0)
-          .and(height.lessThan(this.mistHeight.mul(6))),
-        () => {
-          const volumeNoise = texture3D(assets.resources.volumeNoise);
-          const noiseCoordinate = position
-            .div(MIST_TILE_METERS)
-            .add(this.mistOffset);
-          const billows = volumeNoise.sample(noiseCoordinate).level(float(0)).r;
-          const mistShape = smoothstep(0.35, 0.8, billows);
-          const heightFade = exp(height.div(this.mistHeight.negate()));
-          density.addAssign(mistShape.mul(heightFade).mul(this.mistDensity));
-        },
-      );
-      return density;
-    },
-  );
-
-  private createInjection(history: Storage3DTexture, target: Storage3DTexture) {
-    const injection = Fn(() => {
-      const index = instanceIndex.toVar();
-      const x = index.mod(GRID_WIDTH);
-      const y = index.div(GRID_WIDTH).mod(GRID_HEIGHT);
-      const z = index.div(COLUMN_COUNT);
-      const froxel = uvec3(x, y, z).toVar();
-      const uv = vec2(x, y).add(0.5).div(vec2(GRID_WIDTH, GRID_HEIGHT));
-
-      const sliceStride = JITTER_SLICE_STRIDE.mul(float(z));
-      const jitterCoordinate = vec2(x, y)
-        .add(this.jitterOffset)
-        .add(sliceStride);
-      const jitterTexel = uvec2(jitterCoordinate).mod(NOISE_TEXELS);
-      const noise = texture(assets.resources.noise);
-      const jitter = noise.load(jitterTexel).b;
-      const distance = getSliceDistance(float(z).add(jitter)).toVar();
-      const centerDistance = getSliceDistance(float(z).add(0.5)).toVar();
-      const rayDirection = this.getRayDirection(uv).toVar();
-      const position = stage.uCurrentCameraPosition
-        .add(rayDirection.mul(distance))
-        .toVar();
-
-      const density = this.sampleMedium(position).toVar();
-      const sunLight = vec3(0).toVar();
-      If(
-        atmosphere.sunIntensity
-          .greaterThan(0)
-          .and(density.greaterThan(0.00005)),
-        () => {
-          const searchDistance = centerDistance.mul(SEARCH_DISTANCE_SCALE);
-          const shadow = this.shadowPass.samplePoint(position, searchDistance);
-          const clouds = atmosphere.sunlightThroughClouds(position);
-          const cosTheta = rayDirection.dot(atmosphere.uSunDirection);
-          const phase = getPhase(cosTheta);
-          const visibleSun = phase.mul(shadow).mul(clouds);
-          const sunRadiance = atmosphere.sunRadiance.mul(visibleSun);
-          sunLight.assign(sunRadiance.mul(this.sunScattering));
-        },
-      );
-      const ambient = atmosphere.horizonFogColor.rgb;
-      const scattering = ambient.add(sunLight).mul(density);
-      const medium = vec4(scattering, density);
-
-      const centerOffset = rayDirection.mul(centerDistance);
-      const center = stage.uCurrentCameraPosition.add(centerOffset);
-      const previousClip = this.previousViewProjection.mul(vec4(center, 1));
-      const previousNdc = previousClip.xy.div(previousClip.w);
-      const previousUv = previousNdc.mul(vec2(0.5, -0.5)).add(0.5);
-      const previousDistance = center.sub(this.previousCameraPosition).length();
-      const previousSlice = getSliceCoordinate(previousDistance);
-      const previousCoordinate = vec3(previousUv, previousSlice).toVar();
-      const lowest = previousCoordinate.x.min(previousCoordinate.y);
-      const highest = previousCoordinate.x.max(previousCoordinate.y);
-      const isOnScreen = lowest
-        .greaterThanEqual(0)
-        .and(highest.lessThanEqual(1));
-      const isInVolume = previousSlice.lessThanEqual(1);
-      const isInFront = previousClip.w.greaterThan(0);
-      const isHistoryValid = isOnScreen.and(isInVolume).and(isInFront);
-      const historyWeight = isHistoryValid.select(this.historyWeight, 0);
-      const historyVolume = texture3D(history);
-      const previous = historyVolume.sample(previousCoordinate).level(float(0));
-      const blended = mix(medium, previous, historyWeight);
-      textureStore(target, froxel, blended).toWriteOnly();
-    })().compute(FROXEL_COUNT);
-    injection.name = "Volumetric fog injection";
-    return injection;
-  }
-
-  private createIntegration(medium: Storage3DTexture) {
-    const integration = Fn(() => {
-      const index = instanceIndex.toVar();
-      const x = index.mod(GRID_WIDTH);
-      const y = index.div(GRID_WIDTH);
-      const mediumVolume = texture3D(medium);
-      const scattering = vec3(0).toVar();
-      const transmittance = float(1).toVar();
-      Loop(
-        { start: uint(0), end: uint(SLICE_COUNT), type: "uint" },
-        ({ i }) => {
-          const froxel = uvec3(x, y, i).toVar();
-          const sample = mediumVolume.load(froxel).toVar();
-          const near = getSliceDistance(float(i));
-          const length = near.mul(Math.exp(SLICE_GROWTH / SLICE_COUNT) - 1);
-          const opticalDepth = length.mul(sample.a);
-          const sliceTransmittance = exp(opticalDepth.negate());
-          const integral = opticalDepth
-            .lessThan(1e-3)
-            .select(
-              length.mul(float(1).sub(opticalDepth.mul(0.5))),
-              float(1).sub(sliceTransmittance).div(sample.a.max(1e-8)),
-            );
-          const sliceScattering = sample.rgb.mul(integral);
-          scattering.addAssign(sliceScattering.mul(transmittance));
-          transmittance.mulAssign(sliceTransmittance);
-          const result = vec4(scattering, transmittance);
-          textureStore(this.integrated, froxel, result).toWriteOnly();
-        },
-      );
-    })().compute(COLUMN_COUNT);
-    integration.name = "Volumetric fog integration";
-    return integration;
-  }
 }
+
+const createVolume = () => {
+  const volume = new Storage3DTexture(GRID_WIDTH, GRID_HEIGHT, SLICE_COUNT);
+  volume.name = "Volumetric fog";
+  volume.type = HalfFloatType;
+  volume.generateMipmaps = false;
+  return volume;
+};
+
+// undoes the squared spacing of the slices, a cell holds the fog up to its far end
+const getVolumeCoordinate = Fn<
+  [uv: Node<"vec2">, distance: Node<"float">],
+  Node<"vec3">
+>(([uv, distance]) => {
+  const slice = distance.div(FAR_DISTANCE).sqrt().mul(SLICE_COUNT);
+  return vec3(uv, slice.sub(0.5).div(SLICE_COUNT));
+});
+
+const getPhase = Fn<[cosTheta: Node<"float">], Node<"float">>(([cosTheta]) => {
+  const g = float(ANISOTROPY);
+  const gSquared = g.mul(g);
+  const falloff = gSquared.add(1).sub(cosTheta.mul(g).mul(2)).pow(1.5);
+  return float(1).sub(gSquared).div(falloff.mul(PI).mul(4));
+});
 
 const getMorningMist = (hour: number) => {
   const rise = MathUtils.smoothstep(
