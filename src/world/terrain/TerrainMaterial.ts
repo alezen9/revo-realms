@@ -7,6 +7,7 @@ import {
   max,
   mix,
   normalMap,
+  normalWorldGeometry,
   positionWorld,
   smoothstep,
   texture,
@@ -27,11 +28,14 @@ import {
 import { uGameTimeInSeconds } from "../../engine/loop/gameTime";
 import { computeMapUvByPosition } from "./heightfield";
 import { assets } from "../../engine/assets/Assets";
+import { weatherSystem } from "../weather/WeatherSystem";
 
 const DIRT_LAYER = int(0);
 const GRAVEL_LAYER = int(1);
 const SAND_LAYER = int(2);
 const MUD_LAYER = int(3);
+const WET_GROUND_DARKENING = 0.55;
+const GROUND_ICE_TINT = 0.35;
 
 export const terrainUniforms = {
   uGrassGroundTone: uniform(1.6),
@@ -50,6 +54,8 @@ export const terrainUniforms = {
   uCausticsHighlightScale: uniform(0.4),
   uCausticsUv1Scale: uniform(31.53),
   uCausticsUv2Scale: uniform(58.71),
+  uSnowColor: uniform(new Color(0.92, 0.94, 0.97).convertSRGBToLinear()),
+  uIceColor: uniform(new Color(0.72, 0.8, 0.88).convertSRGBToLinear()),
 };
 
 type CausticsArgs = [
@@ -89,12 +95,12 @@ const computeCausticsColor = Fn<CausticsArgs, Node<"vec3">>(
 );
 
 export class TerrainMaterial extends RevoLambertMaterial {
-  constructor() {
+  constructor(waterHeight: number) {
     super();
-    this.createMaterial();
+    this.createMaterial(waterHeight);
   }
 
-  private createMaterial() {
+  private createMaterial(waterHeight: number) {
     const worldUv = computeMapUvByPosition(positionWorld.xz);
     const mapUv = varying(worldUv);
     const terrainMapSample = texture(assets.resources.terrainMasks, mapUv);
@@ -167,7 +173,22 @@ export class TerrainMaterial extends RevoLambertMaterial {
       sandHighlight,
     );
     const waterColor = waterBaseColor.add(causticsColor);
-    const surfaceColor = mix(groundAlbedo, waterColor, waterMask);
+    const { uWetness, uGroundIce, uSnowCover } = weatherSystem;
+    const wetness = mix(float(1), WET_GROUND_DARKENING, uWetness);
+    const wetAlbedo = groundAlbedo.mul(wetness);
+    const iceShare = uGroundIce.mul(GROUND_ICE_TINT);
+    const weatheredAlbedo = mix(wetAlbedo, terrainUniforms.uIceColor, iceShare);
+    const surfaceColor = mix(weatheredAlbedo, waterColor, waterMask);
+    const dryMask = float(1).sub(waterMask);
+    const facingUp = smoothstep(0.55, 0.85, normalWorldGeometry.y);
+    // the lake mask reaches up the shore, so snow only skips ground under the water line
+    const aboveWater = smoothstep(
+      waterHeight,
+      waterHeight + 0.15,
+      positionWorld.y,
+    );
+    const snowCover = uSnowCover.mul(facingUp).mul(aboveWater);
+    const snowSmoothing = float(1).sub(snowCover.mul(0.8));
     const landNormalScale = mix(
       terrainUniforms.uBareNormalScale,
       terrainUniforms.uGrassNormalScale,
@@ -178,15 +199,20 @@ export class TerrainMaterial extends RevoLambertMaterial {
       terrainUniforms.uWaterNormalScale,
       waterMask,
     );
-    this.normalNode = normalMap(groundNormal, normalScale);
+    this.normalNode = normalMap(groundNormal, normalScale.mul(snowSmoothing));
     this.aoNode = groundAo;
-    const dryMask = float(1).sub(waterMask);
-    const groundWeight = grassBlend.mul(dryMask);
+    const snowFree = float(1).sub(snowCover);
+    const groundWeight = grassBlend.mul(dryMask).mul(snowFree);
     const grassNoiseUv = positionWorld.xz.div(GRASS_NOISE_TILE_IN_METERS);
     const grassNoise = texture(assets.resources.noise, grassNoiseUv).g;
     const grassGround = computeGrassColor(grassNoise).mul(
       terrainUniforms.uGrassGroundTone,
     );
-    this.colorNode = mix(surfaceColor, grassGround, groundWeight);
+    const snowySurface = mix(
+      surfaceColor,
+      terrainUniforms.uSnowColor,
+      snowCover,
+    );
+    this.colorNode = mix(snowySurface, grassGround, groundWeight);
   }
 }

@@ -117,7 +117,7 @@ export class Expedition33PetalsCompute extends ComputeTasks {
 
     const column = float(instanceIndex).mod(POINTS_X);
     const isShedBand = step(MIN_SHED_WIDTH_RATIO, column.div(SEGMENTS_X));
-    const shedRate = weatherSystem.uBlowStrength
+    const shedRate = weatherSystem.uWindStrength
       .mul(petalUniforms.uWindShedRate)
       .add(petalUniforms.uCalmShedRate);
     const shedChance = isShedBand.mul(shedRate).mul(petalUniforms.uDelta);
@@ -144,14 +144,15 @@ export class Expedition33PetalsCompute extends ComputeTasks {
 
     If(isFlying, () => {
       const windDirection = vec3(
-        weatherSystem.uBlowDirection.x,
+        weatherSystem.uWindDirection.x,
         0,
-        weatherSystem.uBlowDirection.y,
+        weatherSystem.uWindDirection.y,
       );
       const windCatchSeed = getPetalSeed(instanceIndex, SEED_STREAMS.windCatch);
       const windCatch = mix(0.7, 1.3, windCatchSeed);
       const windSpeed = flagUniforms.uWindStrength
-        .add(weatherSystem.uBlowStrength)
+        .mul(weatherSystem.uBreeze)
+        .add(weatherSystem.uWindStrength)
         .mul(petalUniforms.uWindSpeed)
         .mul(windCatch);
       const fallSeed = getPetalSeed(instanceIndex, SEED_STREAMS.fall);

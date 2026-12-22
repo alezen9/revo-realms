@@ -12,7 +12,6 @@ import {
   vec4,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { debugPanel } from "../../debug/DebugPanel";
 import { weatherState } from "../../environment/weatherState";
 import { OBSERVER_ALTITUDE } from "./luts/atmosphereMedium";
 import type { TransmittanceLut } from "./luts/TransmittanceLut";
@@ -54,33 +53,22 @@ export class CloudLayer {
     private readonly transmittance: TransmittanceLut,
   ) {
     this.noise = texture(noise);
-    const folder = debugPanel.atmosphere.addFolder({
-      title: "Clouds",
-      expanded: false,
-    });
-    folder.addBinding(weatherState, "cloudCover", {
-      label: "Cloud cover",
-      min: 0,
-      max: 1,
-      step: 0.01,
-    });
-    folder.addBinding(weatherState, "cloudSpeed", {
-      label: "Cloud speed",
-      min: 0,
-      max: 12,
-      step: 0.1,
-    });
   }
 
   update(delta: number) {
-    const { cloudCover, cloudSpeed } = weatherState;
+    const { cloudCover, cloudSpeed, cloudDirectionXZ } = weatherState;
     this.coverage.value = cloudCover;
-    const windX = cloudSpeed * delta;
-    const windZ = windX * WIND_Z_RATIO;
+    const { x: alongX, y: alongZ } = cloudDirectionXZ;
+    const along = cloudSpeed * delta;
+    const across = along * WIND_Z_RATIO;
+    const windX = along * alongX - across * alongZ;
+    const windZ = along * alongZ + across * alongX;
     const regionX = (windX * REGION_COS - windZ * REGION_SIN) * REGION_WIND;
     const regionZ = (windX * REGION_SIN + windZ * REGION_COS) * REGION_WIND;
-    const detailX = windX * DETAIL_WIND;
-    const detailZ = detailX * DETAIL_Z_RATIO;
+    const detailAlong = along * DETAIL_WIND;
+    const detailAcross = detailAlong * DETAIL_Z_RATIO;
+    const detailX = detailAlong * alongX - detailAcross * alongZ;
+    const detailZ = detailAlong * alongZ + detailAcross * alongX;
     advanceDrift(this.regionDrift.value, regionX, regionZ, REGION_SCALE);
     advanceDrift(this.shapeDrift.value, windX, windZ, SHAPE_SCALE);
     advanceDrift(this.detailDrift.value, detailX, detailZ, DETAIL_SCALE);

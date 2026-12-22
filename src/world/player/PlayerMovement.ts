@@ -6,6 +6,9 @@ import type { PlayerBuoyancy } from "./PlayerBuoyancy";
 import { playerConfig as config } from "./playerConfig";
 import { physics } from "../../engine/physics/Physics";
 import { input } from "../../engine/input/Input";
+import { weatherSystem } from "../weather/WeatherSystem";
+
+const ICE_GRIP_LOSS = 0.85;
 
 export class PlayerMovement {
   private yawInRadians = 0;
@@ -159,8 +162,9 @@ export class PlayerMovement {
     if (this.buoyancy.isInWater) return;
     const { linearVelocity } = this;
     this.rigidBody.linvel(linearVelocity);
+    const grip = 1 - weatherSystem.uGroundIce.value * ICE_GRIP_LOSS;
     const damping = Math.exp(
-      -config.HORIZONTAL_DAMPING_IN_INVERSE_SECONDS * delta,
+      -config.HORIZONTAL_DAMPING_IN_INVERSE_SECONDS * grip * delta,
     );
     linearVelocity.x *= damping;
     linearVelocity.z *= damping;

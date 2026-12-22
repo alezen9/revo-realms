@@ -31,6 +31,7 @@ const DEBUG_GRID_SIZE = realmConfig.MAP_SIZE / DEBUG_GRID_SPACING_IN_METERS;
 const DEBUG_ARROW_HEIGHT_IN_METERS = 3;
 const DEBUG_ARROW_LENGTH_SCALE = 0.6;
 
+const LIGHT_BREEZE_IN_METERS_PER_SECOND = 3;
 const BLOW_MIN_SPEED_IN_METERS_PER_SECOND = 18;
 const BLOW_RAMP_RATE_PER_SECOND = 1.5;
 const BLOW_HOLD_SECONDS = 3;
@@ -39,6 +40,11 @@ const BLOW_DECAY_RATE_PER_SECOND = 0.85;
 type BlowPhase = "idle" | "ramp" | "hold" | "decay";
 
 export class Wind {
+  readonly uDirection = uniform(new Vector2(0, -1));
+  // 0 in a light breeze, 1 at blow speed
+  readonly uStrength = uniform(0);
+  // 0 in still air, 1 from a light breeze up
+  readonly uBreeze = uniform(1);
   readonly uBlowDirection = uniform(new Vector2(0, -1));
   readonly uBlowStrength = uniform(0);
   blowSpeedInMetersPerSecond = BLOW_MIN_SPEED_IN_METERS_PER_SECOND;
@@ -63,6 +69,10 @@ export class Wind {
 
   get isBlowing() {
     return this.blowPhase !== "idle";
+  }
+
+  get velocityXZ() {
+    return this.uBaseVelocityXZ.value;
   }
 
   blow = (directionXZ: Vector2) => {
@@ -108,6 +118,23 @@ export class Wind {
       this.uBaseVelocityXZ.value,
       delta,
     );
+
+    const speedInMetersPerSecond = this.uBaseVelocityXZ.value.length();
+    if (speedInMetersPerSecond > 0)
+      this.uDirection.value
+        .copy(this.uBaseVelocityXZ.value)
+        .divideScalar(speedInMetersPerSecond);
+    const speedAboveBreeze = Math.max(
+      speedInMetersPerSecond - LIGHT_BREEZE_IN_METERS_PER_SECOND,
+      0,
+    );
+    this.uStrength.value =
+      speedAboveBreeze /
+      (BLOW_MIN_SPEED_IN_METERS_PER_SECOND - LIGHT_BREEZE_IN_METERS_PER_SECOND);
+    this.uBreeze.value = Math.min(
+      speedInMetersPerSecond / LIGHT_BREEZE_IN_METERS_PER_SECOND,
+      1,
+    );
   };
 
   private updateBlow(delta: number) {
@@ -142,29 +169,30 @@ export class Wind {
     if (this.blowProgress === 0) this.blowPhase = "idle";
   }
 
-  readonly sample = Fn<[positionWorldXZ: Node<"vec2">], Node<"vec2">>(
+  // 0 between gusts, 1 at a gust's core
+  readonly sampleGust = Fn<[positionWorldXZ: Node<"vec2">], Node<"float">>(
     ([positionWorldXZ]) => {
       const flowPositionXZ = positionWorldXZ.sub(this.uTravelOffsetXZ);
       const gustUv = flowPositionXZ.div(this.uGustTileSizeInMeters);
-      const turbulenceUv = flowPositionXZ
-        .div(this.uTurbulenceTileSizeInMeters)
-        .add(vec2(0.37, 0.61));
-
       const gustNoise = texture(assets.resources.noise, gustUv).level(
         float(3),
       ).g;
+      return smoothstep(0.25, 0.75, gustNoise);
+    },
+  );
+
+  readonly sample = Fn<[positionWorldXZ: Node<"vec2">], Node<"vec2">>(
+    ([positionWorldXZ]) => {
+      const flowPositionXZ = positionWorldXZ.sub(this.uTravelOffsetXZ);
+      const turbulenceUv = flowPositionXZ
+        .div(this.uTurbulenceTileSizeInMeters)
+        .add(vec2(0.37, 0.61));
       const turbulenceNoise = texture(
         assets.resources.noise,
         turbulenceUv,
       ).level(float(4)).g;
 
-      const gustNoiseLowerThreshold = float(0.25);
-      const gustNoiseUpperThreshold = float(0.75);
-      const gustShape = smoothstep(
-        gustNoiseLowerThreshold,
-        gustNoiseUpperThreshold,
-        gustNoise,
-      );
+      const gustShape = this.sampleGust(positionWorldXZ);
       const signedGustNoise = gustShape.mul(2).sub(1);
       const signedTurbulenceNoise = turbulenceNoise
         .sub(0.5)

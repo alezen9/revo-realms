@@ -5,7 +5,6 @@ import {
   float,
   instanceIndex,
   mix,
-  smoothstep,
   uv,
   varying,
   vec3,
@@ -14,7 +13,7 @@ import { SpriteNodeMaterial } from "three/webgpu";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { createShadowOutputs } from "../../../engine/render/materials/shadowOutputs";
 import { type GrassCompute, grassUniforms } from "./GrassCompute";
-import { grassColors } from "./grassColor";
+import { applyWeatherToGrass } from "./grassColor";
 
 const LOWEST_SUN = 0.4;
 const SUN_THROUGH_TINT = vec3(1.3, 1.1, 0.5);
@@ -90,8 +89,7 @@ export class GrassMaterial extends SpriteNodeMaterial {
       .add(uSunWrap)
       .div(uSunWrap.add(1))
       .max(0);
-    const tipShare = smoothstep(0.25, 1, along).mul(grassColors.uTipAmount);
-    const albedo = mix(color, grassColors.uTip, tipShare).toVar();
+    const albedo = applyWeatherToGrass(color, along).toVar();
     // sun that comes through a blade turns yellower
     const throughColor = albedo.mul(SUN_THROUGH_TINT).mul(uSunThrough);
     const sunlit = albedo

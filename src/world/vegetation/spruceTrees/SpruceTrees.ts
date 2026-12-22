@@ -26,7 +26,6 @@ import {
 } from "three/tsl";
 import { MeshBasicNodeMaterial, NodeMaterial } from "three/webgpu";
 import { SpruceTreesCompute } from "./SpruceTreesCompute";
-import { computeGust } from "../../Wind";
 import { weatherSystem } from "../../weather/WeatherSystem";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
@@ -185,8 +184,8 @@ export class SpruceTrees {
 
   update = (delta: number) => {
     const { value: canopyWind } = spruceUniforms.uCanopyWind;
-    const { value: direction } = weatherSystem.uBlowDirection;
-    const { value: intensity } = weatherSystem.uBlowStrength;
+    const { value: direction } = weatherSystem.uWindDirection;
+    const { value: intensity } = weatherSystem.uWindStrength;
     const targetX = direction.x * intensity;
     const targetZ = direction.y * intensity;
     const windX = MathUtils.damp(canopyWind.x, targetX, WIND_RESPONSE, delta);
@@ -332,8 +331,7 @@ class SpruceTreesCanopyMaterial extends RevoLambertMaterial {
     const distanceFromTrunk = positionGeometry.xz.length();
     const reach = smoothstep(0.65, 3, distanceFromTrunk);
     const canopyXZ = positionLocal.xz;
-    const noise = texture(assets.resources.noise);
-    const gust = computeGust(canopyXZ, noise);
+    const gust = weatherSystem.sampleGust(canopyXZ);
     const gustShare = mix(0.4, 1, gust);
 
     const waveOffset = canopyXZ.dot(vec2(0.11, 0.07));
@@ -342,7 +340,9 @@ class SpruceTreesCanopyMaterial extends RevoLambertMaterial {
     const crossPhase = phase.mul(1.23).add(1.4);
     const swingPhases = vec3(phase, verticalPhase, crossPhase);
     const swing = sin(swingPhases).mul(vec3(1, 0.48, 1));
-    const ambientStrength = gustShare.mul(spruceUniforms.uCanopyAmbientAmount);
+    const ambientStrength = gustShare
+      .mul(spruceUniforms.uCanopyAmbientAmount)
+      .mul(weatherSystem.uBreeze);
     const ambientSway = swing.mul(ambientStrength);
 
     const { uCanopyWind } = spruceUniforms;

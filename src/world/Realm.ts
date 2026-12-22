@@ -4,8 +4,6 @@ import { Grass } from "./vegetation/grass/Grass";
 import { Flowers } from "./vegetation/flowers/Flowers";
 import { Butterflies } from "./butterflies/Butterflies";
 import { SpruceTrees } from "./vegetation/spruceTrees/SpruceTrees";
-import { WindParticles } from "./weather/wind/WindParticles";
-import { WindStreaks } from "./weather/wind/WindStreaks";
 import { Water } from "./lake/Water";
 import { FrogSpots } from "./lake/FrogSpots";
 import { LakeRocks } from "./lake/LakeRocks";
@@ -30,8 +28,6 @@ export class Realm {
   private readonly terrain: Terrain;
   private readonly grass: Grass;
   private readonly flowers;
-  private readonly windParticles;
-  private readonly windStreaks;
   private readonly dragonBalls;
   private readonly water: Water;
   private readonly koi: Koi;
@@ -43,8 +39,6 @@ export class Realm {
   constructor(initialPosition: Vector3) {
     this.flowers = new Flowers();
     new Butterflies();
-    this.windParticles = new WindParticles();
-    this.windStreaks = new WindStreaks();
     this.dragonBalls = new DragonBalls();
     this.spruce = new SpruceTrees();
     this.spruce.colliders.update(initialPosition);
@@ -56,7 +50,7 @@ export class Realm {
     this.frogs = new Frogs(frogSpots, this.water);
     new LakePlants();
 
-    this.terrain = new Terrain();
+    this.terrain = new Terrain(this.water.surfaceHeight);
     this.grass = new Grass();
     new FootballPitch();
     const campfire = getAnchorPosition("campfire");
@@ -112,8 +106,6 @@ export class Realm {
     this.terrain.update(position);
     this.grass.update();
     this.flowers.update(delta, position);
-    this.windParticles.update();
-    this.windStreaks.update(delta);
     this.dragonBalls.update(delta, position);
     this.water.update(delta, position, radius, isInWater);
     this.koi.update(delta, position);

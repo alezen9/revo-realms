@@ -222,8 +222,8 @@ class FlowersMaterial extends MeshBasicNodeMaterial {
       positionLocal,
       gust,
       flowersCompute.heightRange,
-      weatherSystem.uBlowDirection,
-      weatherSystem.uBlowStrength,
+      weatherSystem.uWindDirection,
+      weatherSystem.uWindStrength,
     );
 
     const flower = texture(assets.resources.edelweiss, uv());
@@ -259,7 +259,7 @@ const getFlowerLocalPosition = Fn<
     gust: Node<"float">,
     heightRange: Node<"vec2">,
     windDirection: Node<"vec2">,
-    windEvent: Node<"float">,
+    windStrength: Node<"float">,
   ],
   Node<"vec3">
 >(
@@ -270,7 +270,7 @@ const getFlowerLocalPosition = Fn<
     gust,
     heightRange,
     windDirection,
-    windEvent,
+    windStrength,
   ]) => {
     const grassScale = getGrassScale(data);
     const noise = getNoise(data);
@@ -291,10 +291,11 @@ const getFlowerLocalPosition = Fn<
     const ambientPhase = timer.add(rand1.mul(100)).add(noise.b.mul(12));
     const ambientVariation = mix(0.45, 1, noise.a);
     const ambientSway = flowerUniforms.uWindAmbientStrength
+      .mul(weatherSystem.uBreeze)
       .mul(ambientVariation)
       .mul(grassScale);
     const directionalSway = flowerUniforms.uWindDirectionalStrength
-      .mul(windEvent)
+      .mul(windStrength)
       .mul(directionalWave)
       .mul(responseVariation)
       .mul(grassScale);

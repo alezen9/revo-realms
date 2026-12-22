@@ -24,8 +24,8 @@ export class Terrain {
   private readonly kintoun: RigidBody;
   private readonly kintounPosition = new Vector3();
 
-  constructor() {
-    const material = new TerrainMaterial();
+  constructor(waterHeight: number) {
+    const material = new TerrainMaterial(waterHeight);
 
     // inner
     const innerTerrain = createInnerTerrainMesh();

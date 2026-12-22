@@ -40,7 +40,6 @@ import {
 import type { FlowersPetalsCompute } from "./FlowersPetalsCompute";
 import { assets } from "../../../engine/assets/Assets";
 import { stage } from "../../../engine/render/Stage";
-import { computeGust } from "../../Wind";
 import { weatherSystem } from "../../weather/WeatherSystem";
 import { computeSphereFrustumVisibility } from "../../../engine/render/shaderLibrary/frustum";
 
@@ -188,7 +187,7 @@ export class FlowersCompute extends ComputeTasks {
       .mul(MAX_AMBIENT_SWAY_FACTOR)
       .add(
         flowerUniforms.uWindDirectionalStrength
-          .mul(weatherSystem.uBlowStrength)
+          .mul(weatherSystem.uWindStrength)
           .mul(MAX_DIRECTIONAL_SWAY_FACTOR),
       )
       .mul(growthBound);
@@ -227,8 +226,8 @@ export class FlowersCompute extends ComputeTasks {
 
     const drawIndex = atomicAdd(this.visibleCount, 1);
     this.data2.element(drawIndex).assign(instanceIndex);
-    const gust = computeGust(worldPos.xz, this.noise);
-    this.data3.element(drawIndex).assign(gust.clamp());
+    const gust = weatherSystem.sampleGust(worldPos.xz);
+    this.data3.element(drawIndex).assign(gust);
     this.petalsCompute.shedFromFlower({
       flowerIndex: instanceIndex,
       playerOffset: wrappedOffset,

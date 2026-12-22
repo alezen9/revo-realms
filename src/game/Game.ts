@@ -1,7 +1,6 @@
 import type { Player } from "../world/player/Player";
 import type { Realm } from "../world/Realm";
 import { playerConfig } from "../world/player/playerConfig";
-import { advanceGusts } from "../world/Wind";
 import { guidingWind } from "../world/guidingWind/GuidingWind";
 import { weatherSystem } from "../world/weather/WeatherSystem";
 import { eventBus } from "../engine/events/EventBus";
@@ -38,7 +37,6 @@ export class Game {
     player.update(delta, alpha);
     stage.syncCameraUniforms();
     guidingWind.update(player.position);
-    advanceGusts(delta);
     weatherSystem.update(delta);
     realm.update(delta, player, alpha);
     const { x, z } = player.position;

@@ -1,11 +1,4 @@
-import {
-  Box3,
-  HalfFloatType,
-  MathUtils,
-  Matrix4,
-  Vector2,
-  Vector3,
-} from "three";
+import { Box3, HalfFloatType, Matrix4, Vector2, Vector3 } from "three";
 import { Storage3DTexture, type Node } from "three/webgpu";
 import {
   exp,
@@ -31,7 +24,6 @@ import {
   vec4,
 } from "three/tsl";
 import { atmosphere } from "../atmosphere/Atmosphere";
-import { timeOfDay } from "../../environment/TimeOfDay";
 import { weatherState } from "../../environment/weatherState";
 import { assets } from "../../assets/Assets";
 import { stage } from "../Stage";
@@ -55,12 +47,8 @@ const SHADOW_DISTANCE_SCALE = 6;
 const ANISOTROPY = 0.6;
 const HAZE_HEIGHT = 22;
 const HUMID_HAZE_DENSITY = 0.0035;
-const MIST_RISE_START_HOUR = 3;
-const MIST_RISE_END_HOUR = 5.5;
-const MIST_CLEAR_START_HOUR = 7;
-const MIST_CLEAR_END_HOUR = 9.5;
 const MIST_TILE_METERS = 48;
-const MIST_DRIFT_SCALE = 0.004;
+const MIST_WIND_SHARE = 0.08;
 
 export class VolumetricFogPass {
   private readonly uHazeDensity = uniform(0.0037);
@@ -69,7 +57,7 @@ export class VolumetricFogPass {
   private readonly uMistHeight = uniform(4.5);
   private readonly uMistOffset = uniform(new Vector2());
   private readonly uSunScattering = uniform(2);
-  private readonly mistSettings = { morningDensity: 0.0115 };
+  private readonly mistSettings = { density: 0.0115 };
   private readonly uCellOffset = uniform(new Vector3());
   private readonly uPreviousView = uniform(new Matrix4());
   private readonly uPreviousProjection = uniform(new Matrix4());
@@ -102,7 +90,7 @@ export class VolumetricFogPass {
       const haze = this.uHazeDensity.add(this.uHumidHaze).mul(hazeFade);
 
       const mistOffset = vec3(this.uMistOffset.x, 0, this.uMistOffset.y);
-      const noiseCoordinate = position.div(MIST_TILE_METERS).add(mistOffset);
+      const noiseCoordinate = position.div(MIST_TILE_METERS).sub(mistOffset);
       const volumeNoise = texture3D(assets.resources.volumeNoise);
       const billows = volumeNoise.sample(noiseCoordinate).level(float(0)).r;
       const mistShape = smoothstep(0.35, 0.8, billows);
@@ -199,14 +187,13 @@ export class VolumetricFogPass {
   });
 
   update(delta: number) {
-    const { cloudCover, cloudSpeed } = weatherState;
-    const drift = cloudSpeed * delta * MIST_DRIFT_SCALE;
+    const { mist, humidHaze, windVelocityXZ } = weatherState;
+    const drift = (delta * MIST_WIND_SHARE) / MIST_TILE_METERS;
     const mistOffset = this.uMistOffset.value;
-    mistOffset.x = (mistOffset.x + drift) % 1;
-    mistOffset.y = (mistOffset.y + drift * 0.6) % 1;
-    const morningMist = getMorningMist(timeOfDay.hour);
-    this.uMistDensity.value = this.mistSettings.morningDensity * morningMist;
-    this.uHumidHaze.value = cloudCover * cloudCover * HUMID_HAZE_DENSITY;
+    mistOffset.addScaledVector(windVelocityXZ, drift);
+    mistOffset.set(mistOffset.x % 1, mistOffset.y % 1);
+    this.uMistDensity.value = this.mistSettings.density * mist;
+    this.uHumidHaze.value = humidHaze * HUMID_HAZE_DENSITY;
   }
 
   render() {
@@ -231,8 +218,8 @@ export class VolumetricFogPass {
       max: 0.03,
       step: 0.0005,
     });
-    folder.addBinding(this.mistSettings, "morningDensity", {
-      label: "Morning mist",
+    folder.addBinding(this.mistSettings, "density", {
+      label: "Mist density",
       min: 0,
       max: 0.05,
       step: 0.0005,
@@ -275,17 +262,3 @@ const getPhase = Fn<[cosTheta: Node<"float">], Node<"float">>(([cosTheta]) => {
   const falloff = gSquared.add(1).sub(cosTheta.mul(g).mul(2)).pow(1.5);
   return float(1).sub(gSquared).div(falloff.mul(PI).mul(4));
 });
-
-const getMorningMist = (hour: number) => {
-  const rise = MathUtils.smoothstep(
-    hour,
-    MIST_RISE_START_HOUR,
-    MIST_RISE_END_HOUR,
-  );
-  const clear = MathUtils.smoothstep(
-    hour,
-    MIST_CLEAR_START_HOUR,
-    MIST_CLEAR_END_HOUR,
-  );
-  return rise * (1 - clear);
-};

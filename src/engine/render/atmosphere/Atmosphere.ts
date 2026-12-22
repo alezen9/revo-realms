@@ -67,6 +67,13 @@ const HORIZON_SPREAD = Math.sqrt(1 - HORIZON_HEIGHT ** 2);
 const CLOUD_SAMPLES = 4;
 const CLOUD_SAMPLE_SPREAD = 150;
 const MOON_TINT = vec3(0.88, 0.93, 1);
+const LIGHTNING_COLOR = new Color(0.8, 0.86, 1);
+const LIGHTNING_IRRADIANCE = 1.5;
+const LIGHTNING_CLOUD_GLOW = 2.5;
+const RAINBOW_INNER_COS = Math.cos(MathUtils.degToRad(40.2));
+const RAINBOW_OUTER_COS = Math.cos(MathUtils.degToRad(42.6));
+const RAINBOW_HIGHEST_SUN = Math.sin(MathUtils.degToRad(42));
+const RAINBOW_BRIGHTNESS = 0.2;
 
 type SkyRay = [origin: Node<"vec3">, direction: Node<"vec3">];
 
@@ -93,6 +100,8 @@ export class Atmosphere {
   private readonly sunlight = new DirectionalLight();
   private sky!: Mesh<SphereGeometry, NodeMaterial>;
   private readonly moon = uniform(new Vector3(0, -1, 0));
+  private readonly uLightningFlash = uniform(0);
+  private readonly uRainbow = uniform(0);
   readonly lutPass = new AtmosphereLutPass();
   private clouds!: CloudLayer;
   skyCapture!: SkyCapture;
@@ -157,6 +166,7 @@ export class Atmosphere {
 
   update(delta: number) {
     this.clouds.update(delta);
+    this.uLightningFlash.value = weatherState.lightningFlash;
     this.syncSun();
     const { jumpRevision } = timeOfDay;
     const hasTimeJumped = jumpRevision !== this.lastJumpRevision;
@@ -181,6 +191,8 @@ export class Atmosphere {
     );
     this.syncLighting();
     this.syncExposure(this.hasLightingSnapped ? 1 : exposureAdaptation);
+    this.uRainbow.value =
+      weatherState.rainbow * this.lightingState.cloudSunlight;
   }
 
   get exposure() {
@@ -259,6 +271,22 @@ export class Atmosphere {
 
     sunlight.color.copy(sunColor);
     sunlight.intensity = sunIntensity;
+    this.addLightningFlash();
+  }
+
+  // added after exposure is set, the eye has no time to adapt to a flash
+  private addLightningFlash() {
+    const flash = this.uLightningFlash.value * LIGHTNING_IRRADIANCE;
+    if (flash === 0) return;
+    const r = LIGHTNING_COLOR.r * flash;
+    const g = LIGHTNING_COLOR.g * flash;
+    const b = LIGHTNING_COLOR.b * flash;
+    const ambient = this.ambientIrradiance[0].value;
+    ambient.setRGB(ambient.r + r, ambient.g + g, ambient.b + b);
+    const mean = this.uMeanIrradiance.value;
+    mean.setRGB(mean.r + r, mean.g + g, mean.b + b);
+    const up = this.uSkyIrradianceUp.value;
+    up.setRGB(up.r + r, up.g + g, up.b + b);
   }
 
   private syncAmbientIrradiance() {
@@ -328,12 +356,41 @@ export class Atmosphere {
     const disks = solarDisk(ray, sun, sunTint).add(
       lunarDisk(ray, moon, sun, moonTint),
     );
-    return this.composeSky(origin, ray, disks);
+    const sky = this.composeSky(origin, ray, disks, this.uLightningFlash);
+    return sky.add(this.rainbow(ray));
   });
 
   sampleReflection = Fn<SkyRay, Node<"vec3">>(([origin, direction]) =>
-    this.composeSky(origin, direction.normalize(), vec3(0)),
+    this.composeSky(
+      origin,
+      direction.normalize(),
+      vec3(0),
+      this.uLightningFlash,
+    ),
   );
+
+  private rainbow = Fn<[ray: Node<"vec3">], Node<"vec3">>(([ray]) => {
+    const sun = this.solarDirection;
+    const antisolarCos = ray.dot(sun.negate());
+    // 0 at the red outer edge, 1 at the violet inner edge, unclamped so every hue fades out past them
+    const band = antisolarCos
+      .sub(RAINBOW_OUTER_COS)
+      .div(RAINBOW_INNER_COS - RAINBOW_OUTER_COS);
+    const red = float(1).sub(band.sub(0.15).abs().mul(2.6)).max(0);
+    const green = float(1).sub(band.sub(0.5).abs().mul(2.6)).max(0);
+    const blue = float(1).sub(band.sub(0.85).abs().mul(2.6)).max(0);
+    const sunLow = float(1).sub(
+      smoothstep(RAINBOW_HIGHEST_SUN - 0.08, RAINBOW_HIGHEST_SUN, sun.y),
+    );
+    const sunUp = smoothstep(0, 0.04, sun.y);
+    const aboveGround = smoothstep(-0.02, 0.03, ray.y);
+    const visibility = this.uRainbow
+      .mul(sunLow)
+      .mul(sunUp)
+      .mul(aboveGround)
+      .mul(RAINBOW_BRIGHTNESS);
+    return vec3(red, green, blue).mul(this.sunRadiance).mul(visibility);
+  });
 
   private captureSky = Fn(() => {
     const origin = this.captureOrigin;
@@ -355,7 +412,7 @@ export class Atmosphere {
           const x = azimuth.cos().mul(HORIZON_SPREAD);
           const z = azimuth.sin().mul(HORIZON_SPREAD);
           const ray = vec3(x, HORIZON_HEIGHT, z);
-          value.addAssign(this.composeSky(origin, ray, vec3(0)));
+          value.addAssign(this.composeSky(origin, ray, vec3(0), float(0)));
         });
         value.divAssign(HORIZON_SAMPLES);
       })
@@ -372,15 +429,15 @@ export class Atmosphere {
       })
       .Else(() => {
         const ray = directions.element(uint(texel.sub(SKY_SAMPLE_OFFSET)));
-        value.assign(this.composeSky(origin, ray, vec3(0)));
+        value.assign(this.composeSky(origin, ray, vec3(0), float(0)));
       });
     return vec4(value, 1);
   });
 
   private composeSky = Fn<
-    [...SkyRay, diskRadiance: Node<"vec3">],
+    [...SkyRay, diskRadiance: Node<"vec3">, lightningFlash: Node<"float">],
     Node<"vec3">
-  >(([origin, ray, diskRadiance]) => {
+  >(([origin, ray, diskRadiance, lightningFlash]) => {
     const { solarDirection: sun, moon, lutPass } = this;
     const upperSky = lutPass.skyView.sample(ray, sun).add(airglow(ray)).toVar();
 
@@ -399,7 +456,12 @@ export class Atmosphere {
     const cloud = this.clouds
       .sample(origin, ray, lightDirection, cloudEnergy, upperSky)
       .toVar();
-    return mix(background, cloud.rgb, cloud.a);
+    const flashGlow = vec3(
+      LIGHTNING_COLOR.r,
+      LIGHTNING_COLOR.g,
+      LIGHTNING_COLOR.b,
+    ).mul(lightningFlash.mul(LIGHTNING_CLOUD_GLOW));
+    return mix(background, cloud.rgb.add(flashGlow), cloud.a);
   });
 }
 
