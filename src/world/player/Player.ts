@@ -59,7 +59,7 @@ export class Player {
     this.uPosition.value = this.visualRoot.position;
     this.visualRoot.add(this.mesh);
     stage.mainScene.add(this.visualRoot);
-    shadowCasters.add(this.mesh, { type: "dynamic" });
+    shadowCasters.add(this.mesh);
 
     // physics
     const { x, y, z } = config.PLAYER_INITIAL_POSITION;

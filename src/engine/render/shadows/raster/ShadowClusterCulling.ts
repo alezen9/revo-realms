@@ -1,80 +1,124 @@
+import type { Node } from "three/webgpu";
 import {
-  IndirectStorageBufferAttribute,
-  type Node,
-  type StorageBufferNode,
-} from "three/webgpu";
-import {
-  atomicAdd,
+  any,
   atomicLoad,
-  atomicMax,
   atomicOr,
-  atomicStore,
   Break,
   countTrailingZeros,
   Fn,
   If,
   localId,
   Loop,
-  storage,
   uint,
   uvec2,
   uvec3,
+  vec3,
 } from "three/tsl";
-import type { ShadowLayerKind } from "../casters/ShadowCasters";
-import { getFirstPage, getLastPage, getPageKey } from "../pages/ShadowClipmap";
-import { createReadView, type ShadowPageCache } from "../pages/ShadowPageCache";
-import { SHADOW_LEVEL_COUNT, SHADOW_PAGES_PER_WORD } from "../shadowConfig";
+import {
+  getBoxReach,
+  getColumn,
+  getFirstPage,
+  getLastPage,
+  getPageKey,
+  getPagePosition,
+  getSliceBits,
+} from "../pages/ShadowClipmap";
+import type { ShadowPageCache } from "../pages/ShadowPageCache";
+import { SHADOW_LEVEL_COUNT, SHADOW_PAGE_TEXELS } from "../shadowConfig";
+import type { ShadowRasterQueue } from "./ShadowRasterQueue";
 
-export const SHADOW_WORK_CAPACITY = 262144;
-const MAX_RASTER_WORKGROUPS = 512;
-export const CULL_WORKGROUP_SIZE = 64;
-const LANES_PER_LEVEL = CULL_WORKGROUP_SIZE / SHADOW_LEVEL_COUNT;
-const ALL_PAGES = 0xffffffff;
-const WORKGROUP_COUNT = 0;
-export const PAIR_COUNT = 3;
-export const FIRST_PAIR = 4;
+const LANES_PER_LEVEL = 6;
+const POINTS_ACROSS_TEXEL = 4;
+const POINTS_ACROSS_PAGE = SHADOW_PAGE_TEXELS * POINTS_ACROSS_TEXEL;
+const POINTS_PER_PAGE = vec3(
+  POINTS_ACROSS_PAGE,
+  POINTS_ACROSS_PAGE,
+  POINTS_ACROSS_TEXEL,
+);
+export const CULL_WORKGROUP_SIZE = SHADOW_LEVEL_COUNT * LANES_PER_LEVEL;
 
+// finds the pages a cluster's box touches, a few threads per level
 export class ShadowClusterCulling {
-  // workgroups, 1, 1, pair count, then (slot, cluster) pairs
-  readonly queueAttribute;
-  private readonly queue;
-  readonly readQueue;
-  readonly resetQueueNode;
-
   constructor(
-    kind: ShadowLayerKind,
+    private readonly queue: ShadowRasterQueue,
     private readonly cache: ShadowPageCache,
-    // pages this layer draws when it has casters for them
-    private readonly wantedPages: StorageBufferNode<"uint">,
-  ) {
-    this.queueAttribute = createQueueBuffer(kind);
-    const queueCount = this.queueAttribute.count;
-    this.queue = storage(this.queueAttribute, "uint", queueCount).toAtomic();
-    this.readQueue = createReadView(this.queueAttribute, "uint");
-    this.resetQueueNode = this.resetQueue()
-      .compute(1, [1])
-      .setName(`Shadow ${kind} queue reset`);
-  }
+  ) {}
 
-  // marks the wanted pages a cluster touches
-  markPages = Fn<[minimum: Node<"vec3">, maximum: Node<"vec3">], void>(
-    ([minimum, maximum]) => {
+  // a level's pages are outdated once a caster moved by one of their points
+  markMoved = Fn<
+    [
+      center: Node<"vec3">,
+      halfSize: Node<"vec3">,
+      oldCenter: Node<"vec3">,
+      oldHalfSize: Node<"vec3">,
+    ],
+    void
+  >(([center, halfSize, oldCenter, oldHalfSize]) => {
+    const level = localId.x.div(LANES_PER_LEVEL).toVar();
+    const boxCenter = getPagePosition(center, level).toVar();
+    const boxReach = getBoxReach(halfSize, level).toVar();
+    const oldBoxCenter = getPagePosition(oldCenter, level).toVar();
+    const oldBoxReach = getBoxReach(oldHalfSize, level).toVar();
+    const start = boxCenter.sub(boxReach).toVar();
+    const end = boxCenter.add(boxReach).toVar();
+    const oldStart = oldBoxCenter.sub(oldBoxReach).toVar();
+    const oldEnd = oldBoxCenter.add(oldBoxReach).toVar();
+    const hasStartMoved = any(getPoint(start).notEqual(getPoint(oldStart)));
+    const hasEndMoved = any(getPoint(end).notEqual(getPoint(oldEnd)));
+    If(hasStartMoved.or(hasEndMoved), () => {
+      this.markChanged(oldStart, oldEnd, level);
+      this.markChanged(start, end, level);
+    });
+  }, "void");
+
+  private markChanged = Fn<
+    [start: Node<"vec3">, end: Node<"vec3">, level: Node<"uint">],
+    void
+  >(([start, end, level]) => {
+    const { changedPages } = this.cache;
+    const lane = localId.x.mod(LANES_PER_LEVEL);
+    const first = getFirstPage(start, level).toVar();
+    const last = getLastPage(end, level).toVar();
+    const grid = getColumnGrid(first, last).toVar();
+    const slices = getSliceBits(first.z, last.z).toVar();
+    Loop(
+      {
+        start: lane,
+        end: grid.x.mul(grid.y),
+        type: "uint",
+        update: LANES_PER_LEVEL,
+      },
+      ({ i }) => {
+        const column = getGridColumn(first, grid, level, i);
+        atomicOr(changedPages.element(column), slices);
+      },
+    );
+  }, "void");
+
+  // the cluster has something to draw in these missing pages
+  markDrawn = Fn<[center: Node<"vec3">, halfSize: Node<"vec3">], void>(
+    ([center, halfSize]) => {
+      const { missingPages, drawnPages } = this.cache;
       const level = localId.x.div(LANES_PER_LEVEL).toVar();
       const lane = localId.x.mod(LANES_PER_LEVEL);
-      const first = getFirstPage(minimum, level).toVar();
-      const last = getLastPage(maximum, level).toVar();
-      const wordGrid = getWordGrid(first, last).toVar();
-      const wordCount = wordGrid.x.mul(wordGrid.y).mul(wordGrid.z);
+      const boxCenter = getPagePosition(center, level).toVar();
+      const boxReach = getBoxReach(halfSize, level).toVar();
+      const first = getFirstPage(boxCenter.sub(boxReach), level).toVar();
+      const last = getLastPage(boxCenter.add(boxReach), level).toVar();
+      const grid = getColumnGrid(first, last).toVar();
+      const slices = getSliceBits(first.z, last.z).toVar();
       Loop(
-        { start: lane, end: wordCount, type: "uint", update: LANES_PER_LEVEL },
+        {
+          start: lane,
+          end: grid.x.mul(grid.y),
+          type: "uint",
+          update: LANES_PER_LEVEL,
+        },
         ({ i }) => {
-          const key = getWordKey(first, wordGrid, level, i);
-          const word = key.div(SHADOW_PAGES_PER_WORD).toVar();
-          const touchedPages = getTouchedPages(first, last, wordGrid, i);
-          const wanted = this.wantedPages.element(word);
-          const pages = wanted.bitAnd(touchedPages).toVar();
+          const column = getGridColumn(first, grid, level, i).toVar();
+          const pages = missingPages.element(column).bitAnd(slices).toVar();
           If(pages.notEqual(0), () => {
-            atomicOr(this.cache.drawnPages.element(word), pages);
+            atomicOr(drawnPages.element(column), pages);
           });
         },
       );
@@ -84,116 +128,70 @@ export class ShadowClusterCulling {
 
   // queues the cluster for every page drawn this frame that it touches
   cull = Fn<
-    [minimum: Node<"vec3">, maximum: Node<"vec3">, cluster: Node<"uint">],
+    [center: Node<"vec3">, halfSize: Node<"vec3">, cluster: Node<"uint">],
     void
-  >(([minimum, maximum, cluster]) => {
+  >(([center, halfSize, cluster]) => {
+    const { drawnPages } = this.cache;
     const level = localId.x.div(LANES_PER_LEVEL).toVar();
     const lane = localId.x.mod(LANES_PER_LEVEL);
-    const first = getFirstPage(minimum, level).toVar();
-    const last = getLastPage(maximum, level).toVar();
-    const wordGrid = getWordGrid(first, last).toVar();
-    const wordCount = wordGrid.x.mul(wordGrid.y).mul(wordGrid.z);
+    const boxCenter = getPagePosition(center, level).toVar();
+    const boxReach = getBoxReach(halfSize, level).toVar();
+    const first = getFirstPage(boxCenter.sub(boxReach), level).toVar();
+    const last = getLastPage(boxCenter.add(boxReach), level).toVar();
+    const grid = getColumnGrid(first, last).toVar();
+    const slices = getSliceBits(first.z, last.z).toVar();
     Loop(
-      { start: lane, end: wordCount, type: "uint", update: LANES_PER_LEVEL },
+      {
+        start: lane,
+        end: grid.x.mul(grid.y),
+        type: "uint",
+        update: LANES_PER_LEVEL,
+      },
       ({ i }) => {
-        const key = getWordKey(first, wordGrid, level, i).toVar();
-        const word = key.div(SHADOW_PAGES_PER_WORD);
-        const touchedPages = getTouchedPages(first, last, wordGrid, i);
-        const drawn = atomicLoad(this.cache.drawnPages.element(word));
-        const pages = drawn.bitAnd(touchedPages).toVar();
+        const column = getGridColumn(first, grid, level, i).toVar();
+        const drawn = atomicLoad(drawnPages.element(column));
+        const pages = drawn.bitAnd(slices).toVar();
         Loop(() => {
           If(pages.equal(0), () => {
             Break();
           });
-          const page = uint(0).toVar();
-          page.assign(countTrailingZeros(pages));
-          this.enqueue(this.cache.getSlot(key.add(page)), cluster);
+          const slice = uint(0).toVar();
+          slice.assign(countTrailingZeros(pages));
+          const key = getPageKey(column, slice);
+          this.queue.add(this.cache.getSlot(key), cluster);
           pages.assign(pages.bitAnd(pages.sub(1)));
         });
       },
     );
   }, "void");
-
-  private enqueue = Fn<[slot: Node<"uint">, cluster: Node<"uint">], void>(
-    ([slot, cluster]) => {
-      const index = atomicAdd(this.queue.element(PAIR_COUNT), 1).toVar();
-      If(index.lessThan(MAX_RASTER_WORKGROUPS), () => {
-        atomicMax(this.queue.element(WORKGROUP_COUNT), index.add(1));
-      });
-      const offset = index.mul(2).add(FIRST_PAIR);
-      atomicStore(this.queue.element(offset), slot);
-      atomicStore(this.queue.element(offset.add(1)), cluster);
-    },
-    "void",
-  );
-
-  private resetQueue = Fn(() => {
-    atomicStore(this.queue.element(WORKGROUP_COUNT), 0);
-    atomicStore(this.queue.element(PAIR_COUNT), 0);
-  });
 }
 
-// a word holds 32 neighbouring pages of a row
-// x -> words per row, y -> rows, z -> slices
-const getWordGrid = Fn<
+// 4 by 4 points per texel, and as fine along the sun
+const getPoint = Fn<[pagePosition: Node<"vec3">], Node<"vec3">>(
+  ([pagePosition]) => pagePosition.mul(POINTS_PER_PAGE).floor(),
+);
+
+const getColumnGrid = Fn<
   [first: Node<"uvec3">, last: Node<"uvec3">],
-  Node<"uvec3">
+  Node<"uvec2">
 >(([first, last]) => {
-  const firstWord = first.x.div(SHADOW_PAGES_PER_WORD);
-  const lastWord = last.x.div(SHADOW_PAGES_PER_WORD);
-  const rows = last.yz.sub(first.yz).add(1);
-  const grid = uvec3(lastWord.sub(firstWord).add(1), rows);
   const isOutside = last.x
     .lessThan(first.x)
     .or(last.y.lessThan(first.y))
     .or(last.z.lessThan(first.z));
-  return isOutside.select(uvec3(0), grid);
+  const grid = last.xy.sub(first.xy).add(1);
+  return isOutside.select(uvec2(0), grid);
 });
 
-const getWordKey = Fn<
+const getGridColumn = Fn<
   [
     first: Node<"uvec3">,
-    wordGrid: Node<"uvec3">,
+    grid: Node<"uvec2">,
     level: Node<"uint">,
     index: Node<"uint">,
   ],
   Node<"uint">
->(([first, wordGrid, level, index]) => {
-  const row = index.div(wordGrid.x).toVar();
-  const firstWord = first.x.div(SHADOW_PAGES_PER_WORD);
-  const word = firstWord.add(index.mod(wordGrid.x));
-  const offset = uvec2(row.mod(wordGrid.y), row.div(wordGrid.y));
-  const x = word.mul(SHADOW_PAGES_PER_WORD);
-  return getPageKey(uvec3(x, first.yz.add(offset)), level);
+>(([first, grid, level, index]) => {
+  const offset = uvec3(index.mod(grid.x), index.div(grid.x), 0);
+  return getColumn(first.add(offset), level);
 });
-
-const getTouchedPages = Fn<
-  [
-    first: Node<"uvec3">,
-    last: Node<"uvec3">,
-    wordGrid: Node<"uvec3">,
-    index: Node<"uint">,
-  ],
-  Node<"uint">
->(([first, last, wordGrid, index]) => {
-  const column = index.mod(wordGrid.x).toVar();
-  const isFirstWord = column.equal(0);
-  const isLastWord = column.add(1).equal(wordGrid.x);
-  const pagesBefore = first.x.mod(SHADOW_PAGES_PER_WORD);
-  const lastPage = last.x.mod(SHADOW_PAGES_PER_WORD);
-  const pagesAfter = uint(SHADOW_PAGES_PER_WORD - 1).sub(lastPage);
-  const skippedStart = isFirstWord.select(pagesBefore, uint(0));
-  const skippedEnd = isLastWord.select(pagesAfter, uint(0));
-  const fromStart = uint(ALL_PAGES).shiftLeft(skippedStart);
-  const untilEnd = uint(ALL_PAGES).shiftRight(skippedEnd);
-  return fromStart.bitAnd(untilEnd);
-});
-
-const createQueueBuffer = (kind: ShadowLayerKind) => {
-  const array = new Uint32Array(FIRST_PAIR + SHADOW_WORK_CAPACITY * 2);
-  array[1] = 1;
-  array[2] = 1;
-  const attribute = new IndirectStorageBufferAttribute(array, 1);
-  attribute.name = `Shadow ${kind} raster queue`;
-  return attribute;
-};

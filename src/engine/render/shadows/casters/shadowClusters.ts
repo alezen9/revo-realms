@@ -1,12 +1,9 @@
 import { Box3, MathUtils, Vector3, type BufferGeometry } from "three";
 import { MeshoptClusterizer } from "meshoptimizer/clusterizer";
-import type { Node } from "three/webgpu";
 import type { CasterEntry } from "./ShadowCasters";
 
 export const SHADOW_CLUSTER_TRIANGLES = 64;
 export const SHADOW_CLUSTER_VERTICES = SHADOW_CLUSTER_TRIANGLES * 3;
-export const SHADOW_MASK_SIZE = 1024;
-export const SHADOW_MASK_WORDS = SHADOW_MASK_SIZE ** 2 / 32;
 export const SHADOW_UV_STEPS = 4096;
 
 export type ShadowGeometry = {
@@ -29,24 +26,17 @@ export const getShadowGeometry = (geometry: BufferGeometry) => {
 
 type GroupInstance = { caster: CasterEntry; id: number };
 
-export type ShadowMask = { opacityNode: Node; alphaTest: number };
-
 type GeometryLayout = {
   firstCluster: number;
   vertexOffset: number;
   dataOffset: number;
 };
 
-type PackedCaster = {
-  caster: CasterEntry;
-  layout: GeometryLayout;
-  maskId: number;
-};
+type PackedCaster = { caster: CasterEntry; layout: GeometryLayout };
 
 export type ShadowGroupContent = {
   casters: CasterEntry[];
   instances: GroupInstance[];
-  masks: ShadowMask[];
   vertices: Float32Array;
   data: Uint32Array;
   bounds: Float32Array;
@@ -57,7 +47,6 @@ export const packGroupContent = (
   casters: CasterEntry[],
 ): ShadowGroupContent => {
   const layouts = new Map<ShadowGeometry, GeometryLayout>();
-  const masks: ShadowMask[] = [];
   const packedCasters: PackedCaster[] = [];
   let vertexWords = 0;
   let dataWords = 0;
@@ -77,8 +66,7 @@ export const packGroupContent = (
       dataWords += geometry.clusterData.length;
       clusterCount += geometry.clusters.length;
     }
-    const maskId = getMaskId(masks, caster);
-    packedCasters.push({ caster, layout, maskId });
+    packedCasters.push({ caster, layout });
     rowCount += geometry.clusters.length * caster.instanceCount;
   }
 
@@ -99,10 +87,10 @@ export const packGroupContent = (
 
   const instances: GroupInstance[] = [];
   const rows = new Uint32Array(rowCount * 4);
-  const maskWords = masks.length * SHADOW_MASK_WORDS;
   let rowOffset = 0;
-  for (const { caster, layout, maskId } of packedCasters) {
-    const { clusters } = caster.geometry;
+  for (const { caster, layout } of packedCasters) {
+    const { geometry, maskId } = caster;
+    const { clusters } = geometry;
     const firstInstance = instances.length;
     for (let id = 0; id < caster.instanceCount; id++)
       instances.push({ caster, id });
@@ -111,16 +99,13 @@ export const packGroupContent = (
       const cluster = row % clusters.length;
       const { offset, vertexCount, triangleCount } = clusters[cluster];
       rows[rowOffset++] = firstInstance + Math.floor(row / clusters.length);
-      rows[rowOffset++] = maskWords + layout.dataOffset + offset;
+      rows[rowOffset++] = layout.dataOffset + offset;
       rows[rowOffset++] = layout.firstCluster + cluster;
       rows[rowOffset++] = triangleCount | (vertexCount << 8) | (maskId << 16);
     }
   }
-  return { casters, instances, masks, vertices, data, bounds, rows };
+  return { casters, instances, vertices, data, bounds, rows };
 };
-
-export const nextBufferCapacity = (length: number) =>
-  2 ** Math.ceil(Math.log2(Math.max(length, 1)));
 
 const packUv = (u: number, v: number) => {
   const max = SHADOW_UV_STEPS - 1;
@@ -203,15 +188,4 @@ const buildGeometry = (geometry: BufferGeometry): ShadowGeometry => {
     clusterBounds,
     bounds,
   };
-};
-
-const getMaskId = (masks: ShadowMask[], caster: CasterEntry) => {
-  const { opacityNode, alphaTest } = caster;
-  if (!opacityNode) return 0;
-  const index = masks.findIndex(
-    (mask) => mask.opacityNode === opacityNode && mask.alphaTest === alphaTest,
-  );
-  if (index >= 0) return index + 1;
-  masks.push({ opacityNode, alphaTest });
-  return masks.length;
 };

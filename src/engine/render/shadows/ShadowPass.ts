@@ -2,13 +2,26 @@ import type {
   ComputeNode,
   Node,
   TextureNode,
-  UniformNode,
   WebGPURenderer,
 } from "three/webgpu";
-import { Fn, If, float, mix, screenUV, uniform, vec3, vec4 } from "three/tsl";
+import {
+  Fn,
+  If,
+  float,
+  mix,
+  screenCoordinate,
+  screenUV,
+  uniform,
+  uvec2,
+  vec3,
+  vec4,
+} from "three/tsl";
 import type { DebugFolder } from "../../debug/DebugPanel";
 import { TOOLING_FLAGS } from "../../debug/toolingFlags";
+import type { MainScenePass } from "../passes/MainScenePass";
+import { ShadowCasterGroups } from "./casters/ShadowCasterGroups";
 import { shadowCasters } from "./casters/ShadowCasters";
+import { shadowMasks } from "./casters/ShadowMasks";
 import { shadowClipmap, type ShadowFrame } from "./pages/ShadowClipmap";
 import { ShadowPageCache } from "./pages/ShadowPageCache";
 import { ShadowPageRequests } from "./pages/ShadowPageRequests";
@@ -18,17 +31,13 @@ import {
   addShadowBindings,
   createShadowDebugLegends,
   createShadowDebugOutputs,
-  isShadowDebugView,
 } from "./shadowDebug";
-import { ShadowLayer } from "./ShadowLayer";
 
 const READBACK_INTERVAL_MS = 1000;
 
 type ShadowPassInputs = {
   renderer: WebGPURenderer;
-  depth: TextureNode;
-  directLight: TextureNode;
-  lightIntensity: UniformNode<"float", number>;
+  mainScenePass: MainScenePass;
   lightVisibility: (position: Node<"vec3">) => Node<"float">;
 };
 
@@ -37,46 +46,40 @@ export class ShadowPass {
   readonly stats = {
     needed: 0,
     capacity: SHADOW_POOL_CAPACITY - 1,
-    dynamic: 0,
+    drawn: 0,
   };
   private readonly uShadowIntensity = uniform(0.8);
   private readonly requests;
   private readonly cache;
-  private readonly staticLayer;
-  private readonly dynamicLayer;
+  private readonly casterGroups;
   private readonly computeNodes: ComputeNode[] = [];
-  private hasSkippedFrame = true;
-  private isShadowDebugActive = false;
   private isReadingStats = false;
   private nextReadbackTime = 0;
 
   constructor(private readonly inputs: ShadowPassInputs) {
-    const { depth } = inputs;
-    const requests = new ShadowPageRequests(depth);
+    const requests = new ShadowPageRequests(inputs.mainScenePass);
     const cache = new ShadowPageCache(requests);
     this.requests = requests;
     this.cache = cache;
-    this.staticLayer = new ShadowLayer("static", cache, cache.missingPages);
-    this.dynamicLayer = new ShadowLayer("dynamic", cache, cache.neededPages);
-    this.sampler = new ShadowSampler(depth, cache, requests);
+    this.casterGroups = new ShadowCasterGroups(cache);
+    this.sampler = new ShadowSampler(cache, requests);
   }
 
   warmup() {
-    shadowCasters.prepare();
-    this.staticLayer.syncGroups();
-    this.dynamicLayer.syncGroups();
+    shadowCasters.sync();
+    this.casterGroups.sync();
   }
 
   apply = Fn<[sceneColor: TextureNode], Node<"vec4">>(([sceneColor]) => {
     const { sampler, inputs } = this;
+    const { mainScenePass } = inputs;
     const color = sceneColor.sample(screenUV).toVar();
-    const directLight = inputs.directLight.sample(screenUV).rgb.toVar();
+    const directLight = mainScenePass.directSun.sample(screenUV).rgb.toVar();
     const hasDirectLight = directLight.dot(vec3(1)).greaterThan(0);
-    const depth = sampler.sampleDepth(screenUV).toVar();
-    const receiver = sampler.getReceiver(screenUV, depth).toVar();
+    const depth = mainScenePass.loadDepth(uvec2(screenCoordinate)).toVar();
+    const receiver = mainScenePass.getSurface(screenUV, depth).toVar();
     const slope = getReceiverSlope(receiver.xyz).toVar();
-    const hasLight = inputs.lightIntensity.greaterThan(0).and(hasDirectLight);
-    If(hasLight.and(depth.lessThan(1)), () => {
+    If(hasDirectLight.and(depth.lessThan(1)), () => {
       const visibility = sampler.sampleSurface(receiver, slope);
       const shadow = mix(float(1), visibility, this.uShadowIntensity);
       const lightVisibility = inputs.lightVisibility(receiver.xyz);
@@ -94,31 +97,29 @@ export class ShadowPass {
   }
 
   render(frame: ShadowFrame) {
-    const { renderer, lightIntensity } = this.inputs;
-    if (lightIntensity.value <= 0 && !this.isShadowDebugActive) {
-      this.hasSkippedFrame = true;
-      return;
-    }
-    const { requests, cache, computeNodes: nodes } = this;
-    const { invalidations, hasTopologyChanged } = shadowCasters.sync();
+    const { renderer } = this.inputs;
+    const { requests, cache, casterGroups, computeNodes: nodes } = this;
+    const hasTopologyChanged = shadowCasters.sync();
     renderer.getDrawingBufferSize(shadowClipmap.drawingBufferSize);
-    const light = shadowClipmap.update(frame, this.hasSkippedFrame);
-    this.hasSkippedFrame = false;
-    const { hasSunChanged, hasLightSpaceChanged } = light;
+    shadowClipmap.uCastersTop.value = shadowCasters.topInMeters;
+    shadowClipmap.update(frame);
+    if (hasTopologyChanged) {
+      casterGroups.sync();
+      shadowClipmap.redrawAll();
+    }
+    shadowMasks.bake(renderer);
 
     nodes.length = 0;
     requests.updateSize();
     nodes.push(requests.node);
-    cache.collectFrame(nodes, hasLightSpaceChanged, invalidations);
-    // moving pages start as a copy of their finished static page
-    this.staticLayer.collect(nodes, hasSunChanged, hasTopologyChanged);
-    this.dynamicLayer.collect(nodes, hasSunChanged, hasTopologyChanged);
+    casterGroups.collectBounds(nodes);
+    cache.collectRemoval(nodes);
+    cache.collectMissing(nodes);
+    casterGroups.collectMarks(nodes);
+    cache.collectAllocation(nodes);
+    casterGroups.collectRaster(nodes);
     renderer.compute(nodes);
     this.refreshStatsOnInterval();
-  }
-
-  setDebugView(view: string) {
-    this.isShadowDebugActive = isShadowDebugView(view);
   }
 
   addBindings(folder: DebugFolder) {
@@ -130,7 +131,8 @@ export class ShadowPass {
   }
 
   createDebugOutputs() {
-    return createShadowDebugOutputs(this.sampler, this.cache);
+    const { inputs, sampler, cache } = this;
+    return createShadowDebugOutputs(inputs.mainScenePass, sampler, cache);
   }
 
   private refreshStatsOnInterval() {
@@ -146,7 +148,7 @@ export class ShadowPass {
     try {
       const counts = await this.cache.readStats(this.inputs.renderer);
       this.stats.needed = counts.needed;
-      this.stats.dynamic = counts.dynamic;
+      this.stats.drawn = counts.drawn;
     } finally {
       this.isReadingStats = false;
     }

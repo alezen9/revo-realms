@@ -144,13 +144,11 @@ export class WaterLilies {
     this.updateLilyMatrices(1);
     stage.mainScene.add(this.pads);
     shadowCasters.add(this.pads, {
-      type: "dynamic",
       positionNode: lilyPosition,
       getMaskUv: getPadUv,
     });
     stage.mainScene.add(this.stems);
     shadowCasters.add(this.stems, {
-      type: "dynamic",
       positionNode: lilyPosition,
     });
     this.updateFrogSpots();

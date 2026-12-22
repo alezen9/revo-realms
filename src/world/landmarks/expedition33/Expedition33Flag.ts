@@ -122,7 +122,6 @@ export class Expedition33Flag {
       positionLocal,
     );
     shadowCasters.add(flag, {
-      type: "dynamic",
       positionNode: particlePosition,
     });
   }

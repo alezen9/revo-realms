@@ -23,6 +23,7 @@ import {
   textureStore,
   uniform,
   uint,
+  screenSize,
   uvec2,
   uvec3,
   vec2,
@@ -34,6 +35,7 @@ import { timeOfDay } from "../../environment/TimeOfDay";
 import { weatherState } from "../../environment/weatherState";
 import { assets } from "../../assets/Assets";
 import { stage } from "../Stage";
+import type { MainScenePass } from "./MainScenePass";
 import type { ShadowPass } from "../shadows/ShadowPass";
 import type { DebugFolder } from "../../debug/DebugPanel";
 import { renderDevice } from "../RenderDevice";
@@ -114,7 +116,10 @@ export class VolumetricFogPass {
   private readonly projection = new Matrix4();
   private frame = 0;
 
-  constructor(private readonly shadowPass: ShadowPass) {
+  constructor(
+    private readonly mainScenePass: MainScenePass,
+    private readonly shadowPass: ShadowPass,
+  ) {
     const [first, second] = this.media;
     this.injections = [
       this.createInjection(first, second),
@@ -131,9 +136,10 @@ export class VolumetricFogPass {
     [color: Node<"vec4">, uv: Node<"vec2">, waterDistance: Node<"float">],
     Node<"vec4">
   >(([color, uv, waterDistance]) => {
-    const { sampler } = this.shadowPass;
-    const depth = sampler.sampleDepth(uv).toVar();
-    const receiver = sampler.getReceiver(uv, depth).toVar();
+    const { mainScenePass } = this;
+    const pixel = uvec2(uv.mul(screenSize));
+    const depth = mainScenePass.loadDepth(pixel).toVar();
+    const receiver = mainScenePass.getSurface(uv, depth).toVar();
     const sceneDistance = depth.lessThan(1).select(receiver.w, FAR_DISTANCE);
     const viewDistance = waterDistance
       .greaterThan(0)

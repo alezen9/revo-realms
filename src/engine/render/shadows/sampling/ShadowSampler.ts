@@ -1,65 +1,60 @@
-import type { Node, TextureNode } from "three/webgpu";
+import type { Node } from "three/webgpu";
 import {
   dFdx,
   dFdy,
+  exp2,
   float,
   Fn,
-  getViewPosition,
   If,
-  log2,
   Loop,
-  max,
-  min,
-  screenSize,
   step,
   uint,
   uvec2,
   vec2,
   vec3,
-  vec4,
 } from "three/tsl";
 import {
+  getColumn,
   getFinestLevel,
-  getLightPosition,
+  getLastLevel,
   getPageCoordinate,
   getPageKey,
-  getPageMeters,
-  getTexelMeters,
+  getReadPosition,
+  getSliceBits,
+  getSmallestBlur,
   shadowClipmap,
 } from "../pages/ShadowClipmap";
 import {
-  getDepthIndex,
-  SLICES_PER_PAGE,
+  getCoverage,
+  getCoveredPoints,
+  getSlicePosition,
+  getTexelIndex,
   type ShadowPageCache,
 } from "../pages/ShadowPageCache";
 import type { ShadowPageRequests } from "../pages/ShadowPageRequests";
 import {
-  SHADOW_FIRST_TEXEL_METERS,
-  SHADOW_LAST_LEVEL,
-  SHADOW_LEVEL_COUNT,
   SHADOW_PAGE_APRON,
   SHADOW_PAGE_TEXELS,
+  SHADOW_SLICES_IN_FRONT,
   SHADOW_STORED_PAGE_TEXELS,
 } from "../shadowConfig";
 
-const MAX_RECEIVER_SLOPE = 4;
-const MIN_DETERMINANT = 1e-12;
+const TEXELS_PER_PAGE = vec3(SHADOW_PAGE_TEXELS, SHADOW_PAGE_TEXELS, 1);
+// a level shows nothing blurred less than this many of its texels
+const MIN_VISIBLE_BLUR = 0.5;
+// farthest blur tap from the surface, in texels
+const TAP_REACH = 1.5;
+const MAX_RECEIVER_SLOPE = 16;
+const MIN_DETERMINANT = 1e-7;
 const TEXEL_BIAS = 3;
-const ROW_STRIDE = SHADOW_STORED_PAGE_TEXELS * SLICES_PER_PAGE;
 
+// distances along the sun ray are measured by the blur they give, in texels,
+// so depth bias and slope are the same at every level
 export class ShadowSampler {
-  getReceiver = getReceiver;
-
   constructor(
-    private readonly depth: TextureNode,
     private readonly cache: ShadowPageCache,
     private readonly requests: ShadowPageRequests,
   ) {}
-
-  sampleDepth = Fn<[uv: Node<"vec2">], Node<"float">>(([uv]) => {
-    const pixel = uv.mul(screenSize).toUVec2();
-    return getReceiverDepth(this.depth, pixel);
-  });
 
   // 1 -> lit
   // 0 -> shadowed
@@ -67,18 +62,46 @@ export class ShadowSampler {
     [receiver: Node<"vec4">, slope: Node<"vec2">],
     Node<"float">
   >(([receiver, slope]) => {
-    const lightPosition = getLightPosition(receiver.xyz).toVar();
     const finestLevel = getFinestLevel(receiver.w).toVar();
+    const smallestBlur = getSmallestBlur(finestLevel).toVar();
+    const steepness = slope.abs().dot(vec2(1)).toVar();
+    const bias = steepness.add(getBlur(float(TEXEL_BIAS))).toVar();
+    const lastLevel = getLastLevel(receiver.y, smallestBlur).toVar();
     const shadow = float(0).toVar();
     Loop(
-      { start: uint(finestLevel), end: SHADOW_LEVEL_COUNT, type: "uint" },
+      { start: uint(finestLevel), end: lastLevel.add(1), type: "uint" },
       ({ i }) => {
         const level = i.toVar();
-        const coordinate = getPageCoordinate(lightPosition, level);
-        const slot = this.cache.getSlot(getPageKey(coordinate, level)).toVar();
-        If(slot.greaterThan(0), () => {
-          const levels = vec2(level, finestLevel);
-          shadow.addAssign(this.filterPage(slot, lightPosition, slope, levels));
+        const pagePosition = getReadPosition(receiver.xyz, level).toVar();
+        const coordinate = getPageCoordinate(pagePosition).toVar();
+        const column = getColumn(coordinate, level).toVar();
+        const surface = pagePosition.fract().toVar();
+        const tap = vec2(bias, smallestBlur.div(exp2(float(level)))).toVar();
+        const slice = coordinate.z;
+        const readSlices = getSliceBits(
+          slice.sub(SHADOW_SLICES_IN_FRONT),
+          slice,
+        );
+        const casterPages = this.cache.getCasterPages(column);
+        If(casterPages.bitAnd(readSlices).notEqual(0), () => {
+          const nextSurface = surface.add(vec3(0, 0, 1));
+          const farSurface = surface.add(vec3(0, 0, 2));
+          const own = this.samplePage(column, slice, surface, slope, tap);
+          const next = this.samplePage(
+            column,
+            slice.sub(1),
+            nextSurface,
+            slope,
+            tap,
+          );
+          const far = this.samplePage(
+            column,
+            slice.sub(2),
+            farSurface,
+            slope,
+            tap,
+          );
+          shadow.addAssign(own.add(next).add(far));
         });
       },
     );
@@ -90,126 +113,154 @@ export class ShadowSampler {
     [position: Node<"vec3">, viewDistance: Node<"float">],
     Node<"float">
   >(([position, viewDistance]) => {
-    const lightPosition = getLightPosition(position).toVar();
     const finestLevel = getFinestLevel(viewDistance).toVar();
+    const smallestBlur = getSmallestBlur(finestLevel).toVar();
+    const lastLevel = getLastLevel(position.y, smallestBlur).toVar();
     const shadow = float(0).toVar();
     Loop(
-      { start: uint(finestLevel), end: SHADOW_LEVEL_COUNT, type: "uint" },
+      { start: uint(finestLevel), end: lastLevel.add(1), type: "uint" },
       ({ i }) => {
         const level = i.toVar();
-        const coordinate = getPageCoordinate(lightPosition, level);
-        const key = getPageKey(coordinate, level).toVar();
-        this.requests.requestPage(key);
-        const slot = this.cache.getSlot(key).toVar();
-        If(slot.greaterThan(0), () => {
-          const texel = uvec2(getPageTexel(lightPosition, level));
-          const storedTexel = texel.add(SHADOW_PAGE_APRON);
-          const index = getDepthIndex(slot, storedTexel);
-          const tap = vec3(0, level, finestLevel);
-          shadow.addAssign(this.sampleTexel(index, lightPosition.z, tap));
-        });
+        const pagePosition = getReadPosition(position, level).toVar();
+        const coordinate = getPageCoordinate(pagePosition).toVar();
+        const column = getColumn(coordinate, level).toVar();
+        const point = pagePosition.fract().toVar();
+        const tap = vec2(0, smallestBlur.div(exp2(float(level)))).toVar();
+        const slice = coordinate.z;
+        this.requests.requestPages(column, slice);
+        const nextPoint = point.add(vec3(0, 0, 1));
+        const farPoint = point.add(vec3(0, 0, 2));
+        const own = this.samplePagePoint(column, slice, point, tap);
+        const next = this.samplePagePoint(column, slice.sub(1), nextPoint, tap);
+        const far = this.samplePagePoint(column, slice.sub(2), farPoint, tap);
+        shadow.addAssign(own.add(next).add(far));
       },
     );
     return float(1).sub(shadow).max(0);
   });
 
-  // levels: x -> level of the page, y -> finest level the surface reads
+  private samplePagePoint = Fn<
+    [
+      column: Node<"uint">,
+      slice: Node<"uint">,
+      point: Node<"vec3">,
+      tap: Node<"vec2">,
+    ],
+    Node<"float">
+  >(([column, slice, point, tap]) => {
+    const slot = this.cache.getSlot(getPageKey(column, slice));
+    const texel = uvec2(point.xy.mul(SHADOW_PAGE_TEXELS));
+    const index = getTexelIndex(slot, texel.add(SHADOW_PAGE_APRON));
+    return this.sampleTexel(index, point.z, tap);
+  });
+
+  // surface: xy -> place in the page, z -> texels of blur past the start of its slice
+  private samplePage = Fn<
+    [
+      column: Node<"uint">,
+      slice: Node<"uint">,
+      surface: Node<"vec3">,
+      slope: Node<"vec2">,
+      tap: Node<"vec2">,
+    ],
+    Node<"float">
+  >(([column, slice, surface, slope, tap]) => {
+    const slot = this.cache.getSlot(getPageKey(column, slice)).toVar();
+    const nearestCaster = this.cache.getNearestCaster(slot, surface.xy).toVar();
+    const steepness = slope.abs().dot(vec2(1));
+    const largestBlur = surface.z
+      .sub(nearestCaster)
+      .add(steepness.mul(TAP_REACH))
+      .toVar();
+    const hasCasters = nearestCaster.lessThan(1);
+    const isInFront = largestBlur.greaterThan(tap.x);
+    const isBlurred = largestBlur.max(tap.y).greaterThan(MIN_VISIBLE_BLUR);
+    const shadow = float(0).toVar();
+    If(hasCasters.and(isInFront).and(isBlurred), () => {
+      shadow.assign(this.filterPage(slot, surface, slope, tap));
+    });
+    return shadow;
+  });
+
   private filterPage = Fn<
     [
       slot: Node<"uint">,
-      lightPosition: Node<"vec3">,
+      surface: Node<"vec3">,
       slope: Node<"vec2">,
-      levels: Node<"vec2">,
+      tap: Node<"vec2">,
     ],
     Node<"float">
-  >(([slot, lightPosition, slope, levels]) => {
-    const level = uint(levels.x).toVar();
-    const texelMeters = getTexelMeters(level).toVar();
-    const position = getPageTexel(lightPosition, level).toVar();
+  >(([slot, surface, slope, tap]) => {
+    const position = surface.xy.mul(SHADOW_PAGE_TEXELS).toVar();
     const center = position.floor().toVar();
     const fraction = position.sub(center).toVar();
     const weightsX = getBlurWeights(fraction.x).toVar();
     const weightsY = getBlurWeights(fraction.y).toVar();
 
     // the surface continues as a plane under the neighbouring texels
-    const texelSlope = slope.mul(texelMeters).toVar();
     const centerOffset = vec2(0.5).sub(fraction);
-    const centerDistance = lightPosition.z.add(texelSlope.dot(centerOffset));
-    const top = centerDistance.sub(texelSlope.y).toVar();
-    const middle = centerDistance.toVar();
-    const bottom = centerDistance.add(texelSlope.y).toVar();
+    const middle = surface.z.add(slope.dot(centerOffset)).toVar();
+    const top = middle.sub(slope.y);
+    const bottom = middle.add(slope.y);
 
-    const bias = texelMeters.mul(TEXEL_BIAS).add(texelSlope.length());
-    const tap = vec3(bias, levels).toVar();
     const storedCenter = uvec2(center).add(SHADOW_PAGE_APRON);
-    const index = getDepthIndex(slot, storedCenter).toVar();
-    const topIndex = index.sub(ROW_STRIDE);
-    const bottomIndex = index.add(ROW_STRIDE);
+    const index = getTexelIndex(slot, storedCenter).toVar();
+    const topIndex = index.sub(SHADOW_STORED_PAGE_TEXELS);
+    const bottomIndex = index.add(SHADOW_STORED_PAGE_TEXELS);
     const rows = vec3(
-      this.sampleRow(topIndex, vec2(top, texelSlope.x), weightsX, tap),
-      this.sampleRow(index, vec2(middle, texelSlope.x), weightsX, tap),
-      this.sampleRow(bottomIndex, vec2(bottom, texelSlope.x), weightsX, tap),
+      this.sampleRow(topIndex, vec2(top, slope.x), weightsX, tap),
+      this.sampleRow(index, vec2(middle, slope.x), weightsX, tap),
+      this.sampleRow(bottomIndex, vec2(bottom, slope.x), weightsX, tap),
     );
     return rows.dot(weightsY);
   });
 
-  // surface: x -> distance along the sun ray, y -> its change per texel
+  // surface: x -> distance past the start of the slice, y -> its change per texel
   private sampleRow = Fn<
     [
       index: Node<"uint">,
       surface: Node<"vec2">,
       weights: Node<"vec3">,
-      tap: Node<"vec3">,
+      tap: Node<"vec2">,
     ],
     Node<"float">
   >(([index, surface, weights, tap]) => {
-    const leftIndex = index.sub(SLICES_PER_PAGE);
-    const rightIndex = index.add(SLICES_PER_PAGE);
     const leftDistance = surface.x.sub(surface.y);
     const rightDistance = surface.x.add(surface.y);
     const shadows = vec3(
-      this.sampleTexel(leftIndex, leftDistance, tap),
+      this.sampleTexel(index.sub(1), leftDistance, tap),
       this.sampleTexel(index, surface.x, tap),
-      this.sampleTexel(rightIndex, rightDistance, tap),
+      this.sampleTexel(index.add(1), rightDistance, tap),
     );
     return shadows.dot(weights);
   });
 
-  // tap: x -> depth bias, y -> level of the page, z -> finest level
+  // tap: x -> depth bias, y -> smallest blur
   private sampleTexel = Fn<
-    [index: Node<"uint">, distance: Node<"float">, tap: Node<"vec3">],
+    [index: Node<"uint">, distance: Node<"float">, tap: Node<"vec2">],
     Node<"float">
   >(([index, distance, tap]) => {
-    const casters = this.cache.loadCasters(index);
-    const gaps = vec2(distance).sub(casters).toVar();
-    const isBlocked = step(vec2(tap.x), gaps);
-    const shadows = getLevelWeights(gaps, tap.y, tap.z).mul(isBlocked).toVar();
-    // both slices block the same ray, so it counts once
-    return max(shadows.x, shadows.y);
+    const texel = this.cache.loadTexel(index).toVar();
+    const blur = distance.sub(getSlicePosition(texel)).toVar();
+    const isBlocked = step(tap.x, blur);
+    const levelWeight = getLevelWeight(blur.max(tap.y));
+    const coverage = getCoverage(getCoveredPoints(texel));
+    return coverage.mul(levelWeight).mul(isBlocked);
   });
 }
 
-// 1 where a caster's blur is one texel wide, 0 one level away from there
-const getLevelWeights = Fn<
-  [gaps: Node<"vec2">, level: Node<"float">, finestLevel: Node<"float">],
-  Node<"vec2">
->(([gaps, level, finestLevel]) => {
-  const blurRadii = gaps.mul(shadowClipmap.uLightRadius);
-  const blurInTexels = blurRadii.div(SHADOW_FIRST_TEXEL_METERS).max(1);
-  const matchingLevels = log2(blurInTexels)
-    .max(finestLevel)
-    .min(SHADOW_LAST_LEVEL);
-  const levelsAway = matchingLevels.sub(level).abs();
-  return vec2(1).sub(levelsAway).max(0);
+// 1 where the blur is one texel wide, 0 at half and at twice that,
+// where the next level is at 1
+const getLevelWeight = Fn<[blur: Node<"float">], Node<"float">>(([blur]) => {
+  const fadeIn = blur.mul(2).sub(1);
+  const fadeOut = float(2).sub(blur);
+  return fadeIn.min(fadeOut).max(0);
 });
 
-const getPageTexel = Fn<
-  [lightPosition: Node<"vec3">, level: Node<"uint">],
-  Node<"vec2">
->(([lightPosition, level]) => {
-  const pagePosition = lightPosition.xy.div(getPageMeters(level).xy);
-  return pagePosition.fract().mul(SHADOW_PAGE_TEXELS);
-});
+// the blur a distance along the sun ray gives
+const getBlur = Fn<[distance: Node<"float">], Node<"float">>(([distance]) =>
+  distance.mul(shadowClipmap.uLightRadius),
+);
 
 // quadratic b-spline over three texels
 const getBlurWeights = Fn<[fraction: Node<"float">], Node<"vec3">>(
@@ -221,34 +272,13 @@ const getBlurWeights = Fn<[fraction: Node<"float">], Node<"vec3">>(
   },
 );
 
-export const getReceiverDepth = Fn<
-  [depth: TextureNode, pixel: Node<"uvec2">],
-  Node<"float">
->(([depth, pixel]) => {
-  return min(
-    depth.load(pixel).level(uint(0)).r,
-    depth.load(pixel).level(uint(1)).r,
-    depth.load(pixel).level(uint(2)).r,
-    depth.load(pixel).level(uint(3)).r,
-  );
-});
-
-// xyz -> world position
-// w -> view distance
-export const getReceiver = Fn<
-  [uv: Node<"vec2">, depth: Node<"float">],
-  Node<"vec4">
->(([uv, depth]) => {
-  const { uCameraProjectionInverse, uCameraWorldMatrix } = shadowClipmap;
-  const view = getViewPosition(uv, depth, uCameraProjectionInverse).toVar();
-  const world = uCameraWorldMatrix.mul(vec4(view, 1)).xyz;
-  return vec4(world, view.length());
-});
-
-// how much further from the sun the surface gets per meter across the rays
+// how much a surface's distance from the sun changes per texel across the rays
+// the levels face the sun within a fraction of a degree, so one slope serves all
 export const getReceiverSlope = Fn<[world: Node<"vec3">], Node<"vec2">>(
   ([world]) => {
-    const lightPosition = getLightPosition(world).toVar();
+    const lightPosition = getReadPosition(world, uint(0))
+      .mul(TEXELS_PER_PAGE)
+      .toVar();
     const lightDx = dFdx(lightPosition).toVar();
     const lightDy = dFdy(lightPosition).toVar();
     const determinant = lightDx.x.mul(lightDy.y).sub(lightDx.y.mul(lightDy.x));
@@ -260,9 +290,8 @@ export const getReceiverSlope = Fn<[world: Node<"vec3">], Node<"vec2">>(
     const slopeX = lightDx.z.mul(lightDy.y).sub(lightDy.z.mul(lightDx.y));
     const slopeY = lightDx.x.mul(lightDy.z).sub(lightDy.x.mul(lightDx.z));
     const slope = vec2(slopeX, slopeY).div(safeDeterminant);
-    const slopeLength = slope.length().max(MAX_RECEIVER_SLOPE);
-    const slopeScale = float(MAX_RECEIVER_SLOPE).div(slopeLength);
-    const clampedSlope = slope.mul(slopeScale);
+    const maxSlope = getBlur(float(MAX_RECEIVER_SLOPE)).toVar();
+    const clampedSlope = slope.clamp(maxSlope.negate(), maxSlope);
     const hasSlope = determinantSize.greaterThan(MIN_DETERMINANT);
     return hasSlope.select(clampedSlope, vec2(0));
   },

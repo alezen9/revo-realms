@@ -54,14 +54,12 @@ export class FramePipeline {
     const mainScenePass = new MainScenePass();
     const shadowPass = new ShadowPass({
       renderer: renderDevice.renderer,
-      depth: mainScenePass.depth,
-      directLight: mainScenePass.directSun,
-      lightIntensity: atmosphere.sunIntensity,
+      mainScenePass,
       lightVisibility: atmosphere.sunlightThroughClouds,
     });
     const sceneColorPass = new SceneColorPass(mainScenePass, shadowPass);
     const waterPass = new WaterPass();
-    const volumetricFogPass = new VolumetricFogPass(shadowPass);
+    const volumetricFogPass = new VolumetricFogPass(mainScenePass, shadowPass);
     const compositePass = new CompositePass(
       sceneColorPass,
       waterPass,

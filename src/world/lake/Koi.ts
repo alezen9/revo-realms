@@ -120,7 +120,7 @@ export class Koi {
       Math.hypot(fieldWidth, fieldDepth) / 2 + largestSize * bodyLength;
     mesh.boundingSphere = new Sphere(lakeCenter, lakeRadius);
     stage.mainScene.add(mesh);
-    shadowCasters.add(mesh, { type: "dynamic" });
+    shadowCasters.add(mesh);
     this.mesh = mesh;
     this.material = material;
 

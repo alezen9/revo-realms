@@ -1,56 +1,61 @@
 import type { Node } from "three/webgpu";
 import {
   atomicLoad,
-  atomicMin,
   atomicOr,
   atomicStore,
   Break,
   countTrailingZeros,
+  float,
   Fn,
   If,
   localId,
+  log2,
   Loop,
   numWorkgroups,
+  step,
   uint,
   uvec2,
   uvec3,
   vec2,
   vec3,
+  vec4,
   workgroupArray,
   workgroupBarrier,
   workgroupId,
 } from "three/tsl";
-import {
-  DEPTH_STEPS_PER_METER,
-  getDepthIndex,
-  SLICES_PER_PAGE,
-} from "../pages/ShadowPageCache";
+import { getTexelIndex, POINTS_PER_TEXEL } from "../pages/ShadowPageCache";
 import {
   SHADOW_PAGE_APRON,
   SHADOW_PAGE_TEXELS,
   SHADOW_STORED_PAGE_TEXELS,
 } from "../shadowConfig";
 import type { ShadowCasterGroup } from "../casters/ShadowCasterGroup";
+import type { ShadowCasterGroups } from "../casters/ShadowCasterGroups";
 import {
   SHADOW_CLUSTER_TRIANGLES,
   SHADOW_CLUSTER_VERTICES,
 } from "../casters/shadowClusters";
-import {
-  getLightPosition,
-  getPageMeters,
-  getPageOrigin,
-} from "../pages/ShadowClipmap";
-import type { ShadowLayer } from "../ShadowLayer";
-import { FIRST_PAIR, PAIR_COUNT } from "./ShadowClusterCulling";
+import { SHADOW_MASK_SIZE, shadowMasks } from "../casters/ShadowMasks";
+import { getPageOrigin, getPagePosition } from "../pages/ShadowClipmap";
+import { getPairCluster, getPairSlot } from "./ShadowRasterQueue";
 
 const TRIANGLES_PER_MASK = 32;
 const TRIANGLE_MASK_COUNT = Math.ceil(
   SHADOW_CLUSTER_TRIANGLES / TRIANGLES_PER_MASK,
 );
 const COOPERATIVE_TEXEL_COUNT = 16;
+// how far the outermost places of a texel sit from its center along each axis
+const OUTER_PLACE = 3 / 8;
+// a texel's points share four places, bit n sits at place n % 4
+const PLACES_TO_POINTS = 0x1111;
+const REPEATED_POINTS = 2 ** POINTS_PER_TEXEL + 1;
+// 2^32 divided by the golden ratio, spreads neighbouring numbers evenly
+const GOLDEN_RATIO = 2654435769;
+const BITS_PER_TURN = Math.log2(POINTS_PER_TEXEL);
 
 export class ShadowClusterRaster {
-  // xy -> page texel, z -> distance along the sun ray
+  // xy -> page texel
+  // z -> place in the page's slice, 0 -> its start toward the sun, 1 -> its end
   private readonly projectedVertices = workgroupArray(
     "vec3",
     SHADOW_CLUSTER_VERTICES,
@@ -67,18 +72,19 @@ export class ShadowClusterRaster {
 
   constructor(
     private readonly group: ShadowCasterGroup,
-    private readonly layer: ShadowLayer,
+    private readonly groups: ShadowCasterGroups,
   ) {
     this.node = this.rasterizeClusters()
       .computeKernel([SHADOW_CLUSTER_TRIANGLES])
-      .setName(`Shadow ${layer.kind} raster`);
-    Object.assign(this.node, { dispatchSize: layer.culling.queueAttribute });
+      .setName("Shadow raster");
+    Object.assign(this.node, { dispatchSize: groups.queue.attribute });
   }
 
   private rasterizeClusters = Fn(() => {
-    const { group, layer } = this;
+    const { group } = this;
+    const { cache, queue } = this.groups;
     const lane = localId.x;
-    const pairCount = layer.culling.readQueue.element(PAIR_COUNT);
+    const pairCount = queue.getPairCount();
     Loop(
       {
         start: workgroupId.x,
@@ -87,19 +93,17 @@ export class ShadowClusterRaster {
         update: numWorkgroups.x,
       },
       ({ i: pairIndex }) => {
-        const pairStart = pairIndex.mul(2).add(FIRST_PAIR).toVar();
-        const slot = layer.culling.readQueue.element(pairStart).toVar();
-        const cluster = layer.culling.readQueue.element(pairStart.add(1));
-        const record = layer.cache.readRecords.element(slot).toVar();
+        const pair = queue.getPair(pairIndex).toVar();
+        const slot = getPairSlot(pair).toVar();
+        const cluster = getPairCluster(pair);
+        const record = cache.readRecords.element(slot).toVar();
         const row = group.getRow(cluster).toVar();
         const instance = row.x;
         const dataOffset = row.y;
         const triangleCount = row.w.bitAnd(255);
         const vertexCount = row.w.shiftRight(8).bitAnd(255).toVar();
         const maskId = row.w.shiftRight(16).toVar();
-        const pageMeters = getPageMeters(record.w).toVar();
         const pageOrigin = getPageOrigin(record.xyz).toVar();
-        const pageSlice = vec2(pageOrigin.z, pageMeters.z).toVar();
         If(lane.lessThan(TRIANGLE_MASK_COUNT), () => {
           atomicStore(this.largeTriangles.element<"uint">(lane), 0);
         });
@@ -115,15 +119,14 @@ export class ShadowClusterRaster {
               .getVertexIndex(dataOffset, localVertex)
               .toVar();
             const world = group.getVertex(instance, vertexIndex).toVar();
-            const projected = this.projectVertex(world, pageMeters, pageOrigin);
+            const position = getPagePosition(world, record.w).toVar();
             this.projectedVertices
               .element<"vec3">(localVertex)
-              .assign(projected);
-            if (group.hasMasks)
-              If(maskId.notEqual(0), () => {
-                const uv = group.getVertexUv(instance, vertexIndex);
-                this.triangleUvs.element<"vec2">(localVertex).assign(uv);
-              });
+              .assign(getStoredPosition(position.sub(pageOrigin)));
+            If(maskId.notEqual(0), () => {
+              const uv = group.getVertexUv(instance, vertexIndex);
+              this.triangleUvs.element<"vec2">(localVertex).assign(uv);
+            });
           },
         );
         workgroupBarrier();
@@ -131,7 +134,7 @@ export class ShadowClusterRaster {
         If(lane.lessThan(triangleCount), () => {
           const triangle = group.getTriangle(dataOffset, vertexCount, lane);
           const target = uvec3(slot, maskId, lane);
-          this.rasterizeTriangle(triangle, target, pageSlice, uint(0), uint(1));
+          this.rasterizeTriangle(triangle, target, uint(0), uint(1));
         });
         workgroupBarrier();
 
@@ -155,7 +158,6 @@ export class ShadowClusterRaster {
             this.rasterizeTriangle(
               triangle,
               target,
-              pageSlice,
               lane,
               uint(SHADOW_CLUSTER_TRIANGLES),
             );
@@ -167,29 +169,18 @@ export class ShadowClusterRaster {
     );
   });
 
-  private projectVertex = Fn<
-    [world: Node<"vec3">, pageMeters: Node<"vec3">, pageOrigin: Node<"vec3">],
-    Node<"vec3">
-  >(([world, pageMeters, pageOrigin]) => {
-    const lightPosition = getLightPosition(world).toVar();
-    const pagePosition = lightPosition.xy.div(pageMeters.xy).sub(pageOrigin.xy);
-    const texel = pagePosition.mul(SHADOW_PAGE_TEXELS).add(SHADOW_PAGE_APRON);
-    return vec3(texel, lightPosition.z);
-  });
-
   // target: x -> slot, y -> mask id, z -> triangle index
-  // pageSlice: x -> the page's own slice, y -> slice depth in meters
   private rasterizeTriangle = Fn<
     [
       triangle: Node<"uvec3">,
       target: Node<"uvec3">,
-      pageSlice: Node<"vec2">,
       firstLane: Node<"uint">,
       laneStride: Node<"uint">,
     ],
     void
-  >(([triangle, target, pageSlice, firstLane, laneStride]) => {
-    const { group, layer, projectedVertices, triangleUvs } = this;
+  >(([triangle, target, firstLane, laneStride]) => {
+    const { projectedVertices, triangleUvs } = this;
+    const { cache } = this.groups;
     const slot = target.x;
     const maskId = target.y;
     const triangleIndex = target.z;
@@ -197,8 +188,14 @@ export class ShadowClusterRaster {
     const second = projectedVertices.element<"vec3">(triangle.y).toVar();
     const third = projectedVertices.element<"vec3">(triangle.z).toVar();
     const area = getEdgeValue(first.xy, second.xy, third.xy).toVar();
-    const minimum = first.xy.min(second.xy).min(third.xy).sub(0.5);
-    const maximum = first.xy.max(second.xy).max(third.xy).sub(0.5);
+    const minimum = first.xy
+      .min(second.xy)
+      .min(third.xy)
+      .sub(0.5 + OUTER_PLACE);
+    const maximum = first.xy
+      .max(second.xy)
+      .max(third.xy)
+      .sub(0.5 - OUTER_PLACE);
     const isPastPageStart = maximum.x.min(maximum.y).greaterThanEqual(0);
     const isBeforePageEnd = minimum.x
       .max(minimum.y)
@@ -206,11 +203,7 @@ export class ShadowClusterRaster {
     const hasArea = area.abs().greaterThan(1e-8);
     const nearest = first.z.min(second.z).min(third.z);
     const farthest = first.z.max(second.z).max(third.z);
-    const nearestSlice = getSlicesTowardSun(nearest, pageSlice);
-    const farthestSlice = getSlicesTowardSun(farthest, pageSlice);
-    const isInRange = nearestSlice
-      .greaterThanEqual(0)
-      .and(farthestSlice.lessThan(SLICES_PER_PAGE));
+    const isInRange = nearest.lessThan(1).and(farthest.greaterThanEqual(0));
     const isOnPage = isPastPageStart
       .and(isBeforePageEnd)
       .and(hasArea)
@@ -230,65 +223,101 @@ export class ShadowClusterRaster {
     const isSingleLane = laneStride.equal(1);
     const isLarge = texelCount.greaterThan(COOPERATIVE_TEXEL_COUNT);
     const isDeferred = isSingleLane.and(isLarge).toVar();
+    If(isSingleLane.and(hasTexels), () => {
+      cache.addCaster(slot, firstTexel, lastTexel, nearest.max(0));
+    });
     If(isDeferred, () => {
       const mask = triangleIndex.div(TRIANGLES_PER_MASK);
       const bit = uint(1).shiftLeft(triangleIndex.mod(TRIANGLES_PER_MASK));
       atomicOr(this.largeTriangles.element<"uint">(mask), bit);
     });
     const rasterCount = isDeferred.select(uint(0), texelCount).toVar();
+
+    // change of the three corner weights over one texel
+    const columnSteps = vec3(
+      second.y.sub(third.y),
+      third.y.sub(first.y),
+      first.y.sub(second.y),
+    )
+      .div(area)
+      .toVar();
+    const rowSteps = vec3(
+      third.x.sub(second.x),
+      first.x.sub(third.x),
+      second.x.sub(first.x),
+    )
+      .div(area)
+      .toVar();
+    const firstOffsets = getPlaceOffsets(columnSteps.x, rowSteps.x).toVar();
+    const secondOffsets = getPlaceOffsets(columnSteps.y, rowSteps.y).toVar();
+    const thirdOffsets = getPlaceOffsets(columnSteps.z, rowSteps.z).toVar();
+
+    const firstUv = triangleUvs.element<"vec2">(triangle.x).toVar();
+    const secondUv = triangleUvs.element<"vec2">(triangle.y).toVar();
+    const thirdUv = triangleUvs.element<"vec2">(triangle.z).toVar();
+    const uvArea = getEdgeValue(firstUv, secondUv, thirdUv).abs();
+    const maskTexelsPerTexel = uvArea
+      .mul(SHADOW_MASK_SIZE ** 2)
+      .div(area.abs());
+    // a mip texel covers four times the area of the one before
+    const mip = log2(maskTexelsPerTexel.max(1)).div(2).toVar();
+    // casters over each other fill different points
+    const pointTurn = triangleIndex
+      .mul(GOLDEN_RATIO)
+      .shiftRight(32 - BITS_PER_TURN)
+      .toVar();
     Loop(
       { start: firstLane, end: rasterCount, type: "uint", update: laneStride },
       ({ i: texelIndex }) => {
         const x = firstTexel.x.add(texelIndex.mod(width)).toVar();
         const y = firstTexel.y.add(texelIndex.div(width)).toVar();
-        const center = vec2(x, y).add(0.5);
-        const firstWeight = getEdgeValue(second.xy, third.xy, center)
-          .div(area)
+        const toCenter = vec2(x, y).add(0.5).sub(first.xy).toVar();
+        const weights = vec3(1, 0, 0)
+          .add(columnSteps.mul(toCenter.x))
+          .add(rowSteps.mul(toCenter.y))
           .toVar();
-        const secondWeight = getEdgeValue(third.xy, first.xy, center)
-          .div(area)
+        const smallestWeights = firstOffsets
+          .add(weights.x)
+          .min(secondOffsets.add(weights.y))
+          .min(thirdOffsets.add(weights.z));
+        const coveredPlaces = step(vec4(0), smallestWeights).toVar();
+        const isTouched = coveredPlaces.dot(vec4(1)).greaterThan(0);
+        const solidity = float(1).toVar();
+        If(maskId.notEqual(0).and(isTouched), () => {
+          const maskUv = firstUv
+            .mul(weights.x)
+            .add(secondUv.mul(weights.y))
+            .add(thirdUv.mul(weights.z));
+          solidity.assign(shadowMasks.sample(maskId, maskUv, mip));
+        });
+        const placeBits = uint(coveredPlaces.dot(vec4(1, 2, 4, 8)));
+        const placePoints = placeBits.mul(PLACES_TO_POINTS);
+        const solidPoints = getSolidPoints(solidity, pointTurn);
+        const points = placePoints.bitAnd(solidPoints).toVar();
+        const slicePosition = weights
+          .dot(vec3(first.z, second.z, third.z))
+          .clamp(nearest, farthest)
           .toVar();
-        const thirdWeight = getEdgeValue(first.xy, second.xy, center)
-          .div(area)
-          .toVar();
-        const smallestWeight = firstWeight.min(secondWeight).min(thirdWeight);
-        const distance = first.z
-          .mul(firstWeight)
-          .add(second.z.mul(secondWeight))
-          .add(third.z.mul(thirdWeight))
-          .toVar();
-        // 0 -> own slice, 1 -> the next one toward the sun
-        const slice = getSlicesTowardSun(distance, pageSlice).toVar();
-        const isInPage = slice
+        const isInPage = slicePosition
           .greaterThanEqual(0)
-          .and(slice.lessThan(SLICES_PER_PAGE));
-        const isCovered = smallestWeight
-          .greaterThanEqual(0)
-          .and(isInPage)
-          .toVar();
-        if (group.hasMasks)
-          If(isCovered.and(maskId.notEqual(0)), () => {
-            const firstUv = triangleUvs
-              .element<"vec2">(triangle.x)
-              .mul(firstWeight);
-            const secondUv = triangleUvs
-              .element<"vec2">(triangle.y)
-              .mul(secondWeight);
-            const thirdUv = triangleUvs
-              .element<"vec2">(triangle.z)
-              .mul(thirdWeight);
-            const texelUv = firstUv.add(secondUv).add(thirdUv);
-            isCovered.assign(group.isMaskSolid(maskId, texelUv));
-          });
-        If(isCovered, () => {
-          const depthIndex = getDepthIndex(slot, uvec2(x, y));
-          const depth = layer.cache.depth.element(depthIndex.add(uint(slice)));
-          atomicMin(depth, uint(distance.mul(DEPTH_STEPS_PER_METER)));
+          .and(slicePosition.lessThan(1));
+        If(isInPage.and(points.notEqual(0)), () => {
+          const texel = getTexelIndex(slot, uvec2(x, y));
+          cache.drawTexel(texel, slicePosition, points);
         });
       },
     );
   }, "void");
 }
+
+// xy -> texel of the stored page, its apron included
+// z -> place in the page's slice
+const getStoredPosition = Fn<[position: Node<"vec3">], Node<"vec3">>(
+  ([position]) => {
+    const texel = position.xy.mul(SHADOW_PAGE_TEXELS).add(SHADOW_PAGE_APRON);
+    return vec3(texel, position.z);
+  },
+);
 
 const getEdgeValue = Fn<
   [from: Node<"vec2">, to: Node<"vec2">, point: Node<"vec2">],
@@ -299,10 +328,23 @@ const getEdgeValue = Fn<
   return edge.x.mul(toPoint.y).sub(edge.y.mul(toPoint.x));
 });
 
-const getSlicesTowardSun = Fn<
-  [distance: Node<"float">, pageSlice: Node<"vec2">],
-  Node<"float">
->(([distance, pageSlice]) => {
-  const slice = distance.div(pageSlice.y).floor();
-  return pageSlice.x.sub(slice);
+// from the center of a texel to its four places
+// no two share a row or a column, so edges fade evenly
+const getPlaceOffsets = Fn<
+  [columnStep: Node<"float">, rowStep: Node<"float">],
+  Node<"vec4">
+>(([columnStep, rowStep]) => {
+  const columns = vec4(-3, -1, 1, 3).div(8);
+  const rows = vec4(1, -3, 3, -1).div(8);
+  return columns.mul(columnStep).add(rows.mul(rowStep));
+});
+
+// as many points in a row as the mask is solid, starting at the turn
+const getSolidPoints = Fn<
+  [solidity: Node<"float">, turn: Node<"uint">],
+  Node<"uint">
+>(([solidity, turn]) => {
+  const count = uint(solidity.mul(POINTS_PER_TEXEL).add(0.5));
+  const points = uint(1).shiftLeft(count).sub(1);
+  return points.mul(REPEATED_POINTS).shiftRight(turn);
 });

@@ -4,42 +4,41 @@ import {
   If,
   float,
   mix,
+  screenCoordinate,
   screenUV,
   step,
   uint,
+  uvec2,
   vec3,
   vec4,
 } from "three/tsl";
 import type { DebugFolder } from "../../debug/DebugPanel";
+import type { MainScenePass } from "../passes/MainScenePass";
 import {
+  getColumn,
   getFinestLevel,
-  getLightPosition,
   getPageCoordinate,
   getPageKey,
-  getPageMeters,
+  getReadPosition,
   shadowClipmap,
 } from "./pages/ShadowClipmap";
 import type { ShadowPageCache } from "./pages/ShadowPageCache";
 import { getReceiverSlope, type ShadowSampler } from "./sampling/ShadowSampler";
 import { SHADOW_FIRST_PAGE_METERS, SHADOW_LEVEL_COUNT } from "./shadowConfig";
 
-export const isShadowDebugView = (view: string) =>
-  view === "Shadow" || view === "Pages";
-
 const pagesDebug = Fn<
-  [sampler: ShadowSampler, cache: ShadowPageCache],
+  [mainScenePass: MainScenePass, cache: ShadowPageCache],
   Node<"vec4">
->(([sampler, cache]) => {
-  const depth = sampler.sampleDepth(screenUV).toVar();
-  const receiver = sampler.getReceiver(screenUV, depth).toVar();
+>(([mainScenePass, cache]) => {
+  const depth = mainScenePass.loadDepth(uvec2(screenCoordinate)).toVar();
+  const receiver = mainScenePass.getSurface(screenUV, depth).toVar();
   const level = uint(getFinestLevel(receiver.w)).toVar();
-  const lightPosition = getLightPosition(receiver.xyz).toVar();
-  const pageMeters = getPageMeters(level);
-  const pagePosition = lightPosition.xy.div(pageMeters.xy).toVar();
-  const coordinate = getPageCoordinate(lightPosition, level);
-  const slot = cache.getSlot(getPageKey(coordinate, level));
+  const pagePosition = getReadPosition(receiver.xyz, level).toVar();
+  const coordinate = getPageCoordinate(pagePosition).toVar();
+  const column = getColumn(coordinate, level);
+  const slot = cache.getSlot(getPageKey(column, coordinate.z));
   const hasCasters = slot.greaterThan(0);
-  const pageUv = pagePosition.fract();
+  const pageUv = pagePosition.xy.fract();
   const edgeDistance = pageUv.min(float(1).sub(pageUv));
   const pageColor = vec3(0.37, 0.61, 0.83)
     .mul(float(level))
@@ -52,9 +51,12 @@ const pagesDebug = Fn<
   return vec4(depth.lessThan(1).select(color, vec3(0)), 1);
 });
 
-const shadowDebug = Fn<[sampler: ShadowSampler], Node<"float">>(([sampler]) => {
-  const depth = sampler.sampleDepth(screenUV).toVar();
-  const receiver = sampler.getReceiver(screenUV, depth).toVar();
+const shadowDebug = Fn<
+  [mainScenePass: MainScenePass, sampler: ShadowSampler],
+  Node<"float">
+>(([mainScenePass, sampler]) => {
+  const depth = mainScenePass.loadDepth(uvec2(screenCoordinate)).toVar();
+  const receiver = mainScenePass.getSurface(screenUV, depth).toVar();
   const slope = getReceiverSlope(receiver.xyz).toVar();
   const shadow = float(1).toVar();
   If(depth.lessThan(1), () => {
@@ -64,12 +66,13 @@ const shadowDebug = Fn<[sampler: ShadowSampler], Node<"float">>(([sampler]) => {
 });
 
 export const createShadowDebugOutputs = (
+  mainScenePass: MainScenePass,
   sampler: ShadowSampler,
   cache: ShadowPageCache,
 ) => {
-  const shadow = shadowDebug(sampler);
+  const shadow = shadowDebug(mainScenePass, sampler);
   return {
-    Pages: pagesDebug(sampler, cache),
+    Pages: pagesDebug(mainScenePass, cache),
     Shadow: vec4(vec3(shadow), 1),
   };
 };
@@ -103,11 +106,5 @@ export const addShadowBindings = (
     min: 0.1,
     max: 1.5,
     step: 0.05,
-  });
-  folder.addBinding(shadowClipmap.uLevelBias, "value", {
-    label: "Coarser levels",
-    min: 0,
-    max: 3,
-    step: 1,
   });
 };

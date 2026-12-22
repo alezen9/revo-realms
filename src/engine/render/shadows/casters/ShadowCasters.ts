@@ -1,11 +1,9 @@
 import { Box3, Matrix4, type Mesh } from "three";
 import { InstancedMesh, NodeMaterial, type Node } from "three/webgpu";
 import { getShadowGeometry, type ShadowGeometry } from "./shadowClusters";
-
-export type ShadowLayerKind = "static" | "dynamic";
+import { shadowMasks } from "./ShadowMasks";
 
 export type ShadowCasterOptions = {
-  type?: ShadowLayerKind;
   positionNode?: Node<"vec3">;
   getMaskUv?: (uv: Node<"vec2">, instance: Node<"uint">) => Node<"vec2">;
   instanceMatrix?: InstancedMesh["instanceMatrix"];
@@ -13,120 +11,94 @@ export type ShadowCasterOptions = {
 
 export type CasterEntry = ShadowCasterOptions & {
   mesh: Mesh;
-  type: ShadowLayerKind;
-  opacityNode?: Node;
-  alphaTest: number;
+  maskId: number;
   geometry: ShadowGeometry;
   instanceCount: number;
-  bounds: Box3;
   worldMatrix: Matrix4;
+  topInMeters: number;
   instanceMatrixVersion: number;
   matrixVersion: number;
-  topologyVersion: number;
 };
 
 export class ShadowCasters {
   private entries = new Map<Mesh, CasterEntry>();
-  private invalidations: Box3[] = [];
   private hasTopologyChanged = false;
-  private instanceMatrix = new Matrix4();
-  private instanceBounds = new Box3();
+  private readonly instanceMatrix = new Matrix4();
+  private readonly instanceBounds = new Box3();
+  // world height of the highest one
+  topInMeters = 0;
 
   get casters() {
     return this.entries.values();
   }
 
   add(mesh: Mesh, options: ShadowCasterOptions = {}) {
-    const {
-      type = "static",
-      positionNode,
-      getMaskUv,
-      instanceMatrix,
-    } = options;
     const { material } = mesh;
-    const isMasked = material instanceof NodeMaterial && material.alphaTest > 0;
+    const hasNodes = material instanceof NodeMaterial;
     const isInstanced = mesh instanceof InstancedMesh;
+    const meshInstances = isInstanced ? mesh.instanceMatrix : undefined;
     const caster: CasterEntry = {
+      ...options,
       mesh,
-      type,
-      positionNode,
-      getMaskUv,
-      opacityNode: isMasked ? (material.opacityNode ?? undefined) : undefined,
-      alphaTest: isMasked ? material.alphaTest : 0,
-      instanceMatrix:
-        instanceMatrix ?? (isInstanced ? mesh.instanceMatrix : undefined),
+      maskId: hasNodes ? shadowMasks.getMaskId(material) : 0,
+      instanceMatrix: options.instanceMatrix ?? meshInstances,
       geometry: getShadowGeometry(mesh.geometry),
       instanceCount: -1,
-      bounds: new Box3(),
       worldMatrix: new Matrix4(),
+      topInMeters: 0,
       instanceMatrixVersion: -1,
       matrixVersion: 0,
-      topologyVersion: 0,
     };
     this.entries.set(mesh, caster);
     this.hasTopologyChanged = true;
   }
 
-  prepare() {
-    for (const caster of this.casters) this.syncCaster(caster);
-  }
-
+  // true -> a caster came, went or changed its instance count
   sync() {
-    this.prepare();
-    const { invalidations, hasTopologyChanged } = this;
-    this.invalidations = [];
+    this.topInMeters = 0;
+    for (const caster of this.casters) {
+      this.syncCaster(caster);
+      this.topInMeters = Math.max(this.topInMeters, caster.topInMeters);
+    }
+    const { hasTopologyChanged } = this;
     this.hasTopologyChanged = false;
-    return { invalidations, hasTopologyChanged };
-  }
-
-  private invalidate(bounds: Box3) {
-    if (bounds.isEmpty()) return;
-    this.invalidations.push(bounds.clone());
+    return hasTopologyChanged;
   }
 
   private syncCaster(caster: CasterEntry) {
-    const { mesh, type, positionNode, instanceMatrix } = caster;
+    const { mesh, positionNode, instanceMatrix } = caster;
     mesh.updateWorldMatrix(true, false);
     const hasMeshCount =
       mesh instanceof InstancedMesh || positionNode !== undefined;
     const meshCount = hasMeshCount ? mesh.count : 1;
     const instanceCount = instanceMatrix?.count ?? meshCount;
     const instanceMatrixVersion = instanceMatrix?.version ?? 0;
-    const hasTopologyChanged = instanceCount !== caster.instanceCount;
+    if (instanceCount !== caster.instanceCount) {
+      caster.instanceCount = instanceCount;
+      this.hasTopologyChanged = true;
+    }
     const hasMoved =
       !caster.worldMatrix.equals(mesh.matrixWorld) ||
       instanceMatrixVersion !== caster.instanceMatrixVersion;
-    if (!hasTopologyChanged && !hasMoved) return;
-    const isStatic = type === "static";
-    if (isStatic) this.invalidate(caster.bounds);
-    if (hasTopologyChanged) {
-      caster.instanceCount = instanceCount;
-      caster.topologyVersion++;
-      this.hasTopologyChanged = true;
-    }
+    if (!hasMoved) return;
     caster.instanceMatrixVersion = instanceMatrixVersion;
     caster.worldMatrix.copy(mesh.matrixWorld);
     caster.matrixVersion++;
-    this.updateBounds(caster);
-    if (isStatic) this.invalidate(caster.bounds);
+    caster.topInMeters = this.getTopInMeters(caster);
   }
 
-  private updateBounds(caster: CasterEntry) {
-    const { mesh, bounds, worldMatrix, geometry, instanceMatrix } = caster;
-    bounds.makeEmpty();
-    if (instanceMatrix) {
-      for (let id = 0; id < caster.instanceCount; id++) {
-        readInstanceMatrix(caster, id, this.instanceMatrix);
-        this.instanceBounds.copy(geometry.bounds);
-        this.instanceBounds.applyMatrix4(this.instanceMatrix);
-        bounds.union(this.instanceBounds);
-      }
-    } else {
-      bounds.copy(geometry.bounds);
-      const { boundingBox } = mesh.geometry;
-      if (boundingBox) bounds.union(boundingBox);
+  private getTopInMeters(caster: CasterEntry) {
+    const { geometry, worldMatrix, instanceCount } = caster;
+    const { instanceMatrix, instanceBounds } = this;
+    let top = 0;
+    for (let id = 0; id < instanceCount; id++) {
+      instanceMatrix.identity();
+      readInstanceMatrix(caster, id, instanceMatrix);
+      instanceBounds.copy(geometry.bounds).applyMatrix4(instanceMatrix);
+      instanceBounds.applyMatrix4(worldMatrix);
+      top = Math.max(top, instanceBounds.max.y);
     }
-    if (!bounds.isEmpty()) bounds.applyMatrix4(worldMatrix);
+    return top;
   }
 }
 

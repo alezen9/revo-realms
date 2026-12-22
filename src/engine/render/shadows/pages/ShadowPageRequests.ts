@@ -1,5 +1,5 @@
 import { Vector2 } from "three";
-import type { Node, TextureNode } from "three/webgpu";
+import type { Node } from "three/webgpu";
 import {
   atomicLoad,
   atomicOr,
@@ -12,31 +12,33 @@ import {
   uvec2,
   vec2,
 } from "three/tsl";
-import { getReceiver, getReceiverDepth } from "../sampling/ShadowSampler";
+import type { MainScenePass } from "../../passes/MainScenePass";
+import { SHADOW_SLICES_IN_FRONT, SHADOW_COLUMN_COUNT } from "../shadowConfig";
 import {
-  SHADOW_LEVEL_COUNT,
-  SHADOW_PAGE_WORD_COUNT,
-  SHADOW_PAGES_PER_WORD,
-} from "../shadowConfig";
-import {
+  getColumn,
   getFinestLevel,
-  getLightPosition,
+  getLastLevel,
   getPageCoordinate,
-  getPageKey,
+  getReadPosition,
+  getSliceBits,
+  getSmallestBlur,
   shadowClipmap,
 } from "./ShadowClipmap";
 import { createStorage } from "./ShadowPageCache";
 
 const WORKGROUP_SIZE = 8;
+// a page is dozens of pixels wide, so asking at every second one still finds it
+const PIXEL_SPACING = 2;
+const WORKGROUP_PIXELS = WORKGROUP_SIZE * PIXEL_SPACING;
 
 export class ShadowPageRequests {
   // one bit per page, cleared by the page cache once read
-  readonly bits = createStorage(SHADOW_PAGE_WORD_COUNT, "requests").toAtomic();
+  readonly bits = createStorage(SHADOW_COLUMN_COUNT, "requests").toAtomic();
   readonly node;
   private readonly uSize = uniform(new Vector2(1, 1));
   private readonly dispatchSize = [1, 1, 1];
 
-  constructor(private readonly depth: TextureNode) {
+  constructor(private readonly mainScenePass: MainScenePass) {
     this.node = this.requestSurfacePages()
       .computeKernel([WORKGROUP_SIZE, WORKGROUP_SIZE])
       .setName("Shadow page requests");
@@ -46,36 +48,43 @@ export class ShadowPageRequests {
   updateSize() {
     const { drawingBufferSize } = shadowClipmap;
     this.uSize.value.copy(drawingBufferSize);
-    this.dispatchSize[0] = Math.ceil(drawingBufferSize.x / WORKGROUP_SIZE);
-    this.dispatchSize[1] = Math.ceil(drawingBufferSize.y / WORKGROUP_SIZE);
+    this.dispatchSize[0] = Math.ceil(drawingBufferSize.x / WORKGROUP_PIXELS);
+    this.dispatchSize[1] = Math.ceil(drawingBufferSize.y / WORKGROUP_PIXELS);
   }
 
-  requestPage = Fn<[key: Node<"uint">], void>(([key]) => {
-    const word = this.bits.element(key.div(SHADOW_PAGES_PER_WORD));
-    const page = uint(1).shiftLeft(key.mod(SHADOW_PAGES_PER_WORD)).toVar();
-    If(atomicLoad(word).bitAnd(page).equal(0), () => {
-      atomicOr(word, page);
-    });
-  }, "void");
+  // the slices holding casters that a surface in this one can see blurred
+  requestPages = Fn<[column: Node<"uint">, slice: Node<"uint">], void>(
+    ([column, slice]) => {
+      const word = this.bits.element(column);
+      const firstSlice = slice.sub(SHADOW_SLICES_IN_FRONT);
+      const pages = getSliceBits(firstSlice, slice).toVar();
+      If(atomicLoad(word).bitAnd(pages).notEqual(pages), () => {
+        atomicOr(word, pages);
+      });
+    },
+    "void",
+  );
 
   private requestSurfacePages = Fn(() => {
-    const { uSize } = this;
-    const pixel = uvec2(globalId.xy).toVar();
+    const { uSize, mainScenePass } = this;
+    const pixel = uvec2(globalId.xy).mul(PIXEL_SPACING).toVar();
     const isInside = pixel.x
       .lessThan(uint(uSize.x))
       .and(pixel.y.lessThan(uint(uSize.y)));
-    const depth = getReceiverDepth(this.depth, pixel).toVar();
+    const depth = mainScenePass.loadDepth(pixel).toVar();
     If(isInside.and(depth.lessThan(1)), () => {
       const uv = vec2(pixel).add(0.5).div(uSize);
-      const receiver = getReceiver(uv, depth).toVar();
-      const lightPosition = getLightPosition(receiver.xyz).toVar();
-      const finestLevel = uint(getFinestLevel(receiver.w));
+      const receiver = mainScenePass.getSurface(uv, depth).toVar();
+      const finestLevel = getFinestLevel(receiver.w).toVar();
+      const smallestBlur = getSmallestBlur(finestLevel);
+      const lastLevel = getLastLevel(receiver.y, smallestBlur).toVar();
       Loop(
-        { start: finestLevel, end: SHADOW_LEVEL_COUNT, type: "uint" },
+        { start: uint(finestLevel), end: lastLevel.add(1), type: "uint" },
         ({ i }) => {
           const level = i.toVar();
-          const coordinate = getPageCoordinate(lightPosition, level);
-          this.requestPage(getPageKey(coordinate, level));
+          const pagePosition = getReadPosition(receiver.xyz, level);
+          const coordinate = getPageCoordinate(pagePosition).toVar();
+          this.requestPages(getColumn(coordinate, level), coordinate.z);
         },
       );
     });

@@ -173,8 +173,8 @@
 						</span>
 					</span>
 					<span class="cell">
-						<span class="label">Dynamic</span>
-						<span class="value">{integerFormat.format(shadowPages.dynamic)}</span>
+						<span class="label">Drawn</span>
+						<span class="value">{integerFormat.format(shadowPages.drawn)}</span>
 					</span>
 				</div>
 			</section>

@@ -1,5 +1,12 @@
 import type { Node } from "three/webgpu";
-import { float, screenUV, vec3, vec4 } from "three/tsl";
+import {
+  float,
+  screenCoordinate,
+  screenUV,
+  uvec2,
+  vec3,
+  vec4,
+} from "three/tsl";
 import type { DebugBinding, DebugFolder } from "../debug/DebugPanel";
 import type { MainScenePass } from "./passes/MainScenePass";
 import type { ShadowPass } from "./shadows/ShadowPass";
@@ -34,9 +41,8 @@ export class FramePipelineDebug {
       outputPass,
     } = passes;
     const directSun = mainScenePass.directSun.sample(screenUV);
-    const { sampler } = shadowPass;
-    const depth = sampler.sampleDepth(screenUV);
-    const viewDistance = sampler.getReceiver(screenUV, depth).w;
+    const depth = mainScenePass.loadDepth(uvec2(screenCoordinate));
+    const viewDistance = mainScenePass.getSurface(screenUV, depth).w;
     const fog = volumetricFogPass.sampleFog(screenUV, viewDistance);
     const fogTransmittance = volumetricFogPass.sampleFog(
       screenUV,
@@ -87,10 +93,9 @@ export class FramePipelineDebug {
 
   private selectView = () => {
     const { target } = this.view;
-    const { outputPass, shadowPass } = this.passes;
+    const { outputPass } = this.passes;
     const view = this.views[target];
     outputPass.show(view);
-    shadowPass.setDebugView(target);
     const legend = this.legends[target];
     this.legend.text = legend ?? "";
     this.legendBinding.hidden = !legend;
