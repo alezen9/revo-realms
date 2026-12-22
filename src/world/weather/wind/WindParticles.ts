@@ -25,25 +25,24 @@ import {
   PlaneGeometry,
   SpriteNodeMaterial,
 } from "three/webgpu";
-import { assets } from "../../engine/assets/Assets";
-import { debugPanel } from "../../engine/debug/DebugPanel";
-import { srgbColorTarget } from "../../engine/debug/tweakpaneColor";
-import { TOOLING_FLAGS } from "../../engine/debug/toolingFlags";
+import { assets } from "../../../engine/assets/Assets";
+import { debugPanel } from "../../../engine/debug/DebugPanel";
+import { srgbColorTarget } from "../../../engine/debug/tweakpaneColor";
+import { TOOLING_FLAGS } from "../../../engine/debug/toolingFlags";
 import {
   uGameDeltaTimeInSeconds,
   uGameTimeInSeconds,
-} from "../../engine/loop/gameTime";
-import { computePass } from "../../engine/render/compute/ComputePass";
-import { ComputeTasks } from "../../engine/render/compute/ComputeTask";
-import { pipelineWarmup } from "../../engine/render/PipelineWarmup";
-import { stage } from "../../engine/render/Stage";
-import { player } from "../player/Player";
-import { realmConfig } from "../realmConfig";
-import { sampleTerrainHeight } from "../terrain/heightfield";
-import { weatherSystem } from "../weather/WeatherSystem";
-import { wind } from "../weather/wind/Wind";
+} from "../../../engine/loop/gameTime";
+import { computePass } from "../../../engine/render/compute/ComputePass";
+import { ComputeTasks } from "../../../engine/render/compute/ComputeTask";
+import { pipelineWarmup } from "../../../engine/render/PipelineWarmup";
+import { stage } from "../../../engine/render/Stage";
+import { player } from "../../player/Player";
+import { realmConfig } from "../../realmConfig";
+import { sampleTerrainHeight } from "../../terrain/heightfield";
+import { wind } from "./Wind";
 
-const COUNT = 2048;
+const COUNT = 1024;
 const FIELD_SIZE_IN_METERS = 200;
 const FIELD_HALF_SIZE_IN_METERS = FIELD_SIZE_IN_METERS / 2;
 const GROUND_CLEARANCE_IN_METERS = 2.5;
@@ -79,7 +78,7 @@ export class WindParticles {
   }
 
   update = () => {
-    const isActive = weatherSystem.uBlowStrength.value > 0;
+    const isActive = wind.uBlowStrength.value > 0;
     particleUniforms.uReset.value = Number(isActive && !this.mesh.visible);
     this.mesh.visible = isActive;
   };
@@ -137,7 +136,7 @@ class WindParticlesMaterial extends SpriteNodeMaterial {
     const fadeIn = smoothstep(0, 0.14, lifeProgress);
     const fadeOut = float(1).sub(smoothstep(0.7, 1, lifeProgress));
     const offsetFromPlayerXZ = worldPosition.xz.sub(player.uPosition.xz);
-    const forwardDirection = weatherSystem.uBlowDirection;
+    const forwardDirection = wind.uBlowDirection;
     const lateralDirection = vec2(
       forwardDirection.y.negate(),
       forwardDirection.x,
@@ -155,7 +154,7 @@ class WindParticlesMaterial extends SpriteNodeMaterial {
     const intensitySizeFactor = smoothstep(
       intensityFadeStart,
       intensityFadeEnd,
-      weatherSystem.uBlowStrength,
+      wind.uBlowStrength,
     );
     const sizeFactor = fadeIn
       .mul(fadeOut)
@@ -213,7 +212,7 @@ class WindParticlesCompute extends ComputeTasks {
       const worldPosition = state.xyz.toVar();
       const ageInSeconds = state.w;
       const deltaSeconds = uGameDeltaTimeInSeconds.clamp(0, 0.1);
-      const forwardDirection = weatherSystem.uBlowDirection;
+      const forwardDirection = wind.uBlowDirection;
       const lateralDirection = vec2(
         forwardDirection.y.negate(),
         forwardDirection.x,

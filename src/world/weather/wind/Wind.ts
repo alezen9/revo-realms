@@ -41,8 +41,6 @@ type BlowPhase = "idle" | "ramp" | "hold" | "decay";
 export class Wind {
   readonly uBlowDirection = uniform(new Vector2(0, -1));
   readonly uBlowStrength = uniform(0);
-  readonly uBlowFadeInProgress = uniform(0);
-  readonly uBlowFadeOutProgress = uniform(0);
   blowSpeedInMetersPerSecond = BLOW_MIN_SPEED_IN_METERS_PER_SECOND;
 
   private readonly uBaseVelocityXZ = uniform(new Vector2());
@@ -71,8 +69,6 @@ export class Wind {
     this.uBlowDirection.value.copy(directionXZ);
     this.rampStartVelocityXZ.copy(this.uBaseVelocityXZ.value);
     this.blowProgress = 0;
-    this.uBlowFadeInProgress.value = 0;
-    this.uBlowFadeOutProgress.value = 0;
     this.blowPhase = "ramp";
     eventBus.emit("game-wind-start");
   };
@@ -126,7 +122,6 @@ export class Wind {
       1,
     );
     this.uBlowStrength.value = MathUtils.smoothstep(this.blowProgress, 0, 1);
-    this.uBlowFadeInProgress.value = this.uBlowStrength.value;
     if (this.blowProgress === 1) this.blowPhase = "hold";
   }
 
@@ -144,7 +139,6 @@ export class Wind {
       0,
     );
     this.uBlowStrength.value = MathUtils.smoothstep(this.blowProgress, 0, 1);
-    this.uBlowFadeOutProgress.value = 1 - this.uBlowStrength.value;
     if (this.blowProgress === 0) this.blowPhase = "idle";
   }
 

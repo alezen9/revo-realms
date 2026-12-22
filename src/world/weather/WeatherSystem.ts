@@ -7,8 +7,6 @@ export class WeatherSystem {
   readonly sampleWind = wind.sample;
   readonly uBlowDirection = wind.uBlowDirection;
   readonly uBlowStrength = wind.uBlowStrength;
-  readonly uBlowFadeInProgress = wind.uBlowFadeInProgress;
-  readonly uBlowFadeOutProgress = wind.uBlowFadeOutProgress;
 
   private readonly inputs = {
     // meanTemperatureInCelsius: 15,
