@@ -1,6 +1,8 @@
 import { debugPanel } from "../../../engine/debug/DebugPanel";
 import { srgbColorTarget } from "../../../engine/debug/tweakpaneColor";
-import { TILE_HALF_SIZE, TILE_SIZE, grassUniforms } from "./GrassCompute";
+import { grassColors } from "./grassColor";
+import { grassUniforms } from "./GrassCompute";
+import { LONGEST_RECOVERY_IN_SECONDS, trailUniforms } from "./Trail";
 
 export const debugGrass = () => {
   const folder = debugPanel.world.addFolder({
@@ -8,283 +10,222 @@ export const debugGrass = () => {
     expanded: false,
   });
 
-  const growth = folder.addFolder({ title: "Growth" });
-  growth.addBinding(grassUniforms.uBladeMinScale, "value", {
-    label: "Short patch height",
-    min: 0,
-    max: 5,
+  const shape = folder.addFolder({ title: "Shape" });
+  shape.addBinding(grassUniforms.uShortestBlade, "value", {
+    label: "Shortest blade",
+    min: 0.1,
+    max: 3,
     step: 0.01,
   });
-  growth.addBinding(grassUniforms.uBladeMaxScale, "value", {
-    label: "Tall patch height",
-    min: 0,
-    max: 5,
-    step: 0.01,
+  shape.addBinding(grassUniforms.uTallestBlade, "value", {
+    label: "Tallest blade",
+    min: 0.5,
+    max: 8,
+    step: 0.05,
   });
-  growth.addBinding(grassUniforms.uBladeWidth, "value", {
+  shape.addBinding(grassUniforms.uBladeWidth, "value", {
     label: "Blade width",
     min: 0.01,
-    max: 0.3,
-    step: 0.005,
+    max: 0.2,
+    step: 0.001,
   });
-  growth.addBinding(grassUniforms.uTuftSpread, "value", {
-    label: "Tuft spread",
+  shape.addBinding(grassUniforms.uWidthVariation, "value", {
+    label: "Width variation",
     min: 0,
     max: 1,
     step: 0.01,
   });
-  growth.addBinding(grassUniforms.uBladeDroop, "value", {
-    label: "Blade droop",
+  shape.addBinding(grassUniforms.uFarWidthGain, "value", {
+    label: "Width far away",
+    min: 1,
+    max: 10,
+    step: 0.05,
+  });
+  shape.addBinding(grassUniforms.uScatterInCells, "value", {
+    label: "Scatter",
     min: 0,
-    max: 4,
-    step: 0.01,
+    max: 6,
+    step: 0.05,
   });
-  growth.addBinding(grassUniforms.uBaseBending, "value", {
-    label: "Curl",
-    min: -Math.PI * 2,
-    max: Math.PI * 2,
-    step: 0.01,
-  });
-  growth.addBinding(grassUniforms.uSpriteRotationRandomness, "value", {
-    label: "Rotation randomness",
+  shape.addBinding(grassUniforms.uTilt, "value", {
+    label: "Tilt",
     min: 0,
-    max: Math.PI * 0.5,
+    max: 1.5,
     step: 0.01,
   });
-  growth.addBinding(grassUniforms.uBendDropStrength, "value", {
-    label: "Bend drop",
+  shape.addBinding(grassUniforms.uCurve, "value", {
+    label: "Curve",
+    min: 0,
+    max: 3,
+    step: 0.01,
+  });
+
+  const wind = folder.addFolder({ title: "Wind" });
+  wind.addBinding(grassUniforms.uLeanPerWind, "value", {
+    label: "Lean strength",
+    min: 0,
+    max: 0.03,
+    step: 0.0001,
+  });
+  wind.addBinding(grassUniforms.uStrongestLean, "value", {
+    label: "Strongest lean",
+    min: 0.1,
+    max: 1.5,
+    step: 0.01,
+  });
+  wind.addBinding(grassUniforms.uCalmSway, "value", {
+    label: "Sway in calm air",
+    min: 0,
+    max: 5,
+    step: 0.05,
+  });
+  wind.addBinding(grassUniforms.uWindySway, "value", {
+    label: "Extra sway in wind",
+    min: 0,
+    max: 1.5,
+    step: 0.01,
+  });
+  wind.addBinding(grassUniforms.uSwaySpeed, "value", {
+    label: "Sway speed",
     min: 0,
     max: 4,
     step: 0.05,
   });
 
-  const wind = folder.addFolder({ title: "Wind" });
-  wind.addBinding(grassUniforms.uWindBendScale, "value", {
-    label: "Bend scale",
-    min: 0,
-    max: 1,
-    step: 0.01,
-  });
-  wind.addBinding(grassUniforms.uWindFlutterStrength, "value", {
-    label: "Flutter strength",
-    min: 0,
-    max: 1,
-    step: 0.01,
-  });
-
   const trail = folder.addFolder({ title: "Trail" });
-  trail.addBinding(grassUniforms.uTrailRadius, "value", {
+  trail.addBinding(trailUniforms.uPressRadius, "value", {
     label: "Radius",
-    min: 0,
-    max: 2,
+    min: 0.1,
+    max: 1.35,
     step: 0.01,
   });
-  trail.addBinding(grassUniforms.uTrailRemainingHeight, "value", {
+  trail.addBinding(grassUniforms.uPressedHeight, "value", {
     label: "Remaining height",
     min: 0,
     max: 1,
     step: 0.01,
   });
-  trail.addBinding(grassUniforms.uTrailRecoverySeconds, "value", {
+  trail.addBinding(trailUniforms.uRecoverySeconds, "value", {
     label: "Recovery seconds",
     min: 0.1,
-    max: 15,
+    max: LONGEST_RECOVERY_IN_SECONDS,
     step: 0.1,
   });
 
   const color = folder.addFolder({ title: "Color" });
-  color.addBinding(srgbColorTarget(grassUniforms.uTipColor.value), "value", {
-    label: "Tip",
+  color.addBinding(srgbColorTarget(grassColors.uDark.value), "value", {
+    label: "Dark patches",
     view: "color",
     color: { type: "float" },
   });
-  color.addBinding(srgbColorTarget(grassUniforms.uBaseColor.value), "value", {
-    label: "Base",
+  color.addBinding(srgbColorTarget(grassColors.uGreen.value), "value", {
+    label: "Main color",
     view: "color",
     color: { type: "float" },
   });
-  color.addBinding(
-    srgbColorTarget(grassUniforms.uBaseColorDark.value),
-    "value",
-    {
-      label: "Base dark",
-      view: "color",
-      color: { type: "float" },
-    },
-  );
-  color.addBinding(srgbColorTarget(grassUniforms.uWarmColor.value), "value", {
-    label: "Warm",
+  color.addBinding(srgbColorTarget(grassColors.uTip.value), "value", {
+    label: "Tips",
     view: "color",
     color: { type: "float" },
   });
-  color.addBinding(srgbColorTarget(grassUniforms.uRustColor.value), "value", {
-    label: "Rust",
+  color.addBinding(srgbColorTarget(grassColors.uWarm.value), "value", {
+    label: "Warm patches",
     view: "color",
     color: { type: "float" },
   });
-  color.addBinding(grassUniforms.uColorMixFactor, "value", {
-    label: "Color mix factor",
+  color.addBinding(srgbColorTarget(grassColors.uRust.value), "value", {
+    label: "Rust patches",
+    view: "color",
+    color: { type: "float" },
+  });
+  color.addBinding(grassColors.uGreenVariation, "value", {
+    label: "Main color variation",
     min: 0,
     max: 1,
     step: 0.01,
   });
-  color.addBinding(grassUniforms.uColorVariationStrength, "value", {
-    label: "Color variation",
+  color.addBinding(grassColors.uTipAmount, "value", {
+    label: "Tips amount",
     min: 0,
     max: 1,
     step: 0.01,
   });
-  color.addBinding(grassUniforms.uBladeToneVariation, "value", {
-    label: "Blade tone variation",
+  color.addBinding(grassColors.uWarmAmount, "value", {
+    label: "Warm amount",
     min: 0,
     max: 1,
     step: 0.01,
   });
-  color.addBinding(grassUniforms.uWarmVariationStrength, "value", {
-    label: "Warm variation",
-    min: 0,
-    max: 1,
-    step: 0.01,
-  });
-  color.addBinding(grassUniforms.uRustVariationStrength, "value", {
-    label: "Rust variation",
+  color.addBinding(grassColors.uRustAmount, "value", {
+    label: "Rust amount",
     min: 0,
     max: 1,
     step: 0.01,
   });
 
-  const lighting = folder.addFolder({
-    title: "Lighting",
-  });
-  lighting.addBinding(grassUniforms.uDiffuseContrast, "value", {
-    label: "Diffuse contrast",
+  const light = folder.addFolder({ title: "Light" });
+  light.addBinding(grassUniforms.uSunBrightness, "value", {
+    label: "Sun brightness",
     min: 0,
-    max: 1,
+    max: 4,
     step: 0.01,
   });
-  lighting.addBinding(grassUniforms.uLightExposure, "value", {
-    label: "Light exposure",
+  light.addBinding(grassUniforms.uSkyBrightness, "value", {
+    label: "Sky brightness",
     min: 0,
-    max: 3,
+    max: 4,
     step: 0.01,
   });
-  lighting.addBinding(grassUniforms.uHighlightStrength, "value", {
-    label: "Highlight strength",
-    min: 0,
-    max: 0.5,
-    step: 0.005,
-  });
-  lighting.addBinding(grassUniforms.uBacklightStrength, "value", {
-    label: "Backlight strength",
-    min: 0,
-    max: 1,
-    step: 0.01,
-  });
-  lighting.addBinding(grassUniforms.uTuftRoundness, "value", {
-    label: "Tuft roundness",
+  light.addBinding(grassUniforms.uSunWrap, "value", {
+    label: "Sun softness",
     min: 0,
     max: 2,
     step: 0.01,
   });
-  lighting.addBinding(grassUniforms.uWidthRoundness, "value", {
-    label: "Width roundness",
+  light.addBinding(grassUniforms.uSunThrough, "value", {
+    label: "Sun through blades",
     min: 0,
     max: 3,
     step: 0.01,
   });
-  lighting.addBinding(grassUniforms.uWindExposure, "value", {
-    label: "Wind exposure",
+  light.addBinding(grassUniforms.uTuftRoundness, "value", {
+    label: "Tuft roundness",
+    min: 0,
+    max: 3,
+    step: 0.01,
+  });
+  light.addBinding(grassUniforms.uBladeRoundness, "value", {
+    label: "Blade roundness",
+    min: 0,
+    max: 3,
+    step: 0.01,
+  });
+
+  const occlusion = folder.addFolder({ title: "Ambient occlusion" });
+  occlusion.addBinding(grassUniforms.uShade, "value", {
+    label: "Strength",
+    min: 0,
+    max: 4,
+    step: 0.01,
+  });
+  occlusion.addBinding(grassUniforms.uShortGrassShade, "value", {
+    label: "Extra on short grass",
     min: 0,
     max: 1,
     step: 0.01,
   });
 
-  const ao = folder.addFolder({ title: "AO" });
-  ao.addBinding(grassUniforms.uAoScale, "value", {
-    label: "Scale",
-    min: 0,
-    max: 5,
-    step: 0.01,
-  });
-  ao.addBinding(grassUniforms.uAoRimSmoothness, "value", {
-    label: "Rim smoothness",
-    min: 0,
-    max: 5,
-    step: 0.01,
-  });
-  ao.addBinding(grassUniforms.uAoRadius, "value", {
-    label: "Radius",
-    min: 0,
-    max: TILE_HALF_SIZE,
-    step: 0.1,
-  });
-
-  const quality = folder.addFolder({ title: "Quality" });
-  quality
-    .addBinding({ enabled: false }, "enabled", {
-      label: "Show LOD colors",
-    })
-    .on("change", ({ value }) => {
-      grassUniforms.uLodDebugEnabled.value = Number(value);
-    });
-  quality.addBinding(grassUniforms.uLod0PixelHeight, "value", {
-    label: "High detail height (px)",
-    min: 16,
-    max: 1024,
+  const detail = folder.addFolder({ title: "Detail" });
+  detail.addBinding(grassUniforms.uSevenSegmentsFromPixels, "value", {
+    label: "7 segments from (pixels)",
+    min: 10,
+    max: 400,
     step: 1,
   });
-  quality.addBinding(grassUniforms.uLod1PixelHeight, "value", {
-    label: "Medium detail height (px)",
-    min: 8,
-    max: 512,
+  detail.addBinding(grassUniforms.uFourSegmentsFromPixels, "value", {
+    label: "4 segments from (pixels)",
+    min: 5,
+    max: 200,
     step: 1,
-  });
-  quality.addBinding(grassUniforms.uLod0Radius, "value", {
-    label: "High detail radius",
-    min: 0,
-    max: TILE_HALF_SIZE,
-    step: 0.5,
-  });
-  quality.addBinding(grassUniforms.uLod1Radius, "value", {
-    label: "Medium detail radius",
-    min: 0,
-    max: TILE_HALF_SIZE,
-    step: 0.5,
-  });
-  quality.addBinding(grassUniforms.uFullDensityRadius, "value", {
-    label: "Full density radius",
-    min: 0,
-    max: TILE_SIZE,
-    step: 0.1,
-  });
-  quality.addBinding(grassUniforms.uDensityFalloffRadius, "value", {
-    label: "Density falloff radius",
-    min: 0,
-    max: TILE_SIZE,
-    step: 0.1,
-  });
-  quality.addBinding(grassUniforms.uFarDensity, "value", {
-    label: "Far density",
-    min: 0,
-    max: 1,
-    step: 0.01,
-  });
-  quality.addBinding(grassUniforms.uWidthFarGain, "value", {
-    label: "Width far gain",
-    min: 1,
-    max: 10,
-    step: 0.05,
-  });
-  quality.addBinding(grassUniforms.uWidthNearRadius, "value", {
-    label: "Width near radius",
-    min: 0,
-    max: TILE_HALF_SIZE,
-    step: 0.5,
-  });
-  quality.addBinding(grassUniforms.uWidthFarRadius, "value", {
-    label: "Width far radius",
-    min: 0,
-    max: TILE_HALF_SIZE,
-    step: 0.5,
   });
 };

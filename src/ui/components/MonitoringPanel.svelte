@@ -137,7 +137,7 @@
 			<section>
 				<span class="category">Grass</span>
 				<div class="metrics">
-					<span class="cell">
+					<span class="cell wide">
 						<span class="label">Drawn</span>
 						<span class="value">
 							{shortCountFormat.format(grass.rendered)}

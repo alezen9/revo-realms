@@ -1,6 +1,5 @@
 import type { Vector3 } from "three";
 import { Terrain } from "./terrain/Terrain";
-import { GrassLighting } from "./vegetation/grass/GrassMaterial";
 import { Grass } from "./vegetation/grass/Grass";
 import { Flowers } from "./vegetation/flowers/Flowers";
 import { Butterflies } from "./butterflies/Butterflies";
@@ -57,9 +56,8 @@ export class Realm {
     this.frogs = new Frogs(frogSpots, this.water);
     new LakePlants();
 
-    const grassLighting = new GrassLighting();
-    this.terrain = new Terrain(grassLighting);
-    this.grass = new Grass(initialPosition, grassLighting);
+    this.terrain = new Terrain();
+    this.grass = new Grass();
     new FootballPitch();
     const campfire = getAnchorPosition("campfire");
     const ironReach = getAnchorPosition("dragon-slayer");
@@ -110,9 +108,9 @@ export class Realm {
   }
 
   update(delta: number, player: Player, alpha: number) {
-    const { position, radius, isGrounded, isInWater } = player;
+    const { position, radius, isInWater } = player;
     this.terrain.update(position);
-    this.grass.update(delta, position, isGrounded);
+    this.grass.update();
     this.flowers.update(delta, position);
     this.windParticles.update();
     this.windStreaks.update();

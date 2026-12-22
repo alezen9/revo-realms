@@ -329,8 +329,7 @@ export class PerformanceMonitor {
     const grass = this.grassStats;
     const { canvas, renderer } = renderDevice;
     let sceneTriangles = this.lastSceneTriangles;
-    if (grass)
-      sceneTriangles += grass.renderedTriangles - grass.allocatedTriangles;
+    if (grass) sceneTriangles += grass.renderedTriangles;
     const shadowPages = this.shadowPages && { ...this.shadowPages };
 
     const snapshot: MonitoringSnapshot = {

@@ -7,8 +7,6 @@ import {
   max,
   mix,
   normalMap,
-  normalWorld,
-  normalWorldGeometry,
   positionWorld,
   smoothstep,
   texture,
@@ -21,10 +19,10 @@ import {
 import type { Node, TextureNode } from "three/webgpu";
 import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import {
-  GRASS_COLOR,
-  GRASS_DIRECT_SUN,
-  type GrassLighting,
-} from "../vegetation/grass/GrassMaterial";
+  computeGrassColor,
+  GRASS_NOISE_TILE_IN_METERS,
+  GRASS_STARTS_AT_MASK,
+} from "../vegetation/grass/grassColor";
 
 import { uGameTimeInSeconds } from "../../engine/loop/gameTime";
 import { computeMapUvByPosition } from "./heightfield";
@@ -36,7 +34,7 @@ const SAND_LAYER = int(2);
 const MUD_LAYER = int(3);
 
 export const terrainUniforms = {
-  uGrassGroundColor: uniform(new Color(0.24, 0.31, 0.23).convertSRGBToLinear()),
+  uGrassGroundTone: uniform(1.6),
   uDirtColor: uniform(new Color(0.89, 0.85, 0.75).convertSRGBToLinear()),
   uGravelColor: uniform(new Color(1, 1, 1).convertSRGBToLinear()),
   uSandColor: uniform(new Color(0.95, 0.87, 0.68).convertSRGBToLinear()),
@@ -91,18 +89,18 @@ const computeCausticsColor = Fn<CausticsArgs, Node<"vec3">>(
 );
 
 export class TerrainMaterial extends RevoLambertMaterial {
-  constructor(lighting: GrassLighting) {
+  constructor() {
     super();
-    this.createMaterial(lighting);
+    this.createMaterial();
   }
 
-  private createMaterial(lighting: GrassLighting) {
+  private createMaterial() {
     const worldUv = computeMapUvByPosition(positionWorld.xz);
     const mapUv = varying(worldUv);
     const terrainMapSample = texture(assets.resources.terrainMasks, mapUv);
     const grassDensity = terrainMapSample.r;
     const grassMask = terrainMapSample.g;
-    const grassCover = smoothstep(0.05, 0.35, grassMask);
+    const grassCover = smoothstep(GRASS_STARTS_AT_MASK, 0.5, grassMask);
     const grassBlend = grassCover.mul(grassDensity);
     const waterMask = terrainMapSample.b;
     const waterDepth = positionWorld.y.negate();
@@ -184,18 +182,11 @@ export class TerrainMaterial extends RevoLambertMaterial {
     this.aoNode = groundAo;
     const dryMask = float(1).sub(waterMask);
     const groundWeight = grassBlend.mul(dryMask);
-    const ground = lighting.shadeGround({
-      albedo: vec3(1).mul(terrainUniforms.uGrassGroundColor),
-      normal: normalWorld,
-      geometryNormal: normalWorldGeometry,
-      worldPosition: positionWorld,
-    });
-    const surfaceWeight = float(1).sub(groundWeight);
-    this.colorNode = surfaceColor.mul(surfaceWeight);
-
-    this.emissiveNode = ground.element(GRASS_COLOR).mul(groundWeight);
-    this.extraDirectSunNode = ground
-      .element(GRASS_DIRECT_SUN)
-      .mul(groundWeight);
+    const grassNoiseUv = positionWorld.xz.div(GRASS_NOISE_TILE_IN_METERS);
+    const grassNoise = texture(assets.resources.noise, grassNoiseUv).g;
+    const grassGround = computeGrassColor(grassNoise).mul(
+      terrainUniforms.uGrassGroundTone,
+    );
+    this.colorNode = mix(surfaceColor, grassGround, groundWeight);
   }
 }

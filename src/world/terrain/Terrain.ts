@@ -8,7 +8,6 @@ import {
 } from "@dimforge/rapier3d";
 import { TerrainMaterial, terrainUniforms } from "./TerrainMaterial";
 import { realmConfig } from "../realmConfig";
-import type { GrassLighting } from "../vegetation/grass/GrassMaterial";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
 import { physics } from "../../engine/physics/Physics";
@@ -25,8 +24,8 @@ export class Terrain {
   private readonly kintoun: RigidBody;
   private readonly kintounPosition = new Vector3();
 
-  constructor(lighting: GrassLighting) {
-    const material = new TerrainMaterial(lighting);
+  constructor() {
+    const material = new TerrainMaterial();
 
     // inner
     const innerTerrain = createInnerTerrainMesh();
@@ -107,15 +106,12 @@ export class Terrain {
     const color = folder.addFolder({
       title: "Color",
     });
-    color.addBinding(
-      srgbColorTarget(terrainUniforms.uGrassGroundColor.value),
-      "value",
-      {
-        label: "Grass ground",
-        view: "color",
-        color: { type: "float" },
-      },
-    );
+    color.addBinding(terrainUniforms.uGrassGroundTone, "value", {
+      label: "Grass ground tone",
+      min: 0,
+      max: 2,
+      step: 0.01,
+    });
     color.addBinding(
       srgbColorTarget(terrainUniforms.uDirtColor.value),
       "value",

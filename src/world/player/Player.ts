@@ -49,6 +49,7 @@ export class Player {
   private angularVelocity = new Vector3();
   readonly physicsVelocity = new Vector3();
   readonly uPosition = uniform(config.PLAYER_INITIAL_POSITION.clone());
+  readonly uIsGrounded = uniform(0);
   private bodyRotation = new Quaternion();
 
   constructor() {
@@ -128,6 +129,7 @@ export class Player {
 
     this.pose.interpolate(alpha, this.visualRoot.position, this.bodyRotation);
     this.deformation.apply(delta, this.bodyRotation);
+    this.uIsGrounded.value = Number(this.isGrounded);
 
     const yawOffset = yaw - previousYaw;
     const shortestYawOffset = Math.atan2(

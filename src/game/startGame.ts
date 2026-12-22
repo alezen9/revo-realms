@@ -22,12 +22,12 @@ export const startGame = async () => {
   await addLakeRockCollider();
   initPlayer();
   const realm = new Realm(player.position);
-  performanceMonitor.setGrassProvider(realm.readGrassStats);
   const game = new Game(player, realm);
   eventBus.emit("engine-loading-core-progress", 90);
 
   const { completed, error } = await pipelineWarmup.runStartupPrewarmAsync();
   if (renderDevice.hasLostDevice) return;
+  performanceMonitor.setGrassProvider(realm.readGrassStats);
   if (completed && import.meta.env.DEV)
     console.info("[main] Prewarm completed.");
   if (error) console.error("[main] Prewarm failed. Continuing startup.", error);

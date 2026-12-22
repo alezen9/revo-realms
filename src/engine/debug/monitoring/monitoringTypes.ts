@@ -75,5 +75,4 @@ export type GrassMonitoringStats = {
   segmentsPerLod: number[];
   total: number;
   renderedTriangles: number;
-  allocatedTriangles: number;
 };
