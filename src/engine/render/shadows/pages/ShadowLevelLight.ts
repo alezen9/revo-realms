@@ -63,10 +63,7 @@ export class ShadowLevelLight {
   reset(sunRay: Vector3) {
     const { pageMatrix, lightX, lightY } = this;
     this.sunRay.copy(sunRay);
-    const horizontalSquared = sunRay.x * sunRay.x + sunRay.z * sunRay.z;
-    const isVertical = horizontalSquared < 1e-8;
-    if (isVertical) lightX.set(1, 0, 0);
-    else lightX.set(sunRay.z, 0, -sunRay.x).normalize();
+    lightX.set(sunRay.z, 0, -sunRay.x).normalize();
     lightY.crossVectors(sunRay, lightX).normalize();
     pageMatrix.makeBasis(lightX, lightY, sunRay).transpose();
     pageMatrix.premultiply(this.pageScale);

@@ -92,23 +92,16 @@ export class ShadowCasters {
     const { instanceMatrix, instanceBounds } = this;
     let top = 0;
     for (let id = 0; id < instanceCount; id++) {
-      instanceMatrix.identity();
-      readInstanceMatrix(caster, id, instanceMatrix);
-      instanceBounds.copy(geometry.bounds).applyMatrix4(instanceMatrix);
+      instanceBounds.copy(geometry.bounds);
+      if (caster.instanceMatrix) {
+        instanceMatrix.fromArray(caster.instanceMatrix.array, id * 16);
+        instanceBounds.applyMatrix4(instanceMatrix);
+      }
       instanceBounds.applyMatrix4(worldMatrix);
       top = Math.max(top, instanceBounds.max.y);
     }
     return top;
   }
 }
-
-export const readInstanceMatrix = (
-  caster: CasterEntry,
-  id: number,
-  matrix: Matrix4,
-) => {
-  const { instanceMatrix } = caster;
-  if (instanceMatrix) matrix.fromArray(instanceMatrix.array, id * 16);
-};
 
 export const shadowCasters = new ShadowCasters();

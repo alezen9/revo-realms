@@ -26,7 +26,7 @@ import { CULL_WORKGROUP_SIZE } from "../raster/ShadowClusterCulling";
 import { ShadowClusterRaster } from "../raster/ShadowClusterRaster";
 import { CLUSTERS_PER_BATCH } from "../raster/ShadowRasterQueue";
 import type { ShadowCasterGroups } from "./ShadowCasterGroups";
-import { readInstanceMatrix, type CasterEntry } from "./ShadowCasters";
+import type { CasterEntry } from "./ShadowCasters";
 import { SHADOW_UV_STEPS, type ShadowGroupContent } from "./shadowClusters";
 
 // farther than any caster, in meters
@@ -128,7 +128,7 @@ export class ShadowCasterGroup {
       if (this.hasPositionNode) objectMatrix.identity();
       else objectMatrix.copy(caster.worldMatrix);
       if (caster.instanceMatrix) {
-        readInstanceMatrix(caster, id, instanceMatrix);
+        instanceMatrix.fromArray(caster.instanceMatrix.array, id * 16);
         objectMatrix.multiply(instanceMatrix);
       }
       matrices.array.set(objectMatrix.elements, index * 16);
@@ -155,7 +155,6 @@ export class ShadowCasterGroup {
   }
 
   collectRaster(nodes: ComputeNode[]) {
-    if (!this.clusterCount) return;
     for (const cullNode of this.cullNodes)
       nodes.push(this.groups.queue.resetNode, cullNode, this.raster.node);
   }

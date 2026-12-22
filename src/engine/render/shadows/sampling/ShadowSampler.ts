@@ -273,17 +273,13 @@ export const getReceiverSlope = Fn<[world: Node<"vec3">], Node<"vec2">>(
     const lightDx = dFdx(lightPosition).toVar();
     const lightDy = dFdy(lightPosition).toVar();
     const determinant = lightDx.x.mul(lightDy.y).sub(lightDx.y.mul(lightDy.x));
-    const determinantSize = determinant.abs();
-    const divisor = determinantSize.max(MIN_DETERMINANT);
-    const safeDeterminant = determinant
-      .greaterThanEqual(0)
-      .select(divisor, divisor.negate());
+    const hasSlope = determinant.abs().greaterThan(MIN_DETERMINANT).toVar();
+    const safeDeterminant = hasSlope.select(determinant, float(1));
     const slopeX = lightDx.z.mul(lightDy.y).sub(lightDy.z.mul(lightDx.y));
     const slopeY = lightDx.x.mul(lightDy.z).sub(lightDy.x.mul(lightDx.z));
     const slope = vec2(slopeX, slopeY).div(safeDeterminant);
     const maxSlope = shadowClipmap.uLightRadius.mul(MAX_RECEIVER_SLOPE).toVar();
     const clampedSlope = slope.clamp(maxSlope.negate(), maxSlope);
-    const hasSlope = determinantSize.greaterThan(MIN_DETERMINANT);
     return hasSlope.select(clampedSlope, vec2(0));
   },
 );
