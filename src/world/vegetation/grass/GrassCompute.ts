@@ -65,9 +65,8 @@ const THIN_OUT_SPEED = 6;
 
 export const LOD_SEGMENTS = [7, 4, 2];
 export const BLADES_PER_LOD = 131072;
-// index count, instance count, first index, base vertex, first instance
-export const DRAW_ARGUMENTS = 5;
-export const INSTANCE_COUNT = 1;
+export const DRAW_ARGUMENTS_PER_LOD = 5;
+export const INSTANCE_COUNT_INDEX = 1;
 
 export const grassUniforms = {
   uShortestBlade: uniform(0.55),
@@ -76,8 +75,6 @@ export const grassUniforms = {
   uWidthVariation: uniform(0.5),
   uFarWidthGain: uniform(4),
   uScatterInCells: uniform(3),
-  uTilt: uniform(0.1),
-  uCurve: uniform(0.55),
 
   uLeanPerWind: uniform(0.0067),
   uStrongestLean: uniform(0.85),
@@ -85,15 +82,6 @@ export const grassUniforms = {
   uWindySway: uniform(0.2),
   uSwaySpeed: uniform(1),
   uPressedHeight: uniform(0.15),
-
-  uSunBrightness: uniform(1.7),
-  uSkyBrightness: uniform(1.5),
-  uSunWrap: uniform(0.6),
-  uSunThrough: uniform(1),
-  uTuftRoundness: uniform(0.8),
-  uBladeRoundness: uniform(0.5),
-  uShade: uniform(1.1),
-  uShortGrassShade: uniform(0.5),
 
   uSevenSegmentsFromPixels: uniform(110),
   uFourSegmentsFromPixels: uniform(45),
@@ -103,19 +91,35 @@ export class GrassCompute extends ComputeTasks {
   readonly uViewDirectionXZ = uniform(new Vector2());
   readonly uPixelsPerRadian = uniform(1);
   private readonly bladeCapacity = LOD_SEGMENTS.length * BLADES_PER_LOD;
-  // xyz -> root, w -> length
+  // x -> root x
+  // y -> root y
+  // z -> root z
+  // w -> blade length
   readonly data1 = instancedArray(this.bladeCapacity, "vec4");
-  // xy -> lean in meters, z -> width, w -> length against the tallest blades around it
+  // x -> lean x in meters
+  // y -> lean z in meters
+  // z -> blade width
+  // w -> height share
   readonly data2 = instancedArray(this.bladeCapacity, "vec4");
-  // xyz -> color, w -> sun coming through
+  // x -> red
+  // y -> green
+  // z -> blue
+  // w -> sun transmission
   readonly data3 = instancedArray(this.bladeCapacity, "vec4");
-  // xy -> slope of the grass, z -> random, w -> random
+  // x -> slope x
+  // y -> slope z
+  // z -> tilt seed
+  // w -> curve seed
   readonly data4 = instancedArray(this.bladeCapacity, "vec4");
+  // 0 -> index count
+  // 1 -> instance count
+  // 2 -> first index
+  // 3 -> base vertex
+  // 4 -> first instance
   readonly drawArguments = new IndirectStorageBufferAttribute(
-    new Uint32Array(LOD_SEGMENTS.length * DRAW_ARGUMENTS),
+    new Uint32Array(LOD_SEGMENTS.length * DRAW_ARGUMENTS_PER_LOD),
     1,
   );
-  // one draw per LOD
   private readonly data5 = storage(
     this.drawArguments,
     "uint",
@@ -143,8 +147,9 @@ export class GrassCompute extends ComputeTasks {
   }
 
   private resetBladeCounts = Fn(() => {
-    const draw = instanceIndex.mul(DRAW_ARGUMENTS);
-    atomicStore(this.data5.element(draw.add(INSTANCE_COUNT)), uint(0));
+    const drawOffset = instanceIndex.mul(DRAW_ARGUMENTS_PER_LOD);
+    const bladeCount = this.data5.element(drawOffset.add(INSTANCE_COUNT_INDEX));
+    atomicStore(bladeCount, uint(0));
   });
 
   private placeBlades = Fn<
@@ -175,13 +180,12 @@ export class GrassCompute extends ComputeTasks {
       .shiftLeft(16)
       .add(uint(int(cell.x)));
     const seed = cellId.mul(4).toVar();
-    const random1 = hash(seed).toVar();
-    const random2 = hash(seed.add(1)).toVar();
-    const random3 = hash(seed.add(2)).toVar();
-    const random4 = hash(seed.add(3)).toVar();
+    const scatterSeedX = hash(seed).toVar();
+    const scatterSeedZ = hash(seed.add(1)).toVar();
+    const fadeSeed = hash(seed.add(2)).toVar();
+    const densitySeed = hash(seed.add(3)).toVar();
 
-    // blades land anywhere within a few cells, so bunches and gaps come by themselves
-    const scatter = vec2(random1, random2).mul(uScatterInCells);
+    const scatter = vec2(scatterSeedX, scatterSeedZ).mul(uScatterInCells);
     const rootXZ = cell.add(scatter).mul(spacing).toVar();
     const groundHeight = sampleTerrainHeight(
       rootXZ,
@@ -198,7 +202,6 @@ export class GrassCompute extends ComputeTasks {
       Return();
     });
 
-    // squared noise: most blades stay short, a few tufts shoot up
     const noise = texture(
       assets.resources.noise,
       rootXZ.div(GRASS_NOISE_TILE_IN_METERS),
@@ -208,6 +211,7 @@ export class GrassCompute extends ComputeTasks {
       assets.resources.terrainMasks,
       computeMapUvByPosition(rootXZ),
     ).level(float(0));
+    const density = masks.r;
     const paintedHeight = remapClamp(masks.g, GRASS_STARTS_AT_MASK, 1);
     const fullLength = mix(uShortestBlade, uTallestBlade, heightShare).mul(
       paintedHeight,
@@ -228,29 +232,27 @@ export class GrassCompute extends ComputeTasks {
       fadeDistances.x,
       cameraDistance,
     );
-    // blades leave one by one, each thins out before it goes
     const presence = sizePresence
       .min(distancePresence)
-      .sub(random3)
+      .sub(fadeSeed)
       .mul(THIN_OUT_SPEED)
       .clamp()
-      .mul(step(random4, masks.r))
+      .mul(step(densitySeed, density))
       .toVar();
     If(presence.equal(0), () => {
       Return();
     });
 
-    // every blade sways on its own clock, so neighbours never move in step
     const windVelocityXZ = weatherSystem.sampleWind(rootXZ).toVar();
     const swayRate = vec2(...SWAY_RATES)
-      .mul(mix(...SWAY_RATE_SPREAD, random4))
+      .mul(mix(...SWAY_RATE_SPREAD, densitySeed))
       .mul(uSwaySpeed);
-    const swayPhase = vec2(random1, random3)
+    const swayPhase = vec2(scatterSeedX, fadeSeed)
       .mul(2 * Math.PI)
       .add(uGameTimeInSeconds.mul(swayRate));
     const swayStrength = windVelocityXZ.length().mul(uWindySway).add(uCalmSway);
     const push = windVelocityXZ.add(sin(swayPhase).mul(swayStrength));
-    // a taller blade catches more wind and has more length to lean with
+
     const lean = push
       .mul(bladeLength)
       .mul(bladeLength)
@@ -275,7 +277,6 @@ export class GrassCompute extends ComputeTasks {
       .mul(mix(1, uFarWidthGain, widening))
       .mul(presence);
 
-    // a blade between the camera and the sun lets the light through
     const viewDirection = stage.uMainCameraPosition.sub(root).normalize();
     const againstSun = viewDirection
       .dot(atmosphere.uSunDirection)
@@ -284,22 +285,23 @@ export class GrassCompute extends ComputeTasks {
     const sunThrough = againstSun.mul(againstSun);
     const color = computeGrassColor(noise.g);
 
-    // a blade gets the segments its height on screen can show
     const lod = step(heightInPixels, uSevenSegmentsFromPixels)
       .add(step(heightInPixels, uFourSegmentsFromPixels))
       .toUint()
       .toVar();
-    const bladeCount = this.data5.element(
-      lod.mul(DRAW_ARGUMENTS).add(INSTANCE_COUNT),
-    );
+    const drawOffset = lod.mul(DRAW_ARGUMENTS_PER_LOD);
+    const bladeCount = this.data5.element(drawOffset.add(INSTANCE_COUNT_INDEX));
     const slot = atomicAdd(bladeCount, uint(1)).toVar();
     slot.addAssign(lod.mul(BLADES_PER_LOD));
+
+    const tiltSeed = scatterSeedZ;
+    const curveSeed = fadeSeed;
     this.data1.element(slot).assign(vec4(root, bladeLength));
     this.data2
       .element(slot)
       .assign(vec4(lean.mul(leanLimit), width, heightShare));
     this.data3.element(slot).assign(vec4(color, sunThrough));
-    this.data4.element(slot).assign(vec4(slope, random2, random3));
+    this.data4.element(slot).assign(vec4(slope, tiltSeed, curveSeed));
   });
 }
 

@@ -5,6 +5,7 @@ import {
   float,
   instanceIndex,
   mix,
+  uniform,
   uv,
   varying,
   vec3,
@@ -12,13 +13,24 @@ import {
 import { SpriteNodeMaterial } from "three/webgpu";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { createShadowOutputs } from "../../../engine/render/materials/shadowOutputs";
-import { type GrassCompute, grassUniforms } from "./GrassCompute";
+import type { GrassCompute } from "./GrassCompute";
 import { applyWeatherToGrass } from "./grassColor";
 
 const LOWEST_SUN = 0.4;
 const SUN_THROUGH_TINT = vec3(1.3, 1.1, 0.5);
 
 export class GrassMaterial extends SpriteNodeMaterial {
+  readonly uTilt = uniform(0.1);
+  readonly uCurve = uniform(0.55);
+  readonly uSunBrightness = uniform(1.7);
+  readonly uSkyBrightness = uniform(1.5);
+  readonly uSunWrap = uniform(0.6);
+  readonly uSunThrough = uniform(1);
+  readonly uTuftRoundness = uniform(0.8);
+  readonly uBladeRoundness = uniform(0.5);
+  readonly uShade = uniform(1.1);
+  readonly uShortGrassShade = uniform(0.5);
+
   constructor(compute: GrassCompute) {
     super();
     this.transparent = false;
@@ -27,6 +39,7 @@ export class GrassMaterial extends SpriteNodeMaterial {
     const data2 = compute.data2.element(instanceIndex);
     const data3 = compute.data3.element(instanceIndex);
     const data4 = compute.data4.element(instanceIndex);
+
     const root = data1.xyz;
     const bladeLength = data1.w;
     const lean = data2.xy;
@@ -35,21 +48,21 @@ export class GrassMaterial extends SpriteNodeMaterial {
     const color = data3.xyz;
     const sunThrough = data3.w;
     const slope = data4.xy;
-    const random1 = data4.z;
-    const random2 = data4.w;
+    const tiltSeed = data4.z;
+    const curveSeed = data4.w;
+
     const along = uv().y;
     const across = uv().x.mul(2).sub(1);
     const alongSquared = along.mul(along);
 
-    const { uTilt, uCurve, uTuftRoundness, uBladeRoundness } = grassUniforms;
-    const { uShade, uShortGrassShade, uSunWrap } = grassUniforms;
-    const { uSunBrightness, uSkyBrightness, uSunThrough } = grassUniforms;
+    const { uTilt, uCurve } = this;
+    const tilt = tiltSeed.sub(0.5).mul(uTilt);
+    const curve = curveSeed.sub(0.5).mul(uCurve);
 
-    // shape: a slight tilt and curve of its own, then the wind bends it from the root up
-    const tilt = random1.sub(0.5).mul(uTilt);
-    const curve = random2.sub(0.5).mul(uCurve);
     this.scaleNode = vec3(width, bladeLength, 1);
+
     this.rotationNode = tilt.add(curve.mul(alongSquared));
+
     // the tip comes down as it leans, so a blade keeps its length
     const sink = lean
       .dot(lean)
@@ -63,7 +76,7 @@ export class GrassMaterial extends SpriteNodeMaterial {
     );
     this.positionNode = root.add(bend);
 
-    // light: the grass is one soft surface with hills, a leaning blade turns with the wind
+    const { uTuftRoundness, uBladeRoundness } = this;
     const { uSunDirection, sunRadiance } = atmosphere;
     const viewDirection = cameraPosition.sub(root).normalize().toVar();
     const bladeSide = vec3(viewDirection.z, 0, viewDirection.x.negate());
@@ -75,7 +88,7 @@ export class GrassMaterial extends SpriteNodeMaterial {
       .normalize()
       .toVar();
 
-    // the deeper into the grass, the less light, and a low sun has more grass to get through
+    const { uShade, uShortGrassShade } = this;
     const reach = mix(float(1).sub(uShortGrassShade), 1, heightShare);
     const depth = float(1).sub(along.mul(reach));
     const sunPath = depth
@@ -84,13 +97,13 @@ export class GrassMaterial extends SpriteNodeMaterial {
     const sunReach = exp(sunPath.negate());
     const skyReach = exp(depth.mul(uShade).negate());
 
+    const { uSunWrap, uSunBrightness, uSkyBrightness, uSunThrough } = this;
     const sunFacing = normal
       .dot(uSunDirection)
       .add(uSunWrap)
       .div(uSunWrap.add(1))
       .max(0);
     const albedo = applyWeatherToGrass(color, along).toVar();
-    // sun that comes through a blade turns yellower
     const throughColor = albedo.mul(SUN_THROUGH_TINT).mul(uSunThrough);
     const sunlit = albedo
       .mul(sunFacing)
@@ -111,6 +124,7 @@ export class GrassMaterial extends SpriteNodeMaterial {
       PERSPECTIVE,
       CENTROID,
     );
+
     this.mrtNode = createShadowOutputs(
       varying(sunlit).setInterpolation(PERSPECTIVE, CENTROID),
     );

@@ -12,9 +12,9 @@ import { stage } from "../../../engine/render/Stage";
 import {
   LOD_SEGMENTS,
   BLADES_PER_LOD,
-  DRAW_ARGUMENTS,
+  DRAW_ARGUMENTS_PER_LOD,
   GrassCompute,
-  INSTANCE_COUNT,
+  INSTANCE_COUNT_INDEX,
 } from "./GrassCompute";
 import { debugGrass } from "./grassDebug";
 import { GrassMaterial } from "./GrassMaterial";
@@ -29,21 +29,23 @@ export class Grass {
     computePass.add(trail);
     computePass.add(this.compute);
     const geometry = createBladeGeometry(this.compute);
-    const mesh = new Mesh(geometry, new GrassMaterial(this.compute));
+    const material = new GrassMaterial(this.compute);
+    const mesh = new Mesh(geometry, material);
     mesh.frustumCulled = false;
     stage.mainScene.add(mesh);
-    debugGrass();
+    debugGrass(material);
   }
 
   update() {
-    const { mainCamera } = stage;
-    renderDevice.renderer.getDrawingBufferSize(this.drawingBufferSize);
-    const focalLength = mainCamera.projectionMatrix.elements[5];
-    this.compute.uPixelsPerRadian.value =
-      focalLength * this.drawingBufferSize.y * 0.5;
-    mainCamera.getWorldDirection(this.viewDirection);
-    this.compute.uViewDirectionXZ.value
-      .set(this.viewDirection.x, this.viewDirection.z)
+    const { mainCamera, uMainCameraFy } = stage;
+    const { compute, drawingBufferSize, viewDirection } = this;
+    renderDevice.renderer.getDrawingBufferSize(drawingBufferSize);
+    compute.uPixelsPerRadian.value =
+      uMainCameraFy.value * drawingBufferSize.y * 0.5;
+
+    mainCamera.getWorldDirection(viewDirection);
+    compute.uViewDirectionXZ.value
+      .set(viewDirection.x, viewDirection.z)
       .normalize();
   }
 
@@ -56,7 +58,8 @@ export class Grass {
     let rendered = 0;
     let renderedTriangles = 0;
     for (const [lod, segments] of LOD_SEGMENTS.entries()) {
-      const bladeCount = drawArguments[lod * DRAW_ARGUMENTS + INSTANCE_COUNT];
+      const drawOffset = lod * DRAW_ARGUMENTS_PER_LOD;
+      const bladeCount = drawArguments[drawOffset + INSTANCE_COUNT_INDEX];
       renderedPerLod.push(bladeCount);
       rendered += bladeCount;
       renderedTriangles += bladeCount * (segments * 2 - 1);
@@ -71,7 +74,6 @@ export class Grass {
   };
 }
 
-// all LODs share one geometry, 1 meter tall and wide, each LOD is its own draw
 const createBladeGeometry = (compute: GrassCompute) => {
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -85,7 +87,7 @@ const createBladeGeometry = (compute: GrassCompute) => {
     addBladeTriangles(segments, indices);
     const indexCount = indices.length - firstIndex;
     const drawArguments = [indexCount, 0, firstIndex, firstVertex, firstBlade];
-    const drawOffset = lod * DRAW_ARGUMENTS;
+    const drawOffset = lod * DRAW_ARGUMENTS_PER_LOD;
     compute.drawArguments.array.set(drawArguments, drawOffset);
     drawOffsets.push(drawOffset * Uint32Array.BYTES_PER_ELEMENT);
   }
@@ -113,7 +115,9 @@ const addBladeRows = (segments: number, positions: number[], uvs: number[]) => {
 const addBladeTriangles = (segments: number, indices: number[]) => {
   const tip = segments * 2;
   for (let left = 0; left < tip - 2; left += 2) {
-    const [right, nextLeft, nextRight] = [left + 1, left + 2, left + 3];
+    const right = left + 1;
+    const nextLeft = left + 2;
+    const nextRight = left + 3;
     indices.push(left, right, nextRight, left, nextRight, nextLeft);
   }
   indices.push(tip - 2, tip - 1, tip);

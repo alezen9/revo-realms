@@ -2,9 +2,10 @@ import { debugPanel } from "../../../engine/debug/DebugPanel";
 import { srgbColorTarget } from "../../../engine/debug/tweakpaneColor";
 import { grassColors } from "./grassColor";
 import { grassUniforms } from "./GrassCompute";
+import type { GrassMaterial } from "./GrassMaterial";
 import { LONGEST_RECOVERY_IN_SECONDS, trailUniforms } from "./Trail";
 
-export const debugGrass = () => {
+export const debugGrass = (material: GrassMaterial) => {
   const folder = debugPanel.world.addFolder({
     title: "Grass",
     expanded: false,
@@ -47,13 +48,13 @@ export const debugGrass = () => {
     max: 6,
     step: 0.05,
   });
-  shape.addBinding(grassUniforms.uTilt, "value", {
+  shape.addBinding(material.uTilt, "value", {
     label: "Tilt",
     min: 0,
     max: 1.5,
     step: 0.01,
   });
-  shape.addBinding(grassUniforms.uCurve, "value", {
+  shape.addBinding(material.uCurve, "value", {
     label: "Curve",
     min: 0,
     max: 3,
@@ -164,37 +165,37 @@ export const debugGrass = () => {
   });
 
   const light = folder.addFolder({ title: "Light" });
-  light.addBinding(grassUniforms.uSunBrightness, "value", {
+  light.addBinding(material.uSunBrightness, "value", {
     label: "Sun brightness",
     min: 0,
     max: 4,
     step: 0.01,
   });
-  light.addBinding(grassUniforms.uSkyBrightness, "value", {
+  light.addBinding(material.uSkyBrightness, "value", {
     label: "Sky brightness",
     min: 0,
     max: 4,
     step: 0.01,
   });
-  light.addBinding(grassUniforms.uSunWrap, "value", {
+  light.addBinding(material.uSunWrap, "value", {
     label: "Sun softness",
     min: 0,
     max: 2,
     step: 0.01,
   });
-  light.addBinding(grassUniforms.uSunThrough, "value", {
+  light.addBinding(material.uSunThrough, "value", {
     label: "Sun through blades",
     min: 0,
     max: 3,
     step: 0.01,
   });
-  light.addBinding(grassUniforms.uTuftRoundness, "value", {
+  light.addBinding(material.uTuftRoundness, "value", {
     label: "Tuft roundness",
     min: 0,
     max: 3,
     step: 0.01,
   });
-  light.addBinding(grassUniforms.uBladeRoundness, "value", {
+  light.addBinding(material.uBladeRoundness, "value", {
     label: "Blade roundness",
     min: 0,
     max: 3,
@@ -202,13 +203,13 @@ export const debugGrass = () => {
   });
 
   const occlusion = folder.addFolder({ title: "Ambient occlusion" });
-  occlusion.addBinding(grassUniforms.uShade, "value", {
+  occlusion.addBinding(material.uShade, "value", {
     label: "Strength",
     min: 0,
     max: 4,
     step: 0.01,
   });
-  occlusion.addBinding(grassUniforms.uShortGrassShade, "value", {
+  occlusion.addBinding(material.uShortGrassShade, "value", {
     label: "Extra on short grass",
     min: 0,
     max: 1,
