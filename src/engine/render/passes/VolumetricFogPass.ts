@@ -56,7 +56,7 @@ export class VolumetricFogPass {
   private readonly uMistDensity = uniform(0);
   private readonly uMistHeight = uniform(4.5);
   private readonly uMistOffset = uniform(new Vector2());
-  private readonly uSunScattering = uniform(2);
+  private readonly uSunScattering = uniform(1.5);
   private readonly mistSettings = { density: 0.0115 };
   private readonly uCellOffset = uniform(new Vector3());
   private readonly uPreviousView = uniform(new Matrix4());

@@ -4,6 +4,7 @@ import { debugPanel, type DebugBinding } from "../../debug/DebugPanel";
 import { TOOLING_FLAGS } from "../../debug/toolingFlags";
 import { HOURS_PER_DAY, timeOfDay } from "../../environment/TimeOfDay";
 import { mediumSettings } from "./luts/atmosphereMedium";
+import type { SkyLight } from "./SkyLight";
 
 const HOURS_PER_RADIAN = HOURS_PER_DAY / (2 * Math.PI);
 const MINUTES_PER_HOUR = 60;
@@ -142,21 +143,29 @@ export const addAtmosphereMediumBindings = (onChange: VoidFunction) => {
     .on("change", onChange);
 };
 
-export const addAtmosphereExposureBindings = (
-  exposure: { compensation: number },
-  onChange: VoidFunction,
-) => {
+export const addAtmosphereLightBindings = (skyLight: SkyLight) => {
   if (!TOOLING_FLAGS.debug) return;
   const folder = debugPanel.atmosphere.addFolder({
-    title: "Exposure",
+    title: "Light",
     expanded: false,
   });
-  folder
-    .addBinding(exposure, "compensation", {
-      label: "Exposure compensation",
-      min: -2,
-      max: 2,
-      step: 0.05,
-    })
-    .on("change", onChange);
+  const { uSkyBrightness, uNightBrightness, uExposureCompensation } = skyLight;
+  folder.addBinding(uExposureCompensation, "value", {
+    label: "Exposure compensation",
+    min: -2,
+    max: 2,
+    step: 0.05,
+  });
+  folder.addBinding(uNightBrightness, "value", {
+    label: "Night brightness",
+    min: 0,
+    max: 1,
+    step: 0.01,
+  });
+  folder.addBinding(uSkyBrightness, "value", {
+    label: "Sky brightness",
+    min: 0,
+    max: 3,
+    step: 0.05,
+  });
 };

@@ -6,7 +6,6 @@ import {
   renderOutput,
   screenUV,
   toneMapping,
-  toneMappingExposure,
   uniform,
   vec3,
   vec4,
@@ -14,6 +13,7 @@ import {
 import { eventBus } from "../../events/EventBus";
 import type { BloomPass } from "./BloomPass";
 import type { CompositePass } from "./CompositePass";
+import { atmosphere } from "../atmosphere/Atmosphere";
 import { renderDevice } from "../RenderDevice";
 
 const LUMINANCE_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);
@@ -41,7 +41,7 @@ export class OutputPass {
     const hdr = sceneColor.add(bloom);
     const toneMapped = toneMapping(
       ACESFilmicToneMapping,
-      toneMappingExposure,
+      atmosphere.exposure,
       hdr,
     );
     this.toneMapped = applySaturation(toneMapped.rgb, this.saturation);

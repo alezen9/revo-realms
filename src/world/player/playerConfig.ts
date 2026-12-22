@@ -83,7 +83,7 @@ export const playerCameraConfig = {
 };
 
 export const playerUniforms = {
-  uDiffuseScale: uniform(2.45),
+  uDiffuseScale: uniform(1.75),
   uSpinFactor: uniform(0),
   uSpinBlurMax: uniform(0.33),
   uSunTintStrength: uniform(0.22),

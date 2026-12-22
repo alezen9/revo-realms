@@ -1,9 +1,11 @@
 import { float, Fn, fwidth, mix, smoothstep, vec3 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { MOON_FADE_END, MOON_FADE_START } from "./atmosphereLighting";
 import { SUN_ENERGY } from "./luts/atmosphereMedium";
 
 const DISK_RADIUS = 0.00465;
+export const MOON_ENERGY = 0.065;
+export const MOON_FADE_START = -0.035;
+export const MOON_FADE_END = -0.15;
 
 export const moonVisibility = Fn<[solarHeight: Node<"float">], Node<"float">>(
   ([solarHeight]) =>

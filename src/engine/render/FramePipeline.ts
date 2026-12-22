@@ -47,8 +47,6 @@ export class FramePipeline {
   private isLakeVisible = false;
 
   init() {
-    renderDevice.renderer.toneMappingExposure = atmosphere.exposure;
-
     const mainScenePass = new MainScenePass();
     const shadowPass = new ShadowPass(mainScenePass);
     const sceneColorPass = new SceneColorPass(mainScenePass, shadowPass);
@@ -70,7 +68,7 @@ export class FramePipeline {
 
     this.passes = [
       { pass: atmosphere.lutPass },
-      { pass: atmosphere.skyCapture },
+      { pass: atmosphere.skyLight },
       { pass: computePass },
       this.slots["water-ripples"],
       { pass: mainScenePass },
@@ -148,7 +146,6 @@ export class FramePipeline {
   render() {
     const { renderer } = renderDevice;
     const { toneMapping, outputColorSpace } = renderer;
-    renderer.toneMappingExposure = atmosphere.exposure;
     renderer.toneMapping = NoToneMapping;
     renderer.outputColorSpace = ColorManagement.workingColorSpace;
     this.isLakeVisible = this.waterPass.hasVisibleSurface();
