@@ -302,7 +302,7 @@ export class VolumetricFogPass {
           .and(density.greaterThan(0.00005)),
         () => {
           const searchDistance = centerDistance.mul(SEARCH_DISTANCE_SCALE);
-          const shadow = this.shadowPass.sample(position, searchDistance);
+          const shadow = this.shadowPass.samplePoint(position, searchDistance);
           const clouds = atmosphere.sunlightThroughClouds(position);
           const cosTheta = rayDirection.dot(atmosphere.uSunDirection);
           const phase = getPhase(cosTheta);

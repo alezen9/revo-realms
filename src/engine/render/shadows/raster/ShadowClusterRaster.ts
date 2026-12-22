@@ -54,8 +54,9 @@ const GOLDEN_RATIO = 2654435769;
 const BITS_PER_TURN = Math.log2(POINTS_PER_TEXEL);
 
 export class ShadowClusterRaster {
-  // xy -> page texel
-  // z -> place in the page's slice, 0 -> its start toward the sun, 1 -> its end
+  // x -> page texel column
+  // y -> page texel row
+  // z -> slice depth from the sunward edge
   private readonly projectedVertices = workgroupArray(
     "vec3",
     SHADOW_CLUSTER_VERTICES,
@@ -75,9 +76,8 @@ export class ShadowClusterRaster {
     private readonly groups: ShadowCasterGroups,
   ) {
     this.node = this.rasterizeClusters()
-      .computeKernel([SHADOW_CLUSTER_TRIANGLES])
+      .compute(groups.queue.attribute, [SHADOW_CLUSTER_TRIANGLES])
       .setName("Shadow raster");
-    Object.assign(this.node, { dispatchSize: groups.queue.attribute });
   }
 
   private rasterizeClusters = Fn(() => {
@@ -97,12 +97,12 @@ export class ShadowClusterRaster {
         const slot = getPairSlot(pair).toVar();
         const cluster = getPairCluster(pair);
         const record = cache.readRecords.element(slot).toVar();
-        const row = group.getRow(cluster).toVar();
-        const instance = row.x;
-        const dataOffset = row.y;
-        const triangleCount = row.w.bitAnd(255);
-        const vertexCount = row.w.shiftRight(8).bitAnd(255).toVar();
-        const maskId = row.w.shiftRight(16).toVar();
+        const layout = group.getCluster(cluster).toVar();
+        const instance = layout.x;
+        const dataOffset = layout.y;
+        const triangleCount = layout.w.bitAnd(255);
+        const vertexCount = layout.w.shiftRight(8).bitAnd(255).toVar();
+        const maskId = layout.w.shiftRight(16).toVar();
         const pageOrigin = getPageOrigin(record.xyz).toVar();
         If(lane.lessThan(TRIANGLE_MASK_COUNT), () => {
           atomicStore(this.largeTriangles.element<"uint">(lane), 0);
@@ -169,7 +169,9 @@ export class ShadowClusterRaster {
     );
   });
 
-  // target: x -> slot, y -> mask id, z -> triangle index
+  // x -> page slot
+  // y -> mask id
+  // z -> triangle index
   private rasterizeTriangle = Fn<
     [
       triangle: Node<"uvec3">,
@@ -310,8 +312,6 @@ export class ShadowClusterRaster {
   }, "void");
 }
 
-// xy -> texel of the stored page, its apron included
-// z -> place in the page's slice
 const getStoredPosition = Fn<[position: Node<"vec3">], Node<"vec3">>(
   ([position]) => {
     const texel = position.xy.mul(SHADOW_PAGE_TEXELS).add(SHADOW_PAGE_APRON);

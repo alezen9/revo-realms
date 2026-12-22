@@ -1,9 +1,4 @@
-import type {
-  ComputeNode,
-  Node,
-  TextureNode,
-  WebGPURenderer,
-} from "three/webgpu";
+import type { ComputeNode, Node, TextureNode } from "three/webgpu";
 import {
   Fn,
   If,
@@ -18,11 +13,13 @@ import {
 } from "three/tsl";
 import type { DebugFolder } from "../../debug/DebugPanel";
 import { TOOLING_FLAGS } from "../../debug/toolingFlags";
+import { atmosphere } from "../atmosphere/Atmosphere";
+import { renderDevice } from "../RenderDevice";
 import type { MainScenePass } from "../passes/MainScenePass";
 import { ShadowCasterGroups } from "./casters/ShadowCasterGroups";
 import { shadowCasters } from "./casters/ShadowCasters";
 import { shadowMasks } from "./casters/ShadowMasks";
-import { shadowClipmap, type ShadowFrame } from "./pages/ShadowClipmap";
+import { shadowClipmap } from "./pages/ShadowClipmap";
 import { ShadowPageCache } from "./pages/ShadowPageCache";
 import { ShadowPageRequests } from "./pages/ShadowPageRequests";
 import { getReceiverSlope, ShadowSampler } from "./sampling/ShadowSampler";
@@ -35,14 +32,9 @@ import {
 
 const READBACK_INTERVAL_MS = 1000;
 
-type ShadowPassInputs = {
-  renderer: WebGPURenderer;
-  mainScenePass: MainScenePass;
-  lightVisibility: (position: Node<"vec3">) => Node<"float">;
-};
-
 export class ShadowPass {
-  readonly sampler;
+  private readonly sampler;
+  readonly samplePoint;
   readonly stats = {
     needed: 0,
     capacity: SHADOW_POOL_CAPACITY - 1,
@@ -56,13 +48,14 @@ export class ShadowPass {
   private isReadingStats = false;
   private nextReadbackTime = 0;
 
-  constructor(private readonly inputs: ShadowPassInputs) {
-    const requests = new ShadowPageRequests(inputs.mainScenePass);
+  constructor(private readonly mainScenePass: MainScenePass) {
+    const requests = new ShadowPageRequests(mainScenePass);
     const cache = new ShadowPageCache(requests);
     this.requests = requests;
     this.cache = cache;
     this.casterGroups = new ShadowCasterGroups(cache);
     this.sampler = new ShadowSampler(cache, requests);
+    this.samplePoint = this.sampler.samplePoint;
   }
 
   warmup() {
@@ -71,8 +64,7 @@ export class ShadowPass {
   }
 
   apply = Fn<[sceneColor: TextureNode], Node<"vec4">>(([sceneColor]) => {
-    const { sampler, inputs } = this;
-    const { mainScenePass } = inputs;
+    const { sampler, mainScenePass } = this;
     const color = sceneColor.sample(screenUV).toVar();
     const directLight = mainScenePass.directSun.sample(screenUV).rgb.toVar();
     const hasDirectLight = directLight.dot(vec3(1)).greaterThan(0);
@@ -82,7 +74,7 @@ export class ShadowPass {
     If(hasDirectLight.and(depth.lessThan(1)), () => {
       const visibility = sampler.sampleSurface(receiver, slope);
       const shadow = mix(float(1), visibility, this.uShadowIntensity);
-      const lightVisibility = inputs.lightVisibility(receiver.xyz);
+      const lightVisibility = atmosphere.sunlightThroughClouds(receiver.xyz);
       const occlusion = float(1).sub(shadow.mul(lightVisibility));
       const occludedLight = vec4(directLight.mul(occlusion), 0);
       color.assign(color.sub(occludedLight).max(0));
@@ -90,19 +82,13 @@ export class ShadowPass {
     return color;
   });
 
-  // 1 -> lit
-  // 0 -> shadowed
-  sample(position: Node<"vec3">, viewDistance: Node<"float">) {
-    return this.sampler.samplePoint(position, viewDistance);
-  }
-
-  render(frame: ShadowFrame) {
-    const { renderer } = this.inputs;
+  render() {
+    const { renderer } = renderDevice;
     const { requests, cache, casterGroups, computeNodes: nodes } = this;
     const hasTopologyChanged = shadowCasters.sync();
     renderer.getDrawingBufferSize(shadowClipmap.drawingBufferSize);
     shadowClipmap.uCastersTop.value = shadowCasters.topInMeters;
-    shadowClipmap.update(frame);
+    shadowClipmap.update();
     if (hasTopologyChanged) {
       casterGroups.sync();
       shadowClipmap.redrawAll();
@@ -113,10 +99,9 @@ export class ShadowPass {
     requests.updateSize();
     nodes.push(requests.node);
     casterGroups.collectBounds(nodes);
-    cache.collectRemoval(nodes);
-    cache.collectMissing(nodes);
+    nodes.push(...cache.preparationNodes);
     casterGroups.collectMarks(nodes);
-    cache.collectAllocation(nodes);
+    nodes.push(...cache.allocationNodes);
     casterGroups.collectRaster(nodes);
     renderer.compute(nodes);
     this.refreshStatsOnInterval();
@@ -131,8 +116,8 @@ export class ShadowPass {
   }
 
   createDebugOutputs() {
-    const { inputs, sampler, cache } = this;
-    return createShadowDebugOutputs(inputs.mainScenePass, sampler, cache);
+    const { mainScenePass, sampler, cache } = this;
+    return createShadowDebugOutputs(mainScenePass, sampler, cache);
   }
 
   private refreshStatsOnInterval() {
@@ -146,7 +131,7 @@ export class ShadowPass {
 
   private async refreshStats() {
     try {
-      const counts = await this.cache.readStats(this.inputs.renderer);
+      const counts = await this.cache.readStats(renderDevice.renderer);
       this.stats.needed = counts.needed;
       this.stats.drawn = counts.drawn;
     } finally {

@@ -1,4 +1,4 @@
-import { MathUtils, Vector2, Vector3, type Camera } from "three";
+import { MathUtils, Vector2, Vector3 } from "three";
 import type { Node } from "three/webgpu";
 import {
   ceil,
@@ -25,6 +25,9 @@ import {
   SHADOW_PAGES_ACROSS,
   SHADOW_SLICE_COUNT,
 } from "../shadowConfig";
+import { timeOfDay } from "../../../environment/TimeOfDay";
+import { stage } from "../../Stage";
+import { atmosphere } from "../../atmosphere/Atmosphere";
 import { ShadowLevelLight } from "./ShadowLevelLight";
 
 // past this a level's pages are drawn again, so casters away
@@ -51,12 +54,6 @@ const HALF_WINDOW_SIZE = uvec3(
   SHADOW_SLICE_COUNT / 2,
 );
 
-export type ShadowFrame = {
-  camera: Camera;
-  directionToLight: Vector3;
-  lightRevision: number;
-};
-
 export class ShadowClipmap {
   readonly levelLights = createLevelLights();
   readonly uPageMatrices = uniformArray<"mat4">(
@@ -82,8 +79,10 @@ export class ShadowClipmap {
   private readonly sunRay = new Vector3();
   private lightRevision = -1;
 
-  update(frame: ShadowFrame) {
-    const { camera, directionToLight, lightRevision } = frame;
+  update() {
+    const camera = stage.currentCamera;
+    const directionToLight = atmosphere.uSunDirection.value;
+    const lightRevision = timeOfDay.jumpRevision;
     const { uLightRadius, uCameraPosition, uTurnedLevels } = this;
     this.sunRay.copy(directionToLight).negate();
     uCameraPosition.value.setFromMatrixPosition(camera.matrixWorld);

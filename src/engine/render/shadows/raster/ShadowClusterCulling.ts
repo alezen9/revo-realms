@@ -10,7 +10,7 @@ import {
   localId,
   Loop,
   uint,
-  uvec2,
+  uvec4,
   uvec3,
   vec3,
 } from "three/tsl";
@@ -24,7 +24,11 @@ import {
   getSliceBits,
 } from "../pages/ShadowClipmap";
 import type { ShadowPageCache } from "../pages/ShadowPageCache";
-import { SHADOW_LEVEL_COUNT, SHADOW_PAGE_TEXELS } from "../shadowConfig";
+import {
+  SHADOW_LEVEL_COUNT,
+  SHADOW_PAGE_TEXELS,
+  SHADOW_PAGES_ACROSS,
+} from "../shadowConfig";
 import type { ShadowRasterQueue } from "./ShadowRasterQueue";
 
 const LANES_PER_LEVEL = 6;
@@ -77,19 +81,17 @@ export class ShadowClusterCulling {
   >(([start, end, level]) => {
     const { changedPages } = this.cache;
     const lane = localId.x.mod(LANES_PER_LEVEL);
-    const first = getFirstPage(start, level).toVar();
-    const last = getLastPage(end, level).toVar();
-    const grid = getColumnGrid(first, last).toVar();
-    const slices = getSliceBits(first.z, last.z).toVar();
+    const range = getPageRange(start, end, level).toVar();
+    const slices = range.w;
     Loop(
       {
         start: lane,
-        end: grid.x.mul(grid.y),
+        end: range.z,
         type: "uint",
         update: LANES_PER_LEVEL,
       },
       ({ i }) => {
-        const column = getGridColumn(first, grid, level, i);
+        const column = getGridColumn(range, level, i);
         atomicOr(changedPages.element(column), slices);
       },
     );
@@ -98,28 +100,19 @@ export class ShadowClusterCulling {
   // the cluster has something to draw in these missing pages
   markDrawn = Fn<[center: Node<"vec3">, halfSize: Node<"vec3">], void>(
     ([center, halfSize]) => {
-      const { missingPages, drawnPages } = this.cache;
       const level = localId.x.div(LANES_PER_LEVEL).toVar();
       const lane = localId.x.mod(LANES_PER_LEVEL);
-      const boxCenter = getPagePosition(center, level).toVar();
-      const boxReach = getBoxReach(halfSize, level).toVar();
-      const first = getFirstPage(boxCenter.sub(boxReach), level).toVar();
-      const last = getLastPage(boxCenter.add(boxReach), level).toVar();
-      const grid = getColumnGrid(first, last).toVar();
-      const slices = getSliceBits(first.z, last.z).toVar();
+      const range = getClusterRange(center, halfSize, level).toVar();
       Loop(
         {
           start: lane,
-          end: grid.x.mul(grid.y),
+          end: range.z,
           type: "uint",
           update: LANES_PER_LEVEL,
         },
         ({ i }) => {
-          const column = getGridColumn(first, grid, level, i).toVar();
-          const pages = missingPages.element(column).bitAnd(slices).toVar();
-          If(pages.notEqual(0), () => {
-            atomicOr(drawnPages.element(column), pages);
-          });
+          const column = getGridColumn(range, level, i).toVar();
+          this.cache.requestDraw(column, range.w);
         },
       );
     },
@@ -134,21 +127,17 @@ export class ShadowClusterCulling {
     const { drawnPages } = this.cache;
     const level = localId.x.div(LANES_PER_LEVEL).toVar();
     const lane = localId.x.mod(LANES_PER_LEVEL);
-    const boxCenter = getPagePosition(center, level).toVar();
-    const boxReach = getBoxReach(halfSize, level).toVar();
-    const first = getFirstPage(boxCenter.sub(boxReach), level).toVar();
-    const last = getLastPage(boxCenter.add(boxReach), level).toVar();
-    const grid = getColumnGrid(first, last).toVar();
-    const slices = getSliceBits(first.z, last.z).toVar();
+    const range = getClusterRange(center, halfSize, level).toVar();
+    const slices = range.w;
     Loop(
       {
         start: lane,
-        end: grid.x.mul(grid.y),
+        end: range.z,
         type: "uint",
         update: LANES_PER_LEVEL,
       },
       ({ i }) => {
-        const column = getGridColumn(first, grid, level, i).toVar();
+        const column = getGridColumn(range, level, i).toVar();
         const drawn = atomicLoad(drawnPages.element(column));
         const pages = drawn.bitAnd(slices).toVar();
         Loop(() => {
@@ -171,27 +160,42 @@ const getPoint = Fn<[pagePosition: Node<"vec3">], Node<"vec3">>(
   ([pagePosition]) => pagePosition.mul(POINTS_PER_PAGE).floor(),
 );
 
-const getColumnGrid = Fn<
-  [first: Node<"uvec3">, last: Node<"uvec3">],
-  Node<"uvec2">
->(([first, last]) => {
+const getClusterRange = Fn<
+  [center: Node<"vec3">, halfSize: Node<"vec3">, level: Node<"uint">],
+  Node<"uvec4">
+>(([center, halfSize, level]) => {
+  const boxCenter = getPagePosition(center, level).toVar();
+  const boxReach = getBoxReach(halfSize, level).toVar();
+  return getPageRange(boxCenter.sub(boxReach), boxCenter.add(boxReach), level);
+});
+
+// x -> first column
+// y -> columns per row
+// z -> column count
+// w -> slice mask
+const getPageRange = Fn<
+  [start: Node<"vec3">, end: Node<"vec3">, level: Node<"uint">],
+  Node<"uvec4">
+>(([start, end, level]) => {
+  const first = getFirstPage(start, level).toVar();
+  const last = getLastPage(end, level).toVar();
   const isOutside = last.x
     .lessThan(first.x)
     .or(last.y.lessThan(first.y))
     .or(last.z.lessThan(first.z));
   const grid = last.xy.sub(first.xy).add(1);
-  return isOutside.select(uvec2(0), grid);
+  const count = isOutside.select(uint(0), grid.x.mul(grid.y));
+  const slices = getSliceBits(first.z, last.z);
+  return uvec4(getColumn(first, level), grid.x, count, slices);
 });
 
 const getGridColumn = Fn<
-  [
-    first: Node<"uvec3">,
-    grid: Node<"uvec2">,
-    level: Node<"uint">,
-    index: Node<"uint">,
-  ],
+  [range: Node<"uvec4">, level: Node<"uint">, index: Node<"uint">],
   Node<"uint">
->(([first, grid, level, index]) => {
-  const offset = uvec3(index.mod(grid.x), index.div(grid.x), 0);
-  return getColumn(first.add(offset), level);
+>(([range, level, index]) => {
+  const firstColumn = range.x;
+  const width = range.y;
+  const x = firstColumn.add(index.mod(width));
+  const y = firstColumn.div(SHADOW_PAGES_ACROSS).add(index.div(width));
+  return getColumn(uvec3(x, y, 0), level);
 });

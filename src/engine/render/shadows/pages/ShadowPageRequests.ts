@@ -55,11 +55,11 @@ export class ShadowPageRequests {
   // the slices holding casters that a surface in this one can see blurred
   requestPages = Fn<[column: Node<"uint">, slice: Node<"uint">], void>(
     ([column, slice]) => {
-      const word = this.bits.element(column);
+      const requestedSlices = this.bits.element(column);
       const firstSlice = slice.sub(SHADOW_SLICES_IN_FRONT);
       const pages = getSliceBits(firstSlice, slice).toVar();
-      If(atomicLoad(word).bitAnd(pages).notEqual(pages), () => {
-        atomicOr(word, pages);
+      If(atomicLoad(requestedSlices).bitAnd(pages).notEqual(pages), () => {
+        atomicOr(requestedSlices, pages);
       });
     },
     "void",

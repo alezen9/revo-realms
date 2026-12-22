@@ -40,23 +40,15 @@ export class ShadowCasterGroup {
   private readonly getMaskUv;
   private readonly getWorldPosition;
   private readonly uObjectMatrix;
-  // xyz -> rest position, w -> packed uv
-  private readonly vertices;
-  // per cluster: vertex indices, then triangles packed a | b << 8 | c << 16
-  private readonly data;
-  // two per cluster: rest min, then rest max
-  private readonly clusterBounds;
-  // x -> instance, y -> data offset, z -> cluster, w -> triangles | vertices << 8 | mask << 16
-  private readonly rows;
+  private readonly geometry;
   // four columns per instance, first w -> source instance id
   private readonly matrices;
-  // four per cluster, in the world: center, half size, then the ones before
-  private readonly boxes;
-  private readonly readVertices;
-  private readonly readData;
-  private readonly readClusterBounds;
-  private readonly readRows;
   private readonly readMatrices;
+  // 0 -> center
+  // 1 -> half size
+  // 2 -> previous center
+  // 3 -> previous half size
+  private readonly boxes;
   private readonly readBoxes;
   private readonly boundsNode;
   private readonly changeNode;
@@ -67,46 +59,36 @@ export class ShadowCasterGroup {
   private readonly objectMatrix = new Matrix4();
   private readonly matrixVersions = new Map<CasterEntry, number>();
   private readonly instances;
-  private readonly rowCount;
+  private readonly clusterCount;
 
   constructor(
     private readonly groups: ShadowCasterGroups,
     content: ShadowGroupContent,
   ) {
-    const { casters, vertices, data, bounds, rows, instances } = content;
-    const { mesh, positionNode } = casters[0];
-    const { getMaskUv = keepUv } = casters[0];
+    const { firstCaster, instances, clusterLayouts } = content;
+    const { mesh, positionNode, getMaskUv = keepUv } = firstCaster;
     this.hasPositionNode = Boolean(positionNode);
     this.positionNode = positionNode ?? positionLocal;
     this.getMaskUv = getMaskUv;
     this.uObjectMatrix = uniform(mesh.matrixWorld);
     this.getWorldPosition = positionNode ? this.deform : this.transform;
-    this.rowCount = rows.length / 4;
 
     this.instances = instances;
-    this.vertices = this.createBuffer(vertices, 4, "vertices");
-    this.data = this.createBuffer(data, 1, "data");
-    this.clusterBounds = this.createBuffer(bounds, 4, "bounds");
-    this.rows = this.createBuffer(rows, 4, "rows");
-    const matrixValues = new Float32Array(instances.length * 16);
-    this.matrices = this.createBuffer(matrixValues, 4, "matrices");
-    const boxValues = new Float32Array(this.rowCount * BOX_VALUES * 4);
-    const boxAttribute = this.createBuffer(boxValues, 4, "boxes");
-
-    this.readVertices = createReadView(this.vertices, "vec4");
-    this.readData = createReadView(this.data, "uint");
-    this.readClusterBounds = createReadView(this.clusterBounds, "vec4");
-    this.readRows = createReadView(this.rows, "uvec4");
+    this.clusterCount = clusterLayouts.length / 4;
+    this.geometry = this.createGeometryBuffers(content);
+    this.matrices = this.createVectors(instances.length * 4, "matrices");
     this.readMatrices = createReadView(this.matrices, "vec4");
-    this.readBoxes = createReadView(boxAttribute, "vec4");
-    this.boxes = storage(boxAttribute, "vec4", boxAttribute.count);
+
+    const bounds = this.createVectors(this.clusterCount * BOX_VALUES, "boxes");
+    this.boxes = storage(bounds, "vec4", bounds.count);
+    this.readBoxes = createReadView(bounds, "vec4");
 
     const projectBounds = positionNode
       ? this.projectVertices
       : this.projectBoxes;
-    const threadCount = this.rowCount * CULL_WORKGROUP_SIZE;
+    const threadCount = this.clusterCount * CULL_WORKGROUP_SIZE;
     this.boundsNode = projectBounds()
-      .compute(this.rowCount, [64])
+      .compute(this.clusterCount, [64])
       .setName("Shadow bounds");
     this.changeNode = this.markChanges()
       .compute(threadCount, [CULL_WORKGROUP_SIZE])
@@ -116,6 +98,25 @@ export class ShadowCasterGroup {
       .setName("Shadow mark drawn pages");
     this.raster = new ShadowClusterRaster(this, groups);
     this.createCullNodes();
+  }
+
+  private createGeometryBuffers(content: ShadowGroupContent) {
+    const { vertices, clusterData, clusterLayouts, clusterBounds } = content;
+    return {
+      // xyz -> rest position
+      // w -> packed uv
+      vertices: this.createReadBuffer(vertices, "vec4", "vertices"),
+      // vertex indices followed by triangles packed a | b << 8 | c << 16
+      clusterData: this.createReadBuffer(clusterData, "uint", "cluster data"),
+      // x -> instance
+      // y -> cluster data offset
+      // z -> cluster index
+      // w -> triangles | vertices << 8 | mask << 16
+      clusters: this.createReadBuffer(clusterLayouts, "uvec4", "clusters"),
+      // 0 -> rest minimum
+      // 1 -> rest maximum
+      clusterBounds: this.createReadBuffer(clusterBounds, "vec4", "bounds"),
+    };
   }
 
   private syncMatrices() {
@@ -142,18 +143,19 @@ export class ShadowCasterGroup {
   }
 
   collectBounds(nodes: ComputeNode[]) {
-    if (!this.rowCount) return;
+    if (!this.clusterCount) return;
     // a position node can move its vertices on any frame
-    const canHaveMoved = this.syncMatrices() || this.hasPositionNode;
-    if (canHaveMoved) nodes.push(this.boundsNode, this.changeNode);
+    const hasNewMatrices = this.syncMatrices();
+    if (hasNewMatrices || this.hasPositionNode)
+      nodes.push(this.boundsNode, this.changeNode);
   }
 
   collectMarks(nodes: ComputeNode[]) {
-    if (this.rowCount) nodes.push(this.markNode);
+    if (this.clusterCount) nodes.push(this.markNode);
   }
 
   collectRaster(nodes: ComputeNode[]) {
-    if (!this.rowCount) return;
+    if (!this.clusterCount) return;
     for (const cullNode of this.cullNodes)
       nodes.push(this.groups.queue.resetNode, cullNode, this.raster.node);
   }
@@ -167,15 +169,15 @@ export class ShadowCasterGroup {
     for (const attribute of this.attributes) attribute.dispose();
   }
 
-  getRow = Fn<[cluster: Node<"uint">], Node<"uvec4">>(([cluster]) =>
-    this.readRows.element(cluster),
+  getCluster = Fn<[cluster: Node<"uint">], Node<"uvec4">>(([cluster]) =>
+    this.geometry.clusters.element(cluster),
   );
 
   getVertexIndex = Fn<
     [dataOffset: Node<"uint">, localVertex: Node<"uint">],
     Node<"uint">
   >(([dataOffset, localVertex]) =>
-    this.readData.element(dataOffset.add(localVertex)),
+    this.geometry.clusterData.element(dataOffset.add(localVertex)),
   );
 
   getTriangle = Fn<
@@ -187,7 +189,7 @@ export class ShadowCasterGroup {
     Node<"uvec3">
   >(([dataOffset, vertexCount, triangle]) => {
     const triangleOffset = dataOffset.add(vertexCount).add(triangle);
-    const packed = this.readData.element(triangleOffset).toVar();
+    const packed = this.geometry.clusterData.element(triangleOffset).toVar();
     const first = packed.bitAnd(255);
     const second = packed.shiftRight(8).bitAnd(255);
     const third = packed.shiftRight(16).bitAnd(255);
@@ -198,7 +200,7 @@ export class ShadowCasterGroup {
     [instance: Node<"uint">, vertexIndex: Node<"uint">],
     Node<"vec3">
   >(([instance, vertexIndex]) => {
-    const local = this.readVertices.element(vertexIndex).xyz;
+    const local = this.geometry.vertices.element(vertexIndex).xyz;
     return this.getWorldPosition(instance, local);
   });
 
@@ -206,12 +208,26 @@ export class ShadowCasterGroup {
     [instance: Node<"uint">, vertexIndex: Node<"uint">],
     Node<"vec2">
   >(([instance, vertexIndex]) => {
-    const packed = this.readVertices.element(vertexIndex).w;
+    const packed = this.geometry.vertices.element(vertexIndex).w;
     const v = packed.div(SHADOW_UV_STEPS).floor();
     const u = packed.sub(v.mul(SHADOW_UV_STEPS));
     const uv = vec2(u, v).div(SHADOW_UV_STEPS - 1);
     return this.getMaskUv(uv, this.getSourceInstance(instance));
   });
+
+  private createReadBuffer<T extends "uint" | "vec4" | "uvec4">(
+    array: Float32Array | Uint32Array,
+    type: T,
+    name: string,
+  ) {
+    const itemSize = type === "uint" ? 1 : 4;
+    const attribute = this.createBuffer(array, itemSize, name);
+    return createReadView(attribute, type);
+  }
+
+  private createVectors(count: number, name: string) {
+    return this.createBuffer(new Float32Array(count * 4), 4, name);
+  }
 
   private createBuffer(
     array: Float32Array | Uint32Array,
@@ -225,11 +241,11 @@ export class ShadowCasterGroup {
   }
 
   private createCullNodes() {
-    const { rowCount, cullNodes } = this;
-    for (let first = 0; first < rowCount; first += CLUSTERS_PER_BATCH) {
-      const clusterCount = Math.min(CLUSTERS_PER_BATCH, rowCount - first);
+    const { clusterCount, cullNodes } = this;
+    for (let first = 0; first < clusterCount; first += CLUSTERS_PER_BATCH) {
+      const batchSize = Math.min(CLUSTERS_PER_BATCH, clusterCount - first);
       const node = this.cullBatch(uint(first))
-        .compute(clusterCount * CULL_WORKGROUP_SIZE, [CULL_WORKGROUP_SIZE])
+        .compute(batchSize * CULL_WORKGROUP_SIZE, [CULL_WORKGROUP_SIZE])
         .setName("Shadow cull");
       cullNodes.push(node);
     }
@@ -243,8 +259,8 @@ export class ShadowCasterGroup {
     const oldCenter = this.readBoxes.element(firstValue.add(2)).xyz.toVar();
     const oldHalfSize = this.readBoxes.element(firstValue.add(3)).xyz.toVar();
     const hasMoved = any(center.notEqual(oldCenter));
-    const hasTurned = any(halfSize.notEqual(oldHalfSize));
-    If(hasMoved.or(hasTurned), () => {
+    const hasSizeChanged = any(halfSize.notEqual(oldHalfSize));
+    If(hasMoved.or(hasSizeChanged), () => {
       culling.markMoved(center, halfSize, oldCenter, oldHalfSize);
     });
   });
@@ -304,13 +320,13 @@ export class ShadowCasterGroup {
 
   // three builds a position node once per shader, so one loop reads every vertex
   private projectVertices = Fn(() => {
-    const row = this.readRows.element(instanceIndex).toVar();
-    const vertexCount = row.w.shiftRight(8).bitAnd(255);
+    const layout = this.getCluster(instanceIndex).toVar();
+    const vertexCount = layout.w.shiftRight(8).bitAnd(255);
     const minimum = vec3(FARTHEST_POINT).toVar();
     const maximum = vec3(-FARTHEST_POINT).toVar();
     Loop({ start: 0, end: vertexCount, type: "uint" }, ({ i }) => {
-      const vertexIndex = this.readData.element(row.y.add(i));
-      const world = this.getVertex(row.x, vertexIndex).toVar();
+      const vertexIndex = this.getVertexIndex(layout.y, i);
+      const world = this.getVertex(layout.x, vertexIndex).toVar();
       minimum.assign(minimum.min(world));
       maximum.assign(maximum.max(world));
     });
@@ -320,13 +336,12 @@ export class ShadowCasterGroup {
   });
 
   private projectBoxes = Fn(() => {
-    const row = this.readRows.element(instanceIndex).toVar();
-    const instance = row.x;
-    const boundsIndex = row.z.mul(2);
-    const minimum = this.readClusterBounds.element(boundsIndex).xyz.toVar();
-    const maximum = this.readClusterBounds
-      .element(boundsIndex.add(1))
-      .xyz.toVar();
+    const layout = this.getCluster(instanceIndex).toVar();
+    const instance = layout.x;
+    const boundsIndex = layout.z.mul(2);
+    const { clusterBounds } = this.geometry;
+    const minimum = clusterBounds.element(boundsIndex).xyz.toVar();
+    const maximum = clusterBounds.element(boundsIndex.add(1)).xyz.toVar();
     const center = this.transform(instance, minimum.add(maximum).mul(0.5));
     const restHalfSize = maximum.sub(minimum).mul(0.5).toVar();
     const firstColumn = instance.mul(4).toVar();

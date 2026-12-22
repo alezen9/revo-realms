@@ -1,6 +1,5 @@
 import {
   StorageBufferAttribute,
-  type ComputeNode,
   type Node,
   type StorageBufferNode,
   type WebGPURenderer,
@@ -21,9 +20,9 @@ import {
   instanceIndex,
   localId,
   Loop,
+  Return,
   storage,
   uint,
-  uniform,
   uvec2,
   uvec4,
   vec2,
@@ -64,41 +63,43 @@ const FREE_LEVEL = SHADOW_LEVEL_COUNT;
 const CLEAR_WORKGROUP_SIZE = 256;
 const CLEAR_WORKGROUPS = 128;
 
-const RESIDENT_COUNT = 0;
-const EMPTY_COUNT = 1;
-const REUSABLE_COUNT = 2;
-const DRAWN_COUNT = 3;
-const COUNTER_COUNT = 4;
+const EMPTY_COUNT = 0;
+const REUSABLE_COUNT = 1;
+const NEEDED_COUNT = 2;
+const NEW_COUNT = 3;
+// per level, counts become cursors after reserving slots
+const RESIDENT_START = 4;
+const NEW_START = RESIDENT_START + SHADOW_LEVEL_COUNT;
+const COUNTER_COUNT = NEW_START + SHADOW_LEVEL_COUNT;
 
 export class ShadowPageCache {
   // low 16 bits -> points of the texel its casters cover
   // high 16 bits -> where the one nearest the sun is, 0 -> the end toward the sun
-  readonly texels;
+  private readonly texels;
   // per page: slot to read, 0 -> no casters
-  readonly table;
-  // xyz -> page coordinate, w -> level
+  private readonly table;
+  // xyz -> page coordinate
+  // w -> level
   readonly readRecords;
-  // pages that hold casters, what surfaces read
-  readonly casterPages;
+  // the pages of a column that hold casters, one bit per slice
+  private readonly casterPages = createStorage(
+    SHADOW_COLUMN_COUNT,
+    "casters",
+  ).toAtomic();
   // pages a caster that moved touches, before or after
   readonly changedPages = createStorage(
     SHADOW_COLUMN_COUNT,
     "changed",
   ).toAtomic();
   // pages surfaces read this frame that nothing was drawn into yet
-  readonly missingPages = createStorage(SHADOW_COLUMN_COUNT, "missing");
+  private readonly missingPages = createStorage(SHADOW_COLUMN_COUNT, "missing");
   // the ones among them with casters, then the ones that got a slot
   readonly drawnPages = createStorage(SHADOW_COLUMN_COUNT, "drawn").toAtomic();
   private readonly readTexels;
-  private readonly readCasterPages;
   private readonly readTable;
   private readonly records;
-  private readonly lastNeededFrame = createStorage(
-    SHADOW_POOL_CAPACITY,
-    "last needed frame",
-  );
-  // front -> empty slots, back -> slots with a finished page nobody reads
-  // a job draws into the free slot with its own index
+  // front -> empty slots
+  // back -> cached slots available for reuse
   private readonly freeSlots = createStorage(
     SHADOW_POOL_CAPACITY,
     "free slots",
@@ -107,10 +108,8 @@ export class ShadowPageCache {
     COUNTER_COUNT,
     "counters",
   ).toAtomic();
-  private readonly uFrame = uniform(0, "uint");
-  private readonly removeNode;
-  private readonly missingNodes: ComputeNode[];
-  private readonly allocationNodes: ComputeNode[] = [];
+  readonly preparationNodes;
+  readonly allocationNodes;
 
   constructor(private readonly requests: ShadowPageRequests) {
     const texelAttribute = createTexelAttribute();
@@ -119,79 +118,54 @@ export class ShadowPageCache {
     const { count } = texelAttribute;
     this.texels = storage(texelAttribute, "uint", count).toAtomic();
     this.readTexels = createReadView(texelAttribute, "uint");
-    const pagesAttribute = createAttribute(SHADOW_COLUMN_COUNT, 1, "casters");
-    this.casterPages = storage(
-      pagesAttribute,
-      "uint",
-      SHADOW_COLUMN_COUNT,
-    ).toAtomic();
-    this.readCasterPages = createReadView(pagesAttribute, "uint");
     this.table = storage(tableAttribute, "uint", SHADOW_PAGE_COUNT);
     this.readTable = createReadView(tableAttribute, "uint");
     this.records = storage(recordAttribute, "uvec4", SHADOW_POOL_CAPACITY);
     this.readRecords = createReadView(recordAttribute, "uvec4");
 
-    this.removeNode = this.removeOutdatedPages()
-      .compute(SHADOW_POOL_CAPACITY)
-      .setName("Shadow remove outdated pages");
-    this.missingNodes = [
+    this.preparationNodes = [
+      this.removeOutdatedPages()
+        .compute(SHADOW_POOL_CAPACITY)
+        .setName("Shadow remove outdated pages"),
       this.resetCounters()
         .compute(COUNTER_COUNT, [COUNTER_COUNT])
         .setName("Shadow counters"),
       this.findMissingPages()
         .compute(SHADOW_COLUMN_COUNT)
         .setName("Shadow missing pages"),
+    ];
+    this.allocationNodes = [
+      this.reserveLevels().compute(1, [1]).setName("Shadow reserve levels"),
       this.collectFreeSlots()
         .compute(SHADOW_POOL_CAPACITY)
         .setName("Shadow free slots"),
-    ];
-    this.allocationNodes.push(
       this.placePages().compute(SHADOW_COLUMN_COUNT).setName("Shadow allocate"),
-    );
-    this.allocationNodes.push(
       this.clearPages()
         .compute(CLEAR_WORKGROUPS * CLEAR_WORKGROUP_SIZE, [
           CLEAR_WORKGROUP_SIZE,
         ])
         .setName("Shadow clear pages"),
-    );
-  }
-
-  collectRemoval(nodes: ComputeNode[]) {
-    this.uFrame.value++;
-    nodes.push(this.removeNode);
-  }
-
-  collectMissing(nodes: ComputeNode[]) {
-    nodes.push(...this.missingNodes);
-  }
-
-  collectAllocation(nodes: ComputeNode[]) {
-    nodes.push(...this.allocationNodes);
+    ];
   }
 
   async readStats(renderer: WebGPURenderer) {
     const buffer = await renderer.getArrayBufferAsync(this.counters.value);
     const values = new Uint32Array(buffer);
-    const drawn = values[DRAWN_COUNT];
-    return { needed: values[RESIDENT_COUNT] + drawn, drawn };
+    const free = values[EMPTY_COUNT] + values[REUSABLE_COUNT];
+    const drawn = Math.min(values[NEW_COUNT], free);
+    return { needed: values[NEEDED_COUNT], drawn };
   }
 
   getSlot = Fn<[key: Node<"uint">], Node<"uint">>(([key]) =>
     this.readTable.element(key),
   );
 
-  // the pages of a column that hold casters, one bit per slice
-  getCasterPages = Fn<[column: Node<"uint">], Node<"uint">>(([column]) =>
-    this.readCasterPages.element(column),
-  );
-
   // 0 -> the start of the page's slice, 1 -> its end
   getNearestCaster = Fn<
-    [slot: Node<"uint">, placeInPage: Node<"vec2">],
+    [slot: Node<"uint">, positionInPage: Node<"vec2">],
     Node<"float">
-  >(([slot, placeInPage]) => {
-    const tile = uvec2(placeInPage.mul(TILES_ACROSS));
+  >(([slot, positionInPage]) => {
+    const tile = uvec2(positionInPage.mul(TILES_ACROSS));
     const nearest = this.readTexels.element(getTileIndex(slot, tile));
     return getSlicePosition(nearest);
   });
@@ -237,10 +211,11 @@ export class ShadowPageCache {
     atomicOr(texel, replacedPoints.bitOr(points));
   }, "void");
 
-  private get freeCount() {
+  private getFreeSlotCount = Fn<[], Node<"uint">>(() => {
     const empty = atomicLoad(this.counters.element(EMPTY_COUNT));
-    return empty.add(atomicLoad(this.counters.element(REUSABLE_COUNT)));
-  }
+    const reusable = atomicLoad(this.counters.element(REUSABLE_COUNT));
+    return empty.add(reusable);
+  });
 
   private getFreeSlot = Fn<[job: Node<"uint">], Node<"uint">>(([job]) => {
     const emptyCount = atomicLoad(this.counters.element(EMPTY_COUNT)).toVar();
@@ -255,19 +230,21 @@ export class ShadowPageCache {
   private removeOutdatedPages = Fn(() => {
     const record = this.records.element(instanceIndex);
     const page = record.toVar();
-    If(page.w.notEqual(FREE_LEVEL), () => {
-      const column = getColumn(page.xyz, page.w).toVar();
-      const turned = shadowClipmap.uTurnedLevels.shiftRight(page.w);
-      const slice = page.z.mod(SHADOW_SLICE_COUNT).toVar();
-      const changed = atomicLoad(this.changedPages.element(column)).shiftRight(
-        slice,
-      );
-      const isOutdated = turned.bitOr(changed).bitAnd(1).equal(1);
-      const isOutside = isPageInWindow(page.xyz, page.w).not();
-      If(isOutdated.or(isOutside), () => {
-        this.removePage(column, slice);
-        record.w.assign(uint(FREE_LEVEL));
-      });
+    If(page.w.equal(FREE_LEVEL), () => {
+      Return();
+    });
+
+    const column = getColumn(page.xyz, page.w).toVar();
+    const turned = shadowClipmap.uTurnedLevels.shiftRight(page.w);
+    const slice = page.z.mod(SHADOW_SLICE_COUNT).toVar();
+    const changed = atomicLoad(this.changedPages.element(column)).shiftRight(
+      slice,
+    );
+    const isOutdated = turned.bitOr(changed).bitAnd(1).equal(1);
+    const isOutside = isPageInWindow(page.xyz, page.w).not();
+    If(isOutdated.or(isOutside), () => {
+      this.removePage(column, slice);
+      record.w.assign(uint(FREE_LEVEL));
     });
   });
 
@@ -286,72 +263,116 @@ export class ShadowPageCache {
 
   private findMissingPages = Fn(() => {
     const column = instanceIndex;
-    const requested = this.requests.bits.element(column);
-    const needed = atomicLoad(requested).toVar();
-    const casters = atomicLoad(this.casterPages.element(column));
-    const resident = needed.bitAnd(casters).toVar();
-    If(needed.notEqual(0), () => {
-      atomicStore(requested, 0);
-      const pages = resident.toVar();
-      Loop(() => {
-        If(pages.equal(0), () => {
-          Break();
-        });
-        const slice = uint(0).toVar();
-        slice.assign(countTrailingZeros(pages));
-        const slot = this.getSlot(getPageKey(column, slice));
-        this.lastNeededFrame.element(slot).assign(this.uFrame);
-        pages.assign(pages.bitAnd(pages.sub(1)));
-      });
-      atomicAdd(this.counters.element(RESIDENT_COUNT), countOneBits(resident));
+    const needed = atomicLoad(this.requests.bits.element(column)).toVar();
+    const cached = atomicLoad(this.casterPages.element(column));
+    const resident = needed.bitAnd(cached).toVar();
+    If(resident.notEqual(0), () => {
+      const level = column.div(SHADOW_COLUMNS_PER_LEVEL);
+      const count = this.counters.element(level.add(RESIDENT_START));
+      atomicAdd(count, countOneBits(resident));
     });
     this.missingPages.element(column).assign(needed.bitXor(resident));
     atomicStore(this.changedPages.element(column), 0);
     atomicStore(this.drawnPages.element(column), 0);
   });
 
+  requestDraw = Fn<[column: Node<"uint">, slices: Node<"uint">], void>(
+    ([column, slices]) => {
+      const pages = this.missingPages.element(column).bitAnd(slices).toVar();
+      If(pages.notEqual(0), () => {
+        const alreadyRequested = atomicOr(
+          this.drawnPages.element(column),
+          pages,
+        ).toVar();
+        const added = pages.bitAnd(alreadyRequested.bitNot());
+        const level = column.div(SHADOW_COLUMNS_PER_LEVEL);
+        const count = this.counters.element(level.add(NEW_START));
+        atomicAdd(count, countOneBits(added));
+      });
+    },
+    "void",
+  );
+
+  // coarser levels first, cached pages first within each level
+  private reserveLevels = Fn(() => {
+    const needed = uint(0).toVar();
+    const newPages = uint(0).toVar();
+    Loop(
+      { start: SHADOW_LEVEL_COUNT - 1, end: 0, condition: ">=", type: "int" },
+      ({ i }) => {
+        const resident = this.counters.element(i.add(RESIDENT_START));
+        const pending = this.counters.element(i.add(NEW_START));
+        const residentCount = atomicLoad(resident).toVar();
+        const newCount = atomicLoad(pending).toVar();
+        atomicStore(resident, needed);
+        atomicStore(pending, newPages);
+        needed.addAssign(residentCount.add(newCount));
+        newPages.addAssign(newCount);
+      },
+    );
+    atomicStore(this.counters.element(NEEDED_COUNT), needed);
+    atomicStore(this.counters.element(NEW_COUNT), newPages);
+  });
+
   private collectFreeSlots = Fn(() => {
     const slot = instanceIndex;
-    const isNeeded = this.lastNeededFrame.element(slot).equal(this.uFrame);
     // slot 0 stays the page without casters
-    If(slot.greaterThan(0).and(isNeeded.not()), () => {
-      const isEmpty = this.readRecords
-        .element(slot)
-        .w.equal(FREE_LEVEL)
-        .toVar();
-      const lane = isEmpty.select(uint(EMPTY_COUNT), uint(REUSABLE_COUNT));
-      const index = atomicAdd(this.counters.element(lane), 1).toVar();
-      const backIndex = uint(SHADOW_POOL_CAPACITY - 1).sub(index);
-      const freeIndex = isEmpty.select(index, backIndex);
-      this.freeSlots.element(freeIndex).assign(slot);
+    If(slot.equal(0), () => {
+      Return();
     });
+
+    const page = this.readRecords.element(slot).toVar();
+    const isEmpty = page.w.equal(FREE_LEVEL);
+    If(isEmpty, () => {
+      const index = atomicAdd(this.counters.element(EMPTY_COUNT), 1).toVar();
+      this.freeSlots.element(index).assign(slot);
+      Return();
+    });
+
+    const column = getColumn(page.xyz, page.w);
+    const requests = atomicLoad(this.requests.bits.element(column));
+    const slice = page.z.mod(SHADOW_SLICE_COUNT);
+    const isRequested = requests.shiftRight(slice).bitAnd(1).notEqual(0);
+    If(isRequested, () => {
+      const cursor = this.counters.element(page.w.add(RESIDENT_START));
+      const rank = atomicAdd(cursor, 1).toVar();
+      If(rank.lessThan(SHADOW_POOL_CAPACITY - 1), () => {
+        Return();
+      });
+    });
+
+    const index = atomicAdd(this.counters.element(REUSABLE_COUNT), 1).toVar();
+    const backIndex = uint(SHADOW_POOL_CAPACITY - 1).sub(index);
+    this.freeSlots.element(backIndex).assign(slot);
   });
 
   private placePages = Fn(() => {
-    // coarse levels take slots first, so a full pool drops the finest pages
-    const column = uint(SHADOW_COLUMN_COUNT - 1)
-      .sub(instanceIndex)
-      .toVar();
-    const word = this.drawnPages.element(column);
-    const pages = atomicLoad(word).toVar();
-    If(pages.notEqual(0), () => {
-      const drawnCounter = this.counters.element(DRAWN_COUNT);
-      const job = atomicAdd(drawnCounter, countOneBits(pages)).toVar();
-      const freeCount = this.freeCount.toVar();
-      const allocated = uint(0).toVar();
-      Loop(() => {
-        If(pages.equal(0).or(job.greaterThanEqual(freeCount)), () => {
-          Break();
-        });
-        const slice = uint(0).toVar();
-        slice.assign(countTrailingZeros(pages));
-        this.placePage(this.getFreeSlot(job), column, slice);
-        allocated.assign(allocated.bitOr(uint(1).shiftLeft(slice)));
-        pages.assign(pages.bitAnd(pages.sub(1)));
-        job.addAssign(1);
-      });
-      atomicStore(word, allocated);
+    const column = instanceIndex;
+    atomicStore(this.requests.bits.element(column), 0);
+    const pending = this.drawnPages.element(column);
+    const pages = atomicLoad(pending).toVar();
+    If(pages.equal(0), () => {
+      Return();
     });
+
+    const level = column.div(SHADOW_COLUMNS_PER_LEVEL);
+    const cursor = this.counters.element(level.add(NEW_START));
+    const job = atomicAdd(cursor, countOneBits(pages)).toVar();
+    const freeCount = this.getFreeSlotCount().toVar();
+    const allocated = uint(0).toVar();
+    Loop(() => {
+      const isFull = job.greaterThanEqual(freeCount);
+      If(pages.equal(0).or(isFull), () => {
+        Break();
+      });
+      const slice = uint(0).toVar();
+      slice.assign(countTrailingZeros(pages));
+      this.placePage(this.getFreeSlot(job), column, slice);
+      allocated.assign(allocated.bitOr(uint(1).shiftLeft(slice)));
+      pages.assign(pages.bitAnd(pages.sub(1)));
+      job.addAssign(1);
+    });
+    atomicStore(pending, allocated);
   });
 
   private placePage = Fn<
@@ -374,13 +395,13 @@ export class ShadowPageCache {
 
   private clearPages = Fn(() => {
     // pages past the free slots never got one
-    const drawnCount = atomicLoad(this.counters.element(DRAWN_COUNT)).toVar();
-    const freeCount = this.freeCount.toVar();
-    const hasRoom = drawnCount.lessThan(freeCount);
+    const newCount = atomicLoad(this.counters.element(NEW_COUNT)).toVar();
+    const freeCount = this.getFreeSlotCount().toVar();
+    const hasRoom = newCount.lessThan(freeCount);
     Loop(
       {
         start: workgroupId.x,
-        end: hasRoom.select(drawnCount, freeCount),
+        end: hasRoom.select(newCount, freeCount),
         type: "uint",
         update: CLEAR_WORKGROUPS,
       },

@@ -21,7 +21,9 @@ const FIRST_PAIR = 4;
 
 // the clusters to draw and the page each one goes to, refilled for every batch
 export class ShadowRasterQueue {
-  // workgroups, 1, 1, pair count, then the pairs
+  // 0 -> workgroups
+  // 1, 2 -> single row and layer
+  // 3 -> pair count
   // pair -> cluster * pool capacity + slot
   readonly attribute = createQueueAttribute();
   readonly resetNode;
@@ -41,8 +43,10 @@ export class ShadowRasterQueue {
       If(index.lessThan(MAX_WORKGROUPS), () => {
         atomicMax(this.values.element(WORKGROUP_COUNT), index.add(1));
       });
-      const pair = cluster.mul(SHADOW_POOL_CAPACITY).add(slot);
-      atomicStore(this.values.element(index.add(FIRST_PAIR)), pair);
+      If(index.lessThan(PAIR_CAPACITY), () => {
+        const pair = cluster.mul(SHADOW_POOL_CAPACITY).add(slot);
+        atomicStore(this.values.element(index.add(FIRST_PAIR)), pair);
+      });
     },
     "void",
   );

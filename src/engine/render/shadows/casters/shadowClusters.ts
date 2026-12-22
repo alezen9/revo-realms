@@ -1,5 +1,5 @@
 import { Box3, MathUtils, Vector3, type BufferGeometry } from "three";
-import { MeshoptClusterizer } from "meshoptimizer/clusterizer";
+import { MeshoptClusterizer, type Meshlet } from "meshoptimizer/clusterizer";
 import type { CasterEntry } from "./ShadowCasters";
 
 export const SHADOW_CLUSTER_TRIANGLES = 64;
@@ -14,6 +14,8 @@ export type ShadowGeometry = {
   bounds: Box3;
 };
 
+const vertex = new Vector3();
+const clusterBox = new Box3();
 const geometries = new WeakMap<BufferGeometry, ShadowGeometry>();
 
 export const getShadowGeometry = (geometry: BufferGeometry) => {
@@ -24,87 +26,123 @@ export const getShadowGeometry = (geometry: BufferGeometry) => {
   return shadowGeometry;
 };
 
-type GroupInstance = { caster: CasterEntry; id: number };
-
 type GeometryLayout = {
   firstCluster: number;
   vertexOffset: number;
   dataOffset: number;
 };
 
-type PackedCaster = { caster: CasterEntry; layout: GeometryLayout };
+type CasterLayout = {
+  caster: CasterEntry;
+  layout: GeometryLayout;
+};
 
 export type ShadowGroupContent = {
-  casters: CasterEntry[];
-  instances: GroupInstance[];
+  firstCaster: CasterEntry;
+  instances: { caster: CasterEntry; id: number }[];
   vertices: Float32Array;
-  data: Uint32Array;
-  bounds: Float32Array;
-  rows: Uint32Array;
+  clusterData: Uint32Array;
+  clusterBounds: Float32Array;
+  clusterLayouts: Uint32Array;
 };
 
 export const packGroupContent = (
   casters: CasterEntry[],
 ): ShadowGroupContent => {
   const layouts = new Map<ShadowGeometry, GeometryLayout>();
-  const packedCasters: PackedCaster[] = [];
-  let vertexWords = 0;
-  let dataWords = 0;
+  const casterLayouts: CasterLayout[] = [];
+  let vertexValueCount = 0;
+  let clusterDataCount = 0;
   let clusterCount = 0;
-  let rowCount = 0;
+  let instanceClusterCount = 0;
   for (const caster of casters) {
     const { geometry } = caster;
     let layout = layouts.get(geometry);
     if (!layout) {
       layout = {
         firstCluster: clusterCount,
-        vertexOffset: vertexWords / 4,
-        dataOffset: dataWords,
+        vertexOffset: vertexValueCount / 4,
+        dataOffset: clusterDataCount,
       };
       layouts.set(geometry, layout);
-      vertexWords += geometry.vertices.length;
-      dataWords += geometry.clusterData.length;
       clusterCount += geometry.clusters.length;
+      vertexValueCount += geometry.vertices.length;
+      clusterDataCount += geometry.clusterData.length;
     }
-    packedCasters.push({ caster, layout });
-    rowCount += geometry.clusters.length * caster.instanceCount;
+    casterLayouts.push({ caster, layout });
+    instanceClusterCount += geometry.clusters.length * caster.instanceCount;
   }
 
-  const vertices = new Float32Array(vertexWords);
-  const data = new Uint32Array(dataWords);
-  const bounds = new Float32Array(clusterCount * 8);
+  const vertices = new Float32Array(vertexValueCount);
+  const clusterData = new Uint32Array(clusterDataCount);
+  const clusterBounds = new Float32Array(clusterCount * 8);
   for (const [geometry, layout] of layouts) {
-    const { firstCluster, vertexOffset, dataOffset } = layout;
-    vertices.set(geometry.vertices, vertexOffset * 4);
-    bounds.set(geometry.clusterBounds, firstCluster * 8);
-    data.set(geometry.clusterData, dataOffset);
-    for (const { offset, vertexCount } of geometry.clusters) {
-      const start = dataOffset + offset;
-      const indices = data.subarray(start, start + vertexCount);
-      indices.set(indices.map((index) => index + vertexOffset));
-    }
+    vertices.set(geometry.vertices, layout.vertexOffset * 4);
+    clusterBounds.set(geometry.clusterBounds, layout.firstCluster * 8);
+    copyClusters(geometry, layout, clusterData);
   }
 
-  const instances: GroupInstance[] = [];
-  const rows = new Uint32Array(rowCount * 4);
-  let rowOffset = 0;
-  for (const { caster, layout } of packedCasters) {
-    const { geometry, maskId } = caster;
-    const { clusters } = geometry;
-    const firstInstance = instances.length;
-    for (let id = 0; id < caster.instanceCount; id++)
-      instances.push({ caster, id });
-    const casterRowCount = caster.instanceCount * clusters.length;
-    for (let row = 0; row < casterRowCount; row++) {
-      const cluster = row % clusters.length;
-      const { offset, vertexCount, triangleCount } = clusters[cluster];
-      rows[rowOffset++] = firstInstance + Math.floor(row / clusters.length);
-      rows[rowOffset++] = layout.dataOffset + offset;
-      rows[rowOffset++] = layout.firstCluster + cluster;
-      rows[rowOffset++] = triangleCount | (vertexCount << 8) | (maskId << 16);
-    }
+  const content: ShadowGroupContent = {
+    firstCaster: casters[0],
+    instances: [],
+    vertices,
+    clusterData,
+    clusterBounds,
+    clusterLayouts: new Uint32Array(instanceClusterCount * 4),
+  };
+  let offset = 0;
+  for (const casterLayout of casterLayouts)
+    offset = packCaster(content, casterLayout, offset);
+  return content;
+};
+
+const packCaster = (
+  content: ShadowGroupContent,
+  casterLayout: CasterLayout,
+  offset: number,
+) => {
+  const { caster } = casterLayout;
+  const { instances } = content;
+  for (let id = 0; id < caster.instanceCount; id++) {
+    offset = writeInstanceClusters(content, casterLayout, offset);
+    instances.push({ caster, id });
   }
-  return { casters, instances, vertices, data, bounds, rows };
+  return offset;
+};
+
+const writeInstanceClusters = (
+  content: ShadowGroupContent,
+  casterLayout: CasterLayout,
+  offset: number,
+) => {
+  const { instances, clusterLayouts } = content;
+  const { caster, layout } = casterLayout;
+  const { geometry, maskId } = caster;
+  const { clusters } = geometry;
+  const instanceIndex = instances.length;
+  for (let index = 0; index < clusters.length; index++) {
+    const { offset: dataOffset, vertexCount, triangleCount } = clusters[index];
+    clusterLayouts[offset++] = instanceIndex;
+    clusterLayouts[offset++] = layout.dataOffset + dataOffset;
+    clusterLayouts[offset++] = layout.firstCluster + index;
+    clusterLayouts[offset++] =
+      triangleCount | (vertexCount << 8) | (maskId << 16);
+  }
+  return offset;
+};
+
+const copyClusters = (
+  geometry: ShadowGeometry,
+  layout: GeometryLayout,
+  target: Uint32Array,
+) => {
+  const { vertexOffset, dataOffset } = layout;
+  target.set(geometry.clusterData, dataOffset);
+  for (const { offset, vertexCount } of geometry.clusters) {
+    const start = dataOffset + offset;
+    for (let vertex = start; vertex < start + vertexCount; vertex++)
+      target[vertex] += vertexOffset;
+  }
 };
 
 const packUv = (u: number, v: number) => {
@@ -116,10 +154,7 @@ const packUv = (u: number, v: number) => {
 
 const buildGeometry = (geometry: BufferGeometry): ShadowGeometry => {
   const position = geometry.getAttribute("position");
-  const uv = geometry.getAttribute("uv");
-  const hasUv = geometry.hasAttribute("uv");
   const { index } = geometry;
-  const vertex = new Vector3();
   const positions = new Float32Array(position.count * 3);
   for (let source = 0; source < position.count; source++)
     vertex.fromBufferAttribute(position, source).toArray(positions, source * 3);
@@ -137,55 +172,70 @@ const buildGeometry = (geometry: BufferGeometry): ShadowGeometry => {
   );
 
   const sourceToPacked = new Int32Array(position.count).fill(-1);
+  const hasUv = geometry.hasAttribute("uv");
+  const uv = geometry.getAttribute("uv");
   const vertexValues = new Float32Array(
     Math.min(position.count, meshlets.vertices.length) * 4,
   );
-  const clusters: ShadowGeometry["clusters"] = [];
-  const clusterBounds = new Float32Array(meshlets.meshletCount * 8);
-  const clusterData = new Uint32Array(
-    meshlets.vertices.length + indices.length / 3,
-  );
   const bounds = new Box3();
-  const clusterBoundsBox = new Box3();
   let vertexCount = 0;
-  let offset = 0;
-  for (let cluster = 0; cluster < meshlets.meshletCount; cluster++) {
-    const { vertices, triangles } = MeshoptClusterizer.extractMeshlet(
-      meshlets,
-      cluster,
-    );
-    clusters.push({
-      offset,
-      vertexCount: vertices.length,
-      triangleCount: triangles.length / 3,
-    });
-    clusterBoundsBox.makeEmpty();
-    for (const source of vertices) {
-      vertex.fromBufferAttribute(position, source);
-      clusterBoundsBox.expandByPoint(vertex);
-      const isNewVertex = sourceToPacked[source] < 0;
-      const packed = isNewVertex ? vertexCount : sourceToPacked[source];
-      vertexCount += Number(isNewVertex);
-      sourceToPacked[source] = packed;
-      vertex.toArray(vertexValues, packed * 4);
-      const packedUv = hasUv ? packUv(uv.getX(source), uv.getY(source)) : 0;
-      vertexValues[packed * 4 + 3] = packedUv;
-      clusterData[offset++] = packed;
-    }
-    for (let corner = 0; corner < triangles.length; corner += 3)
-      clusterData[offset++] =
-        triangles[corner] |
-        (triangles[corner + 1] << 8) |
-        (triangles[corner + 2] << 16);
-    clusterBoundsBox.min.toArray(clusterBounds, cluster * 8);
-    clusterBoundsBox.max.toArray(clusterBounds, cluster * 8 + 4);
-    bounds.union(clusterBoundsBox);
+  for (const source of meshlets.vertices) {
+    if (sourceToPacked[source] >= 0) continue;
+    sourceToPacked[source] = vertexCount;
+    const start = vertexCount * 4;
+    vertex.fromBufferAttribute(position, source).toArray(vertexValues, start);
+    bounds.expandByPoint(vertex);
+    if (hasUv)
+      vertexValues[start + 3] = packUv(uv.getX(source), uv.getY(source));
+    vertexCount++;
   }
-  return {
+
+  for (let i = 0; i < meshlets.vertices.length; i++)
+    meshlets.vertices[i] = sourceToPacked[meshlets.vertices[i]];
+
+  const shadow: ShadowGeometry = {
     vertices: vertexValues.subarray(0, vertexCount * 4),
-    clusterData: clusterData.subarray(0, offset),
-    clusters,
-    clusterBounds,
+    clusterData: new Uint32Array(meshlets.vertices.length + indices.length / 3),
+    clusters: [],
+    clusterBounds: new Float32Array(meshlets.meshletCount * 8),
     bounds,
   };
+  let offset = 0;
+  for (let cluster = 0; cluster < meshlets.meshletCount; cluster++) {
+    const meshlet = MeshoptClusterizer.extractMeshlet(meshlets, cluster);
+    offset = packMeshlet(shadow, meshlet, offset);
+  }
+  shadow.clusterData = shadow.clusterData.subarray(0, offset);
+  return shadow;
+};
+
+const packMeshlet = (
+  shadow: ShadowGeometry,
+  meshlet: Meshlet,
+  offset: number,
+) => {
+  const { vertices, triangles } = meshlet;
+  const { clusters, clusterData, clusterBounds } = shadow;
+  const boundsOffset = clusters.length * 8;
+  clusters.push({
+    offset,
+    vertexCount: vertices.length,
+    triangleCount: triangles.length / 3,
+  });
+
+  clusterBox.makeEmpty();
+  for (const index of vertices) {
+    vertex.fromArray(shadow.vertices, index * 4);
+    clusterBox.expandByPoint(vertex);
+    clusterData[offset++] = index;
+  }
+  clusterBox.min.toArray(clusterBounds, boundsOffset);
+  clusterBox.max.toArray(clusterBounds, boundsOffset + 4);
+
+  for (let corner = 0; corner < triangles.length; corner += 3)
+    clusterData[offset++] =
+      triangles[corner] |
+      (triangles[corner + 1] << 8) |
+      (triangles[corner + 2] << 16);
+  return offset;
 };
