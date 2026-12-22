@@ -11,7 +11,6 @@ import {
   vec4,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { renderDevice } from "../RenderDevice";
 import { stage } from "../Stage";
 import type { Atmosphere } from "./Atmosphere";
 
@@ -52,7 +51,7 @@ export class SkyLight {
   readonly exposure = this.light.element(7).a;
   readonly horizonColor = this.light.element(8).rgb;
   readonly sunThroughClouds = this.light.element(8).a;
-  private readonly updateNode;
+  readonly updateNode;
 
   constructor(private readonly atmosphere: Atmosphere) {
     this.updateNode = this.gatherLight().compute(1).setName("Sky light");
@@ -155,14 +154,6 @@ export class SkyLight {
       .add(alongY.mul(share.y))
       .add(alongZ.mul(share.z));
   });
-
-  render() {
-    renderDevice.renderer.compute(this.updateNode);
-  }
-
-  warmup() {
-    this.render();
-  }
 }
 
 const getRay = Fn<[height: Node<"float">, angle: Node<"float">], Node<"vec3">>(

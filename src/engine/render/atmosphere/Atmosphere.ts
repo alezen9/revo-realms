@@ -33,7 +33,12 @@ import {
 import { CloudLayer } from "./CloudLayer";
 import { computeSolarDirections } from "../../environment/solarOrbit";
 import { OBSERVER_ALTITUDE, SUN_ENERGY } from "./luts/atmosphereMedium";
-import { AtmosphereLutPass } from "../passes/AtmosphereLutPass";
+import { fillMultipleScattering } from "./luts/MultipleScatteringLut";
+import { SkyViewLut } from "./luts/SkyViewLut";
+import {
+  fillTransmittance,
+  sampleTransmittance,
+} from "./luts/TransmittanceLut";
 import {
   airglow,
   lunarDisk,
@@ -62,7 +67,6 @@ export class Atmosphere {
   readonly sunDirectionXZ = uniform(new Vector2());
   readonly sunIntensity = uniform(0);
   readonly uLightningFlash = uniform(0);
-  readonly lutPass = new AtmosphereLutPass();
   readonly skyLight = new SkyLight(this);
   readonly sunColor = this.skyLight.sunColor;
   readonly sunRadiance = this.sunColor.mul(this.sunIntensity);
@@ -73,6 +77,7 @@ export class Atmosphere {
   readonly surfaceIrradiance = this.skyLight.sample;
 
   private readonly solarDirection = uniform(new Vector3(0, 1, 0));
+  private readonly skyView = new SkyViewLut(this.solarDirection);
   private readonly moon = uniform(new Vector3(0, -1, 0));
   private readonly uRainbow = uniform(0);
   private readonly sunlight = Object.assign(new DirectionalLight(), {
@@ -85,15 +90,13 @@ export class Atmosphere {
 
   init() {
     stage.mainScene.add(this.sunlight);
-    this.clouds = new CloudLayer(
-      assets.resources.noise,
-      this.lutPass.transmittance,
-    );
+    this.clouds = new CloudLayer(assets.resources.noise);
     this.refreshTimeControl = addAtmosphereTimeBindings();
     addAtmosphereLightBindings(this.skyLight);
-    addAtmosphereMediumBindings(this.onMediumChange);
+    addAtmosphereMediumBindings(this.computeAir);
     this.sky = this.createSky();
     stage.mainScene.add(this.sky);
+    this.computeAir();
     this.update(0);
   }
 
@@ -137,7 +140,20 @@ export class Atmosphere {
     return light === this.sunlight;
   }
 
-  private onMediumChange = () => this.lutPass.invalidate();
+  render() {
+    renderDevice.renderer.compute([
+      this.skyView.updateNode,
+      this.skyLight.updateNode,
+    ]);
+  }
+
+  warmup() {
+    this.render();
+  }
+
+  private computeAir = () => {
+    renderDevice.renderer.compute([fillTransmittance, fillMultipleScattering]);
+  };
 
   private syncSun() {
     const { hour } = timeOfDay;
@@ -152,13 +168,12 @@ export class Atmosphere {
     this.sunIntensity.value = isNight
       ? getMoonIntensity(solar.y)
       : getSunIntensity(solar.y);
-    this.lutPass.skyView.setSunElevation(Math.asin(solar.y));
     this.sunlight.position.copy(direction).multiplyScalar(SUN_LIGHT_DISTANCE);
     this.refreshTimeControl?.();
   }
 
   getSunColor = Fn(() => {
-    const throughAir = this.lutPass.transmittance.sample(
+    const throughAir = sampleTransmittance(
       float(OBSERVER_ALTITUDE),
       this.uSunDirection.y,
     );
@@ -172,12 +187,10 @@ export class Atmosphere {
 
   private sampleBackground = Fn<SkyRay, Node<"vec3">>(([origin, direction]) => {
     const ray = direction.normalize().toVar();
-    const { solarDirection: sun, moon, lutPass } = this;
+    const { solarDirection: sun, moon } = this;
     const altitude = float(OBSERVER_ALTITUDE);
-    const sunTint = lutPass.transmittance.sample(altitude, sun.y);
-    const moonTint = lutPass.transmittance
-      .sample(altitude, moon.y)
-      .mul(MOON_TINT);
+    const sunTint = sampleTransmittance(altitude, sun.y);
+    const moonTint = sampleTransmittance(altitude, moon.y).mul(MOON_TINT);
     const disks = solarDisk(ray, sun, sunTint).add(
       lunarDisk(ray, moon, sun, moonTint),
     );
@@ -226,8 +239,8 @@ export class Atmosphere {
     [...SkyRay, diskRadiance: Node<"vec3">, lightningFlash: Node<"float">],
     Node<"vec3">
   >(([origin, ray, diskRadiance, lightningFlash]) => {
-    const { solarDirection: sun, moon, lutPass } = this;
-    const upperSky = lutPass.skyView.sample(ray, sun).add(airglow(ray)).toVar();
+    const { solarDirection: sun, moon } = this;
+    const upperSky = this.skyView.sample(ray).add(airglow(ray)).toVar();
     const isNight = sun.y.lessThan(-0.02);
     const lightDirection = isNight.select(moon, sun).toVar();
     const cloudEnergy = isNight.select(

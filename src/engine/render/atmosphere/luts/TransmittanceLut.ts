@@ -1,6 +1,18 @@
-import { float, Fn, Loop, mix, screenUV, vec2, vec3, vec4 } from "three/tsl";
-import type { Node, WebGPURenderer } from "three/webgpu";
-import { AtmosphereLutTarget } from "./AtmosphereLutTarget";
+import {
+  float,
+  Fn,
+  instanceIndex,
+  Loop,
+  mix,
+  texture,
+  textureStore,
+  uvec2,
+  vec2,
+  vec3,
+  vec4,
+} from "three/tsl";
+import type { Node } from "three/webgpu";
+import { createLut } from "./createLut";
 import {
   altitudeAlongPath,
   ATMOSPHERE_HEIGHT,
@@ -18,15 +30,12 @@ const HEIGHT = 64;
 const INTEGRATION_STEPS = 32;
 const HORIZON_DISTANCE = Math.sqrt(TOP_RADIUS ** 2 - GROUND_RADIUS ** 2);
 
-const transmittanceAtTexel = Fn(() => {
-  const altitudeShare = screenUV.y
-    .mul(HEIGHT)
-    .sub(0.5)
-    .div(HEIGHT - 1);
-  const pathShare = screenUV.x
-    .mul(WIDTH)
-    .sub(0.5)
-    .div(WIDTH - 1);
+const lut = createLut("Atmosphere transmittance", WIDTH, HEIGHT);
+
+const fillTexel = Fn(() => {
+  const texel = uvec2(instanceIndex.mod(WIDTH), instanceIndex.div(WIDTH));
+  const pathShare = float(texel.x).div(WIDTH - 1);
+  const altitudeShare = float(texel.y).div(HEIGHT - 1);
   const horizon = altitudeShare.mul(HORIZON_DISTANCE);
   const heightProduct = horizon.mul(horizon);
   const radius = heightProduct.add(GROUND_RADIUS ** 2).sqrt();
@@ -59,48 +68,38 @@ const transmittanceAtTexel = Fn(() => {
     start.assign(end);
   });
 
-  return vec4(opticalDepth.negate().exp(), 1);
+  textureStore(lut, texel, vec4(opticalDepth.negate().exp(), 1));
 });
 
-export class TransmittanceLut {
-  private readonly target = new AtmosphereLutTarget(
-    "Atmosphere transmittance",
-    WIDTH,
-    HEIGHT,
-    transmittanceAtTexel(),
-  );
+export const fillTransmittance = fillTexel()
+  .compute(WIDTH * HEIGHT)
+  .setName("Atmosphere transmittance");
 
-  render(renderer: WebGPURenderer) {
-    this.target.render(renderer);
-  }
-
-  sample = Fn<[altitude: Node<"float">, cosine: Node<"float">], Node<"vec3">>(
-    ([altitude, cosine]) => {
-      const height = altitude.clamp(0, ATMOSPHERE_HEIGHT);
-      const horizon = height.mul(height.add(2 * GROUND_RADIUS)).sqrt();
-      const distance = topDistance(height, cosine.max(groundHorizon(height)));
-      const minDistance = float(ATMOSPHERE_HEIGHT).sub(height);
-      const maxDistance = horizon.add(HORIZON_DISTANCE);
-      const pathShare = distance
-        .sub(minDistance)
-        .div(maxDistance.sub(minDistance));
-      const heightShare = horizon.div(HORIZON_DISTANCE);
-      const uv = vec2(
-        pathShare
-          .clamp(0, 1)
-          .mul(WIDTH - 1)
-          .add(0.5)
-          .div(WIDTH),
-        heightShare
-          .clamp(0, 1)
-          .mul(HEIGHT - 1)
-          .add(0.5)
-          .div(HEIGHT),
-      );
-      return this.target.texture
-        .sample(uv)
-        .level(float(0))
-        .rgb.mul(groundVisibility(height, cosine));
-    },
+export const sampleTransmittance = Fn<
+  [altitude: Node<"float">, cosine: Node<"float">],
+  Node<"vec3">
+>(([altitude, cosine]) => {
+  const height = altitude.clamp(0, ATMOSPHERE_HEIGHT);
+  const horizon = height.mul(height.add(2 * GROUND_RADIUS)).sqrt();
+  const distance = topDistance(height, cosine.max(groundHorizon(height)));
+  const minDistance = float(ATMOSPHERE_HEIGHT).sub(height);
+  const maxDistance = horizon.add(HORIZON_DISTANCE);
+  const pathShare = distance.sub(minDistance).div(maxDistance.sub(minDistance));
+  const heightShare = horizon.div(HORIZON_DISTANCE);
+  const uv = vec2(
+    pathShare
+      .clamp(0, 1)
+      .mul(WIDTH - 1)
+      .add(0.5)
+      .div(WIDTH),
+    heightShare
+      .clamp(0, 1)
+      .mul(HEIGHT - 1)
+      .add(0.5)
+      .div(HEIGHT),
   );
-}
+  return texture(lut)
+    .sample(uv)
+    .level(float(0))
+    .rgb.mul(groundVisibility(height, cosine));
+});

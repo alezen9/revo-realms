@@ -1,16 +1,17 @@
 import {
   float,
   Fn,
+  instanceIndex,
   Loop,
   mix,
-  screenUV,
-  uniform,
+  texture,
+  textureStore,
+  uvec2,
   vec2,
   vec3,
   vec4,
 } from "three/tsl";
-import type { Node, WebGPURenderer } from "three/webgpu";
-import { AtmosphereLutTarget } from "./AtmosphereLutTarget";
+import type { Node } from "three/webgpu";
 import {
   altitudeAlongPath,
   groundHorizon,
@@ -24,64 +25,39 @@ import {
   segmentIntegral,
   SUN_ENERGY,
 } from "./atmosphereMedium";
-import type { MultipleScatteringLut } from "./MultipleScatteringLut";
-import type { TransmittanceLut } from "./TransmittanceLut";
+import { createLut } from "./createLut";
+import { sampleMultipleScattering } from "./MultipleScatteringLut";
+import { sampleTransmittance } from "./TransmittanceLut";
 
 const WIDTH = 200;
 const HEIGHT = 100;
 const INTEGRATION_STEPS = 16;
-const ELEVATION_STEP = Math.PI / 180;
 
-class SkyViewTile {
-  private readonly target: AtmosphereLutTarget;
-  private readonly solarElevation = uniform(0);
-  index = Number.NaN;
+export class SkyViewLut {
+  private readonly lut = createLut("Atmosphere sky view", WIDTH, HEIGHT);
+  readonly updateNode;
 
-  constructor(
-    private readonly transmittance: TransmittanceLut,
-    private readonly multipleScattering: MultipleScatteringLut,
-  ) {
-    this.target = new AtmosphereLutTarget(
-      "Atmosphere sky view",
-      WIDTH,
-      HEIGHT,
-      this.computeTexel(),
-    );
+  constructor(private readonly sunDirection: Node<"vec3">) {
+    this.updateNode = this.fillTexel()
+      .compute(WIDTH * HEIGHT)
+      .setName("Atmosphere sky view");
   }
 
-  render(renderer: WebGPURenderer, index: number) {
-    if (this.index === index) return;
-    this.solarElevation.value = Math.max(
-      -Math.PI / 2,
-      Math.min(Math.PI / 2, index * ELEVATION_STEP),
-    );
-    this.target.render(renderer);
-    this.index = index;
-  }
-
-  sample = Fn<[uv: Node<"vec2">], Node<"vec3">>(([uv]) => {
-    return this.target.texture.sample(uv).level(float(0)).rgb;
-  });
-
-  private computeTexel = Fn(() => {
-    const uv = screenUV
-      .mul(vec2(WIDTH, HEIGHT))
-      .sub(0.5)
-      .div(vec2(WIDTH - 1, HEIGHT - 1));
+  private fillTexel = Fn(() => {
+    const texel = uvec2(instanceIndex.mod(WIDTH), instanceIndex.div(WIDTH));
+    const uv = vec2(texel).div(vec2(WIDTH - 1, HEIGHT - 1));
     const observerHeight = float(OBSERVER_ALTITUDE);
     const horizon = groundHorizon(observerHeight);
     const viewY = mix(horizon, float(1), uv.y.mul(uv.y));
     const skyAzimuth = uv.x.mul(Math.PI);
-    const sunY = this.solarElevation.sin();
+    const sunY = this.sunDirection.y;
+    const sunX = this.sunDirection.xz.length();
     const viewX = float(1)
       .sub(viewY.mul(viewY))
       .max(0)
       .sqrt()
       .mul(skyAzimuth.cos());
-    const viewSunDot = viewX
-      .mul(this.solarElevation.cos())
-      .add(viewY.mul(sunY))
-      .clamp(-1, 1);
+    const viewSunDot = viewX.mul(sunX).add(viewY.mul(sunY)).clamp(-1, 1);
     const path = pathDistance(observerHeight, viewY);
     const phaseR = rayleighPhase(viewSunDot);
     const phaseM = miePhase(viewSunDot);
@@ -106,12 +82,12 @@ class SkyViewTile {
         .negate()
         .exp()
         .toVar();
-      const daylight = this.transmittance
-        .sample(height, localSunY)
-        .mul(scattering.rgb.mul(phaseR).add(scattering.a.mul(phaseM)));
-      const indirect = this.multipleScattering
-        .sample(height, localSunY)
-        .mul(scattering.rgb.add(scattering.a));
+      const daylight = sampleTransmittance(height, localSunY).mul(
+        scattering.rgb.mul(phaseR).add(scattering.a.mul(phaseM)),
+      );
+      const indirect = sampleMultipleScattering(height, localSunY).mul(
+        scattering.rgb.add(scattering.a),
+      );
       radiance.addAssign(
         throughput
           .mul(segmentIntegral(extinction, transmittance, segmentLength))
@@ -121,54 +97,16 @@ class SkyViewTile {
       start.assign(end);
     });
 
-    return vec4(radiance.mul(SUN_ENERGY), 1);
+    textureStore(this.lut, texel, vec4(radiance.mul(SUN_ENERGY), 1));
   });
-}
 
-export class SkyViewLut {
-  private readonly first: SkyViewTile;
-  private readonly second: SkyViewTile;
-  private readonly blend = uniform(0);
-  private elevation = 0;
-
-  constructor(
-    transmittance: TransmittanceLut,
-    multipleScattering: MultipleScatteringLut,
-  ) {
-    this.first = new SkyViewTile(transmittance, multipleScattering);
-    this.second = new SkyViewTile(transmittance, multipleScattering);
-  }
-
-  invalidate() {
-    this.first.index = Number.NaN;
-    this.second.index = Number.NaN;
-  }
-
-  setSunElevation(elevation: number) {
-    this.elevation = elevation;
-  }
-
-  render(renderer: WebGPURenderer) {
-    const anchor = this.elevation / ELEVATION_STEP;
-    const lowerIndex = Math.floor(anchor);
-    const upperIndex = lowerIndex + 1;
-    const isFirstLower = lowerIndex % 2 === 0;
-    this.first.render(renderer, isFirstLower ? lowerIndex : upperIndex);
-    this.second.render(renderer, isFirstLower ? upperIndex : lowerIndex);
-    const fraction = anchor - lowerIndex;
-    this.blend.value = isFirstLower ? fraction : 1 - fraction;
-  }
-
-  sample = Fn<
-    [direction: Node<"vec3">, sunDirection: Node<"vec3">],
-    Node<"vec3">
-  >(([direction, sunDirection]) => {
+  sample = Fn<[direction: Node<"vec3">], Node<"vec3">>(([direction]) => {
     const horizontalScale = direction.xz
       .length()
-      .mul(sunDirection.xz.length())
+      .mul(this.sunDirection.xz.length())
       .max(1e-4);
     const azimuthCosine = direction.xz
-      .dot(sunDirection.xz)
+      .dot(this.sunDirection.xz)
       .div(horizontalScale)
       .clamp(-1, 1);
     const horizon = groundHorizon(float(OBSERVER_ALTITUDE));
@@ -181,6 +119,6 @@ export class SkyViewLut {
       .mul(vec2(WIDTH - 1, HEIGHT - 1))
       .add(0.5)
       .div(vec2(WIDTH, HEIGHT));
-    return mix(this.first.sample(uv), this.second.sample(uv), this.blend);
+    return texture(this.lut).sample(uv).level(float(0)).rgb;
   });
 }

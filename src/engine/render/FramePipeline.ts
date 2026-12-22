@@ -67,8 +67,7 @@ export class FramePipeline {
     const outputPass = new OutputPass(compositePass, bloomPass);
 
     this.passes = [
-      { pass: atmosphere.lutPass },
-      { pass: atmosphere.skyLight },
+      { pass: atmosphere },
       { pass: computePass },
       this.slots["water-ripples"],
       { pass: mainScenePass },

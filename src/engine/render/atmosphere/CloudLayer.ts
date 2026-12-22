@@ -14,7 +14,7 @@ import {
 import type { Node } from "three/webgpu";
 import { weatherState } from "../../environment/weatherState";
 import { OBSERVER_ALTITUDE } from "./luts/atmosphereMedium";
-import type { TransmittanceLut } from "./luts/TransmittanceLut";
+import { sampleTransmittance } from "./luts/TransmittanceLut";
 
 const CLOUD_HEIGHT = 170;
 // the cloud layer is in world meters and the atmosphere LUT is in kilometers
@@ -48,10 +48,7 @@ export class CloudLayer {
   private readonly detailDrift = uniform(new Vector2(0.13, 0.29));
   private readonly noise;
 
-  constructor(
-    noise: Texture,
-    private readonly transmittance: TransmittanceLut,
-  ) {
+  constructor(noise: Texture) {
     this.noise = texture(noise);
   }
 
@@ -190,8 +187,10 @@ export class CloudLayer {
         const lit = depth.mul(-0.25).sub(lightPath.mul(0.8)).exp();
         const forward = direction.dot(lightDirection).max(0).pow(10);
         const silver = forward.mul(lit).mul(float(1).sub(opacity));
-        const direct = this.transmittance
-          .sample(float(CLOUD_ALTITUDE), lightDirection.y)
+        const direct = sampleTransmittance(
+          float(CLOUD_ALTITUDE),
+          lightDirection.y,
+        )
           .mul(lightEnergy)
           .mul(lit.mul(0.23).add(silver.mul(0.36)));
         const indirect = skyRadiance.mul(float(0.72).sub(opacity.mul(0.32)));
