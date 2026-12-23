@@ -81,7 +81,7 @@ export class ShadowClipmap {
 
   update() {
     const camera = stage.currentCamera;
-    const directionToLight = atmosphere.uSunDirection.value;
+    const directionToLight = atmosphere.uLightDirection.value;
     const lightRevision = timeOfDay.jumpRevision;
     const { uLightRadius, uCameraPosition, uTurnedLevels } = this;
     this.sunRay.copy(directionToLight).negate();

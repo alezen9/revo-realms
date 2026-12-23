@@ -111,7 +111,7 @@ class WindStreakMaterial extends MeshBasicNodeMaterial {
 
     this.positionNode = this.getVertexPosition();
 
-    const lightOnStreak = atmosphere.uSkyIrradianceUp.rgb.add(
+    const lightOnStreak = atmosphere.skyLightUp.rgb.add(
       atmosphere.sunRadiance.rgb.div(PI),
     );
     this.colorNode = lightOnStreak.mul(streakUniforms.uColor);

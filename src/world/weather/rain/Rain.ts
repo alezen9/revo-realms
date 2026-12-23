@@ -341,7 +341,7 @@ class RainMaterial extends NodeMaterial {
       alpha.mulAssign(float(waterDistance.equal(0)));
     });
 
-    const sky = atmosphere.uSkyIrradianceUp.rgb;
+    const sky = atmosphere.skyLightUp.rgb;
     const sun = atmosphere.sunRadiance.rgb;
     const color = sky.mul(1.65).add(sun.mul(0.32));
     return vec4(color, alpha);
@@ -439,7 +439,7 @@ class SnowMaterial extends NodeMaterial {
     const gap = opaqueDepth.add(positionView.z);
     alpha.mulAssign(smoothstep(0, 0.1, gap));
 
-    const sky = atmosphere.uSkyIrradianceUp.rgb;
+    const sky = atmosphere.skyLightUp.rgb;
     const sun = atmosphere.sunRadiance.rgb;
     const color = sky.mul(1.9).add(sun.mul(0.5));
     return vec4(color, alpha);

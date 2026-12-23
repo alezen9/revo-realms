@@ -211,8 +211,8 @@ class PlayerMaterial extends RevoLambertMaterial {
     const baseColor = texture(assets.resources.playerDiffuse, uv())
       .blur(blurAmount)
       .mul(uDiffuseScale);
-    const { uSunDirection, sunColor } = atmosphere;
-    const sunFacing = normalWorld.dot(uSunDirection).clamp();
+    const { uLightDirection, sunColor } = atmosphere;
+    const sunFacing = normalWorld.dot(uLightDirection).clamp();
     const sunTint = mix(vec3(1), sunColor, sunFacing.mul(uSunTintStrength));
     this.colorNode = baseColor.mul(sunTint);
 

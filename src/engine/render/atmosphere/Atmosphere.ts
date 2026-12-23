@@ -23,14 +23,14 @@ import {
 
 export class Atmosphere {
   // the key light: the sun by day, the moon once the sun is below the horizon
-  readonly uSunDirection = uLightDirection;
+  readonly uLightDirection = uLightDirection;
   readonly sunDirectionXZ = uLightDirection.xz.normalize();
   readonly sunIntensity = uLightIntensity;
   readonly sunColor = skyLight.sunColor;
   readonly sunRadiance = skyLight.sunRadiance;
-  readonly uSkyIrradianceUp = skyLight.up;
-  readonly uMeanIrradiance = skyLight.average;
-  readonly horizonFogColor = skyLight.horizonColor;
+  readonly skyLightUp = skyLight.up;
+  readonly skyLightAverage = skyLight.average;
+  readonly horizonColor = skyLight.horizonColor;
   readonly exposure = skyLight.exposure;
   readonly surfaceIrradiance = skyLight.sample;
   readonly sunlightThroughClouds = cloudLayer.traceSunlight;

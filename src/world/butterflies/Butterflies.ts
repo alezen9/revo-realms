@@ -126,7 +126,7 @@ class ButterflyMaterial extends MeshBasicNodeMaterial {
     this.positionNode = this.getVertexPosition();
 
     this.colorNode = butterflyColor
-      .mul(atmosphere.uMeanIrradiance.rgb)
+      .mul(atmosphere.skyLightAverage.rgb)
       .add(sunlight);
 
     this.mrtNode = createShadowOutputs(sunlight);

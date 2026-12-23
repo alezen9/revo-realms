@@ -77,7 +77,7 @@ export class GrassMaterial extends SpriteNodeMaterial {
     this.positionNode = root.add(bend);
 
     const { uTuftRoundness, uBladeRoundness } = this;
-    const { uSunDirection, sunRadiance } = atmosphere;
+    const { uLightDirection, sunRadiance } = atmosphere;
     const viewDirection = cameraPosition.sub(root).normalize().toVar();
     const bladeSide = vec3(viewDirection.z, 0, viewDirection.x.negate());
     const windTurn = lean.div(bladeLength).mul(along);
@@ -93,13 +93,13 @@ export class GrassMaterial extends SpriteNodeMaterial {
     const depth = float(1).sub(along.mul(reach));
     const sunPath = depth
       .mul(uShade)
-      .div(uSunDirection.y.abs().add(LOWEST_SUN));
+      .div(uLightDirection.y.abs().add(LOWEST_SUN));
     const sunReach = exp(sunPath.negate());
     const skyReach = exp(depth.mul(uShade).negate());
 
     const { uSunWrap, uSunBrightness, uSkyBrightness, uSunThrough } = this;
     const sunFacing = normal
-      .dot(uSunDirection)
+      .dot(uLightDirection)
       .add(uSunWrap)
       .div(uSunWrap.add(1))
       .max(0);

@@ -279,7 +279,7 @@ export class GrassCompute extends ComputeTasks {
 
     const viewDirection = stage.uMainCameraPosition.sub(root).normalize();
     const againstSun = viewDirection
-      .dot(atmosphere.uSunDirection)
+      .dot(atmosphere.uLightDirection)
       .mul(-0.5)
       .add(0.5);
     const sunThrough = againstSun.mul(againstSun);

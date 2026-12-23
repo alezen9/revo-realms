@@ -422,7 +422,7 @@ class WaterMaterial extends MeshBasicNodeMaterial {
     const transmittance = exp(sigma.negate().mul(waterThickness));
     const tintColor = uniforms.uInscatterTint.rgb
       .mul(uniforms.uInscatterStrength)
-      .mul(atmosphere.uSkyIrradianceUp.rgb);
+      .mul(atmosphere.skyLightUp.rgb);
     const throughWater = mix(tintColor, screenColor, transmittance);
 
     const tsnHighlights = vec3(
@@ -435,7 +435,7 @@ class WaterMaterial extends MeshBasicNodeMaterial {
       .add(tsnHighlights.z.mul(uniforms.uNworld))
       .normalize();
     const reflectedLight = reflect(
-      atmosphere.uSunDirection.negate(),
+      atmosphere.uLightDirection.negate(),
       normalHighlights,
     );
     const align = max(dot(reflectedLight, viewDir), 0);
@@ -490,8 +490,8 @@ class WaterMaterial extends MeshBasicNodeMaterial {
       },
     );
     const water = color.add(highlights);
-    const skyLight = atmosphere.uSkyIrradianceUp.rgb;
-    const sunHeight = atmosphere.uSunDirection.y.max(0);
+    const skyLight = atmosphere.skyLightUp.rgb;
+    const sunHeight = atmosphere.uLightDirection.y.max(0);
     const sunLight = atmosphere.sunRadiance.rgb.mul(sunHeight);
     const ice = skyLight.add(sunLight).mul(uniforms.uIceColor).div(Math.PI);
     return mix(water, ice, weatherSystem.uLakeIce.mul(0.85));

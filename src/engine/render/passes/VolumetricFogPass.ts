@@ -125,7 +125,7 @@ export class VolumetricFogPass {
     const centerDirection = this.getRayDirection(centerUv).toVar();
     const uv = vec2(column).add(this.uCellOffset.xy).div(gridSize);
     const rayDirection = this.getRayDirection(uv).toVar();
-    const phase = getPhase(rayDirection.dot(atmosphere.uSunDirection));
+    const phase = getPhase(rayDirection.dot(atmosphere.uLightDirection));
     const sunLight = atmosphere.sunRadiance
       .mul(phase)
       .mul(this.uSunScattering)
@@ -146,7 +146,7 @@ export class VolumetricFogPass {
       const shadow = this.shadowPass.samplePoint(position, shadowDistance);
       const clouds = atmosphere.sunlightThroughClouds(position);
       const visibleSun = sunLight.mul(shadow).mul(clouds);
-      const sliceLight = visibleSun.add(atmosphere.horizonFogColor.rgb);
+      const sliceLight = visibleSun.add(atmosphere.horizonColor.rgb);
 
       const opticalDepth = this.getDensity(position).mul(end.sub(start));
       const sliceTransmittance = exp(opticalDepth.negate()).toVar();

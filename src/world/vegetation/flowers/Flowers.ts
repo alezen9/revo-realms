@@ -241,7 +241,7 @@ class FlowersMaterial extends MeshBasicNodeMaterial {
     const flowerColor = tint.mul(flower.rgb).mul(flowerUniforms.uBrightness);
     const sunlight = flowerColor.mul(atmosphere.sunRadiance.rgb).mul(0.65);
     this.colorNode = flowerColor
-      .mul(atmosphere.uMeanIrradiance.rgb)
+      .mul(atmosphere.skyLightAverage.rgb)
       .add(sunlight);
     this.mrtNode = createShadowOutputs(sunlight);
 
