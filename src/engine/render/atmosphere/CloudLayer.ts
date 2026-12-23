@@ -30,7 +30,7 @@ const REGION_DRIFT_SHARE = 0.5;
 const REGION_STRENGTH = 1.33;
 const FINE_PUFF_STRENGTH = 0.65;
 const CLEAR_EDGE = 2.21;
-const OVERCAST_EDGE = 1.5;
+const OVERCAST_EDGE = 0.9;
 const EDGE_SOFTNESS = 0.2;
 const FADE_IN_COVER = 0.1;
 const DENSITY = 11;
@@ -65,7 +65,7 @@ export class CloudLayer {
     const daysMoved = Math.round(hoursMoved / HOURS_PER_DAY);
     const hoursPassed = hoursMoved - daysMoved * HOURS_PER_DAY;
     const seconds = delta + hoursPassed * CLOUD_SECONDS_PER_CLOCK_HOUR;
-    const overcast = cloudCover ** 2;
+    const overcast = cloudCover ** 2.5;
     const fadeIn = MathUtils.smoothstep(cloudCover, 0, FADE_IN_COVER);
 
     this.previousHour = hour;

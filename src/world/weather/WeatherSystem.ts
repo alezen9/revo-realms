@@ -11,6 +11,7 @@ import {
   uGameTimeInSeconds,
 } from "../../engine/loop/gameTime";
 import { Rain } from "./rain/Rain";
+import { RainSplashes } from "./rain/RainSplashes";
 import { wind } from "./wind/Wind";
 import { WindParticles } from "./wind/WindParticles";
 import { WindStreaks } from "./wind/WindStreaks";
@@ -45,6 +46,7 @@ export class WeatherSystem {
   };
   private readonly windStreaks = new WindStreaks();
   private readonly windParticles = new WindParticles();
+  private readonly rainSplashes = new RainSplashes();
   private readonly rain = new Rain();
 
   constructor() {
@@ -93,7 +95,8 @@ export class WeatherSystem {
     wind.update(inputs.windDirection, windSpeed);
     this.windParticles.update();
     this.windStreaks.update();
-    this.rain.update(rainAmount, wind.uVelocityXZ.value);
+    this.rainSplashes.update(rainAmount);
+    this.rain.update(rainAmount);
 
     weatherState.cloudCover = cloudCover;
     weatherState.cloudVelocityXZ

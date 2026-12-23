@@ -63,7 +63,6 @@ export class Player {
     stage.mainScene.add(this.visualRoot);
     shadowCasters.add(this.mesh);
     surfaceHeight.add(this.mesh);
-    surfaceHeight.follow(this.visualRoot);
 
     // physics
     const { x, y, z } = config.PLAYER_INITIAL_POSITION;
