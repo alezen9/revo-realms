@@ -159,6 +159,19 @@ export class DragonBalls {
     }
   }
 
+  findClosestUncollected(point: Vector3) {
+    let closestBall: Object3D | undefined;
+    let shortestDistanceSquared = Infinity;
+    for (const ball of this.balls) {
+      if (this.collectedBallIds.has(ball.name)) continue;
+      const distanceSquared = ball.position.distanceToSquared(point);
+      if (distanceSquared >= shortestDistanceSquared) continue;
+      shortestDistanceSquared = distanceSquared;
+      closestBall = ball;
+    }
+    return closestBall?.position;
+  }
+
   private collect(ball: Object3D) {
     const ballIndex = this.balls.indexOf(ball);
     const isLakeBall = ballIndex === LAKE_BALL_INDEX;

@@ -44,13 +44,14 @@ export class GuidingWind {
 
   update() {
     if (!this.target) return;
+    const { position } = this.target;
     const isAtTarget =
-      getDistanceSquaredToPlayer(this.target.position) <=
-      this.targetArrivalRadiusSquared;
+      getDistanceSquaredToPlayer(position) <= this.targetArrivalRadiusSquared;
     if (!isAtTarget) return;
 
     this.target = undefined;
     eventBus.emit("wind-target-change", null);
+    eventBus.emit("landmark-reach", position);
   }
 }
 

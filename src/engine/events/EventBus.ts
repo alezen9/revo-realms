@@ -1,3 +1,4 @@
+import type { Vector3 } from "three";
 import { EventEmitter } from "tseep/lib/ee-safe";
 import type { MonitoringSnapshot } from "../debug/monitoring/monitoringTypes";
 import type { Sizes } from "../render/RenderDevice";
@@ -29,6 +30,7 @@ type GameEvents = {
   "game-wind-start": VoidFunction;
   "game-wind-end": VoidFunction;
   "wind-target-change": (targetId: string | null) => void;
+  "landmark-reach": (position: Vector3) => void;
 };
 
 type Events = EngineEvents & InputEvents & GameEvents;

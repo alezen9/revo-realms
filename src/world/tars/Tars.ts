@@ -1,5 +1,5 @@
 import { ColliderDesc, RigidBodyDesc, type Collider } from "@dimforge/rapier3d";
-import { Box3, Quaternion, Vector3, type Mesh } from "three";
+import { Box3, Vector3, type Mesh } from "three";
 import {
   Fn,
   mix,
@@ -21,7 +21,9 @@ import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandard
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
 import { surfaceHeight } from "../../engine/render/SurfaceHeight";
 import { stage } from "../../engine/render/Stage";
-import { TarsMovement, type TarsColumn } from "./TarsMovement";
+import type { DragonBalls } from "../landmarks/DragonBalls";
+import { tarsBody, type TarsColumn } from "./TarsBody";
+import { TarsOrchestrator } from "./TarsOrchestrator";
 
 const COLUMNS = ["outer-left", "inner-left", "inner-right", "outer-right"];
 const config = { scale: 2.5, hasReflections: true };
@@ -36,7 +38,7 @@ const uniforms = {
   uEmissionScale: uniform(1.5),
 };
 
-type TarsBodyColumn = TarsColumn & {
+type TarsModelColumn = TarsColumn & {
   mesh: Mesh;
   collider: Collider;
   modelOffset: number;
@@ -44,10 +46,11 @@ type TarsBodyColumn = TarsColumn & {
 };
 
 export class Tars {
-  private readonly columns: TarsBodyColumn[] = [];
-  private readonly movement = new TarsMovement(this.columns);
+  private readonly columns: TarsModelColumn[] = [];
+  private readonly orchestrator: TarsOrchestrator;
 
-  constructor() {
+  constructor(dragonBalls: DragonBalls) {
+    this.orchestrator = new TarsOrchestrator(dragonBalls);
     const material = new TarsMaterial();
     for (const name of COLUMNS) this.addColumn(name, material);
     this.updateScale();
@@ -74,7 +77,7 @@ export class Tars {
     const collider = physics.addCollider(colliderDesc, body);
     physics.bindPose(body, mesh);
 
-    this.columns.push({
+    const column = {
       mesh,
       modelOffset,
       modelHalfExtents,
@@ -82,15 +85,19 @@ export class Tars {
       collider,
       halfExtents: modelHalfExtents.clone(),
       sideOffset: modelOffset,
+      pivotHeightShare: 0,
       angle: 0,
-      lift: 0,
-      slide: new Vector3(),
-      twist: new Quaternion(),
-    });
+      spin: 0,
+      shift: new Vector3(),
+      easedSpin: 0,
+      easedShift: new Vector3(),
+    };
+    this.columns.push(column);
+    tarsBody.columns.push(column);
   }
 
-  beforePhysics(fixedDelta: number) {
-    this.movement.beforePhysics(fixedDelta);
+  beforePhysics() {
+    this.orchestrator.beforePhysics();
   }
 
   private updateScale = () => {
@@ -112,7 +119,7 @@ export class Tars {
     folder
       .addBinding(config, "scale", { label: "Scale", min: 0.25, max: 3 })
       .on("change", this.updateScale);
-    this.movement.debug(folder);
+    this.orchestrator.debug(folder);
     folder.addBinding(material, "wireframe", { label: "Wireframe" });
     folder
       .addBinding(config, "hasReflections", { label: "Reflections" })

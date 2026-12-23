@@ -6,6 +6,7 @@ import { physics } from "../../engine/physics/Physics";
 import { getTerrainHeight } from "../terrain/heightfield";
 
 const CELL_SIZE_IN_METERS = 2.5;
+const ARRIVAL_DISTANCE_IN_METERS = 4;
 const MAX_CELLS = 1000;
 const DESTINATION_PULL = 1.2;
 const CHEST_HEIGHT_IN_METERS = 1.5;
@@ -35,7 +36,7 @@ type Cell = {
   previous: Cell | null;
 };
 
-export class TarsPath {
+class TarsPath {
   readonly nextPoint = new Vector3();
   metersToWalk = 0;
 
@@ -48,19 +49,15 @@ export class TarsPath {
     return this.metersToWalk === 0;
   }
 
-  find(start: Vector3, destination: Vector3, closeEnoughInMeters: number) {
-    let cell = this.findClosestCell(start, destination, closeEnoughInMeters);
+  find(start: Vector3, destination: Vector3) {
+    let cell = this.findClosestCell(start, destination);
     this.metersToWalk = cell.metersWalked;
     while (cell.previous && !this.isWayFree(start, cell.position))
       cell = cell.previous;
     this.nextPoint.copy(cell.position);
   }
 
-  private findClosestCell(
-    start: Vector3,
-    destination: Vector3,
-    closeEnoughInMeters: number,
-  ) {
+  private findClosestCell(start: Vector3, destination: Vector3) {
     const { openCells, seenCells } = this;
     const startCell: Cell = {
       column: Math.round(start.x / CELL_SIZE_IN_METERS),
@@ -79,7 +76,7 @@ export class TarsPath {
     while (openCells.length > 0 && seenCells.size < MAX_CELLS) {
       const cell = takeMostPromisingCell(openCells);
       if (cell.metersLeft < closestCell.metersLeft) closestCell = cell;
-      if (cell.metersLeft < closeEnoughInMeters) break;
+      if (cell.metersLeft < ARRIVAL_DISTANCE_IN_METERS) break;
       this.openNeighbors(cell, destination);
     }
     return closestCell;
@@ -143,3 +140,5 @@ const takeMostPromisingCell = (cells: Cell[]) => {
   const [cell] = cells.splice(bestIndex, 1);
   return cell;
 };
+
+export const tarsPath = new TarsPath();

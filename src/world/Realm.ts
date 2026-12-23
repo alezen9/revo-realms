@@ -50,7 +50,7 @@ export class Realm {
     new LakePlants();
 
     this.terrain = new Terrain();
-    this.tars = new Tars();
+    this.tars = new Tars(this.dragonBalls);
     this.grass = new Grass();
     new FootballPitch();
     const campfire = getAnchorPosition("campfire");
@@ -95,7 +95,7 @@ export class Realm {
     this.spruce.colliders.update();
     this.lilies.beforePhysics(fixedDelta);
     this.frogs.beforePhysics(fixedDelta);
-    this.tars.beforePhysics(fixedDelta);
+    this.tars.beforePhysics();
   }
 
   afterPhysics() {
