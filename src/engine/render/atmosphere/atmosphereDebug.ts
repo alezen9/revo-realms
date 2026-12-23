@@ -1,115 +1,147 @@
 import { Vector2 } from "three";
 import type { TpChangeEvent } from "tweakpane";
-import { debugPanel, type DebugBinding } from "../../debug/DebugPanel";
-import { TOOLING_FLAGS } from "../../debug/toolingFlags";
+import {
+  debugPanel,
+  type DebugBinding,
+  type DebugFolder,
+} from "../../debug/DebugPanel";
 import { HOURS_PER_DAY, timeOfDay } from "../../environment/TimeOfDay";
-import type { CloudLayer } from "./CloudLayer";
+import { cloudLayer } from "./CloudLayer";
 import {
   uMieAbsorption,
   uMieAnisotropy,
   uMieScattering,
   uOzone,
 } from "./luts/atmosphereMedium";
-import type { SkyLight } from "./SkyLight";
+import { skyLight } from "./SkyLight";
 
 const HOURS_PER_RADIAN = HOURS_PER_DAY / (2 * Math.PI);
-const MINUTES_PER_HOUR = 60;
+const DIAL_REFRESH_MILLISECONDS = 100;
 
-const formatTime = (minute: number) => {
-  const hourText = Math.floor(minute / MINUTES_PER_HOUR)
-    .toString()
-    .padStart(2, "0");
-  const minuteText = (minute % MINUTES_PER_HOUR).toString().padStart(2, "0");
-  return `${hourText}:${minuteText}`;
+export const addAtmosphereBindings = (onAirChange: VoidFunction) => {
+  addTimeBindings();
+  addLightBindings();
+  addCloudBindings();
+  addAirBindings(onAirChange);
 };
-
-const ignoreRefresh = () => {};
 
 class TimeDial {
   private readonly dial = { point: new Vector2() };
   private readonly binding: DebugBinding<Vector2>;
-  private minute: number;
   private isRefreshing = false;
-  private isScrubbing = false;
 
-  constructor() {
-    this.minute = Math.floor(timeOfDay.hour * MINUTES_PER_HOUR);
-    this.setPoint();
-    const folder = debugPanel.atmosphere.addFolder({
-      title: "Time of day",
-      expanded: false,
-    });
-    folder.addBinding(timeOfDay, "isRunning", { label: "Run cycle" });
-    const { speeds } = timeOfDay;
-    folder.addBinding(speeds, "day", {
-      label: "Day speed",
-      min: 0.1,
-      max: 10,
-      step: 0.1,
-    });
-    folder.addBinding(speeds, "twilight", {
-      label: "Sunrise and sunset speed",
-      min: 0.1,
-      max: 10,
-      step: 0.1,
-    });
-    folder.addBinding(speeds, "night", {
-      label: "Night speed",
-      min: 0.1,
-      max: 10,
-      step: 0.1,
-    });
+  constructor(folder: DebugFolder) {
     this.binding = folder.addBinding(this.dial, "point", {
-      label: formatTime(this.minute),
+      label: "",
       picker: "inline",
       expanded: true,
       x: { min: -1, max: 1 },
       y: { min: -1, max: 1 },
     });
     this.binding.on("change", this.onChange);
+    window.setInterval(this.refresh, DIAL_REFRESH_MILLISECONDS);
   }
 
-  refresh = () => {
-    const hasMinuteChanged = this.refreshLabel();
-    if (hasMinuteChanged && !this.isScrubbing) this.refreshPoint();
-  };
-
-  private onChange = ({ value: { x, y }, last }: TpChangeEvent<Vector2>) => {
-    if (this.isRefreshing) return;
-    this.isScrubbing = !last;
-    if (Math.hypot(x, y) >= 0.05) {
-      timeOfDay.setHour(Math.atan2(x, -y) * HOURS_PER_RADIAN);
-      this.refreshLabel();
-    }
-    if (last) this.refreshPoint();
-  };
-
-  private refreshLabel() {
-    const minute = Math.floor(timeOfDay.hour * MINUTES_PER_HOUR);
-    if (this.minute === minute) return false;
-    this.minute = minute;
-    this.binding.label = formatTime(minute);
-    return true;
-  }
-
-  private refreshPoint() {
-    this.setPoint();
+  // refreshing the panel also calls onChange
+  private refresh = () => {
+    const { hour } = timeOfDay;
+    const angle = hour / HOURS_PER_RADIAN;
+    this.dial.point.set(Math.sin(angle), -Math.cos(angle));
+    this.binding.label = formatTime(hour);
     this.isRefreshing = true;
     this.binding.refresh();
     this.isRefreshing = false;
-  }
+  };
 
-  private setPoint() {
-    const angle = timeOfDay.hour / HOURS_PER_RADIAN;
-    this.dial.point.set(Math.sin(angle), -Math.cos(angle));
-  }
+  private onChange = ({ value }: TpChangeEvent<Vector2>) => {
+    if (this.isRefreshing) return;
+    timeOfDay.setHour(Math.atan2(value.x, -value.y) * HOURS_PER_RADIAN);
+  };
 }
 
-export const addAtmosphereTimeBindings = () =>
-  TOOLING_FLAGS.debug ? new TimeDial().refresh : ignoreRefresh;
+const formatTime = (hour: number) => {
+  const wholeHour = Math.floor(hour);
+  const minute = Math.floor((hour - wholeHour) * 60);
+  const hourText = wholeHour.toString().padStart(2, "0");
+  const minuteText = minute.toString().padStart(2, "0");
+  return `${hourText}:${minuteText}`;
+};
 
-export const addAtmosphereMediumBindings = (onChange: VoidFunction) => {
-  if (!TOOLING_FLAGS.debug) return;
+const addTimeBindings = () => {
+  const folder = debugPanel.atmosphere.addFolder({
+    title: "Time of day",
+    expanded: false,
+  });
+  const { speeds } = timeOfDay;
+  folder.addBinding(timeOfDay, "isRunning", { label: "Run cycle" });
+  folder.addBinding(speeds, "day", {
+    label: "Day speed",
+    min: 0.1,
+    max: 10,
+    step: 0.1,
+  });
+  folder.addBinding(speeds, "twilight", {
+    label: "Sunrise and sunset speed",
+    min: 0.1,
+    max: 10,
+    step: 0.1,
+  });
+  folder.addBinding(speeds, "night", {
+    label: "Night speed",
+    min: 0.1,
+    max: 10,
+    step: 0.1,
+  });
+  new TimeDial(folder);
+};
+
+const addLightBindings = () => {
+  const folder = debugPanel.atmosphere.addFolder({
+    title: "Light",
+    expanded: false,
+  });
+  const { uSkyBrightness, uNightBrightness, uExposureCompensation } = skyLight;
+  folder.addBinding(uExposureCompensation, "value", {
+    label: "Exposure compensation",
+    min: -2,
+    max: 2,
+    step: 0.05,
+  });
+  folder.addBinding(uNightBrightness, "value", {
+    label: "Night brightness",
+    min: 0,
+    max: 1,
+    step: 0.01,
+  });
+  folder.addBinding(uSkyBrightness, "value", {
+    label: "Sky brightness",
+    min: 0,
+    max: 3,
+    step: 0.05,
+  });
+};
+
+const addCloudBindings = () => {
+  const folder = debugPanel.atmosphere.addFolder({
+    title: "Clouds",
+    expanded: false,
+  });
+  const { settings } = cloudLayer;
+  folder.addBinding(settings, "driftSpeed", {
+    label: "Drift speed",
+    min: 0,
+    max: 5,
+    step: 0.1,
+  });
+  folder.addBinding(settings, "changeSpeed", {
+    label: "Shape change speed",
+    min: 0,
+    max: 5,
+    step: 0.1,
+  });
+};
+
+const addAirBindings = (onChange: VoidFunction) => {
   const folder = debugPanel.atmosphere.addFolder({
     title: "Air",
     expanded: false,
@@ -138,59 +170,10 @@ export const addAtmosphereMediumBindings = (onChange: VoidFunction) => {
       step: 0.0005,
     })
     .on("change", onChange);
-  folder
-    .addBinding(uMieAnisotropy, "value", {
-      label: "Mie anisotropy (sun glow tightness)",
-      min: 0,
-      max: 0.95,
-      step: 0.01,
-    })
-    .on("change", onChange);
-};
-
-export const addAtmosphereCloudBindings = ({ settings }: CloudLayer) => {
-  if (!TOOLING_FLAGS.debug) return;
-  const folder = debugPanel.atmosphere.addFolder({
-    title: "Clouds",
-    expanded: false,
-  });
-  folder.addBinding(settings, "driftSpeed", {
-    label: "Drift speed",
+  folder.addBinding(uMieAnisotropy, "value", {
+    label: "Mie anisotropy (sun glow tightness)",
     min: 0,
-    max: 5,
-    step: 0.1,
-  });
-  folder.addBinding(settings, "changeSpeed", {
-    label: "Shape change speed",
-    min: 0,
-    max: 5,
-    step: 0.1,
-  });
-};
-
-export const addAtmosphereLightBindings = (skyLight: SkyLight) => {
-  if (!TOOLING_FLAGS.debug) return;
-  const folder = debugPanel.atmosphere.addFolder({
-    title: "Light",
-    expanded: false,
-  });
-  const { uSkyBrightness, uNightBrightness, uExposureCompensation } = skyLight;
-  folder.addBinding(uExposureCompensation, "value", {
-    label: "Exposure compensation",
-    min: -2,
-    max: 2,
-    step: 0.05,
-  });
-  folder.addBinding(uNightBrightness, "value", {
-    label: "Night brightness",
-    min: 0,
-    max: 1,
+    max: 0.95,
     step: 0.01,
-  });
-  folder.addBinding(uSkyBrightness, "value", {
-    label: "Sky brightness",
-    min: 0,
-    max: 3,
-    step: 0.05,
   });
 };

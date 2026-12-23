@@ -1,13 +1,9 @@
 import { DirectionalLight } from "three";
+import { TOOLING_FLAGS } from "../../debug/toolingFlags";
 import { weatherState } from "../../environment/weatherState";
 import { renderDevice } from "../RenderDevice";
 import { stage } from "../Stage";
-import {
-  addAtmosphereCloudBindings,
-  addAtmosphereLightBindings,
-  addAtmosphereMediumBindings,
-  addAtmosphereTimeBindings,
-} from "./atmosphereDebug";
+import { addAtmosphereBindings } from "./atmosphereDebug";
 import { cloudLayer } from "./CloudLayer";
 import { fillMultipleScattering } from "./luts/MultipleScatteringLut";
 import { fillSkyView } from "./luts/SkyViewLut";
@@ -21,8 +17,11 @@ import {
   updateSunAndMoon,
 } from "./sunAndMoon";
 
+class Sunlight extends DirectionalLight {
+  colorNode = skyLight.sunRadiance;
+}
+
 export class Atmosphere {
-  // the key light: the sun by day, the moon once the sun is below the horizon
   readonly uLightDirection = uLightDirection;
   readonly sunDirectionXZ = uLightDirection.xz.normalize();
   readonly sunIntensity = uLightIntensity;
@@ -36,19 +35,13 @@ export class Atmosphere {
   readonly sunlightThroughClouds = cloudLayer.traceSunlight;
   readonly sampleReflection = getReflectedSky;
 
-  private readonly sunlight = Object.assign(new DirectionalLight(), {
-    colorNode: skyLight.sunRadiance,
-  });
-  private refreshTimeControl?: VoidFunction;
+  private readonly sunlight = new Sunlight();
 
   init() {
     stage.mainScene.add(this.sunlight, new Sky());
-    this.refreshTimeControl = addAtmosphereTimeBindings();
-    addAtmosphereLightBindings(skyLight);
-    addAtmosphereCloudBindings(cloudLayer);
-    addAtmosphereMediumBindings(this.computeAir);
     this.computeAir();
     this.update(0);
+    if (TOOLING_FLAGS.debug) addAtmosphereBindings(this.computeAir);
   }
 
   update(delta: number) {
@@ -57,7 +50,6 @@ export class Atmosphere {
     cloudLayer.update(delta);
     uLightningFlash.value = weatherState.lightningFlash;
     uRainbow.value = weatherState.rainbow;
-    this.refreshTimeControl?.();
   }
 
   render() {
