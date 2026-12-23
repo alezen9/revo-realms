@@ -49,6 +49,7 @@ export class WeatherSystem {
   readonly uWetness = uniform(0);
   readonly getPuddleDepth = this.puddles.getDepth;
   readonly getPuddleWater = this.puddles.getWater;
+  precipitation = 0;
 
   private readonly inputs = {
     temperature: 15,
@@ -121,6 +122,7 @@ export class WeatherSystem {
     this.windParticles.update();
     this.windStreaks.update();
     this.rain.update(rainAmount);
+    this.precipitation = rainAmount;
 
     weatherState.cloudCover = cloudCover;
     weatherState.cloudVelocityXZ

@@ -1,7 +1,8 @@
-import { MathUtils } from "three";
+import { MathUtils, Vector3 } from "three";
 import type { DebugFolder } from "../../engine/debug/DebugPanel";
 import { UP } from "../axes";
 import { player } from "../player/Player";
+import { weatherSystem } from "../weather/WeatherSystem";
 import type { TarsColumn } from "./TarsMovement";
 
 const { lerp, clamp, smoothstep } = MathUtils;
@@ -30,34 +31,70 @@ const PERISCOPE_COLUMN = 1;
 const PERISCOPE_LIFT_IN_METERS = 1.7;
 const PERISCOPE_TURN_IN_RADIANS = 0.9;
 
+const ROOF_COLUMNS = [1, 2];
+const ROOF_HINGE_AXIS = Object.freeze(new Vector3(1, 0, 0));
+const ROOF_HINGE_HEIGHT = 0.88;
+const ROOF_ANGLE_IN_RADIANS = MathUtils.degToRad(84);
+const ROOF_HOP_IN_METERS = 1.5;
+const SECONDS_TO_RAISE_ROOF = 1.2;
+
 const config = { secondsBetweenIdles: 10 };
 
 export class TarsIdle {
-  private idleIndex = 0;
+  isPlaying = false;
+  private isMakingRoof = false;
+  private roundIndex = 0;
   private secondsStanding = 0;
+  private secondsPlaying = 0;
 
   constructor(private readonly columns: TarsColumn[]) {}
 
-  get isPlaying() {
-    return this.secondsStanding > config.secondsBetweenIdles;
+  get isDue() {
+    const isWaitOver = this.secondsStanding > config.secondsBetweenIdles;
+    return isWaitOver && this.isPlayerResting;
   }
 
-  update(delta: number, hasToWalk: boolean) {
+  private get isPlayerResting() {
     const playerSpeed = player.physicsVelocity.length();
-    const isPlayerMoving = playerSpeed > PLAYER_REST_SPEED_IN_METERS_PER_SECOND;
-    const isBusy = isPlayerMoving || hasToWalk;
-    if (isBusy && !this.isPlaying) {
-      this.secondsStanding = 0;
+    return playerSpeed < PLAYER_REST_SPEED_IN_METERS_PER_SECOND;
+  }
+
+  start() {
+    this.isPlaying = true;
+    this.isMakingRoof = weatherSystem.precipitation > 0;
+    this.secondsStanding = 0;
+    this.secondsPlaying = 0;
+  }
+
+  update(delta: number, isPlayerNear: boolean) {
+    if (!this.isPlaying) {
+      this.secondsStanding = this.isPlayerResting
+        ? this.secondsStanding + delta
+        : 0;
       return;
     }
+    if (this.isMakingRoof) this.updateRoof(delta, isPlayerNear);
+    else this.updateRound(delta, isPlayerNear);
+  }
 
-    this.secondsStanding += hasToWalk ? delta * HURRY_PACE : delta;
-    const secondsPlaying = this.secondsStanding - config.secondsBetweenIdles;
-    const { play, lengthInSeconds } = IDLES[this.idleIndex];
-    play(this.columns, clamp(secondsPlaying, 0, lengthInSeconds));
-    if (secondsPlaying < lengthInSeconds) return;
-    this.secondsStanding = 0;
-    this.idleIndex = (this.idleIndex + 1) % IDLES.length;
+  private updateRoof(delta: number, isPlayerNear: boolean) {
+    const isRoofNeeded = weatherSystem.precipitation > 0 && isPlayerNear;
+    this.secondsPlaying = clamp(
+      this.secondsPlaying + (isRoofNeeded ? delta : -delta),
+      0,
+      SECONDS_TO_RAISE_ROOF,
+    );
+    raiseRoof(this.columns, this.secondsPlaying);
+    this.isPlaying = this.secondsPlaying > 0;
+  }
+
+  private updateRound(delta: number, isPlayerNear: boolean) {
+    const { play, lengthInSeconds } = ROUND[this.roundIndex];
+    this.secondsPlaying += isPlayerNear ? delta : delta * HURRY_PACE;
+    play(this.columns, Math.min(this.secondsPlaying, lengthInSeconds));
+    if (this.secondsPlaying < lengthInSeconds) return;
+    this.isPlaying = false;
+    this.roundIndex = (this.roundIndex + 1) % ROUND.length;
   }
 
   debug(folder: DebugFolder) {
@@ -109,7 +146,20 @@ const lookAround = (columns: TarsColumn[], seconds: number) => {
   twist.setFromAxisAngle(UP, turn * PERISCOPE_TURN_IN_RADIANS);
 };
 
-const IDLES = [
+const raiseRoof = (columns: TarsColumn[], seconds: number) => {
+  const progress = seconds / SECONDS_TO_RAISE_ROOF;
+  const hop = Math.sin(progress * Math.PI) * ROOF_HOP_IN_METERS;
+  const angle = smoothstep(progress, 0.25, 1) * ROOF_ANGLE_IN_RADIANS;
+  for (const index of ROOF_COLUMNS) {
+    const { halfExtents, slide, twist } = columns[index];
+    const centerToHinge = halfExtents.y * ROOF_HINGE_HEIGHT;
+    slide.y = centerToHinge * (1 - Math.cos(angle)) + hop;
+    slide.z = centerToHinge * Math.sin(angle);
+    twist.setFromAxisAngle(ROOF_HINGE_AXIS, -angle);
+  }
+};
+
+const ROUND = [
   {
     play: drumFingers,
     lengthInSeconds: DRUM_ROLLS * SECONDS_PER_DRUM_ROLL,

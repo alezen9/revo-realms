@@ -7,7 +7,7 @@ import { guidingWind } from "../guidingWind/GuidingWind";
 import { player } from "../player/Player";
 import { getTerrainHeight } from "../terrain/heightfield";
 import { TarsIdle } from "./TarsIdle";
-import { CLOSE_ENOUGH_IN_METERS, TarsPath } from "./TarsPath";
+import { TarsPath } from "./TarsPath";
 
 const START_POSITION = Object.freeze(new Vector3(44, 0, 43.5));
 const START_YAW = 0.5;
@@ -53,6 +53,8 @@ const GAITS = {
 };
 
 const SECONDS_BETWEEN_SEARCHES = 0.5;
+const CLOSE_ENOUGH_IN_METERS = 6;
+const CLOSE_ENOUGH_TO_PLAY_IN_METERS = 4.5;
 const LEAD_IN_METERS = 15;
 const LEAD_ASIDE_IN_RADIANS = 0.35;
 const CRUTCHES_TRIP_IN_METERS = 12;
@@ -99,6 +101,7 @@ export class TarsMovement {
   private metersToTarget = 0;
   private radiansToTarget = 0;
   private isFacingTarget = false;
+  private wantsToPlay = false;
 
   private readonly path = new TarsPath();
   private readonly idle: TarsIdle;
@@ -121,7 +124,7 @@ export class TarsMovement {
 
   beforePhysics(delta: number) {
     this.updatePath(delta);
-    if (this.gait === "standing") this.idle.update(delta, this.hasToWalk);
+    if (this.gait === "standing") this.idle.update(delta, this.path.hasArrived);
     if (this.areColumnsTogether) this.startGait();
     this.updateProgress(delta);
     this.turnBody(delta);
@@ -135,7 +138,11 @@ export class TarsMovement {
     this.secondsToNextSearch -= delta;
     if (this.secondsToNextSearch <= 0) {
       this.updateDestination();
-      path.find(position, destination);
+      this.wantsToPlay = this.idle.isDue;
+      const closeEnoughInMeters = this.wantsToPlay
+        ? CLOSE_ENOUGH_TO_PLAY_IN_METERS
+        : CLOSE_ENOUGH_IN_METERS;
+      path.find(position, destination, closeEnoughInMeters);
       this.secondsToNextSearch = SECONDS_BETWEEN_SEARCHES;
     }
 
@@ -162,10 +169,6 @@ export class TarsMovement {
     destination.add(toLandmark);
   }
 
-  private get hasToWalk() {
-    return this.path.metersToWalk > config.shortestTripInMeters;
-  }
-
   private get areColumnsTogether() {
     const { gait, progress, lastTurn } = this;
     if (gait === "standing") return !this.idle.isPlaying;
@@ -185,11 +188,14 @@ export class TarsMovement {
       // after a full turn rapier would spin the column all the way back
       column.body.setRotation(this.facing, true);
     }
+    if (this.gait === "standing" && this.wantsToPlay) this.idle.start();
   }
 
   private pickGait(): Gait {
     const { metersToWalk, hasArrived } = this.path;
-    if (this.gait === "standing" && !this.hasToWalk) return "standing";
+    const isPlayerFar = metersToWalk > config.shortestTripInMeters;
+    const canStay = !isPlayerFar && !this.wantsToPlay;
+    if (this.gait === "standing" && canStay) return "standing";
     if (hasArrived && this.isFacingTarget) return "standing";
     const isMoving = this.gait !== "standing" && this.gait !== "turning";
     const isTurnSharp =
