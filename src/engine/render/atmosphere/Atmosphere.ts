@@ -3,6 +3,7 @@ import { weatherState } from "../../environment/weatherState";
 import { renderDevice } from "../RenderDevice";
 import { stage } from "../Stage";
 import {
+  addAtmosphereCloudBindings,
   addAtmosphereLightBindings,
   addAtmosphereMediumBindings,
   addAtmosphereTimeBindings,
@@ -44,6 +45,7 @@ export class Atmosphere {
     stage.mainScene.add(this.sunlight, new Sky());
     this.refreshTimeControl = addAtmosphereTimeBindings();
     addAtmosphereLightBindings(skyLight);
+    addAtmosphereCloudBindings(cloudLayer);
     addAtmosphereMediumBindings(this.computeAir);
     this.computeAir();
     this.update(0);

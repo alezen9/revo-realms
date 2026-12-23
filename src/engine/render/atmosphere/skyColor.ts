@@ -18,7 +18,7 @@ export const getSky = Fn<
   const nightGlow = mix(NIGHT_GLOW_AT_HORIZON, NIGHT_GLOW_ABOVE, ray.y.clamp());
   const air = sampleSkyView(ray).add(nightGlow).toVar();
   const clouds = cloudLayer.sample(origin, ray, air).toVar();
-  return vec4(mix(air, clouds.rgb, clouds.a), float(1).sub(clouds.a));
+  return vec4(air.mul(clouds.a).add(clouds.rgb), clouds.a);
 });
 
 export const getFlash = Fn<[clearShare: Node<"float">], Node<"vec3">>(

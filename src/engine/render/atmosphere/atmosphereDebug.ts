@@ -3,6 +3,7 @@ import type { TpChangeEvent } from "tweakpane";
 import { debugPanel, type DebugBinding } from "../../debug/DebugPanel";
 import { TOOLING_FLAGS } from "../../debug/toolingFlags";
 import { HOURS_PER_DAY, timeOfDay } from "../../environment/TimeOfDay";
+import type { CloudLayer } from "./CloudLayer";
 import { mediumSettings } from "./luts/atmosphereMedium";
 import type { SkyLight } from "./SkyLight";
 
@@ -141,6 +142,26 @@ export const addAtmosphereMediumBindings = (onChange: VoidFunction) => {
       step: 0.01,
     })
     .on("change", onChange);
+};
+
+export const addAtmosphereCloudBindings = ({ settings }: CloudLayer) => {
+  if (!TOOLING_FLAGS.debug) return;
+  const folder = debugPanel.atmosphere.addFolder({
+    title: "Clouds",
+    expanded: false,
+  });
+  folder.addBinding(settings, "driftSpeed", {
+    label: "Drift speed",
+    min: 0,
+    max: 5,
+    step: 0.1,
+  });
+  folder.addBinding(settings, "changeSpeed", {
+    label: "Shape change speed",
+    min: 0,
+    max: 5,
+    step: 0.1,
+  });
 };
 
 export const addAtmosphereLightBindings = (skyLight: SkyLight) => {

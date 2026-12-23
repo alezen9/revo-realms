@@ -33,7 +33,7 @@ const DAY_BRIGHTNESS = 0.52;
 const DAY_CONTRAST = 0.545;
 
 export class SkyLight {
-  readonly uSkyBrightness = uniform(1.35);
+  readonly uSkyBrightness = uniform(1);
   readonly uNightBrightness = uniform(0.15);
   readonly uExposureCompensation = uniform(0);
 
