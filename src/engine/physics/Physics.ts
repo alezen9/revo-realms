@@ -11,7 +11,7 @@ import type { Vector3, Object3D, Quaternion } from "three";
 import { FIXED_DELTA } from "../loop/FixedStep";
 import { BodyPose } from "./BodyPoses";
 
-type RaycastOptions = {
+type QueryOptions = {
   flags?: QueryFilterFlags;
   groups?: number;
   excludeBody?: RigidBody;
@@ -58,10 +58,6 @@ export class Physics {
     this.colliderVersion++;
   }
 
-  createCharacterController(groundGap: number) {
-    return this.world.createCharacterController(groundGap);
-  }
-
   bindPose(body: RigidBody, object?: Object3D) {
     const pose = new BodyPose(body, object);
     this.poses.set(body, pose);
@@ -81,7 +77,7 @@ export class Physics {
   raycast(
     ray: Ray,
     maxDistance: number,
-    { flags, groups, excludeBody }: RaycastOptions = {},
+    { flags, groups, excludeBody }: QueryOptions = {},
   ) {
     return this.world.castRay(
       ray,
@@ -92,6 +88,12 @@ export class Physics {
       undefined,
       excludeBody,
     );
+  }
+
+  getDistanceToNearest(point: Vector3, { flags, groups }: QueryOptions = {}) {
+    const nearest = this.world.projectPoint(point, true, flags, groups);
+    if (!nearest) return Infinity;
+    return point.distanceTo(nearest.point);
   }
 
   debugVertices(flags: QueryFilterFlags) {

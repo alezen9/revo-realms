@@ -1,5 +1,5 @@
 import { Terrain } from "./terrain/Terrain";
-import { Tars } from "./Tars";
+import { Tars } from "./tars/Tars";
 import { Grass } from "./vegetation/grass/Grass";
 import { Flowers } from "./vegetation/flowers/Flowers";
 import { Butterflies } from "./butterflies/Butterflies";

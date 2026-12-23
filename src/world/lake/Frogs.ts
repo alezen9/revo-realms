@@ -438,6 +438,7 @@ class Frog {
     origin.z = z;
     const hit = physics.raycast(this.downwardRay, GROUND_RAY_HEIGHT * 2, {
       flags: QueryFilterFlags.ONLY_FIXED,
+      groups: getCollisionGroups("frog"),
     });
     if (!hit) return null;
     return GROUND_RAY_HEIGHT - hit.timeOfImpact;

@@ -1,63 +1,62 @@
 import { MathUtils, Quaternion, Vector3 } from "three";
-import {
-  ColliderDesc,
-  QueryFilterFlags,
-  RigidBodyDesc,
-  type Collider,
-  type RigidBody,
-} from "@dimforge/rapier3d";
-import { assets } from "../engine/assets/Assets";
-import type { DebugFolder } from "../engine/debug/DebugPanel";
-import { physics } from "../engine/physics/Physics";
-import { UP } from "./axes";
-import { player } from "./player/Player";
-import { getTerrainHeight } from "./terrain/heightfield";
+import type { RigidBody } from "@dimforge/rapier3d";
+import { assets } from "../../engine/assets/Assets";
+import type { DebugFolder } from "../../engine/debug/DebugPanel";
+import { UP } from "../axes";
+import { player } from "../player/Player";
+import { getTerrainHeight } from "../terrain/heightfield";
+import { TarsPath } from "./TarsPath";
 
-const START_POSITION = Object.freeze(new Vector3(44, 1, 43.5));
+const START_POSITION = Object.freeze(new Vector3(44, 0, 43.5));
 const START_YAW = 0.5;
 const HIP_AXIS = Object.freeze(new Vector3(1, 0, 0));
 const FULL_TURN = 2 * Math.PI;
-const BODY_RADIUS = 1;
-const GROUND_GAP = 0.05;
-const NO_COLLISIONS = 0;
-const GROUND_SNAP_DISTANCE = 1;
 
 const GAITS = {
   standing: {
     columnSides: [0, 0, 0, 0],
     swingAngle: 0,
     hipHeight: 0.8,
+    stepsPerSecond: 0,
+    brakingDistanceInMeters: Infinity,
   },
   halves: {
     columnSides: [1, 1, -1, -1],
     swingAngle: MathUtils.degToRad(20),
     hipHeight: 0.8,
+    stepsPerSecond: 1.6,
+    brakingDistanceInMeters: 3,
   },
   crutches: {
     columnSides: [1, -1, -1, 1],
     swingAngle: MathUtils.degToRad(28),
     hipHeight: 0.8,
+    stepsPerSecond: 2,
+    brakingDistanceInMeters: 3,
   },
   wheel: {
     columnDelays: [0, 1 / 6, 1 / 3, 0],
     closingTurns: 1 / 3,
     hipHeight: 0.5,
+    stepsPerSecond: 1.6,
+    brakingDistanceInMeters: 40,
   },
 };
 
+const SECONDS_BETWEEN_SEARCHES = 0.5;
+const CRUTCHES_TRIP_IN_METERS = 12;
+const MAX_ROLL_TURN_IN_RADIANS = 0.2;
+const BRAKING_PACE = 0.3;
+const TURN_SPEED_IN_RADIANS_PER_SECOND = 2;
+const PACE_DAMPING_IN_INVERSE_SECONDS = 2;
+const STRIDE_DAMPING_IN_INVERSE_SECONDS = 6;
+const SPEED_DAMPING_IN_INVERSE_SECONDS = 6;
+const LIFT_DAMPING_IN_INVERSE_SECONDS = 12;
+
 const config = {
-  tempo: { standing: 0, halves: 1.6, crutches: 2, wheel: 1.6 },
-  followDistance: 9,
-  crutchesDistance: 18,
-  wheelDistance: 50,
-  wheelArrivalDistance: 40,
-  arrivalPace: 0.3,
-  stepHeight: 0.25,
-  turnSpeed: 2,
-  fallSpeed: 20,
-  paceDamping: 2,
-  speedDamping: 6,
-  liftDamping: 12,
+  shortestTripInMeters: 7.5,
+  rollDistanceInMeters: 50,
+  stepHeightInMeters: 0.25,
 };
 
 export type TarsColumn = {
@@ -76,18 +75,21 @@ export class TarsMovement {
   private lastTurn = Infinity;
   private leadingSide = 1;
   private pace = 0;
+  private stride = 0;
   private speed = 0;
   private hipHeight = 0;
-  private playerDistance = 0;
+  private secondsToNextSearch = 0;
+  private metersToNextPoint = 0;
+  private radiansToNextPoint = 0;
+  private isFacingWay = false;
 
-  private readonly body: RigidBody;
-  private readonly collider: Collider;
-  private readonly controller = physics.createCharacterController(GROUND_GAP);
+  private readonly path = new TarsPath();
   private readonly position = START_POSITION.clone();
+  private readonly destination = new Vector3();
+  private readonly toNextPoint = new Vector3();
   private readonly movement = new Vector3();
-  private readonly toPlayer = new Vector3();
   private readonly facing = new Quaternion();
-  private readonly facingPlayer = new Quaternion();
+  private readonly facingNextPoint = new Quaternion();
   private readonly hip = new Vector3();
   private readonly swing = new Quaternion();
   private readonly columnPosition = new Vector3();
@@ -95,29 +97,35 @@ export class TarsMovement {
 
   constructor(private readonly columns: TarsColumn[]) {
     this.facing.setFromAxisAngle(UP, START_YAW);
-    this.controller.enableSnapToGround(GROUND_SNAP_DISTANCE);
-
-    const { x, y, z } = START_POSITION;
-    const bodyDesc = RigidBodyDesc.kinematicPositionBased();
-    this.body = physics.addBody(bodyDesc.setTranslation(x, y, z));
-    const ball = ColliderDesc.ball(BODY_RADIUS);
-    ball.setCollisionGroups(NO_COLLISIONS);
-    this.collider = physics.addCollider(ball, this.body);
   }
 
   beforePhysics(delta: number) {
-    this.toPlayer.subVectors(player.physicsPosition, this.position).setY(0);
-    this.playerDistance = this.toPlayer.length();
-
-    if (this.isUpright) this.startGait();
+    this.updatePath(delta);
+    if (this.areColumnsTogether) this.startGait();
     this.updateProgress(delta);
-    this.turnToPlayer(delta);
+    this.turnBody(delta);
     this.swingColumns(delta);
     this.moveBody(delta);
     this.placeColumns();
   }
 
-  private get isUpright() {
+  private updatePath(delta: number) {
+    const { path, position, destination, toNextPoint, facingNextPoint } = this;
+    this.secondsToNextSearch -= delta;
+    if (this.secondsToNextSearch <= 0) {
+      destination.copy(player.physicsPosition).setY(0);
+      path.find(position, destination);
+      this.secondsToNextSearch = SECONDS_BETWEEN_SEARCHES;
+    }
+
+    const { x, z } = toNextPoint.subVectors(path.nextPoint, position);
+    facingNextPoint.setFromAxisAngle(UP, Math.atan2(x, z));
+    this.metersToNextPoint = toNextPoint.length();
+    this.radiansToNextPoint = this.facing.angleTo(facingNextPoint);
+    this.isFacingWay = this.radiansToNextPoint < MAX_ROLL_TURN_IN_RADIANS;
+  }
+
+  private get areColumnsTogether() {
     const { gait, progress, lastTurn } = this;
     if (gait === "standing") return true;
     if (gait === "wheel")
@@ -126,7 +134,7 @@ export class TarsMovement {
   }
 
   private startGait() {
-    this.gait = pickGait(this.playerDistance);
+    this.gait = this.pickGait();
     this.progress = 0;
     this.lastTurn = Infinity;
     this.leadingSide *= -1;
@@ -137,34 +145,54 @@ export class TarsMovement {
     }
   }
 
+  private pickGait(): Gait {
+    const { metersToWalk } = this.path;
+    const { shortestTripInMeters, rollDistanceInMeters } = config;
+    const shortestTrip = this.gait === "standing" ? shortestTripInMeters : 0;
+    if (metersToWalk <= shortestTrip) return "standing";
+    const isWayLong = this.metersToNextPoint > rollDistanceInMeters;
+    if (isWayLong && this.isFacingWay) return "wheel";
+    if (metersToWalk > CRUTCHES_TRIP_IN_METERS) return "crutches";
+    return "halves";
+  }
+
   private updateProgress(delta: number) {
-    const { gait, isArriving } = this;
+    const { gait, metersToNextPoint, isFacingWay } = this;
+    const { brakingDistanceInMeters, stepsPerSecond } = GAITS[gait];
+    const isClose = metersToNextPoint < brakingDistanceInMeters;
+    const isBraking = isClose || !isFacingWay;
     const isRolling = gait === "wheel" && this.lastTurn === Infinity;
-    if (isRolling && isArriving) this.lastTurn = Math.ceil(this.progress) + 1;
+    if (isRolling && isBraking) this.lastTurn = Math.ceil(this.progress) + 1;
 
-    const { arrivalPace, paceDamping, tempo } = config;
-    const targetPace = isArriving ? arrivalPace : 1;
-    this.pace = MathUtils.damp(this.pace, targetPace, paceDamping, delta);
-    this.progress += tempo[gait] * this.pace * delta;
+    const targetPace = isBraking ? BRAKING_PACE : 1;
+    this.pace = MathUtils.damp(
+      this.pace,
+      targetPace,
+      PACE_DAMPING_IN_INVERSE_SECONDS,
+      delta,
+    );
+    this.progress += stepsPerSecond * this.pace * delta;
   }
 
-  private get isArriving() {
-    const { gait, playerDistance } = this;
-    const { followDistance, wheelArrivalDistance } = config;
-    if (gait === "wheel") return playerDistance < wheelArrivalDistance;
-    return playerDistance < followDistance;
-  }
-
-  private turnToPlayer(delta: number) {
-    const { toPlayer, facing, facingPlayer, pace } = this;
-    if (this.gait === "standing") return;
-    facingPlayer.setFromAxisAngle(UP, Math.atan2(toPlayer.x, toPlayer.z));
-    facing.rotateTowards(facingPlayer, config.turnSpeed * pace * delta);
+  private turnBody(delta: number) {
+    const hasArrived = this.path.metersToWalk === 0;
+    if (hasArrived || this.gait === "standing") return;
+    if (this.gait === "wheel" && !this.isFacingWay) return;
+    this.facing.rotateTowards(
+      this.facingNextPoint,
+      TURN_SPEED_IN_RADIANS_PER_SECOND * delta,
+    );
+    const stride = Math.max(0, Math.cos(this.radiansToNextPoint)) ** 2;
+    this.stride = MathUtils.damp(
+      this.stride,
+      stride,
+      STRIDE_DAMPING_IN_INVERSE_SECONDS,
+      delta,
+    );
   }
 
   private swingColumns(delta: number) {
     const { columns } = this;
-    const { liftDamping, speedDamping } = config;
     let push = 0;
     this.hipHeight = 0;
 
@@ -174,7 +202,12 @@ export class TarsMovement {
       const turnedAngle = angle - column.angle;
       const lift = this.getLift(index);
       column.angle = angle;
-      column.lift = MathUtils.damp(column.lift, lift, liftDamping, delta);
+      column.lift = MathUtils.damp(
+        column.lift,
+        lift,
+        LIFT_DAMPING_IN_INVERSE_SECONDS,
+        delta,
+      );
 
       const reach = getReach(column, this.getHipToCenter(column));
       const isCarrying = reach > this.hipHeight;
@@ -184,11 +217,16 @@ export class TarsMovement {
     }
 
     const pushSpeed = push / delta;
-    this.speed = MathUtils.damp(this.speed, pushSpeed, speedDamping, delta);
+    this.speed = MathUtils.damp(
+      this.speed,
+      pushSpeed,
+      SPEED_DAMPING_IN_INVERSE_SECONDS,
+      delta,
+    );
   }
 
   private getAngle(index: number) {
-    const { gait, progress, lastTurn, leadingSide } = this;
+    const { gait, progress, lastTurn, leadingSide, stride } = this;
     if (gait === "wheel") {
       const turns = progress - GAITS.wheel.columnDelays[index];
       return MathUtils.clamp(turns, 0, lastTurn) * FULL_TURN;
@@ -199,7 +237,8 @@ export class TarsMovement {
     const isPlanted = isFirstHalf ? side > 0 : side < 0;
     const plantedSwing = 1 - Math.abs(2 * progress - 1);
     const liftedSwing = Math.sin(progress * Math.PI);
-    return side * swingAngle * (isPlanted ? plantedSwing : liftedSwing);
+    const swing = isPlanted ? plantedSwing : liftedSwing;
+    return side * swingAngle * stride * swing;
   }
 
   private getLift(index: number) {
@@ -207,7 +246,7 @@ export class TarsMovement {
     if (gait === "wheel") return 0;
     const side = GAITS[gait].columnSides[index] * leadingSide;
     const forwardSwing = -side * Math.cos(progress * Math.PI);
-    return Math.max(0, forwardSwing) * config.stepHeight * pace;
+    return Math.max(0, forwardSwing) * config.stepHeightInMeters * pace;
   }
 
   private getHipToCenter({ halfExtents, lift }: TarsColumn) {
@@ -216,14 +255,9 @@ export class TarsMovement {
   }
 
   private moveBody(delta: number) {
-    const { controller, collider, position, movement, facing } = this;
-    const fallSpeed = controller.computedGrounded() ? 0 : config.fallSpeed;
-    movement.set(0, -fallSpeed, this.speed).multiplyScalar(delta);
-    movement.applyQuaternion(facing);
-    const obstacles = QueryFilterFlags.ONLY_FIXED;
-    controller.computeColliderMovement(collider, movement, obstacles);
-    position.add(controller.computedMovement());
-    this.body.setNextKinematicTranslation(position);
+    const { position, movement, facing } = this;
+    movement.set(0, 0, this.speed * delta).applyQuaternion(facing);
+    position.add(movement);
   }
 
   private placeColumns() {
@@ -245,45 +279,38 @@ export class TarsMovement {
 
   debug(parent: DebugFolder) {
     const folder = parent.addFolder({ title: "Movement", expanded: false });
-    folder.addBinding(config, "followDistance", {
-      label: "Follow distance",
-      min: 4,
-      max: 18,
+    folder.addBinding(config, "shortestTripInMeters", {
+      label: "Shortest trip",
+      min: 2.5,
+      max: 20,
     });
-    folder.addBinding(config, "wheelDistance", {
+    folder.addBinding(config, "rollDistanceInMeters", {
       label: "Wheel distance",
       min: 45,
       max: 100,
     });
-    folder.addBinding(config.tempo, "halves", {
+    folder.addBinding(GAITS.halves, "stepsPerSecond", {
       label: "Halves walk steps per second",
       min: 0.5,
       max: 4,
     });
-    folder.addBinding(config.tempo, "crutches", {
+    folder.addBinding(GAITS.crutches, "stepsPerSecond", {
       label: "Crutches walk steps per second",
       min: 0.5,
       max: 4,
     });
-    folder.addBinding(config.tempo, "wheel", {
+    folder.addBinding(GAITS.wheel, "stepsPerSecond", {
       label: "Wheel turns per second",
       min: 0.5,
       max: 3,
     });
-    folder.addBinding(config, "stepHeight", {
+    folder.addBinding(config, "stepHeightInMeters", {
       label: "Step height",
       min: 0,
       max: 1,
     });
   }
 }
-
-const pickGait = (playerDistance: number): Gait => {
-  if (playerDistance > config.wheelDistance) return "wheel";
-  if (playerDistance > config.crutchesDistance) return "crutches";
-  if (playerDistance > config.followDistance) return "halves";
-  return "standing";
-};
 
 const getReach = (column: TarsColumn, hipToCenter: number) => {
   const { halfExtents, angle } = column;

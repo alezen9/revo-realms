@@ -12,6 +12,7 @@ import { realmConfig } from "../realmConfig";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
 import { surfaceHeight } from "../../engine/render/SurfaceHeight";
+import { getCollisionGroups } from "../../engine/physics/colliderTypes";
 import { physics } from "../../engine/physics/Physics";
 import { srgbColorTarget } from "../../engine/debug/tweakpaneColor";
 import { debugPanel } from "../../engine/debug/DebugPanel";
@@ -44,7 +45,8 @@ export class Terrain {
     )
       .setFriction(1)
       .setFrictionCombineRule(CoefficientCombineRule.Max)
-      .setRestitution(0.2);
+      .setRestitution(0.2)
+      .setCollisionGroups(getCollisionGroups("terrain"));
     physics.addCollider(heightfieldDesc);
 
     // outer

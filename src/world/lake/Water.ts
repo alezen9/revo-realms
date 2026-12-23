@@ -1,3 +1,4 @@
+import { ColliderDesc, ConvexPolyhedron } from "@dimforge/rapier3d";
 import { Box3, Color, Matrix4, NoBlending, Vector2, Vector3 } from "three";
 import {
   cameraFar,
@@ -37,6 +38,8 @@ import { uGameTimeInSeconds } from "../../engine/loop/gameTime";
 import { blendRNM } from "../../engine/render/shaderLibrary/normals";
 import { framePipeline } from "../../engine/render/FramePipeline";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
+import { getCollisionGroups } from "../../engine/physics/colliderTypes";
+import { physics } from "../../engine/physics/Physics";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
 import { surfaceHeight } from "../../engine/render/SurfaceHeight";
@@ -92,6 +95,18 @@ export class Water {
 
     stage.waterScene.add(lakeSurface);
     surfaceHeight.add(lakeSurface);
+
+    // physics
+    const lakeCollider = assets.getMesh(
+      "lake-collider",
+      assets.resources.terrainModel,
+    );
+    const { array } = lakeCollider.geometry.getAttribute("position");
+    const shape = new ConvexPolyhedron(Float32Array.from(array));
+    const collisionGroups = getCollisionGroups("lake");
+    const colliderDesc = new ColliderDesc(shape);
+    colliderDesc.setCollisionGroups(collisionGroups);
+    physics.addCollider(colliderDesc);
 
     landmarks.register({
       name: "Reedmere",

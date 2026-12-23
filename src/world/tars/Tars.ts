@@ -12,15 +12,15 @@ import {
   uniform,
   uv,
 } from "three/tsl";
-import { assets } from "../engine/assets/Assets";
-import { debugPanel } from "../engine/debug/DebugPanel";
-import { getCollisionGroups } from "../engine/physics/colliderTypes";
-import { physics } from "../engine/physics/Physics";
-import { atmosphere } from "../engine/render/atmosphere/Atmosphere";
-import { RevoStandardMaterial } from "../engine/render/materials/RevoStandardMaterial";
-import { shadowCasters } from "../engine/render/shadows/casters/ShadowCasters";
-import { surfaceHeight } from "../engine/render/SurfaceHeight";
-import { stage } from "../engine/render/Stage";
+import { assets } from "../../engine/assets/Assets";
+import { debugPanel } from "../../engine/debug/DebugPanel";
+import { getCollisionGroups } from "../../engine/physics/colliderTypes";
+import { physics } from "../../engine/physics/Physics";
+import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
+import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandardMaterial";
+import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
+import { surfaceHeight } from "../../engine/render/SurfaceHeight";
+import { stage } from "../../engine/render/Stage";
 import { TarsMovement, type TarsColumn } from "./TarsMovement";
 
 const COLUMNS = ["outer-left", "inner-left", "inner-right", "outer-right"];
