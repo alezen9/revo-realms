@@ -6,27 +6,22 @@ import {
   max,
   uniform,
   uvec3,
-  vec2,
   vec3,
   vec4,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import { stage } from "../Stage";
 import { cloudLayer } from "./CloudLayer";
-import { OBSERVER_ALTITUDE } from "./luts/atmosphereMedium";
-import { sampleTransmittance } from "./luts/TransmittanceLut";
+import { GROUND_ALBEDO } from "./luts/atmosphereMedium";
 import { getSky, uLightningFlash } from "./skyColor";
-import { uLightDirection, uLightIntensity, uLightTint } from "./sunAndMoon";
+import { getLightColor, uLightDirection, uLightIntensity } from "./sunAndMoon";
 
-const FULL_TURN = 2 * Math.PI;
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
-const SKY_RAYS = 64;
-const RAY_SOLID_ANGLE = FULL_TURN / SKY_RAYS;
+const RAYS = 64;
+const RAY_SOLID_ANGLE = (2 * Math.PI) / RAYS;
 const HORIZON_RAYS = 8;
 const HORIZON_HEIGHT = 0.05;
-const CLOUD_RAYS = 4;
-const CLOUD_RAY_SPREAD = 150;
-const GROUND_ALBEDO = vec3(0.22, 0.2, 0.15);
+const CLOUD_SHADOW_RADIUS = 150;
 const LUMINANCE_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);
 const LIGHTNING_LIGHT = vec3(1.2, 1.29, 1.5);
 const DAY_BRIGHTNESS = 0.52;
@@ -62,31 +57,74 @@ export class SkyLight {
     this.updateNode = this.gatherLight().compute(1).setName("Sky light");
   }
 
-  private getSunColor = Fn(() =>
-    sampleTransmittance(float(OBSERVER_ALTITUDE), uLightDirection.y).mul(
-      uLightTint,
-    ),
-  );
+  private gatherLight = Fn(() => {
+    const origin = stage.uMainCameraPosition;
+    const right = vec3(0).toVar();
+    const left = vec3(0).toVar();
+    const up = vec3(0).toVar();
+    const front = vec3(0).toVar();
+    const back = vec3(0).toVar();
+    const sunThroughClouds = float(0).toVar();
+
+    Loop(RAYS, ({ i }) => {
+      const height = float(i).add(0.5).div(RAYS);
+      const ray = getRay(height, float(i).mul(GOLDEN_ANGLE)).toVar();
+      const sky = getSky(origin, ray).rgb.toVar();
+      const skylight = sky
+        .mul(RAY_SOLID_ANGLE)
+        .mul(this.uSkyBrightness)
+        .toVar();
+      const positive = ray.max(0).toVar();
+      const negative = ray.negate().max(0).toVar();
+      right.addAssign(skylight.mul(positive.x));
+      left.addAssign(skylight.mul(negative.x));
+      up.addAssign(skylight.mul(positive.y));
+      front.addAssign(skylight.mul(positive.z));
+      back.addAssign(skylight.mul(negative.z));
+
+      const offset = ray.mul(vec3(1, 0, 1)).mul(CLOUD_SHADOW_RADIUS);
+      const sunShare = cloudLayer.traceSunlight(origin.add(offset));
+      sunThroughClouds.addAssign(sunShare);
+    });
+    sunThroughClouds.divAssign(RAYS);
+
+    const sunColor = getLightColor().toVar();
+    const sunOnGround = sunColor
+      .mul(uLightIntensity)
+      .mul(uLightDirection.y)
+      .mul(sunThroughClouds);
+    const lightOnGround = sunOnGround.add(up).toVar();
+    const ground = lightOnGround.mul(GROUND_ALBEDO).toVar();
+    // left out of the exposure, eyes have no time to adapt to a flash
+    const flash = LIGHTNING_LIGHT.mul(uLightningFlash).toVar();
+    const above = up.add(flash).toVar();
+    const below = ground.add(flash).toVar();
+    const beside = ground.div(2).add(flash).toVar();
+    const sides = right.add(left).add(front).add(back).add(beside.mul(4));
+    const average = sides.add(above).add(below).div(6);
+    const exposure = this.getExposure(lightOnGround);
+
+    const { light } = this;
+    light.element(0).rgb.assign(right.add(beside));
+    light.element(1).rgb.assign(left.add(beside));
+    light.element(2).rgb.assign(above);
+    light.element(3).rgb.assign(below);
+    light.element(4).rgb.assign(front.add(beside));
+    light.element(5).rgb.assign(back.add(beside));
+    light.element(6).rgb.assign(average);
+    light.element(7).assign(vec4(sunColor, exposure));
+    light.element(8).assign(vec4(this.getHorizonColor(), sunThroughClouds));
+  });
 
   private getHorizonColor = Fn(() => {
     const color = vec3(0).toVar();
     Loop(HORIZON_RAYS, ({ i }) => {
-      const angle = float(i).mul(FULL_TURN / HORIZON_RAYS);
+      const angle = float(i).mul((2 * Math.PI) / HORIZON_RAYS);
       const ray = getRay(float(HORIZON_HEIGHT), angle);
-      color.addAssign(getSky(stage.uMainCameraPosition, ray).rgb);
+      const sky = getSky(stage.uMainCameraPosition, ray);
+      color.addAssign(sky.rgb);
     });
     return color.div(HORIZON_RAYS);
-  });
-
-  private getSunThroughClouds = Fn(() => {
-    const origin = stage.uMainCameraPosition;
-    const share = cloudLayer.traceSunlight(origin).toVar();
-    Loop(CLOUD_RAYS, ({ i }) => {
-      const angle = float(i).mul(FULL_TURN / CLOUD_RAYS);
-      const offset = vec3(angle.cos(), 0, angle.sin()).mul(CLOUD_RAY_SPREAD);
-      share.addAssign(cloudLayer.traceSunlight(origin.add(offset)));
-    });
-    return share.div(CLOUD_RAYS + 1);
   });
 
   private getExposure = Fn<[light: Node<"vec3">], Node<"float">>(([light]) => {
@@ -97,64 +135,13 @@ export class SkyLight {
     return brightness.div(luminance).mul(compensation);
   });
 
-  private gatherLight = Fn(() => {
-    const { light } = this;
-    const right = vec3(0).toVar();
-    const left = vec3(0).toVar();
-    const up = vec3(0).toVar();
-    const front = vec3(0).toVar();
-    const back = vec3(0).toVar();
-
-    Loop(SKY_RAYS, ({ i }) => {
-      const height = float(i).add(0.5).div(SKY_RAYS);
-      const ray = getRay(height, float(i).mul(GOLDEN_ANGLE)).toVar();
-      const sky = getSky(stage.uMainCameraPosition, ray).rgb.toVar();
-      right.addAssign(sky.mul(ray.x.max(0)));
-      left.addAssign(sky.mul(ray.x.negate().max(0)));
-      up.addAssign(sky.mul(ray.y));
-      front.addAssign(sky.mul(ray.z.max(0)));
-      back.addAssign(sky.mul(ray.z.negate().max(0)));
-    });
-
-    const sunColor = this.getSunColor().toVar();
-    const sunThroughClouds = this.getSunThroughClouds().toVar();
-    const sunOnGround = sunColor
-      .mul(uLightIntensity)
-      .mul(uLightDirection.y)
-      .mul(sunThroughClouds);
-
-    const skyShare = this.uSkyBrightness.mul(RAY_SOLID_ANGLE).toVar();
-    const skyOnGround = up.mul(skyShare).toVar();
-    const lightOnGround = sunOnGround.add(skyOnGround).toVar();
-    const ground = lightOnGround.mul(GROUND_ALBEDO).toVar();
-    const beside = ground.mul(0.5).toVar();
-    const exposure = this.getExposure(lightOnGround);
-
-    // left out of the exposure, eyes have no time to adapt to a flash
-    const flash = LIGHTNING_LIGHT.mul(uLightningFlash).toVar();
-    const sides = right.add(left).add(front).add(back).mul(skyShare);
-    const average = sides.add(beside.mul(4)).add(skyOnGround).add(ground);
-    light.element(0).rgb.assign(right.mul(skyShare).add(beside).add(flash));
-    light.element(1).rgb.assign(left.mul(skyShare).add(beside).add(flash));
-    light.element(2).rgb.assign(skyOnGround.add(flash));
-    light.element(3).rgb.assign(ground.add(flash));
-    light.element(4).rgb.assign(front.mul(skyShare).add(beside).add(flash));
-    light.element(5).rgb.assign(back.mul(skyShare).add(beside).add(flash));
-    light.element(6).rgb.assign(average.div(6).add(flash));
-    light.element(7).assign(vec4(sunColor, exposure));
-    light.element(8).assign(vec4(this.getHorizonColor(), sunThroughClouds));
-  });
-
   sample = Fn<[normal: Node<"vec3">], Node<"vec3">>(([normal]) => {
     const share = normal.mul(normal).toVar();
     const isNegative = uvec3(normal.lessThan(0)).toVar();
-    const alongX = this.light.element(isNegative.x).rgb;
-    const alongY = this.light.element(isNegative.y.add(2)).rgb;
-    const alongZ = this.light.element(isNegative.z.add(4)).rgb;
-    return alongX
-      .mul(share.x)
-      .add(alongY.mul(share.y))
-      .add(alongZ.mul(share.z));
+    const alongX = this.light.element(isNegative.x).rgb.mul(share.x);
+    const alongY = this.light.element(isNegative.y.add(2)).rgb.mul(share.y);
+    const alongZ = this.light.element(isNegative.z.add(4)).rgb.mul(share.z);
+    return alongX.add(alongY).add(alongZ);
   });
 }
 
@@ -162,8 +149,7 @@ export const skyLight = new SkyLight();
 
 const getRay = Fn<[height: Node<"float">, angle: Node<"float">], Node<"vec3">>(
   ([height, angle]) => {
-    const radius = float(1).sub(height.mul(height)).sqrt();
-    const flat = vec2(angle.cos(), angle.sin()).mul(radius);
-    return vec3(flat.x, height, flat.y);
+    const radius = float(1).sub(height.mul(height)).sqrt().toVar();
+    return vec3(angle.cos().mul(radius), height, angle.sin().mul(radius));
   },
 );

@@ -27,6 +27,7 @@ import {
 } from "./sunAndMoon";
 
 const DISK_RADIUS = 0.00465;
+const DISK_EDGE_BRIGHTNESS = 0.55;
 const SUN_DISK_BRIGHTNESS = SUN_ENERGY * 4;
 const RAINBOW_INNER_COS = Math.cos(MathUtils.degToRad(40.2));
 const RAINBOW_OUTER_COS = Math.cos(MathUtils.degToRad(42.6));
@@ -85,18 +86,14 @@ const addGround = Fn<[ray: Node<"vec3">, sky: Node<"vec3">], Node<"vec3">>(
 
 const getDisk = Fn<[ray: Node<"vec3">, center: Node<"vec3">], Node<"vec3">>(
   ([ray, center]) => {
-    const separation = ray.sub(center).length().toVar();
-    const edge = fwidth(separation).mul(0.5).clamp(0.00005, DISK_RADIUS);
-    const outside = smoothstep(
-      edge.negate(),
-      edge,
-      separation.sub(DISK_RADIUS),
-    );
-    const fromCenter = separation.div(DISK_RADIUS).min(1).toVar();
-    const towardViewer = float(1).sub(fromCenter.mul(fromCenter)).sqrt();
-    const brightness = mix(0.55, 1, towardViewer).mul(float(1).sub(outside));
+    const fromCenter = ray.sub(center).length().toVar();
+    const pixel = fwidth(fromCenter);
+    const outside = smoothstep(DISK_RADIUS, pixel.add(DISK_RADIUS), fromCenter);
+    const share = fromCenter.div(DISK_RADIUS).min(1).toVar();
+    const facingViewer = float(1).sub(share.mul(share)).sqrt();
+    const brightness = mix(DISK_EDGE_BRIGHTNESS, 1, facingViewer);
     const throughAir = sampleTransmittance(float(OBSERVER_ALTITUDE), center.y);
-    return throughAir.mul(brightness);
+    return throughAir.mul(brightness).mul(float(1).sub(outside));
   },
 );
 
