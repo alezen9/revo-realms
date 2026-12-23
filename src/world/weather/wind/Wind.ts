@@ -35,6 +35,8 @@ const DEBUG_ARROW_LENGTH_SCALE = 0.6;
 
 const LIGHT_BREEZE_IN_METERS_PER_SECOND = 3;
 const BLOW_IN_METERS_PER_SECOND = 18;
+const GUST_TILE_IN_METERS = 96;
+const TURBULENCE_TILE_IN_METERS = 48;
 const BLOW_RISE_SECONDS = 0.67;
 const BLOW_FALL_START_SECONDS = 3.67;
 const BLOW_END_SECONDS = 4.85;
@@ -58,8 +60,6 @@ export class Wind {
   private blowAgeInSeconds = BLOW_END_SECONDS;
 
   private readonly uTravelOffsetXZ = uniform(new Vector2());
-  private readonly uGustTileSizeInMeters = uniform(96);
-  private readonly uTurbulenceTileSizeInMeters = uniform(48);
   private readonly uGustStrength = uniform(0.85);
   private readonly uTurbulenceStrength = uniform(0.6);
 
@@ -135,7 +135,7 @@ export class Wind {
   readonly sampleGust = Fn<[positionWorldXZ: Node<"vec2">], Node<"float">>(
     ([positionWorldXZ]) => {
       const flowPositionXZ = positionWorldXZ.sub(this.uTravelOffsetXZ);
-      const gustUv = flowPositionXZ.div(this.uGustTileSizeInMeters);
+      const gustUv = flowPositionXZ.div(GUST_TILE_IN_METERS);
       const gustNoise = texture(assets.resources.noise, gustUv).level(
         float(3),
       ).g;
@@ -147,7 +147,7 @@ export class Wind {
     ([positionWorldXZ]) => {
       const flowPositionXZ = positionWorldXZ.sub(this.uTravelOffsetXZ);
       const turbulenceUv = flowPositionXZ
-        .div(this.uTurbulenceTileSizeInMeters)
+        .div(TURBULENCE_TILE_IN_METERS)
         .add(vec2(0.37, 0.61));
       const turbulenceNoise = texture(
         assets.resources.noise,
@@ -180,23 +180,11 @@ export class Wind {
   );
 
   private debug() {
-    const folder = debugPanel.world.addFolder({
-      title: "Wind field",
+    const folder = debugPanel.weather.addFolder({
+      title: "Wind",
       expanded: false,
     });
     new WindFlowField(folder);
-    folder.addBinding(this.uGustTileSizeInMeters, "value", {
-      label: "Gust tile (m)",
-      min: 16,
-      max: 512,
-      step: 1,
-    });
-    folder.addBinding(this.uTurbulenceTileSizeInMeters, "value", {
-      label: "Turbulence tile (m)",
-      min: 4,
-      max: 128,
-      step: 1,
-    });
     folder.addBinding(this.uGustStrength, "value", {
       label: "Gust strength",
       min: 0,

@@ -18,7 +18,6 @@ import {
   vec3,
 } from "three/tsl";
 import {
-  Color,
   DoubleSide,
   Mesh,
   MeshBasicNodeMaterial,
@@ -26,7 +25,6 @@ import {
 } from "three/webgpu";
 import { assets } from "../../../engine/assets/Assets";
 import { debugPanel } from "../../../engine/debug/DebugPanel";
-import { srgbColorTarget } from "../../../engine/debug/tweakpaneColor";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { pipelineWarmup } from "../../../engine/render/PipelineWarmup";
 import { stage } from "../../../engine/render/Stage";
@@ -40,17 +38,16 @@ const FIRST_START_IN_METERS = -45;
 const LAST_START_IN_METERS = 25;
 const LONGEST_START_DELAY_IN_METERS = 20;
 const MIN_HEIGHT_IN_METERS = 2.5;
+const MAX_HEIGHT_IN_METERS = 6;
+const WAVE_LENGTH_IN_METERS = 30;
+const WAVE_WIDTH_IN_METERS = 2.4;
+const WAVE_HEIGHT_IN_METERS = 1.2;
 const GOLDEN_RATIO_CONJUGATE = 0.61803398875;
 
 const streakUniforms = {
-  uColor: uniform(new Color(1, 1, 1)),
   uOpacity: uniform(0.3),
   uLengthInMeters: uniform(34),
   uWidthInMeters: uniform(0.4),
-  uMaxHeightInMeters: uniform(6),
-  uWaveLengthInMeters: uniform(30),
-  uWaveWidthInMeters: uniform(2.4),
-  uWaveHeightInMeters: uniform(1.2),
 };
 
 export class WindStreaks {
@@ -87,17 +84,9 @@ export class WindStreaks {
   };
 
   private debug() {
-    const folder = debugPanel.world.addFolder({
+    const folder = debugPanel.weather.addFolder({
       title: "Wind streaks",
       expanded: false,
-    });
-    folder.addBinding(this.mesh.material, "wireframe", {
-      label: "Wireframe",
-    });
-    folder.addBinding(srgbColorTarget(streakUniforms.uColor.value), "value", {
-      label: "Color",
-      view: "color",
-      color: { type: "float" },
     });
     folder.addBinding(streakUniforms.uOpacity, "value", {
       label: "Opacity",
@@ -117,30 +106,6 @@ export class WindStreaks {
       max: 1.5,
       step: 0.01,
     });
-    folder.addBinding(streakUniforms.uMaxHeightInMeters, "value", {
-      label: "Max height (m)",
-      min: MIN_HEIGHT_IN_METERS,
-      max: 12,
-      step: 0.1,
-    });
-    folder.addBinding(streakUniforms.uWaveLengthInMeters, "value", {
-      label: "Wave length (m)",
-      min: 10,
-      max: 80,
-      step: 1,
-    });
-    folder.addBinding(streakUniforms.uWaveWidthInMeters, "value", {
-      label: "Wave width (m)",
-      min: 0,
-      max: 8,
-      step: 0.1,
-    });
-    folder.addBinding(streakUniforms.uWaveHeightInMeters, "value", {
-      label: "Wave height (m)",
-      min: 0,
-      max: 4,
-      step: 0.1,
-    });
   }
 }
 
@@ -155,10 +120,8 @@ class WindStreakMaterial extends MeshBasicNodeMaterial {
 
     this.positionNode = this.getVertexPosition();
 
-    const lightOnStreak = atmosphere.skyLightUp.rgb.add(
-      atmosphere.sunRadiance.rgb.div(PI),
-    );
-    this.colorNode = lightOnStreak.mul(streakUniforms.uColor);
+    const sunlight = atmosphere.sunRadiance.rgb.div(PI);
+    this.colorNode = atmosphere.skyLightUp.rgb.add(sunlight);
 
     const edgeFade = float(1).sub(uv().x.mul(2).sub(1).abs());
     const tailFade = float(1).sub(uv().y);
@@ -198,16 +161,12 @@ class WindStreakMaterial extends MeshBasicNodeMaterial {
       .add(wind.uBlowSeed)
       .fract();
     const laneOffset = lane.sub(0.5).mul(FIELD_WIDTH_IN_METERS);
-    const waveFrequency = float(PI2).div(
-      streakUniforms.uWaveLengthInMeters.mul(size),
-    );
-    const waveWidthInMeters = streakUniforms.uWaveWidthInMeters.mul(size);
+    const waveFrequency = PI2.div(size.mul(WAVE_LENGTH_IN_METERS));
+    const waveWidthInMeters = size.mul(WAVE_WIDTH_IN_METERS);
     const waveStart = hash(instanceIndex.add(48)).mul(PI2);
     const wavePhase = pathDistance.mul(waveFrequency).add(waveStart);
     const sideWave = sin(wavePhase).mul(waveWidthInMeters);
-    const heightWave = sin(wavePhase.mul(0.5)).mul(
-      streakUniforms.uWaveHeightInMeters,
-    );
+    const heightWave = sin(wavePhase.mul(0.5)).mul(WAVE_HEIGHT_IN_METERS);
     const positionXZ = wind.uBlowStartXZ
       .add(forward.mul(startOffset.add(pathDistance)))
       .add(sideways.mul(laneOffset.add(sideWave)));
@@ -216,7 +175,7 @@ class WindStreakMaterial extends MeshBasicNodeMaterial {
     const groundHeight = max(sampleTerrainHeight(positionXZ, heightfield), 0);
     const cruiseHeight = mix(
       MIN_HEIGHT_IN_METERS,
-      streakUniforms.uMaxHeightInMeters,
+      MAX_HEIGHT_IN_METERS,
       hash(instanceIndex.add(60)),
     );
     const height = groundHeight.add(cruiseHeight).add(heightWave);

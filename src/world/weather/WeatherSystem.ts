@@ -1,23 +1,24 @@
 import { MathUtils, type Vector2 } from "three";
 import { uniform } from "three/tsl";
 import { debugPanel } from "../../engine/debug/DebugPanel";
+import { TOOLING_FLAGS } from "../../engine/debug/toolingFlags";
 import {
   SECONDS_PER_HOUR,
   timeOfDay,
 } from "../../engine/environment/TimeOfDay";
 import { weatherState } from "../../engine/environment/weatherState";
-import {
-  uGameDeltaTimeInSeconds,
-  uGameTimeInSeconds,
-} from "../../engine/loop/gameTime";
+import { uGameDeltaTimeInSeconds } from "../../engine/loop/gameTime";
+import { Puddles } from "./rain/Puddles";
 import { Rain } from "./rain/Rain";
-import { RainSplashes } from "./rain/RainSplashes";
 import { wind } from "./wind/Wind";
 import { WindParticles } from "./wind/WindParticles";
 import { WindStreaks } from "./wind/WindStreaks";
 
-const SLOW_CHANGE_HOURS = 18;
-const QUICK_CHANGE_HOURS = 7.6;
+const TEMPERATURE_RANGE = { min: 5, max: 30 };
+const HUMIDITY_RANGE = { min: 0.2, max: 1 };
+const WIND_SPEED_RANGE = { min: 1, max: 8 };
+const SHORTEST_CHANGE_HOURS = 2;
+const LONGEST_CHANGE_HOURS = 6;
 const CLEAR_SKY_HUMIDITY = 0.3;
 const CLOSED_SKY_HUMIDITY = 0.85;
 const CLOUD_WIND_SHARE = 0.4;
@@ -28,29 +29,46 @@ const STRONG_WIND_SPEED = 10;
 const RAIN_SOAKING_PER_HOUR = 2;
 const DEW_SOAKING_PER_HOUR = 0.45;
 const DRYING_PER_HOUR = 0.3;
+const PUDDLE_FILLING_PER_HOUR = 1;
+const PUDDLE_DRYING_SHARE = 0.35;
+const SLIDERS_REFRESH_MILLISECONDS = 100;
 
 export class WeatherSystem {
+  private readonly debugFolder = debugPanel.weather.addFolder({
+    title: "Weather",
+    expanded: true,
+  });
+  private readonly puddles = new Puddles();
+
   readonly sampleWind = wind.sample;
   readonly sampleGust = wind.sampleGust;
   readonly uWindDirection = wind.uDirection;
   readonly uWindStrength = wind.uStrength;
   readonly uBreeze = wind.uBreeze;
   readonly uWetness = uniform(0);
+  readonly getPuddleDepth = this.puddles.getDepth;
+  readonly getPuddleDampness = this.puddles.getDampness;
+  readonly getPuddleWater = this.puddles.getWater;
 
   private readonly inputs = {
     temperature: 15,
     humidity: 0.5,
     windSpeed: 3,
     windDirection: Math.PI,
-    changeability: 0.5,
   };
+  private readonly changePerHour = {
+    temperature: 0,
+    humidity: 0,
+    windSpeed: 0,
+  };
+  private hoursUntilNextChange = 0;
+
   private readonly windStreaks = new WindStreaks();
   private readonly windParticles = new WindParticles();
-  private readonly rainSplashes = new RainSplashes();
   private readonly rain = new Rain();
 
   constructor() {
-    this.debug();
+    if (TOOLING_FLAGS.debug) this.debug();
   }
 
   blowWind(directionXZ: Vector2) {
@@ -60,16 +78,11 @@ export class WeatherSystem {
   }
 
   update() {
-    const { inputs, uWetness } = this;
-    const hoursPlayed = uGameTimeInSeconds.value / SECONDS_PER_HOUR;
-    const hoursPassed = uGameDeltaTimeInSeconds.value / SECONDS_PER_HOUR;
+    this.changeInputs();
 
-    const angle = hoursPlayed * 2 * Math.PI;
-    const slowChange = Math.sin(angle / SLOW_CHANGE_HOURS);
-    const quickChange = Math.sin(angle / QUICK_CHANGE_HOURS);
-    const dryness = ((slowChange + quickChange) / 2) * inputs.changeability;
-    const humidity = MathUtils.clamp(inputs.humidity - dryness, 0, 1);
-    const windSpeed = inputs.windSpeed * (1 - dryness);
+    const { uWetness } = this;
+    const { temperature, humidity, windSpeed, windDirection } = this.inputs;
+    const hoursPassed = uGameDeltaTimeInSeconds.value / SECONDS_PER_HOUR;
 
     const cloudCover = MathUtils.smoothstep(
       humidity,
@@ -84,7 +97,7 @@ export class WeatherSystem {
     const moisture = Math.min(humidity / MIST_HUMIDITY, 1);
     const mist = dawn * calm * moisture;
 
-    const warmth = MathUtils.clamp(inputs.temperature / HOT_TEMPERATURE, 0, 1);
+    const warmth = MathUtils.clamp(temperature / HOT_TEMPERATURE, 0, 1);
     const airing = warmth + windSpeed / STRONG_WIND_SPEED;
     const drying = (1 - humidity) * airing * DRYING_PER_HOUR;
     const raining = rainAmount * RAIN_SOAKING_PER_HOUR;
@@ -92,10 +105,14 @@ export class WeatherSystem {
     const wetnessChange = (raining + dewing - drying) * hoursPassed;
     uWetness.value = MathUtils.clamp(uWetness.value + wetnessChange, 0, 1);
 
-    wind.update(inputs.windDirection, windSpeed);
+    const filling = rainAmount * PUDDLE_FILLING_PER_HOUR;
+    const shrinking = drying * PUDDLE_DRYING_SHARE;
+    const fullnessChange = (filling - shrinking) * hoursPassed;
+    this.puddles.update(fullnessChange);
+
+    wind.update(windDirection, windSpeed);
     this.windParticles.update();
     this.windStreaks.update();
-    this.rainSplashes.update(rainAmount);
     this.rain.update(rainAmount);
 
     weatherState.cloudCover = cloudCover;
@@ -107,43 +124,80 @@ export class WeatherSystem {
     weatherState.humidHaze = rainAmount;
   }
 
+  private changeInputs() {
+    const { inputs, changePerHour } = this;
+    const hoursPassed = uGameDeltaTimeInSeconds.value / SECONDS_PER_HOUR;
+    this.hoursUntilNextChange -= hoursPassed;
+    if (this.hoursUntilNextChange < 0) this.startNextChange();
+
+    inputs.temperature = MathUtils.clamp(
+      inputs.temperature + changePerHour.temperature * hoursPassed,
+      TEMPERATURE_RANGE.min,
+      TEMPERATURE_RANGE.max,
+    );
+    inputs.humidity = MathUtils.clamp(
+      inputs.humidity + changePerHour.humidity * hoursPassed,
+      HUMIDITY_RANGE.min,
+      HUMIDITY_RANGE.max,
+    );
+    inputs.windSpeed = MathUtils.clamp(
+      inputs.windSpeed + changePerHour.windSpeed * hoursPassed,
+      WIND_SPEED_RANGE.min,
+      WIND_SPEED_RANGE.max,
+    );
+  }
+
+  private startNextChange() {
+    const { inputs, changePerHour } = this;
+    const hours = MathUtils.randFloat(
+      SHORTEST_CHANGE_HOURS,
+      LONGEST_CHANGE_HOURS,
+    );
+    const nextTemperature = MathUtils.randFloat(
+      TEMPERATURE_RANGE.min,
+      TEMPERATURE_RANGE.max,
+    );
+    const nextHumidity = MathUtils.randFloat(
+      HUMIDITY_RANGE.min,
+      HUMIDITY_RANGE.max,
+    );
+    const nextWindSpeed = MathUtils.randFloat(
+      WIND_SPEED_RANGE.min,
+      WIND_SPEED_RANGE.max,
+    );
+    changePerHour.temperature = (nextTemperature - inputs.temperature) / hours;
+    changePerHour.humidity = (nextHumidity - inputs.humidity) / hours;
+    changePerHour.windSpeed = (nextWindSpeed - inputs.windSpeed) / hours;
+    this.hoursUntilNextChange = hours;
+  }
+
   private debug() {
-    const { inputs } = this;
-    const folder = debugPanel.world.addFolder({
-      title: "Weather",
-      expanded: false,
-    });
-    folder.addBinding(inputs, "temperature", {
+    const { inputs, debugFolder } = this;
+    debugFolder.addBinding(inputs, "temperature", {
+      ...TEMPERATURE_RANGE,
       label: "Temperature (°C)",
-      min: 0,
-      max: 40,
       step: 0.5,
     });
-    folder.addBinding(inputs, "humidity", {
+    debugFolder.addBinding(inputs, "humidity", {
+      ...HUMIDITY_RANGE,
       label: "Humidity",
-      min: 0,
-      max: 1,
       step: 0.01,
     });
-    folder.addBinding(inputs, "windSpeed", {
+    debugFolder.addBinding(inputs, "windSpeed", {
+      ...WIND_SPEED_RANGE,
       label: "Wind speed (m/s)",
-      min: 0,
-      max: 30,
       step: 0.1,
     });
-    folder.addBinding(inputs, "windDirection", {
+    debugFolder.addBinding(inputs, "windDirection", {
       label: "Wind direction (rad)",
       min: -Math.PI,
       max: Math.PI,
       step: 0.01,
     });
-    folder.addBinding(inputs, "changeability", {
-      label: "Changes by itself",
-      min: 0,
-      max: 1,
-      step: 0.01,
-    });
+    window.setInterval(this.refreshSliders, SLIDERS_REFRESH_MILLISECONDS);
   }
+
+  private refreshSliders = () => this.debugFolder.refresh();
 }
 
 export let weatherSystem: WeatherSystem;

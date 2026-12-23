@@ -1,4 +1,5 @@
 import {
+  color,
   Fn,
   float,
   hash,
@@ -9,16 +10,13 @@ import {
   sin,
   smoothstep,
   texture,
-  uniform,
   uv,
   varying,
   vec2,
   vec3,
 } from "three/tsl";
-import { Color, Mesh, PlaneGeometry, SpriteNodeMaterial } from "three/webgpu";
+import { Mesh, PlaneGeometry, SpriteNodeMaterial } from "three/webgpu";
 import { assets } from "../../../engine/assets/Assets";
-import { debugPanel } from "../../../engine/debug/DebugPanel";
-import { srgbColorTarget } from "../../../engine/debug/tweakpaneColor";
 import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
 import { pipelineWarmup } from "../../../engine/render/PipelineWarmup";
 import { stage } from "../../../engine/render/Stage";
@@ -30,16 +28,13 @@ const FIELD_WIDTH_IN_METERS = 200;
 const FIRST_START_IN_METERS = -130;
 const LAST_START_IN_METERS = 70;
 const MIN_HEIGHT_IN_METERS = 2.5;
+const MAX_HEIGHT_IN_METERS = 5;
+const MIN_SIZE_IN_METERS = 0.045;
+const MAX_SIZE_IN_METERS = 0.15;
 const WAVE_LENGTH_IN_METERS = 30;
+const WAVE_WIDTH_IN_METERS = 0.8;
 const WAVE_HEIGHT_IN_METERS = 0.3;
-
-const particleUniforms = {
-  uColor: uniform(new Color(0.556, 0.593, 0.566).convertSRGBToLinear()),
-  uMinSizeInMeters: uniform(0.045),
-  uMaxSizeInMeters: uniform(0.15),
-  uMaxHeightInMeters: uniform(5),
-  uWaveWidthInMeters: uniform(0.8),
-};
+const COLOR = color(0x8e9790);
 
 export class WindParticles {
   private readonly mesh;
@@ -47,8 +42,6 @@ export class WindParticles {
   constructor() {
     this.mesh = this.createMesh();
     pipelineWarmup.registerTask({ prepare: this.show, restore: this.hide });
-
-    this.debug();
   }
 
   private createMesh() {
@@ -72,38 +65,6 @@ export class WindParticles {
   private hide = () => {
     this.mesh.visible = false;
   };
-
-  private debug() {
-    const folder = debugPanel.world.addFolder({
-      title: "Wind particles",
-      expanded: false,
-    });
-    folder.addBinding(srgbColorTarget(particleUniforms.uColor.value), "value", {
-      label: "Color",
-      view: "color",
-      color: { type: "float" },
-    });
-    folder.addBinding(particleUniforms.uMinSizeInMeters, "value", {
-      label: "Min size (m)",
-      min: 0.01,
-      max: 0.2,
-    });
-    folder.addBinding(particleUniforms.uMaxSizeInMeters, "value", {
-      label: "Max size (m)",
-      min: 0.02,
-      max: 0.5,
-    });
-    folder.addBinding(particleUniforms.uMaxHeightInMeters, "value", {
-      label: "Max height (m)",
-      min: MIN_HEIGHT_IN_METERS,
-      max: 12,
-    });
-    folder.addBinding(particleUniforms.uWaveWidthInMeters, "value", {
-      label: "Wave width (m)",
-      min: 0,
-      max: 4,
-    });
-  }
 }
 
 class WindParticleMaterial extends SpriteNodeMaterial {
@@ -122,7 +83,7 @@ class WindParticleMaterial extends SpriteNodeMaterial {
     this.rotationNode = uGameTimeInSeconds.mul(spinSpeed).add(startAngle);
 
     const brightness = varying(mix(0.6, 1, hash(instanceIndex.add(36))));
-    this.colorNode = particleUniforms.uColor.mul(brightness);
+    this.colorNode = COLOR.mul(brightness);
 
     this.opacityNode = this.getLeafShape();
   }
@@ -143,7 +104,7 @@ class WindParticleMaterial extends SpriteNodeMaterial {
     const waveFrequency = PI2.div(WAVE_LENGTH_IN_METERS);
     const waveStart = hash(instanceIndex.add(84)).mul(PI2);
     const wavePhase = pathDistance.mul(waveFrequency).add(waveStart);
-    const sideWave = sin(wavePhase).mul(particleUniforms.uWaveWidthInMeters);
+    const sideWave = sin(wavePhase).mul(WAVE_WIDTH_IN_METERS);
     const heightWave = sin(wavePhase.mul(0.5)).mul(WAVE_HEIGHT_IN_METERS);
     const positionXZ = wind.uBlowStartXZ
       .add(forward.mul(startOffset.add(pathDistance)))
@@ -153,7 +114,7 @@ class WindParticleMaterial extends SpriteNodeMaterial {
     const groundHeight = max(sampleTerrainHeight(positionXZ, heightfield), 0);
     const cruiseHeight = mix(
       MIN_HEIGHT_IN_METERS,
-      particleUniforms.uMaxHeightInMeters,
+      MAX_HEIGHT_IN_METERS,
       hash(instanceIndex.add(96)),
     );
     const height = groundHeight.add(cruiseHeight).add(heightWave);
@@ -161,11 +122,10 @@ class WindParticleMaterial extends SpriteNodeMaterial {
   });
 
   private getSize = Fn(() => {
-    const { uMinSizeInMeters, uMaxSizeInMeters } = particleUniforms;
     const sizeSeed = hash(instanceIndex.add(108));
     const size = mix(
-      uMinSizeInMeters,
-      uMaxSizeInMeters,
+      MIN_SIZE_IN_METERS,
+      MAX_SIZE_IN_METERS,
       sizeSeed.mul(sizeSeed),
     );
     const aspectRatio = mix(0.6, 1.4, hash(instanceIndex.add(120)));

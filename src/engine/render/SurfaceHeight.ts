@@ -5,12 +5,18 @@ import {
   NearestFilter,
   NoBlending,
   OrthographicCamera,
-  RedFormat,
   RenderTarget,
   Vector2,
   Vector3,
 } from "three";
-import { Fn, positionWorld, texture, uniform, vec4 } from "three/tsl";
+import {
+  Fn,
+  normalWorldGeometry,
+  positionWorld,
+  texture,
+  uniform,
+  vec4,
+} from "three/tsl";
 import { type Node, NodeMaterial } from "three/webgpu";
 import { renderDevice } from "./RenderDevice";
 import { stage } from "./Stage";
@@ -28,7 +34,6 @@ export class SurfaceHeight {
   readonly uCenterXZ = uniform(new Vector2());
   private readonly material = new SurfaceHeightMaterial();
   private readonly map = new RenderTarget(MAP_PIXELS, MAP_PIXELS, {
-    format: RedFormat,
     type: HalfFloatType,
     minFilter: NearestFilter,
     magFilter: NearestFilter,
@@ -52,10 +57,10 @@ export class SurfaceHeight {
     mesh.layers.enable(SURFACE_LAYER);
   }
 
-  sample = Fn<[positionXZ: Node<"vec2">], Node<"float">>(([positionXZ]) => {
+  sample = Fn<[positionXZ: Node<"vec2">], Node<"vec4">>(([positionXZ]) => {
     const fromCenter = positionXZ.sub(this.uCenterXZ);
     const mapUv = fromCenter.div(SURFACE_MAP_METERS).add(0.5);
-    return texture(this.map.texture, mapUv).r;
+    return texture(this.map.texture, mapUv);
   });
 
   // compileAsync loses the positionNode of each mesh
@@ -65,7 +70,8 @@ export class SurfaceHeight {
 
   render() {
     const { renderer } = renderDevice;
-    const { mainScene, mainCamera } = stage;
+    const { autoClear } = renderer;
+    const { mainCamera } = stage;
     const { uCenterXZ, camera, center } = this;
 
     mainCamera
@@ -82,11 +88,16 @@ export class SurfaceHeight {
     camera.position.set(uCenterXZ.value.x, CAMERA_HEIGHT, uCenterXZ.value.y);
 
     const previousRenderTarget = renderer.getRenderTarget();
-    mainScene.overrideMaterial = this.material;
     renderer.setRenderTarget(this.map);
-    renderer.render(mainScene, camera);
+    renderer.autoClear = false;
+    renderer.clear();
+    for (const scene of stage.scenes) {
+      scene.overrideMaterial = this.material;
+      renderer.render(scene, camera);
+      scene.overrideMaterial = null;
+    }
+    renderer.autoClear = autoClear;
     renderer.setRenderTarget(previousRenderTarget);
-    mainScene.overrideMaterial = null;
   }
 }
 
@@ -95,7 +106,7 @@ class SurfaceHeightMaterial extends NodeMaterial {
     super();
     this.side = DoubleSide;
     this.blending = NoBlending;
-    this.fragmentNode = vec4(positionWorld.y, 0, 0, 1);
+    this.fragmentNode = vec4(normalWorldGeometry, positionWorld.y);
   }
 }
 

@@ -12,6 +12,7 @@ const TABS = [
   { key: "engine", icon: "⚙️", title: "Engine" },
   { key: "rendering", icon: "⭐️", title: "Rendering" },
   { key: "atmosphere", icon: "☁️", title: "Atmosphere" },
+  { key: "weather", icon: "🌧️", title: "Weather" },
   { key: "world", icon: "🌍", title: "World" },
   { key: "landmarks", icon: "🏛️", title: "Landmarks" },
   { key: "player", icon: "⚽️", title: "Player" },
@@ -34,6 +35,7 @@ export type DebugFolder = {
     key: K,
     params?: BindingParams,
   ) => DebugBinding<T[K]>;
+  refresh: VoidFunction;
 };
 
 class DeadBinding<T> implements DebugBinding<T> {
@@ -48,12 +50,15 @@ class DeadFolder implements DebugFolder {
 
   addBinding = <T extends BindingTarget, K extends keyof T>() =>
     new DeadBinding<T[K]>();
+
+  refresh = () => {};
 }
 
 export class DebugPanel {
   readonly engine: DebugFolder;
   readonly rendering: DebugFolder;
   readonly atmosphere: DebugFolder;
+  readonly weather: DebugFolder;
   readonly world: DebugFolder;
   readonly landmarks: DebugFolder;
   readonly player: DebugFolder;
@@ -71,9 +76,10 @@ export class DebugPanel {
     this.engine = pages[0] ?? disabled;
     this.rendering = pages[1] ?? disabled;
     this.atmosphere = pages[2] ?? disabled;
-    this.world = pages[3] ?? disabled;
-    this.landmarks = pages[4] ?? disabled;
-    this.player = pages[5] ?? disabled;
+    this.weather = pages[3] ?? disabled;
+    this.world = pages[4] ?? disabled;
+    this.landmarks = pages[5] ?? disabled;
+    this.player = pages[6] ?? disabled;
   }
 }
 

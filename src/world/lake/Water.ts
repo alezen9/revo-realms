@@ -40,6 +40,7 @@ import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { pipelineWarmup } from "../../engine/render/PipelineWarmup";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
+import { surfaceHeight } from "../../engine/render/SurfaceHeight";
 import { debugPanel } from "../../engine/debug/DebugPanel";
 
 const uniforms = {
@@ -105,6 +106,7 @@ export class Water {
     if (boundingSphere) boundingSphere.radius *= 0.75;
 
     stage.waterScene.add(lakeSurface);
+    surfaceHeight.add(lakeSurface);
 
     landmarks.register({
       name: "Reedmere",

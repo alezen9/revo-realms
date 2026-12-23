@@ -145,6 +145,7 @@ export class TerrainMaterial extends RevoLambertMaterial {
 
     const occlusions = vec4(dirt.b, gravel.b, sand.b, mud.b);
     const groundAo = shares.dot(occlusions);
+    const groundHeight = shares.dot(heights);
     const dirtColor = terrainUniforms.uDirtColor.mul(shares.x);
     const gravelColor = terrainUniforms.uGravelColor.mul(shares.y);
     const sandColor = terrainUniforms.uSandColor.mul(shares.z);
@@ -169,7 +170,16 @@ export class TerrainMaterial extends RevoLambertMaterial {
       sandHighlight,
     );
     const waterColor = waterBaseColor.add(causticsColor);
-    const darkening = mix(1, WET_GROUND_DARKENING, weatherSystem.uWetness);
+    const noiseUv = positionWorld.xz.div(GRASS_NOISE_TILE_IN_METERS);
+    const noise = texture(assets.resources.noise, noiseUv);
+    const puddleDepth = weatherSystem
+      .getPuddleDepth(noise, groundHeight)
+      .sub(grassBlend)
+      .sub(waterMask)
+      .toVar();
+    const dampness = weatherSystem.getPuddleDampness(puddleDepth);
+    const wetness = weatherSystem.uWetness.max(dampness);
+    const darkening = mix(1, WET_GROUND_DARKENING, wetness);
     const wetAlbedo = groundAlbedo.mul(darkening);
     const surfaceColor = mix(wetAlbedo, waterColor, waterMask);
     const landNormalScale = mix(
@@ -182,15 +192,19 @@ export class TerrainMaterial extends RevoLambertMaterial {
       terrainUniforms.uWaterNormalScale,
       waterMask,
     );
-    this.normalNode = normalMap(groundNormal, normalScale);
-    this.aoNode = groundAo;
     const dryMask = float(1).sub(waterMask);
     const groundWeight = grassBlend.mul(dryMask);
-    const grassNoiseUv = positionWorld.xz.div(GRASS_NOISE_TILE_IN_METERS);
-    const grassNoise = texture(assets.resources.noise, grassNoiseUv).g;
-    const grassGround = computeGrassColor(grassNoise).mul(
+    const grassGround = computeGrassColor(noise.g).mul(
       terrainUniforms.uGrassGroundTone,
     );
-    this.colorNode = mix(surfaceColor, grassGround, groundWeight);
+    const groundColor = mix(surfaceColor, grassGround, groundWeight);
+    const puddleWater = weatherSystem.getPuddleWater(puddleDepth).toVar();
+    const mirroredSky = puddleWater.rgb;
+    const groundShare = puddleWater.a;
+    const seenNormalScale = normalScale.mul(groundShare);
+    this.normalNode = normalMap(groundNormal, seenNormalScale);
+    this.aoNode = groundAo;
+    this.colorNode = groundColor.mul(groundShare);
+    this.emissiveNode = mirroredSky;
   }
 }
