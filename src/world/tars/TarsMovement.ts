@@ -102,6 +102,7 @@ export class TarsMovement {
   private radiansToTarget = 0;
   private isFacingTarget = false;
   private wantsToPlay = false;
+  private pausedLandmark?: Vector3;
 
   private readonly path = new TarsPath();
   private readonly idle: TarsIdle;
@@ -137,8 +138,8 @@ export class TarsMovement {
     const { path, position, destination, toTarget } = this;
     this.secondsToNextSearch -= delta;
     if (this.secondsToNextSearch <= 0) {
-      this.updateDestination();
       this.wantsToPlay = this.idle.isDue;
+      this.updateDestination();
       const closeEnoughInMeters = this.wantsToPlay
         ? CLOSE_ENOUGH_TO_PLAY_IN_METERS
         : CLOSE_ENOUGH_IN_METERS;
@@ -160,7 +161,10 @@ export class TarsMovement {
     const { destination, toLandmark } = this;
     destination.copy(player.physicsPosition).setY(0);
     const landmark = guidingWind.targetPosition;
-    if (!landmark) return;
+    if (this.wantsToPlay) this.pausedLandmark = landmark;
+    if (!this.idle.isPlayerResting) this.pausedLandmark = undefined;
+    const isPaused = landmark === this.pausedLandmark;
+    if (!landmark || isPaused) return;
     toLandmark
       .subVectors(landmark, destination)
       .setY(0)

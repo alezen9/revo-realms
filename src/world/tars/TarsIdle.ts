@@ -65,7 +65,7 @@ export class TarsIdle {
     return isWaitOver && this.isPlayerResting;
   }
 
-  private get isPlayerResting() {
+  get isPlayerResting() {
     const playerSpeed = player.physicsVelocity.length();
     return playerSpeed < PLAYER_REST_SPEED_IN_METERS_PER_SECOND;
   }
