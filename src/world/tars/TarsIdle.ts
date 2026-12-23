@@ -1,6 +1,7 @@
-import { MathUtils, Vector3 } from "three";
+import { MathUtils, Quaternion, Vector3 } from "three";
 import type { DebugFolder } from "../../engine/debug/DebugPanel";
 import { timeOfDay } from "../../engine/environment/TimeOfDay";
+import { weatherState } from "../../engine/environment/weatherState";
 import { UP } from "../axes";
 import { player } from "../player/Player";
 import { weatherSystem } from "../weather/WeatherSystem";
@@ -45,6 +46,10 @@ const SIT_ANGLE_IN_RADIANS = MathUtils.degToRad(40);
 const SIT_STEP_HEIGHT_IN_METERS = 0.6;
 const BREATH_ANGLE_IN_RADIANS = MathUtils.degToRad(1.2);
 const SECONDS_PER_BREATH = 3.5;
+
+const STRONG_WIND_IN_METERS_PER_SECOND = 6;
+const SECONDS_PER_WINDMILL_TURN = 4;
+const UPRIGHT = Object.freeze(new Quaternion());
 
 const config = { secondsBetweenIdles: 10 };
 
@@ -93,7 +98,7 @@ export class TarsIdle {
     const change = delta / SECONDS_TO_CHANGE_POSE;
     const nextShare = this.poseShare + (isPoseNeeded ? change : -change);
     this.poseShare = clamp(nextShare, 0, 1);
-    this.secondsPlaying += delta;
+    if (this.poseShare === 1) this.secondsPlaying += delta;
     pose(this.columns, this.poseShare, this.secondsPlaying);
     this.isPlaying = this.poseShare > 0;
   }
@@ -191,9 +196,29 @@ const sitDown = (columns: TarsColumn[], share: number, seconds: number) => {
   }
 };
 
+const turnWindmill = (
+  columns: TarsColumn[],
+  share: number,
+  seconds: number,
+) => {
+  const rise = smoothstep(share, 0, 0.6);
+  const open = smoothstep(share, 0.4, 1);
+  const spinUp = seconds / (seconds + 1);
+  const turns = (seconds * spinUp) / SECONDS_PER_WINDMILL_TURN;
+  let angle = turns * 2 * Math.PI;
+  for (const index of INNER_COLUMNS) {
+    const { halfExtents, slide, twist } = columns[index];
+    slide.y = rise * halfExtents.y * HINGE_HEIGHT;
+    twist.setFromAxisAngle(HINGE_AXIS, angle).slerp(UPRIGHT, 1 - open);
+    angle += Math.PI / 2;
+  }
+};
+
 const pickPose = () => {
   if (weatherSystem.precipitation > 0) return makeRoof;
   if (timeOfDay.isNight) return sitDown;
+  const windSpeed = weatherState.windVelocityXZ.length();
+  if (windSpeed > STRONG_WIND_IN_METERS_PER_SECOND) return turnWindmill;
 };
 
 const ROUND = [
