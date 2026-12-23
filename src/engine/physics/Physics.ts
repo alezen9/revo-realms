@@ -58,6 +58,10 @@ export class Physics {
     this.colliderVersion++;
   }
 
+  createCharacterController(groundGap: number) {
+    return this.world.createCharacterController(groundGap);
+  }
+
   bindPose(body: RigidBody, object?: Object3D) {
     const pose = new BodyPose(body, object);
     this.poses.set(body, pose);

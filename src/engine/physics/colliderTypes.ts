@@ -1,12 +1,13 @@
-const COLLISION_GROUP_IDS = ["player", "lily", "frog"] as const;
+const COLLISION_GROUP_IDS = ["player", "lily", "frog", "tars"] as const;
 
 const IGNORED_COLLISION_GROUP_IDS: Record<
   CollisionGroupId,
   CollisionGroupId[]
 > = {
   player: ["lily"],
-  lily: ["player", "frog"],
+  lily: ["player", "frog", "tars"],
   frog: ["lily"],
+  tars: ["lily"],
 };
 
 type CollisionGroupId = (typeof COLLISION_GROUP_IDS)[number];

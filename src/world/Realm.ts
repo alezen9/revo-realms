@@ -25,6 +25,7 @@ import { landmarks } from "./Landmarks";
 
 export class Realm {
   private readonly terrain: Terrain;
+  private readonly tars: Tars;
   private readonly grass: Grass;
   private readonly flowers;
   private readonly dragonBalls;
@@ -49,7 +50,7 @@ export class Realm {
     new LakePlants();
 
     this.terrain = new Terrain();
-    new Tars();
+    this.tars = new Tars();
     this.grass = new Grass();
     new FootballPitch();
     const campfire = getAnchorPosition("campfire");
@@ -94,6 +95,7 @@ export class Realm {
     this.spruce.colliders.update();
     this.lilies.beforePhysics(fixedDelta);
     this.frogs.beforePhysics(fixedDelta);
+    this.tars.beforePhysics(fixedDelta);
   }
 
   afterPhysics() {
