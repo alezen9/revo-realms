@@ -1,7 +1,7 @@
 import { MathUtils } from "three";
 import { getSunHeight, HOURS_PER_DAY } from "./solarOrbit";
 
-const SECONDS_PER_HOUR = 60;
+export const SECONDS_PER_HOUR = 60;
 const TWILIGHT_SUN_HEIGHT = 0.14;
 const DAY_SUN_HEIGHT = 0.24;
 const START_HOUR = 6 + 20 / 60;

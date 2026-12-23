@@ -38,8 +38,7 @@ export class GuidingWind {
     this.toTargetDirection
       .subVectors(this.targetPositionXZ, this.playerPositionXZ)
       .normalize();
-    weatherSystem.setWindDirection(this.toTargetDirection);
-    weatherSystem.blowWind();
+    weatherSystem.blowWind(this.toTargetDirection);
   };
 
   update(playerPosition: Vector3) {

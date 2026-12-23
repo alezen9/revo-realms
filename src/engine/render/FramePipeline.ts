@@ -138,7 +138,6 @@ export class FramePipeline {
   update(delta: number) {
     atmosphere.update(delta);
     this.volumetricFogPass.update(delta);
-    this.rain?.update(delta);
     this.outputPass.update(delta);
   }
 

@@ -1,6 +1,5 @@
 import { DirectionalLight } from "three";
 import { TOOLING_FLAGS } from "../../debug/toolingFlags";
-import { weatherState } from "../../environment/weatherState";
 import { renderDevice } from "../RenderDevice";
 import { stage } from "../Stage";
 import { addAtmosphereBindings } from "./atmosphereDebug";
@@ -41,7 +40,6 @@ export class Atmosphere {
     updateSunAndMoon();
     this.sunlight.position.copy(uLightDirection.value);
     cloudLayer.update(delta);
-    skyLight.uLightningFlash.value = weatherState.lightningFlash;
   }
 
   render() {

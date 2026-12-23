@@ -40,7 +40,6 @@ import { pipelineWarmup } from "../../engine/render/PipelineWarmup";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
 import { debugPanel } from "../../engine/debug/DebugPanel";
-import { weatherSystem } from "../weather/WeatherSystem";
 
 const uniforms = {
   uRippleShading: uniform(0.5),
@@ -72,7 +71,6 @@ const uniforms = {
   uHighlightsSpread: uniform(0.23),
   uDepthOpacityScale: uniform(0.1),
   uHighlightsDepthOpacityScale: uniform(0.05),
-  uIceColor: uniform(new Color(0.78, 0.85, 0.9).convertSRGBToLinear()),
 };
 
 export class Water {
@@ -486,11 +484,6 @@ class WaterMaterial extends MeshBasicNodeMaterial {
           .mul(sunGlint.mul(cloudVisibility)),
       );
     });
-    const water = color.add(highlights);
-    const skyLight = atmosphere.skyLightUp.rgb;
-    const sunHeight = atmosphere.uLightDirection.y.max(0);
-    const sunLight = atmosphere.sunRadiance.rgb.mul(sunHeight);
-    const ice = skyLight.add(sunLight).mul(uniforms.uIceColor).div(Math.PI);
-    return mix(water, ice, weatherSystem.uLakeIce.mul(0.85));
+    return color.add(highlights);
   });
 }

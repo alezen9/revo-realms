@@ -1,34 +1,34 @@
-import { MathUtils, Vector2 } from "three";
+import { MathUtils, type Vector2 } from "three";
 import { uniform } from "three/tsl";
-import { debugPanel, type DebugBinding } from "../../engine/debug/DebugPanel";
+import { debugPanel } from "../../engine/debug/DebugPanel";
 import { TOOLING_FLAGS } from "../../engine/debug/toolingFlags";
-import { timeOfDay } from "../../engine/environment/TimeOfDay";
+import {
+  SECONDS_PER_HOUR,
+  timeOfDay,
+} from "../../engine/environment/TimeOfDay";
 import { weatherState } from "../../engine/environment/weatherState";
+import {
+  uGameDeltaTimeInSeconds,
+  uGameTimeInSeconds,
+} from "../../engine/loop/gameTime";
 import { framePipeline } from "../../engine/render/FramePipeline";
-import { Lightning } from "./lightning/Lightning";
 import { Rain } from "./rain/Rain";
-import {
-  createWeatherDerived,
-  deriveWeather,
-  type WeatherInputs,
-} from "./weatherDerivation";
-import { createWeatherDriver, driveWeather } from "./weatherDriver";
-import {
-  createWeatherMemory,
-  rememberWeather,
-  type WeatherMemory,
-} from "./weatherMemory";
 import { wind } from "./wind/Wind";
 import { WindParticles } from "./wind/WindParticles";
 import { WindStreaks } from "./wind/WindStreaks";
 
+const SLOW_CHANGE_HOURS = 18;
+const QUICK_CHANGE_HOURS = 7.6;
+const CLEAR_SKY_HUMIDITY = 0.3;
+const CLOSED_SKY_HUMIDITY = 0.85;
 const CLOUD_WIND_SHARE = 0.4;
-const HEAVY_RAIN_IN_MILLIMETERS_PER_HOUR = 8;
-const HEAVY_SNOW_IN_MILLIMETERS_PER_HOUR = 3;
-const FULL_SNOW_COVER_IN_METERS = 0.05;
-const BLOWING_SNOW_WIND_IN_METERS_PER_SECOND = 10;
-const WHITEOUT_WIND_IN_METERS_PER_SECOND = 18;
-const INPUT_REFRESH_SECONDS = 1;
+const DAWN_HOUR = 5.5;
+const MIST_HUMIDITY = 0.5;
+const HOT_TEMPERATURE = 30;
+const STRONG_WIND_SPEED = 10;
+const RAIN_SOAKING_PER_HOUR = 2;
+const DEW_SOAKING_PER_HOUR = 0.45;
+const DRYING_PER_HOUR = 0.3;
 
 export class WeatherSystem {
   readonly sampleWind = wind.sample;
@@ -37,35 +37,19 @@ export class WeatherSystem {
   readonly uWindStrength = wind.uStrength;
   readonly uBreeze = wind.uBreeze;
   readonly uWetness = uniform(0);
-  readonly uSnowCover = uniform(0);
-  readonly uFrost = uniform(0);
-  readonly uGroundIce = uniform(0);
-  readonly uLakeIce = uniform(0);
-  readonly uDryness = uniform(0);
 
-  private readonly inputs: WeatherInputs = {
-    meanTemperatureInCelsius: 15,
-    dewPointInCelsius: 8,
-    pressureInHectopascals: 1013,
-    instability: 0,
-    windSpeedInMetersPerSecond: 3,
-    windDirectionInRadians: Math.PI,
+  private readonly inputs = {
+    temperature: 15,
+    humidity: 0.5,
+    windSpeed: 3,
+    windDirection: Math.PI,
+    changeability: 0.5,
   };
-  private readonly settings = { isEvolving: false };
-  private readonly driver = createWeatherDriver();
-  private readonly derived = createWeatherDerived();
-  private readonly memory: WeatherMemory;
-  private readonly nextBlowDirectionXZ = new Vector2(0, -1);
-  private readonly lightning = new Lightning();
   private windStreaks?: WindStreaks;
   private windParticles?: WindParticles;
   private rain?: Rain;
-  private readonly inputBindings: DebugBinding<number>[] = [];
-  private inputRefreshElapsedSeconds = 0;
 
   constructor() {
-    deriveWeather(this.derived, this.inputs, timeOfDay.hour);
-    this.memory = createWeatherMemory(this.derived, this.inputs);
     if (TOOLING_FLAGS.debug) this.debug();
   }
 
@@ -77,220 +61,96 @@ export class WeatherSystem {
     framePipeline.setRain(this.rain);
   };
 
-  setWindDirection = (directionXZ: Vector2) => {
-    this.nextBlowDirectionXZ.copy(directionXZ);
-  };
-
-  blowWind = () => {
+  blowWind = (directionXZ: Vector2) => {
     if (wind.isBlowing) return;
-    const { x, y } = this.nextBlowDirectionXZ;
-    this.inputs.windDirectionInRadians = Math.atan2(x, y);
-    wind.blow(this.nextBlowDirectionXZ);
+    this.inputs.windDirection = Math.atan2(directionXZ.x, directionXZ.y);
+    wind.blow(directionXZ);
   };
 
-  update = (delta: number) => {
-    const { inputs, derived, memory } = this;
-    if (this.settings.isEvolving) this.evolve(delta);
-    const { windDirectionInRadians, windSpeedInMetersPerSecond } = inputs;
-    const { hour } = timeOfDay;
-    deriveWeather(derived, inputs, hour);
-    rememberWeather(memory, derived, inputs, delta);
-    wind.update(delta, windDirectionInRadians, windSpeedInMetersPerSecond);
+  update = () => {
+    const { inputs, uWetness } = this;
+    const hoursPlayed = uGameTimeInSeconds.value / SECONDS_PER_HOUR;
+    const hoursPassed = uGameDeltaTimeInSeconds.value / SECONDS_PER_HOUR;
 
-    this.uWetness.value = memory.wetness;
-    this.uSnowCover.value = Math.min(
-      memory.snowDepthInMeters / FULL_SNOW_COVER_IN_METERS,
-      1,
-    );
-    this.uFrost.value = memory.frost;
-    this.uGroundIce.value = memory.groundIce;
-    this.uLakeIce.value = memory.lakeIce;
-    this.uDryness.value =
-      1 - MathUtils.smoothstep(memory.soilMoisture, 0.2, 0.45);
+    const angle = hoursPlayed * 2 * Math.PI;
+    const slowChange = Math.sin(angle / SLOW_CHANGE_HOURS);
+    const quickChange = Math.sin(angle / QUICK_CHANGE_HOURS);
+    const dryness = ((slowChange + quickChange) / 2) * inputs.changeability;
+    const humidity = MathUtils.clamp(inputs.humidity - dryness, 0, 1);
+    const windSpeed = inputs.windSpeed * (1 - dryness);
 
-    weatherState.cloudCover = derived.cloudCover;
-    weatherState.cloudSpeed = windSpeedInMetersPerSecond * CLOUD_WIND_SHARE;
-    weatherState.cloudDirectionXZ.set(
-      Math.sin(windDirectionInRadians),
-      Math.cos(windDirectionInRadians),
+    const cloudCover = MathUtils.smoothstep(
+      humidity,
+      CLEAR_SKY_HUMIDITY,
+      CLOSED_SKY_HUMIDITY,
     );
-    weatherState.windVelocityXZ.copy(wind.velocityXZ);
-    const blowingSnow =
-      this.uSnowCover.value *
-      MathUtils.smoothstep(
-        wind.velocityXZ.length(),
-        BLOWING_SNOW_WIND_IN_METERS_PER_SECOND,
-        WHITEOUT_WIND_IN_METERS_PER_SECOND,
-      );
-    weatherState.mist = Math.max(derived.mist, blowingSnow);
-    weatherState.humidHaze = Math.max(
-      derived.humidHaze,
-      derived.precipitationHaze,
-    );
-    this.lightning.update(delta, derived.lightningStrikesPerMinute);
-    weatherState.lightningFlash = this.lightning.flash;
+    const rainAmount = MathUtils.smoothstep(humidity, CLOSED_SKY_HUMIDITY, 1);
 
+    const hoursFromDawn = Math.abs(timeOfDay.hour - DAWN_HOUR);
+    const dawn = 1 - MathUtils.smoothstep(hoursFromDawn, 1, 3.2);
+    const calm = 1 - MathUtils.smoothstep(windSpeed, 3.5, 7);
+    const moisture = Math.min(humidity / MIST_HUMIDITY, 1);
+    const mist = dawn * calm * moisture;
+
+    const warmth = MathUtils.clamp(inputs.temperature / HOT_TEMPERATURE, 0, 1);
+    const airing = warmth + windSpeed / STRONG_WIND_SPEED;
+    const drying = (1 - humidity) * airing * DRYING_PER_HOUR;
+    const raining = rainAmount * RAIN_SOAKING_PER_HOUR;
+    const dewing = mist * DEW_SOAKING_PER_HOUR;
+    const wetnessChange = (raining + dewing - drying) * hoursPassed;
+    uWetness.value = MathUtils.clamp(uWetness.value + wetnessChange, 0, 1);
+
+    wind.update(inputs.windDirection, windSpeed);
     this.windParticles?.update();
-    this.windStreaks?.update(delta);
-    if (!this.rain) return;
-    const { precipitationRateInMillimetersPerHour, snowShare } = derived;
-    const rainRate = precipitationRateInMillimetersPerHour * (1 - snowShare);
-    const snowRate = precipitationRateInMillimetersPerHour * snowShare;
-    this.rain.intensity = Math.min(
-      rainRate / HEAVY_RAIN_IN_MILLIMETERS_PER_HOUR,
-      1,
-    );
-    this.rain.snowIntensity = Math.min(
-      snowRate / HEAVY_SNOW_IN_MILLIMETERS_PER_HOUR,
-      1,
-    );
-  };
+    this.windStreaks?.update();
+    this.rain?.update(rainAmount, wind.velocityXZ);
 
-  private evolve = (delta: number) => {
-    driveWeather(this.driver, this.inputs, delta, !wind.isBlowing);
-    this.inputRefreshElapsedSeconds += delta;
-    if (this.inputRefreshElapsedSeconds < INPUT_REFRESH_SECONDS) return;
-    this.inputRefreshElapsedSeconds = 0;
-    for (const binding of this.inputBindings) binding.refresh();
+    weatherState.cloudCover = cloudCover;
+    weatherState.cloudVelocityXZ
+      .copy(wind.breezeVelocityXZ)
+      .multiplyScalar(CLOUD_WIND_SHARE);
+    weatherState.windVelocityXZ.copy(wind.velocityXZ);
+    weatherState.mist = mist;
+    weatherState.humidHaze = rainAmount;
   };
 
   private debug = () => {
+    const { inputs } = this;
     const folder = debugPanel.world.addFolder({
       title: "Weather",
       expanded: false,
     });
-    const { inputs, derived, inputBindings } = this;
-    folder.addBinding(this.settings, "isEvolving", { label: "Evolve" });
-    const temperatureBinding = folder.addBinding(
-      inputs,
-      "meanTemperatureInCelsius",
-      {
-        label: "Mean temperature (°C)",
-        min: -25,
-        max: 40,
-        step: 0.5,
-      },
-    );
-    const dewPointBinding = folder.addBinding(inputs, "dewPointInCelsius", {
-      label: "Dew point (°C)",
-      min: -30,
-      max: 30,
+    folder.addBinding(inputs, "temperature", {
+      label: "Temperature (°C)",
+      min: 0,
+      max: 40,
       step: 0.5,
     });
-    const pressureBinding = folder.addBinding(
-      inputs,
-      "pressureInHectopascals",
-      {
-        label: "Pressure (hPa)",
-        min: 980,
-        max: 1040,
-        step: 1,
-      },
-    );
-    const instabilityBinding = folder.addBinding(inputs, "instability", {
-      label: "Instability",
+    folder.addBinding(inputs, "humidity", {
+      label: "Humidity",
       min: 0,
       max: 1,
       step: 0.01,
     });
-    const windSpeedBinding = folder.addBinding(
-      inputs,
-      "windSpeedInMetersPerSecond",
-      {
-        label: "Wind speed (m/s)",
-        min: 0,
-        max: 30,
-        step: 0.1,
-      },
-    );
-    const windDirectionBinding = folder.addBinding(
-      inputs,
-      "windDirectionInRadians",
-      {
-        label: "Wind direction (rad)",
-        min: -Math.PI,
-        max: Math.PI,
-        step: 0.01,
-      },
-    );
-
-    inputBindings.push(
-      temperatureBinding,
-      dewPointBinding,
-      pressureBinding,
-      instabilityBinding,
-      windSpeedBinding,
-      windDirectionBinding,
-    );
-
-    const readouts = folder.addFolder({ title: "Derived", expanded: false });
-    const readout = { readonly: true, format: formatReadout };
-    readouts.addBinding(derived, "airTemperatureInCelsius", {
-      ...readout,
-      label: "Air temperature (°C)",
+    folder.addBinding(inputs, "windSpeed", {
+      label: "Wind speed (m/s)",
+      min: 0,
+      max: 30,
+      step: 0.1,
     });
-    readouts.addBinding(derived, "relativeHumidity", {
-      ...readout,
-      label: "Relative humidity",
+    folder.addBinding(inputs, "windDirection", {
+      label: "Wind direction (rad)",
+      min: -Math.PI,
+      max: Math.PI,
+      step: 0.01,
     });
-    readouts.addBinding(derived, "wetBulbTemperatureInCelsius", {
-      ...readout,
-      label: "Wet bulb (°C)",
-    });
-    readouts.addBinding(derived, "cloudBaseHeightInMeters", {
-      ...readout,
-      label: "Cloud base (m)",
-    });
-    readouts.addBinding(derived, "cloudCover", {
-      ...readout,
-      label: "Cloud cover",
-    });
-    readouts.addBinding(derived, "convection", {
-      ...readout,
-      label: "Convection",
-    });
-    readouts.addBinding(derived, "precipitationRateInMillimetersPerHour", {
-      ...readout,
-      label: "Precipitation (mm/h)",
-    });
-    readouts.addBinding(derived, "snowShare", {
-      ...readout,
-      label: "Snow share",
-    });
-    readouts.addBinding(derived, "lightningStrikesPerMinute", {
-      ...readout,
-      label: "Lightning (per minute)",
-    });
-    readouts.addBinding(derived, "mist", { ...readout, label: "Mist" });
-
-    const { memory } = this;
-    const remembered = folder.addFolder({ title: "Memory", expanded: false });
-    remembered.addBinding(memory, "surfaceTemperatureInCelsius", {
-      ...readout,
-      label: "Surface (°C)",
-    });
-    remembered.addBinding(memory, "waterTemperatureInCelsius", {
-      ...readout,
-      label: "Lake water (°C)",
-    });
-    remembered.addBinding(memory, "wetness", { ...readout, label: "Wetness" });
-    remembered.addBinding(memory, "snowDepthInMeters", {
-      ...readout,
-      label: "Snow depth (m)",
-    });
-    remembered.addBinding(memory, "groundIce", {
-      ...readout,
-      label: "Ground ice",
-    });
-    remembered.addBinding(memory, "frost", { ...readout, label: "Frost" });
-    remembered.addBinding(memory, "lakeIce", { ...readout, label: "Lake ice" });
-    remembered.addBinding(memory, "soilMoisture", {
-      ...readout,
-      label: "Soil moisture",
+    folder.addBinding(inputs, "changeability", {
+      label: "Changes by itself",
+      min: 0,
+      max: 1,
+      step: 0.01,
     });
   };
 }
-
-const formatReadout = (value: number) => value.toFixed(2);
 
 export const weatherSystem = new WeatherSystem();

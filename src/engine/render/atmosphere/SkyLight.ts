@@ -23,7 +23,6 @@ const HORIZON_RAYS = 8;
 const HORIZON_HEIGHT = 0.05;
 const CLOUD_SHADOW_RADIUS = 150;
 const LUMINANCE_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);
-const LIGHTNING_LIGHT = vec3(1.2, 1.29, 1.5);
 const DAY_BRIGHTNESS = 0.52;
 const DAY_CONTRAST = 0.545;
 
@@ -31,7 +30,6 @@ export class SkyLight {
   readonly uSkyBrightness = uniform(1);
   readonly uNightBrightness = uniform(0.15);
   readonly uExposureCompensation = uniform(0);
-  readonly uLightningFlash = uniform(0);
 
   // light that reaches a surface facing one side of the world
   // 0 -> right
@@ -102,13 +100,9 @@ export class SkyLight {
     const lightOnGround = sunOnGround.add(up).toVar();
     const ground = lightOnGround.mul(GROUND_ALBEDO).toVar();
 
-    // left out of the exposure, eyes have no time to adapt to a flash
-    const flash = LIGHTNING_LIGHT.mul(this.uLightningFlash).toVar();
-    const above = up.add(flash).toVar();
-    const below = ground.add(flash).toVar();
-    const beside = ground.div(2).add(flash).toVar();
+    const beside = ground.div(2).toVar();
     const sides = right.add(left).add(front).add(back).add(beside.mul(4));
-    const average = sides.add(above).add(below).div(6);
+    const average = sides.add(up).add(ground).div(6);
 
     const luminance = lightOnGround.dot(LUMINANCE_WEIGHTS).toVar();
     const dayBrightness = luminance.pow(DAY_CONTRAST).mul(DAY_BRIGHTNESS);
@@ -119,8 +113,8 @@ export class SkyLight {
     const { light } = this;
     light.element(0).rgb.assign(right.add(beside));
     light.element(1).rgb.assign(left.add(beside));
-    light.element(2).rgb.assign(above);
-    light.element(3).rgb.assign(below);
+    light.element(2).rgb.assign(up);
+    light.element(3).rgb.assign(ground);
     light.element(4).rgb.assign(front.add(beside));
     light.element(5).rgb.assign(back.add(beside));
     light.element(6).rgb.assign(average);

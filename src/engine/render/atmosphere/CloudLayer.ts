@@ -55,7 +55,7 @@ export class CloudLayer {
   private previousHour = timeOfDay.hour;
 
   update(delta: number) {
-    const { cloudCover, cloudSpeed, cloudDirectionXZ } = weatherState;
+    const { cloudCover, cloudVelocityXZ } = weatherState;
     const { driftSpeed, changeSpeed } = this.settings;
     const { hour } = timeOfDay;
     const hoursMoved = hour - this.previousHour;
@@ -63,14 +63,13 @@ export class CloudLayer {
     const daysMoved = Math.round(hoursMoved / HOURS_PER_DAY);
     const hoursPassed = hoursMoved - daysMoved * HOURS_PER_DAY;
     const seconds = delta + hoursPassed * CLOUD_SECONDS_PER_CLOCK_HOUR;
-    const distance = cloudSpeed * driftSpeed * seconds;
     const overcast = cloudCover ** 2;
     const fadeIn = MathUtils.smoothstep(cloudCover, 0, FADE_IN_COVER);
 
     this.previousHour = hour;
     this.uEdge.value = MathUtils.lerp(CLEAR_EDGE, OVERCAST_EDGE, overcast);
     this.uDensity.value = DENSITY * fadeIn;
-    this.uDrift.value.addScaledVector(cloudDirectionXZ, distance);
+    this.uDrift.value.addScaledVector(cloudVelocityXZ, driftSpeed * seconds);
     this.uAge.value += (changeSpeed * seconds) / PUFF_SECONDS;
   }
 

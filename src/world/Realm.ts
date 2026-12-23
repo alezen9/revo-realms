@@ -51,7 +51,7 @@ export class Realm {
     this.frogs = new Frogs(frogSpots, this.water);
     new LakePlants();
 
-    this.terrain = new Terrain(this.water.surfaceHeight);
+    this.terrain = new Terrain();
     new Tars();
     this.grass = new Grass();
     new FootballPitch();

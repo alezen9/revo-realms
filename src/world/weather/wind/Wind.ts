@@ -22,6 +22,7 @@ import { assets } from "../../../engine/assets/Assets";
 import { debugPanel, type DebugFolder } from "../../../engine/debug/DebugPanel";
 import { TOOLING_FLAGS } from "../../../engine/debug/toolingFlags";
 import { eventBus } from "../../../engine/events/EventBus";
+import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
 import { stage } from "../../../engine/render/Stage";
 import { realmConfig } from "../../realmConfig";
 import { sampleTerrainHeight } from "../../terrain/heightfield";
@@ -33,11 +34,9 @@ const DEBUG_ARROW_LENGTH_SCALE = 0.6;
 
 const LIGHT_BREEZE_IN_METERS_PER_SECOND = 3;
 const BLOW_MIN_SPEED_IN_METERS_PER_SECOND = 18;
-const BLOW_RAMP_RATE_PER_SECOND = 1.5;
-const BLOW_HOLD_SECONDS = 3;
-const BLOW_DECAY_RATE_PER_SECOND = 0.85;
-
-type BlowPhase = "idle" | "ramp" | "hold" | "decay";
+const BLOW_RISE_SECONDS = 0.67;
+const BLOW_FALL_START_SECONDS = 3.67;
+const BLOW_END_SECONDS = 4.85;
 
 export class Wind {
   readonly uDirection = uniform(new Vector2(0, -1));
@@ -56,19 +55,17 @@ export class Wind {
   private readonly uGustStrength = uniform(0.85);
   private readonly uTurbulenceStrength = uniform(0.6);
 
-  private blowPhase: BlowPhase = "idle";
-  private blowProgress = 0;
-  private blowHoldElapsedSeconds = 0;
-  private readonly rampStartVelocityXZ = new Vector2();
-  private readonly breezeVelocityXZ = new Vector2();
+  readonly breezeVelocityXZ = new Vector2();
+  private readonly velocityBeforeBlowXZ = new Vector2();
   private readonly blowVelocityXZ = new Vector2();
+  private blowAgeInSeconds = BLOW_END_SECONDS;
 
   constructor() {
     if (TOOLING_FLAGS.debug) this.debug();
   }
 
   get isBlowing() {
-    return this.blowPhase !== "idle";
+    return this.blowAgeInSeconds < BLOW_END_SECONDS;
   }
 
   get velocityXZ() {
@@ -77,17 +74,16 @@ export class Wind {
 
   blow = (directionXZ: Vector2) => {
     this.uBlowDirection.value.copy(directionXZ);
-    this.rampStartVelocityXZ.copy(this.uBaseVelocityXZ.value);
-    this.blowProgress = 0;
-    this.blowPhase = "ramp";
+    this.velocityBeforeBlowXZ.copy(this.uBaseVelocityXZ.value);
+    this.blowAgeInSeconds = 0;
     eventBus.emit("game-wind-start");
   };
 
   update = (
-    delta: number,
     windDirectionInRadians: number,
     windSpeedInMetersPerSecond: number,
   ) => {
+    const delta = uGameDeltaTimeInSeconds.value;
     const directionX = Math.sin(windDirectionInRadians);
     const directionZ = Math.cos(windDirectionInRadians);
     this.breezeVelocityXZ
@@ -101,12 +97,24 @@ export class Wind {
     this.blowVelocityXZ
       .copy(this.uBlowDirection.value)
       .multiplyScalar(this.blowSpeedInMetersPerSecond);
-    this.updateBlow(delta);
 
-    // the ramp starts from the old breeze velocity, so a new direction never rotates the wind
-    const isRamping = this.blowPhase === "ramp";
-    const fromVelocityXZ = isRamping
-      ? this.rampStartVelocityXZ
+    const wasBeforeFall = this.blowAgeInSeconds < BLOW_FALL_START_SECONDS;
+    this.blowAgeInSeconds += delta;
+    const age = this.blowAgeInSeconds;
+    const rise = MathUtils.smoothstep(age, 0, BLOW_RISE_SECONDS);
+    const fall = MathUtils.smoothstep(
+      age,
+      BLOW_FALL_START_SECONDS,
+      BLOW_END_SECONDS,
+    );
+    this.uBlowStrength.value = rise * (1 - fall);
+    const isFallStarting = wasBeforeFall && age >= BLOW_FALL_START_SECONDS;
+    if (isFallStarting) eventBus.emit("game-wind-end");
+
+    // the rise starts from the old breeze velocity, so a new direction never rotates the wind
+    const isRising = age < BLOW_RISE_SECONDS;
+    const fromVelocityXZ = isRising
+      ? this.velocityBeforeBlowXZ
       : this.breezeVelocityXZ;
     this.uBaseVelocityXZ.value.lerpVectors(
       fromVelocityXZ,
@@ -136,38 +144,6 @@ export class Wind {
       1,
     );
   };
-
-  private updateBlow(delta: number) {
-    if (this.blowPhase === "ramp") return this.rampBlow(delta);
-    if (this.blowPhase === "hold") return this.holdBlow(delta);
-    if (this.blowPhase === "decay") return this.decayBlow(delta);
-  }
-
-  private rampBlow(delta: number) {
-    this.blowProgress = Math.min(
-      this.blowProgress + delta * BLOW_RAMP_RATE_PER_SECOND,
-      1,
-    );
-    this.uBlowStrength.value = MathUtils.smoothstep(this.blowProgress, 0, 1);
-    if (this.blowProgress === 1) this.blowPhase = "hold";
-  }
-
-  private holdBlow(delta: number) {
-    this.blowHoldElapsedSeconds += delta;
-    if (this.blowHoldElapsedSeconds < BLOW_HOLD_SECONDS) return;
-    this.blowHoldElapsedSeconds = 0;
-    this.blowPhase = "decay";
-    eventBus.emit("game-wind-end");
-  }
-
-  private decayBlow(delta: number) {
-    this.blowProgress = Math.max(
-      this.blowProgress - delta * BLOW_DECAY_RATE_PER_SECOND,
-      0,
-    );
-    this.uBlowStrength.value = MathUtils.smoothstep(this.blowProgress, 0, 1);
-    if (this.blowProgress === 0) this.blowPhase = "idle";
-  }
 
   // 0 between gusts, 1 at a gust's core
   readonly sampleGust = Fn<[positionWorldXZ: Node<"vec2">], Node<"float">>(

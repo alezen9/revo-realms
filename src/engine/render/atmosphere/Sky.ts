@@ -37,7 +37,6 @@ const SUN_DISK_BRIGHTNESS = SUN_ENERGY * 4;
 const STAR_RADIUS = 0.0012;
 const STAR_RADIUS_IN_PIXELS = 1.5;
 const STAR_CLOUD_FADE = 4;
-const FLASH_IN_CLOUDS = vec3(2, 2.15, 2.5);
 
 export const uStarBrightness = uniform(3);
 
@@ -79,17 +78,15 @@ const getBackground = Fn<[direction: Node<"vec3">], Node<"vec3">>(
   },
 );
 
-// rgb -> sky with its clouds, stars and lightning
+// rgb -> sky with its clouds and stars
 // a -> share of the sky behind the clouds that shows
 const getSkyWithStars = Fn<
   [origin: Node<"vec3">, ray: Node<"vec3">],
   Node<"vec4">
 >(([origin, ray]) => {
   const sky = getSky(origin, ray).toVar();
-  const cloudShare = float(1).sub(sky.a);
-  const flash = FLASH_IN_CLOUDS.mul(skyLight.uLightningFlash).mul(cloudShare);
   const stars = getStars(ray, sky.a);
-  return vec4(sky.rgb.add(flash).add(stars), sky.a);
+  return vec4(sky.rgb.add(stars), sky.a);
 });
 
 const addGround = Fn<[ray: Node<"vec3">, sky: Node<"vec3">], Node<"vec3">>(

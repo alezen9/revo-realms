@@ -29,6 +29,7 @@ import { assets } from "../../../engine/assets/Assets";
 import { debugPanel } from "../../../engine/debug/DebugPanel";
 import { srgbColorTarget } from "../../../engine/debug/tweakpaneColor";
 import { TOOLING_FLAGS } from "../../../engine/debug/toolingFlags";
+import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { pipelineWarmup } from "../../../engine/render/PipelineWarmup";
 import { stage } from "../../../engine/render/Stage";
@@ -84,7 +85,7 @@ export class WindStreaks {
     if (TOOLING_FLAGS.debug) debugWindStreaks(material);
   }
 
-  update = (delta: number) => {
+  update = () => {
     const { uBlowStartXZ, uBlowTravelInMeters, uBlowSeed } = streakUniforms;
     const blowStrength = wind.uBlowStrength.value;
     const isActive = blowStrength > 0;
@@ -94,8 +95,10 @@ export class WindStreaks {
       uBlowTravelInMeters.value = 0;
       uBlowSeed.value = Math.random();
     }
+    const speedInMetersPerSecond =
+      wind.blowSpeedInMetersPerSecond * blowStrength;
     uBlowTravelInMeters.value +=
-      wind.blowSpeedInMetersPerSecond * blowStrength * delta;
+      speedInMetersPerSecond * uGameDeltaTimeInSeconds.value;
     this.mesh.visible = isActive;
   };
 }
