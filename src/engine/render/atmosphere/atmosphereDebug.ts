@@ -13,6 +13,7 @@ import {
   uMieScattering,
   uOzone,
 } from "./luts/atmosphereMedium";
+import { uStarBrightness } from "./Sky";
 import { skyLight } from "./SkyLight";
 
 const HOURS_PER_RADIAN = HOURS_PER_DAY / (2 * Math.PI);
@@ -117,6 +118,12 @@ const addLightBindings = () => {
     label: "Sky brightness",
     min: 0,
     max: 3,
+    step: 0.05,
+  });
+  folder.addBinding(uStarBrightness, "value", {
+    label: "Star brightness",
+    min: 0,
+    max: 5,
     step: 0.05,
   });
 };

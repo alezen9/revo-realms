@@ -81,6 +81,7 @@ import spruceBarkNormalUrl from "/textures/new-world/spruce/spruce-bark-normal.k
 import butterflyDiffuseBaseUrl from "/textures/new-world/butterflies/butterfly-diffuse-base.ktx2?url";
 import noiseUrl from "/textures/new-world/noise/noise.ktx2?url";
 import volumeNoiseUrl from "/textures/new-world/noise/volume-noise.ktx2?url";
+import starsUrl from "/textures/new-world/sky/stars.ktx2?url";
 
 export type ResourceType = {
   texture: Texture;
@@ -178,6 +179,17 @@ export const manifest = [
     name: "volumeNoise", // perlin-worley billows / worley detail, 64^3 tileable
     url: volumeNoiseUrl,
     type: "volume",
+  },
+  {
+    name: "stars", // real stars in equirect, the sun stands in the middle
+    url: starsUrl,
+    type: "ktx2",
+    wrap: true,
+    flipY: false,
+    // keeps the stars around the pole sharp
+    anisotropy: 16,
+    minFilter: LinearMipmapLinearFilter,
+    magFilter: LinearFilter,
   },
 
   {

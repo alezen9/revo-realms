@@ -3,17 +3,21 @@ import {
   cameraPosition,
   cameraProjectionMatrix,
   cameraViewMatrix,
+  equirectUV,
   float,
   Fn,
   fwidth,
   mix,
   positionLocal,
   smoothstep,
+  texture,
   uniform,
   vec3,
   vec4,
 } from "three/tsl";
 import { NodeMaterial, type Node } from "three/webgpu";
+import { assets } from "../../assets/Assets";
+import { CELESTIAL_POLE } from "../../environment/solarOrbit";
 import { OBSERVER_ALTITUDE } from "./luts/atmosphereMedium";
 import { sampleTransmittance } from "./luts/TransmittanceLut";
 import { getFlash, getSky } from "./skyColor";
@@ -35,6 +39,7 @@ const RAINBOW_HIGHEST_SUN = Math.sin(MathUtils.degToRad(42));
 const RAINBOW_BRIGHTNESS = 0.2;
 
 export const uRainbow = uniform(0);
+export const uStarBrightness = uniform(1);
 
 export class Sky extends Mesh<SphereGeometry, NodeMaterial> {
   constructor() {
@@ -60,7 +65,9 @@ export const getReflectedSky = Fn<
 >(([origin, direction]) => {
   const ray = direction.normalize().toVar();
   const sky = getSky(origin, ray).toVar();
-  return addGround(ray, sky.rgb.add(getFlash(sky.a)));
+  const stars = getStars(ray).mul(sky.a);
+  const aboveGround = sky.rgb.add(stars).add(getFlash(sky.a));
+  return addGround(ray, aboveGround);
 });
 
 const getBackground = Fn<[direction: Node<"vec3">], Node<"vec3">>(
@@ -71,8 +78,8 @@ const getBackground = Fn<[direction: Node<"vec3">], Node<"vec3">>(
     const moon = getDisk(ray, uMoonDirection)
       .mul(uLightTint)
       .mul(uMoonVisibility);
-    const disks = sun.add(moon).mul(sky.a);
-    const aboveGround = sky.rgb.add(disks).add(getFlash(sky.a));
+    const behindClouds = sun.add(moon).add(getStars(ray)).mul(sky.a);
+    const aboveGround = sky.rgb.add(behindClouds).add(getFlash(sky.a));
     return addGround(ray, aboveGround).add(getRainbow(ray));
   },
 );
@@ -96,6 +103,15 @@ const getDisk = Fn<[ray: Node<"vec3">, center: Node<"vec3">], Node<"vec3">>(
     return throughAir.mul(brightness).mul(float(1).sub(outside));
   },
 );
+
+// the stars turn with the sun and come out with the moon
+const getStars = Fn<[ray: Node<"vec3">], Node<"float">>(([ray]) => {
+  const pole = vec3(CELESTIAL_POLE);
+  const east = pole.cross(uSunDirection);
+  const starRay = vec3(ray.dot(uSunDirection), ray.dot(pole), ray.dot(east));
+  const stars = texture(assets.resources.stars, equirectUV(starRay)).r;
+  return stars.mul(uStarBrightness).mul(uMoonVisibility);
+});
 
 const getRainbow = Fn<[ray: Node<"vec3">], Node<"vec3">>(([ray]) => {
   const antisolarCos = ray.dot(uSunDirection.negate());

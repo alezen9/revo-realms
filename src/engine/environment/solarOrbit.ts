@@ -9,6 +9,7 @@ const EQUINOX_NOON = new Vector3(
   Math.cos(LATITUDE),
   Math.sin(LATITUDE) * Math.cos(ORIENTATION),
 );
+export const CELESTIAL_POLE = new Vector3().crossVectors(EQUINOX_NOON, EAST);
 
 export const computeSolarDirections = (
   hour: number,
