@@ -1,4 +1,4 @@
-import { Vector2, type Texture } from "three";
+import { Vector2 } from "three";
 import {
   float,
   Fn,
@@ -12,9 +12,11 @@ import {
   vec4,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
+import { assets } from "../../assets/Assets";
 import { weatherState } from "../../environment/weatherState";
 import { OBSERVER_ALTITUDE } from "./luts/atmosphereMedium";
 import { sampleTransmittance } from "./luts/TransmittanceLut";
+import { uLightDirection, uLightIntensity, uLightTint } from "./sunAndMoon";
 
 const CLOUD_HEIGHT = 170;
 // the cloud layer is in world meters and the atmosphere LUT is in kilometers
@@ -46,10 +48,9 @@ export class CloudLayer {
   private readonly regionDrift = uniform(new Vector2(0.37, 0.71));
   private readonly shapeDrift = uniform(new Vector2());
   private readonly detailDrift = uniform(new Vector2(0.13, 0.29));
-  private readonly noise;
 
-  constructor(noise: Texture) {
-    this.noise = texture(noise);
+  private get noise() {
+    return texture(assets.resources.noise);
   }
 
   update(delta: number) {
@@ -122,15 +123,9 @@ export class CloudLayer {
   });
 
   readonly sample = Fn<
-    [
-      origin: Node<"vec3">,
-      direction: Node<"vec3">,
-      lightDirection: Node<"vec3">,
-      lightEnergy: Node<"vec3">,
-      skyRadiance: Node<"vec3">,
-    ],
+    [origin: Node<"vec3">, direction: Node<"vec3">, skyRadiance: Node<"vec3">],
     Node<"vec4">
-  >(([origin, direction, lightDirection, lightEnergy, skyRadiance]) => {
+  >(([origin, direction, skyRadiance]) => {
     const cloud = vec4(0).toVar();
 
     If(
@@ -165,9 +160,9 @@ export class CloudLayer {
         const horizonFade = smoothstep(0.015, 0.085, direction.y);
         const alpha = opacity.mul(horizonFade);
 
-        const lightStep = lightDirection.xz
+        const lightStep = uLightDirection.xz
           .mul(CLOUD_THICKNESS)
-          .div(lightDirection.y.max(0.35));
+          .div(uLightDirection.y.max(0.35));
         const baseUv = point.mul(SHAPE_SCALE).sub(this.shapeDrift);
         const stepUv = lightStep.mul(SHAPE_SCALE);
         const nearNoise = this.noise
@@ -183,15 +178,16 @@ export class CloudLayer {
           shape,
         );
         const shadow = nearDepth.mul(0.48).add(farDepth.mul(0.24));
-        const lightPath = mix(shadow, depth, lightDirection.y.clamp());
+        const lightPath = mix(shadow, depth, uLightDirection.y.clamp());
         const lit = depth.mul(-0.25).sub(lightPath.mul(0.8)).exp();
-        const forward = direction.dot(lightDirection).max(0).pow(10);
+        const forward = direction.dot(uLightDirection).max(0).pow(10);
         const silver = forward.mul(lit).mul(float(1).sub(opacity));
         const direct = sampleTransmittance(
           float(CLOUD_ALTITUDE),
-          lightDirection.y,
+          uLightDirection.y,
         )
-          .mul(lightEnergy)
+          .mul(uLightTint)
+          .mul(uLightIntensity)
           .mul(lit.mul(0.23).add(silver.mul(0.36)));
         const indirect = skyRadiance.mul(float(0.72).sub(opacity.mul(0.32)));
         const color = direct.add(indirect);
@@ -202,32 +198,36 @@ export class CloudLayer {
     return cloud;
   });
 
-  readonly traceSunlight = Fn<
-    [position: Node<"vec3">, sun: Node<"vec3">],
-    Node<"float">
-  >(([position, sun]) => {
-    const visibility = float(1).toVar();
+  readonly traceSunlight = Fn<[position: Node<"vec3">], Node<"float">>(
+    ([position]) => {
+      const visibility = float(1).toVar();
 
-    If(
-      sun.y
-        .greaterThan(0)
-        .and(position.y.lessThan(CLOUD_HEIGHT))
-        .and(this.coverage.greaterThan(0)),
-      () => {
-        const distance = this.layerDistance(position, sun).toVar();
-        const projection = position.xz.add(sun.xz.mul(distance));
-        const distanceFade = smoothstep(700, 1900, distance);
-        const lod = mix(1.5, 3.3, distanceFade);
-        // the coarse shape preserves the large shadows without projecting detail noise
-        const shape = this.shapeAt(projection, lod).toVar();
-        const depth = this.opticalDepth(shape.x, shape);
-        visibility.assign(depth.mul(-OPTICAL_DEPTH).exp());
-      },
-    );
+      If(
+        uLightDirection.y
+          .greaterThan(0)
+          .and(position.y.lessThan(CLOUD_HEIGHT))
+          .and(this.coverage.greaterThan(0)),
+        () => {
+          const distance = this.layerDistance(
+            position,
+            uLightDirection,
+          ).toVar();
+          const projection = position.xz.add(uLightDirection.xz.mul(distance));
+          const distanceFade = smoothstep(700, 1900, distance);
+          const lod = mix(1.5, 3.3, distanceFade);
+          // the coarse shape preserves the large shadows without projecting detail noise
+          const shape = this.shapeAt(projection, lod).toVar();
+          const depth = this.opticalDepth(shape.x, shape);
+          visibility.assign(depth.mul(-OPTICAL_DEPTH).exp());
+        },
+      );
 
-    return visibility;
-  });
+      return visibility;
+    },
+  );
 }
+
+export const cloudLayer = new CloudLayer();
 
 const advanceDrift = (drift: Vector2, x: number, z: number, scale: number) => {
   drift.set((drift.x + x * scale) % 1, (drift.y + z * scale) % 1);

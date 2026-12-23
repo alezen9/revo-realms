@@ -15,7 +15,6 @@ export const GROUND_RADIUS = 6360;
 export const TOP_RADIUS = 6460;
 export const ATMOSPHERE_HEIGHT = TOP_RADIUS - GROUND_RADIUS;
 export const OBSERVER_ALTITUDE = 0.06;
-export const SUN_ENERGY = 7.5;
 
 const RAYLEIGH = vec3(0.005802, 0.013558, 0.0331);
 const OZONE = vec3(0.00065, 0.001881, 0.000085);

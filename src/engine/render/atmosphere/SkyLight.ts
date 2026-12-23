@@ -12,7 +12,11 @@ import {
 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import { stage } from "../Stage";
-import type { Atmosphere } from "./Atmosphere";
+import { cloudLayer } from "./CloudLayer";
+import { OBSERVER_ALTITUDE } from "./luts/atmosphereMedium";
+import { sampleTransmittance } from "./luts/TransmittanceLut";
+import { getSky, uLightningFlash } from "./skyColor";
+import { uLightDirection, uLightIntensity, uLightTint } from "./sunAndMoon";
 
 const FULL_TURN = 2 * Math.PI;
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
@@ -48,22 +52,19 @@ export class SkyLight {
   readonly down = this.light.element(3).rgb;
   readonly average = this.light.element(6).rgb;
   readonly sunColor = this.light.element(7).rgb;
+  readonly sunRadiance = this.sunColor.mul(uLightIntensity);
   readonly exposure = this.light.element(7).a;
   readonly horizonColor = this.light.element(8).rgb;
   readonly sunThroughClouds = this.light.element(8).a;
   readonly updateNode;
 
-  constructor(private readonly atmosphere: Atmosphere) {
+  constructor() {
     this.updateNode = this.gatherLight().compute(1).setName("Sky light");
   }
 
-  // no sun disk and no flash, the sun is added apart and eyes have no time to adapt to a flash
-  private getSky = Fn<[ray: Node<"vec3">], Node<"vec3">>(([ray]) =>
-    this.atmosphere.composeSky(
-      stage.uMainCameraPosition,
-      ray,
-      vec3(0),
-      float(0),
+  private getSunColor = Fn(() =>
+    sampleTransmittance(float(OBSERVER_ALTITUDE), uLightDirection.y).mul(
+      uLightTint,
     ),
   );
 
@@ -71,19 +72,19 @@ export class SkyLight {
     const color = vec3(0).toVar();
     Loop(HORIZON_RAYS, ({ i }) => {
       const angle = float(i).mul(FULL_TURN / HORIZON_RAYS);
-      color.addAssign(this.getSky(getRay(float(HORIZON_HEIGHT), angle)));
+      const ray = getRay(float(HORIZON_HEIGHT), angle);
+      color.addAssign(getSky(stage.uMainCameraPosition, ray).rgb);
     });
     return color.div(HORIZON_RAYS);
   });
 
   private getSunThroughClouds = Fn(() => {
-    const { atmosphere } = this;
     const origin = stage.uMainCameraPosition;
-    const share = atmosphere.sunlightThroughClouds(origin).toVar();
+    const share = cloudLayer.traceSunlight(origin).toVar();
     Loop(CLOUD_RAYS, ({ i }) => {
       const angle = float(i).mul(FULL_TURN / CLOUD_RAYS);
       const offset = vec3(angle.cos(), 0, angle.sin()).mul(CLOUD_RAY_SPREAD);
-      share.addAssign(atmosphere.sunlightThroughClouds(origin.add(offset)));
+      share.addAssign(cloudLayer.traceSunlight(origin.add(offset)));
     });
     return share.div(CLOUD_RAYS + 1);
   });
@@ -97,7 +98,7 @@ export class SkyLight {
   });
 
   private gatherLight = Fn(() => {
-    const { light, atmosphere } = this;
+    const { light } = this;
     const right = vec3(0).toVar();
     const left = vec3(0).toVar();
     const up = vec3(0).toVar();
@@ -107,7 +108,7 @@ export class SkyLight {
     Loop(SKY_RAYS, ({ i }) => {
       const height = float(i).add(0.5).div(SKY_RAYS);
       const ray = getRay(height, float(i).mul(GOLDEN_ANGLE)).toVar();
-      const sky = this.getSky(ray).toVar();
+      const sky = getSky(stage.uMainCameraPosition, ray).rgb.toVar();
       right.addAssign(sky.mul(ray.x.max(0)));
       left.addAssign(sky.mul(ray.x.negate().max(0)));
       up.addAssign(sky.mul(ray.y));
@@ -115,11 +116,11 @@ export class SkyLight {
       back.addAssign(sky.mul(ray.z.negate().max(0)));
     });
 
-    const sunColor = atmosphere.getSunColor().toVar();
+    const sunColor = this.getSunColor().toVar();
     const sunThroughClouds = this.getSunThroughClouds().toVar();
     const sunOnGround = sunColor
-      .mul(atmosphere.sunIntensity)
-      .mul(atmosphere.uSunDirection.y)
+      .mul(uLightIntensity)
+      .mul(uLightDirection.y)
       .mul(sunThroughClouds);
 
     const skyShare = this.uSkyBrightness.mul(RAY_SOLID_ANGLE).toVar();
@@ -129,7 +130,8 @@ export class SkyLight {
     const beside = ground.mul(0.5).toVar();
     const exposure = this.getExposure(lightOnGround);
 
-    const flash = LIGHTNING_LIGHT.mul(atmosphere.uLightningFlash).toVar();
+    // left out of the exposure, eyes have no time to adapt to a flash
+    const flash = LIGHTNING_LIGHT.mul(uLightningFlash).toVar();
     const sides = right.add(left).add(front).add(back).mul(skyShare);
     const average = sides.add(beside.mul(4)).add(skyOnGround).add(ground);
     light.element(0).rgb.assign(right.mul(skyShare).add(beside).add(flash));
@@ -155,6 +157,8 @@ export class SkyLight {
       .add(alongZ.mul(share.z));
   });
 }
+
+export const skyLight = new SkyLight();
 
 const getRay = Fn<[height: Node<"float">, angle: Node<"float">], Node<"vec3">>(
   ([height, angle]) => {
