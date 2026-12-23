@@ -22,12 +22,11 @@ import { assets } from "../../assets/Assets";
 import { CELESTIAL_POLE } from "../../environment/solarOrbit";
 import { OBSERVER_ALTITUDE } from "./luts/atmosphereMedium";
 import { sampleTransmittance } from "./luts/TransmittanceLut";
-import { getFlash, getSky } from "./skyColor";
+import { getSky } from "./skyColor";
 import { skyLight } from "./SkyLight";
 import {
   SUN_ENERGY,
   uLightTint,
-  uMoonDirection,
   uMoonVisibility,
   uSunDirection,
 } from "./sunAndMoon";
@@ -40,8 +39,13 @@ const STAR_RADIUS_IN_PIXELS = 1.5;
 const STAR_CLOUD_FADE = 4;
 const RAINBOW_INNER_COS = Math.cos(MathUtils.degToRad(40.2));
 const RAINBOW_OUTER_COS = Math.cos(MathUtils.degToRad(42.6));
+const RAINBOW_WIDTH = RAINBOW_INNER_COS - RAINBOW_OUTER_COS;
 const RAINBOW_HIGHEST_SUN = Math.sin(MathUtils.degToRad(42));
 const RAINBOW_BRIGHTNESS = 0.2;
+// where red, green and blue peak across the band
+const RAINBOW_HUES = vec3(0.15, 0.5, 0.85);
+const RAINBOW_HUE_WIDTH = 0.385;
+const FLASH_IN_CLOUDS = vec3(2, 2.15, 2.5);
 
 export const uRainbow = uniform(0);
 export const uStarBrightness = uniform(3);
@@ -64,31 +68,39 @@ export class Sky extends Mesh<SphereGeometry, NodeMaterial> {
   }
 }
 
-export const getReflectedSky = Fn<
-  [origin: Node<"vec3">, direction: Node<"vec3">],
+export const sampleReflection = Fn<
+  [origin: Node<"vec3">, ray: Node<"vec3">],
   Node<"vec3">
->(([origin, direction]) => {
-  const ray = direction.normalize().toVar();
-  const sky = getSky(origin, ray).toVar();
-  const stars = getStars(ray, sky.a);
-  const aboveGround = sky.rgb.add(stars).add(getFlash(sky.a));
-  return addGround(ray, aboveGround);
+>(([origin, ray]) => {
+  const sky = getSkyWithStars(origin, ray);
+  return addGround(ray, sky.rgb);
 });
 
 const getBackground = Fn<[direction: Node<"vec3">], Node<"vec3">>(
   ([direction]) => {
     const ray = direction.normalize().toVar();
-    const sky = getSky(cameraPosition, ray).toVar();
+    const sky = getSkyWithStars(cameraPosition, ray).toVar();
     const sun = getDisk(ray, uSunDirection).mul(SUN_DISK_BRIGHTNESS);
-    const moon = getDisk(ray, uMoonDirection)
-      .mul(uLightTint)
-      .mul(uMoonVisibility);
-    const stars = getStars(ray, sky.a);
+    const moonlight = uLightTint.mul(uMoonVisibility);
+    const moon = getDisk(ray, uSunDirection.negate()).mul(moonlight);
     const disks = sun.add(moon).mul(sky.a);
-    const aboveGround = sky.rgb.add(disks).add(stars).add(getFlash(sky.a));
-    return addGround(ray, aboveGround).add(getRainbow(ray));
+    const background = addGround(ray, sky.rgb.add(disks));
+    return background.add(getRainbow(ray));
   },
 );
+
+// rgb -> sky with its clouds, stars and lightning
+// a -> share of the sky behind the clouds that shows
+const getSkyWithStars = Fn<
+  [origin: Node<"vec3">, ray: Node<"vec3">],
+  Node<"vec4">
+>(([origin, ray]) => {
+  const sky = getSky(origin, ray).toVar();
+  const cloudShare = float(1).sub(sky.a);
+  const flash = FLASH_IN_CLOUDS.mul(skyLight.uLightningFlash).mul(cloudShare);
+  const stars = getStars(ray, sky.a);
+  return vec4(sky.rgb.add(flash).add(stars), sky.a);
+});
 
 const addGround = Fn<[ray: Node<"vec3">, sky: Node<"vec3">], Node<"vec3">>(
   ([ray, sky]) => {
@@ -110,7 +122,6 @@ const getDisk = Fn<[ray: Node<"vec3">, center: Node<"vec3">], Node<"vec3">>(
   },
 );
 
-// the stars turn with the sun and come out with the moon
 const getStars = Fn<
   [ray: Node<"vec3">, clearShare: Node<"float">],
   Node<"float">
@@ -127,35 +138,22 @@ const getStars = Fn<
   const glow = float(1).sub(smoothstep(0, radius, fromStar));
   // a star widened to fill its pixels gets dimmer, not brighter
   const spread = float(STAR_RADIUS).div(radius).pow2();
-  // clouds blur a point of light away long before they cover the sky
   const throughClouds = clearShare.pow(STAR_CLOUD_FADE);
   const brightness = star.w.mul(uStarBrightness).mul(uMoonVisibility);
   return brightness.mul(glow).mul(spread).mul(throughClouds);
 });
 
 const getRainbow = Fn<[ray: Node<"vec3">], Node<"vec3">>(([ray]) => {
-  const antisolarCos = ray.dot(uSunDirection.negate());
-  // 0 at the red outer edge, 1 at the violet inner edge, unclamped so every hue fades out past them
-  const band = antisolarCos
-    .sub(RAINBOW_OUTER_COS)
-    .div(RAINBOW_INNER_COS - RAINBOW_OUTER_COS);
-  const red = float(1).sub(band.sub(0.15).abs().mul(2.6)).max(0);
-  const green = float(1).sub(band.sub(0.5).abs().mul(2.6)).max(0);
-  const blue = float(1).sub(band.sub(0.85).abs().mul(2.6)).max(0);
-  const sunLow = float(1).sub(
-    smoothstep(
-      RAINBOW_HIGHEST_SUN - 0.08,
-      RAINBOW_HIGHEST_SUN,
-      uSunDirection.y,
-    ),
-  );
-  const sunUp = smoothstep(0, 0.04, uSunDirection.y);
+  const awayFromSun = ray.dot(uSunDirection.negate());
+  // 0 at the red outer edge, 1 at the violet inner edge
+  const band = awayFromSun.sub(RAINBOW_OUTER_COS).div(RAINBOW_WIDTH);
+  const fromHues = band.sub(RAINBOW_HUES).abs();
+  const color = float(1).sub(fromHues.div(RAINBOW_HUE_WIDTH)).max(0);
+  const sunHeight = uSunDirection.y;
+  const sunUp = smoothstep(0, 0.04, sunHeight);
+  const sunLow = smoothstep(0, 0.08, float(RAINBOW_HIGHEST_SUN).sub(sunHeight));
   const aboveGround = smoothstep(-0.02, 0.03, ray.y);
-  const visibility = uRainbow
-    .mul(skyLight.sunThroughClouds)
-    .mul(sunLow)
-    .mul(sunUp)
-    .mul(aboveGround)
-    .mul(RAINBOW_BRIGHTNESS);
-  return vec3(red, green, blue).mul(skyLight.sunRadiance).mul(visibility);
+  const visibility = uRainbow.mul(sunUp).mul(sunLow).mul(aboveGround);
+  const sunlight = skyLight.sunRadiance.mul(skyLight.sunThroughClouds);
+  return color.mul(sunlight).mul(visibility).mul(RAINBOW_BRIGHTNESS);
 });

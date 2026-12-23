@@ -478,17 +478,14 @@ class WaterMaterial extends MeshBasicNodeMaterial {
     const shadedWater = mix(throughWater, reflectedColor, fresnelWeight);
     const color = mix(screenColor, shadedWater, opacity);
     const highlights = vec3(0).toVar();
-    If(
-      sunGlint.greaterThan(0.0001).and(atmosphere.sunIntensity.greaterThan(0)),
-      () => {
-        const cloudVisibility = atmosphere.sunlightThroughClouds(positionWorld);
-        highlights.assign(
-          atmosphere.sunRadiance.rgb
-            .mul(uniforms.uHighlightTint.rgb)
-            .mul(sunGlint.mul(cloudVisibility)),
-        );
-      },
-    );
+    If(sunGlint.greaterThan(0.0001), () => {
+      const cloudVisibility = atmosphere.sunlightThroughClouds(positionWorld);
+      highlights.assign(
+        atmosphere.sunRadiance.rgb
+          .mul(uniforms.uHighlightTint.rgb)
+          .mul(sunGlint.mul(cloudVisibility)),
+      );
+    });
     const water = color.add(highlights);
     const skyLight = atmosphere.skyLightUp.rgb;
     const sunHeight = atmosphere.uLightDirection.y.max(0);

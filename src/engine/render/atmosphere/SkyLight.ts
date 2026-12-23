@@ -13,7 +13,7 @@ import type { Node } from "three/webgpu";
 import { stage } from "../Stage";
 import { cloudLayer } from "./CloudLayer";
 import { GROUND_ALBEDO } from "./luts/atmosphereMedium";
-import { getSky, uLightningFlash } from "./skyColor";
+import { getSky } from "./skyColor";
 import { getLightColor, uLightDirection, uLightIntensity } from "./sunAndMoon";
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
@@ -31,6 +31,7 @@ export class SkyLight {
   readonly uSkyBrightness = uniform(1);
   readonly uNightBrightness = uniform(0.15);
   readonly uExposureCompensation = uniform(0);
+  readonly uLightningFlash = uniform(0);
 
   // light that reaches a surface facing one side of the world
   // 0 -> right
@@ -69,11 +70,8 @@ export class SkyLight {
     Loop(RAYS, ({ i }) => {
       const height = float(i).add(0.5).div(RAYS);
       const ray = getRay(height, float(i).mul(GOLDEN_ANGLE)).toVar();
-      const sky = getSky(origin, ray).rgb.toVar();
-      const skylight = sky
-        .mul(RAY_SOLID_ANGLE)
-        .mul(this.uSkyBrightness)
-        .toVar();
+      const sky = getSky(origin, ray).rgb.mul(this.uSkyBrightness);
+      const skylight = sky.mul(RAY_SOLID_ANGLE).toVar();
       const positive = ray.max(0).toVar();
       const negative = ray.negate().max(0).toVar();
       right.addAssign(skylight.mul(positive.x));
@@ -83,10 +81,19 @@ export class SkyLight {
       back.addAssign(skylight.mul(negative.z));
 
       const offset = ray.mul(vec3(1, 0, 1)).mul(CLOUD_SHADOW_RADIUS);
-      const sunShare = cloudLayer.traceSunlight(origin.add(offset));
+      const sunShare = cloudLayer.sunlightThroughClouds(origin.add(offset));
       sunThroughClouds.addAssign(sunShare);
     });
     sunThroughClouds.divAssign(RAYS);
+
+    const horizonColor = vec3(0).toVar();
+    Loop(HORIZON_RAYS, ({ i }) => {
+      const angle = float(i).mul((2 * Math.PI) / HORIZON_RAYS);
+      const ray = getRay(float(HORIZON_HEIGHT), angle);
+      const sky = getSky(origin, ray).rgb;
+      horizonColor.addAssign(sky);
+    });
+    horizonColor.divAssign(HORIZON_RAYS);
 
     const sunColor = getLightColor().toVar();
     const sunOnGround = sunColor
@@ -95,14 +102,20 @@ export class SkyLight {
       .mul(sunThroughClouds);
     const lightOnGround = sunOnGround.add(up).toVar();
     const ground = lightOnGround.mul(GROUND_ALBEDO).toVar();
+
     // left out of the exposure, eyes have no time to adapt to a flash
-    const flash = LIGHTNING_LIGHT.mul(uLightningFlash).toVar();
+    const flash = LIGHTNING_LIGHT.mul(this.uLightningFlash).toVar();
     const above = up.add(flash).toVar();
     const below = ground.add(flash).toVar();
     const beside = ground.div(2).add(flash).toVar();
     const sides = right.add(left).add(front).add(back).add(beside.mul(4));
     const average = sides.add(above).add(below).div(6);
-    const exposure = this.getExposure(lightOnGround);
+
+    const luminance = lightOnGround.dot(LUMINANCE_WEIGHTS).toVar();
+    const dayBrightness = luminance.pow(DAY_CONTRAST).mul(DAY_BRIGHTNESS);
+    const brightness = max(dayBrightness, this.uNightBrightness);
+    const compensation = this.uExposureCompensation.exp2();
+    const exposure = brightness.div(luminance).mul(compensation);
 
     const { light } = this;
     light.element(0).rgb.assign(right.add(beside));
@@ -113,36 +126,19 @@ export class SkyLight {
     light.element(5).rgb.assign(back.add(beside));
     light.element(6).rgb.assign(average);
     light.element(7).assign(vec4(sunColor, exposure));
-    light.element(8).assign(vec4(this.getHorizonColor(), sunThroughClouds));
+    light.element(8).assign(vec4(horizonColor, sunThroughClouds));
   });
 
-  private getHorizonColor = Fn(() => {
-    const color = vec3(0).toVar();
-    Loop(HORIZON_RAYS, ({ i }) => {
-      const angle = float(i).mul((2 * Math.PI) / HORIZON_RAYS);
-      const ray = getRay(float(HORIZON_HEIGHT), angle);
-      const sky = getSky(stage.uMainCameraPosition, ray);
-      color.addAssign(sky.rgb);
-    });
-    return color.div(HORIZON_RAYS);
-  });
-
-  private getExposure = Fn<[light: Node<"vec3">], Node<"float">>(([light]) => {
-    const luminance = light.dot(LUMINANCE_WEIGHTS).toVar();
-    const dayBrightness = luminance.pow(DAY_CONTRAST).mul(DAY_BRIGHTNESS);
-    const brightness = max(dayBrightness, this.uNightBrightness);
-    const compensation = this.uExposureCompensation.exp2();
-    return brightness.div(luminance).mul(compensation);
-  });
-
-  sample = Fn<[normal: Node<"vec3">], Node<"vec3">>(([normal]) => {
-    const share = normal.mul(normal).toVar();
-    const isNegative = uvec3(normal.lessThan(0)).toVar();
-    const alongX = this.light.element(isNegative.x).rgb.mul(share.x);
-    const alongY = this.light.element(isNegative.y.add(2)).rgb.mul(share.y);
-    const alongZ = this.light.element(isNegative.z.add(4)).rgb.mul(share.z);
-    return alongX.add(alongY).add(alongZ);
-  });
+  readonly surfaceIrradiance = Fn<[normal: Node<"vec3">], Node<"vec3">>(
+    ([normal]) => {
+      const share = normal.mul(normal).toVar();
+      const isNegative = uvec3(normal.lessThan(0)).toVar();
+      const alongX = this.light.element(isNegative.x).rgb.mul(share.x);
+      const alongY = this.light.element(isNegative.y.add(2)).rgb.mul(share.y);
+      const alongZ = this.light.element(isNegative.z.add(4)).rgb.mul(share.z);
+      return alongX.add(alongY).add(alongZ);
+    },
+  );
 }
 
 export const skyLight = new SkyLight();

@@ -47,7 +47,6 @@ export const getHorizon = Fn<[altitude: Node<"float">], Node<"float">>(
   ([altitude]) => altitude.mul(GROUND_CURVE).sqrt().negate(),
 );
 
-// ends at the ground or where the air ends
 export const getRayLength = Fn<
   [altitude: Node<"float">, rayY: Node<"float">],
   Node<"float">
@@ -62,17 +61,16 @@ export const getRayLength = Fn<
   return select(rayY.lessThan(getHorizon(altitude)), toGround, toSpace);
 });
 
-// a straight ray gains height because the ground curves away
 export const getAltitudeAlongRay = Fn<
   [altitude: Node<"float">, rayY: Node<"float">, distance: Node<"float">],
   Node<"float">
 >(([altitude, rayY, distance]) => {
   const flatShare = float(1).sub(rayY.mul(rayY));
-  const curve = distance
+  const groundDrop = distance
     .mul(distance)
     .mul(flatShare)
     .mul(GROUND_CURVE / 4);
-  return altitude.add(rayY.mul(distance)).add(curve).max(0);
+  return altitude.add(rayY.mul(distance)).add(groundDrop).max(0);
 });
 
 export const getRayleighPhase = Fn<[cosTheta: Node<"float">], Node<"float">>(

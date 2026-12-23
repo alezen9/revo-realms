@@ -45,11 +45,8 @@ const fillTexel = Fn(() => {
   const nextBounceShare = vec3(0).toVar();
 
   Loop(RAYS, ({ i }) => {
-    const rayY = float(i)
-      .add(0.5)
-      .mul(2 / RAYS)
-      .sub(1)
-      .toVar();
+    const rayShare = float(i).add(0.5).div(RAYS);
+    const rayY = rayShare.mul(2).sub(1).toVar();
     const rayRadius = float(1).sub(rayY.mul(rayY)).sqrt();
     const rayX = rayRadius.mul(float(i).mul(GOLDEN_ANGLE).cos());
     const towardSun = rayX.mul(sunX).add(rayY.mul(sunY)).toVar();

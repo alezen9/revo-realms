@@ -1,4 +1,4 @@
-import { Vector2 } from "three";
+import { MathUtils, Vector2 } from "three";
 import {
   exp,
   float,
@@ -13,7 +13,8 @@ import {
 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import { assets } from "../../assets/Assets";
-import { HOURS_PER_DAY, timeOfDay } from "../../environment/TimeOfDay";
+import { HOURS_PER_DAY } from "../../environment/solarOrbit";
+import { timeOfDay } from "../../environment/TimeOfDay";
 import { weatherState } from "../../environment/weatherState";
 import { getLightColor, uLightDirection, uLightIntensity } from "./sunAndMoon";
 
@@ -27,7 +28,6 @@ const PUFF_SECONDS = 1500;
 const REGION_DRIFT_SHARE = 0.5;
 const REGION_STRENGTH = 1.33;
 const FINE_PUFF_STRENGTH = 0.65;
-// noise above the edge is cloud
 const CLEAR_EDGE = 2.21;
 const OVERCAST_EDGE = 1.5;
 const EDGE_SOFTNESS = 0.2;
@@ -42,28 +42,34 @@ const THICK_SKY_BRIGHTNESS = 0.4;
 const THIN_SKY_BRIGHTNESS = 0.72;
 const HORIZON_FADE_START = 0.015;
 const HORIZON_FADE_END = 0.085;
-// meters, clouds farther away read smaller mip levels of the noise
 const SHARPEST_DISTANCE = 850;
 const SHADOW_LEVEL = 1.5;
-// an hour on the clock moves the clouds as much as this many real seconds
-const SECONDS_PER_HOUR = 240;
+const CLOUD_SECONDS_PER_CLOCK_HOUR = 240;
 
 export class CloudLayer {
   readonly settings = { driftSpeed: 1, changeSpeed: 1 };
-  private readonly uCover = uniform(0);
+  private readonly uEdge = uniform(0);
+  private readonly uDensity = uniform(0);
   private readonly uDrift = uniform(new Vector2());
   private readonly uAge = uniform(0);
-  private hour = timeOfDay.hour;
+  private previousHour = timeOfDay.hour;
 
   update(delta: number) {
     const { cloudCover, cloudSpeed, cloudDirectionXZ } = weatherState;
     const { driftSpeed, changeSpeed } = this.settings;
     const { hour } = timeOfDay;
-    const hoursPassed = getHoursBetween(this.hour, hour);
-    const seconds = delta + hoursPassed * SECONDS_PER_HOUR;
+    const hoursMoved = hour - this.previousHour;
+    // the short way around midnight
+    const daysMoved = Math.round(hoursMoved / HOURS_PER_DAY);
+    const hoursPassed = hoursMoved - daysMoved * HOURS_PER_DAY;
+    const seconds = delta + hoursPassed * CLOUD_SECONDS_PER_CLOCK_HOUR;
     const distance = cloudSpeed * driftSpeed * seconds;
-    this.hour = hour;
-    this.uCover.value = cloudCover;
+    const overcast = cloudCover ** 2;
+    const fadeIn = MathUtils.smoothstep(cloudCover, 0, FADE_IN_COVER);
+
+    this.previousHour = hour;
+    this.uEdge.value = MathUtils.lerp(CLEAR_EDGE, OVERCAST_EDGE, overcast);
+    this.uDensity.value = DENSITY * fadeIn;
     this.uDrift.value.addScaledVector(cloudDirectionXZ, distance);
     this.uAge.value += (changeSpeed * seconds) / PUFF_SECONDS;
   }
@@ -72,7 +78,7 @@ export class CloudLayer {
     [point: Node<"vec2">, level: Node<"float">],
     Node<"float">
   >(([point, level]) => {
-    const { uCover, uDrift, uAge } = this;
+    const { uEdge, uDensity, uDrift, uAge } = this;
     const noise = texture(assets.resources.noise);
     const volumeNoise = texture3D(assets.resources.volumeNoise);
     const cloudPoint = point.sub(uDrift).toVar();
@@ -82,17 +88,13 @@ export class CloudLayer {
     const region = noise.sample(regionPoint.div(REGION_METERS)).level(level).g;
     const billow = noise.sample(cloudPoint.div(BILLOW_METERS)).level(level).g;
     const puffs = volumeNoise.sample(puffUv).level(float(0)).rg.toVar();
-    const shape = region
-      .mul(REGION_STRENGTH)
-      .add(billow)
-      .add(puffs.x)
-      .add(puffs.y.mul(FINE_PUFF_STRENGTH));
 
-    const edge = mix(CLEAR_EDGE, OVERCAST_EDGE, uCover.mul(uCover));
-    const inside = shape.sub(edge).max(0).toVar();
+    const regions = region.mul(REGION_STRENGTH);
+    const finePuffs = puffs.y.mul(FINE_PUFF_STRENGTH);
+    const shape = regions.add(billow).add(puffs.x).add(finePuffs);
+    const inside = shape.sub(uEdge).max(0).toVar();
     const softInside = inside.mul(inside).div(inside.add(EDGE_SOFTNESS));
-    const fadeIn = smoothstep(0, FADE_IN_COVER, uCover);
-    return softInside.mul(DENSITY).mul(fadeIn);
+    return softInside.mul(uDensity);
   });
 
   // rgb -> light the clouds add
@@ -115,11 +117,8 @@ export class CloudLayer {
     const shade = selfShade.add(sunward.mul(SUNWARD_SHADE));
     const aroundSun = ray.dot(uLightDirection).max(0).pow(SUN_GLOW_FOCUS);
     const brightEdge = aroundSun.mul(transparency);
-    const sunlit = getLightColor()
-      .mul(uLightIntensity)
-      .mul(SUN_BRIGHTNESS)
-      .mul(brightEdge.add(1))
-      .div(shade.add(1));
+    const sunlight = getLightColor().mul(uLightIntensity).mul(SUN_BRIGHTNESS);
+    const sunlit = sunlight.mul(brightEdge.add(1)).div(shade.add(1));
     const skyBrightness = mix(
       THICK_SKY_BRIGHTNESS,
       THIN_SKY_BRIGHTNESS,
@@ -133,7 +132,7 @@ export class CloudLayer {
     return vec4(light, float(1).sub(opacity));
   });
 
-  readonly traceSunlight = Fn<[position: Node<"vec3">], Node<"float">>(
+  readonly sunlightThroughClouds = Fn<[position: Node<"vec3">], Node<"float">>(
     ([position]) => {
       const distance = getLayerDistance(position, uLightDirection);
       const point = position.xz.add(uLightDirection.xz.mul(distance));
@@ -145,13 +144,6 @@ export class CloudLayer {
 
 export const cloudLayer = new CloudLayer();
 
-// the short way around midnight
-const getHoursBetween = (start: number, end: number) => {
-  const hours = end - start;
-  return hours - Math.round(hours / HOURS_PER_DAY) * HOURS_PER_DAY;
-};
-
-// the layer bends down to the horizon
 const getLayerDistance = Fn<
   [origin: Node<"vec3">, ray: Node<"vec3">],
   Node<"float">

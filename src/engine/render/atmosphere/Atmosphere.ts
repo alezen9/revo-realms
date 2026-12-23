@@ -8,14 +8,9 @@ import { cloudLayer } from "./CloudLayer";
 import { fillMultipleScattering } from "./luts/MultipleScatteringLut";
 import { fillSkyView } from "./luts/SkyViewLut";
 import { fillTransmittance } from "./luts/TransmittanceLut";
-import { getReflectedSky, Sky, uRainbow } from "./Sky";
-import { uLightningFlash } from "./skyColor";
+import { sampleReflection, Sky, uRainbow } from "./Sky";
 import { skyLight } from "./SkyLight";
-import {
-  uLightDirection,
-  uLightIntensity,
-  updateSunAndMoon,
-} from "./sunAndMoon";
+import { uLightDirection, updateSunAndMoon } from "./sunAndMoon";
 
 class Sunlight extends DirectionalLight {
   colorNode = skyLight.sunRadiance;
@@ -23,17 +18,15 @@ class Sunlight extends DirectionalLight {
 
 export class Atmosphere {
   readonly uLightDirection = uLightDirection;
-  readonly sunDirectionXZ = uLightDirection.xz.normalize();
-  readonly sunIntensity = uLightIntensity;
   readonly sunColor = skyLight.sunColor;
   readonly sunRadiance = skyLight.sunRadiance;
   readonly skyLightUp = skyLight.up;
   readonly skyLightAverage = skyLight.average;
   readonly horizonColor = skyLight.horizonColor;
   readonly exposure = skyLight.exposure;
-  readonly surfaceIrradiance = skyLight.sample;
-  readonly sunlightThroughClouds = cloudLayer.traceSunlight;
-  readonly sampleReflection = getReflectedSky;
+  readonly surfaceIrradiance = skyLight.surfaceIrradiance;
+  readonly sunlightThroughClouds = cloudLayer.sunlightThroughClouds;
+  readonly sampleReflection = sampleReflection;
 
   private readonly sunlight = new Sunlight();
 
@@ -48,7 +41,7 @@ export class Atmosphere {
     updateSunAndMoon();
     this.sunlight.position.copy(uLightDirection.value);
     cloudLayer.update(delta);
-    uLightningFlash.value = weatherState.lightningFlash;
+    skyLight.uLightningFlash.value = weatherState.lightningFlash;
     uRainbow.value = weatherState.rainbow;
   }
 

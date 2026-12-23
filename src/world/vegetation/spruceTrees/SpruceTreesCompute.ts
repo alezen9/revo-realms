@@ -96,8 +96,8 @@ export class SpruceTreesCompute extends ComputeTasks {
     const center = placement.mul(vec4(0, 0, 0, 1)).xyz;
     const scale = placement.mul(vec4(1, 0, 0, 0)).xyz.length();
     const upright = vec3(center.x, positionLocal.y, center.z);
-    const { sunDirectionXZ } = atmosphere;
-    const towardSun = vec3(sunDirectionXZ.x, 0, sunDirectionXZ.y);
+    const { uLightDirection } = atmosphere;
+    const towardSun = uLightDirection.mul(vec3(1, 0, 1)).normalize();
     const acrossSun = vec3(towardSun.z.negate(), 0, towardSun.x);
     const offset = acrossSun
       .mul(positionGeometry.x)

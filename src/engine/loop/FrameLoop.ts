@@ -10,7 +10,6 @@ import { frameCadence } from "./FrameCadence";
 import { debugFrameLoop } from "./frameLoopDebug";
 import { gameClock } from "./GameClock";
 import { timeOfDay } from "../environment/TimeOfDay";
-import { getSunHeight } from "../environment/solarOrbit";
 
 export type FrameBody = {
   beforePhysics: (fixedDelta: number) => void;
@@ -67,8 +66,7 @@ export class FrameLoop {
     physicsDebug?.update();
     physics.applyPoses(fixedStep.alpha);
     body.update(delta, fixedStep.alpha);
-    const sunHeight = getSunHeight(timeOfDay.hour);
-    timeOfDay.advance(delta, sunHeight);
+    timeOfDay.advance(delta);
     framePipeline.update(delta);
     framePipeline.render();
 

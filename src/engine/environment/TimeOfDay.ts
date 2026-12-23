@@ -1,9 +1,9 @@
 import { MathUtils } from "three";
+import { getSunHeight, HOURS_PER_DAY } from "./solarOrbit";
 
-export const HOURS_PER_DAY = 24;
 const SECONDS_PER_HOUR = 60;
-const TWILIGHT_DEGREES = 8;
-const TWILIGHT_FADE_DEGREES = 14;
+const TWILIGHT_SUN_HEIGHT = 0.14;
+const DAY_SUN_HEIGHT = 0.24;
 const START_HOUR = 6 + 20 / 60;
 
 export class TimeOfDay {
@@ -21,39 +21,25 @@ export class TimeOfDay {
   }
 
   setHour(hour: number) {
-    const wrappedHour = wrapHour(hour);
-    if (wrappedHour === this.currentHour) return;
-    this.currentHour = wrappedHour;
+    this.currentHour = MathUtils.euclideanModulo(hour, HOURS_PER_DAY);
     this.jumpCount++;
   }
 
-  advance(delta: number, sunHeight: number) {
-    if (!this.isRunning || delta <= 0) return;
-    const speed = getClockSpeed(this.speeds, sunHeight);
+  advance(delta: number) {
+    if (!this.isRunning) return;
+    const { day, twilight, night } = this.speeds;
+    const sunHeight = getSunHeight(this.currentHour);
+    const dayShare = getDayShare(sunHeight);
+    const nightShare = getDayShare(-sunHeight);
+    const twilightShare = 1 - dayShare - nightShare;
+    const speed =
+      day * dayShare + twilight * twilightShare + night * nightShare;
     const hours = (delta * speed) / SECONDS_PER_HOUR;
-    this.currentHour = wrapHour(this.currentHour + hours);
+    this.currentHour = (this.currentHour + hours) % HOURS_PER_DAY;
   }
 }
 
-const wrapHour = (hour: number) =>
-  ((hour % HOURS_PER_DAY) + HOURS_PER_DAY) % HOURS_PER_DAY;
-
 export const timeOfDay = new TimeOfDay();
 
-type ClockSpeeds = TimeOfDay["speeds"];
-
-const getClockSpeed = (speeds: ClockSpeeds, sunHeight: number) => {
-  const elevation = MathUtils.radToDeg(Math.asin(sunHeight));
-  const twilight =
-    1 -
-    MathUtils.smoothstep(
-      Math.abs(elevation),
-      TWILIGHT_DEGREES,
-      TWILIGHT_FADE_DEGREES,
-    );
-  const night =
-    1 -
-    MathUtils.smoothstep(elevation, -TWILIGHT_FADE_DEGREES, -TWILIGHT_DEGREES);
-  const outsideTwilight = MathUtils.lerp(speeds.day, speeds.night, night);
-  return MathUtils.lerp(outsideTwilight, speeds.twilight, twilight);
-};
+const getDayShare = (sunHeight: number) =>
+  MathUtils.smoothstep(sunHeight, TWILIGHT_SUN_HEIGHT, DAY_SUN_HEIGHT);

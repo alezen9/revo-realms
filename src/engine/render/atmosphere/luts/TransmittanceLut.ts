@@ -54,7 +54,6 @@ export const fillTransmittance = fillTexel()
   .compute(WIDTH * HEIGHT)
   .setName("Atmosphere transmittance");
 
-// share of the sunlight that reaches this altitude
 export const sampleTransmittance = Fn<
   [altitude: Node<"float">, sunY: Node<"float">],
   Node<"vec3">

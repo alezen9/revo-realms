@@ -48,9 +48,8 @@ const fillTexel = Fn(() => {
   const sunY = uSunDirection.y;
   const towardSun = rayX.mul(sunX).add(rayY.mul(sunY)).toVar();
   const airPhase = getRayleighPhase(towardSun).toVar();
-  const hazePhase = getMiePhase(towardSun, uMieAnisotropy)
-    .mul(SUN_GLOW)
-    .toVar();
+  const miePhase = getMiePhase(towardSun, uMieAnisotropy);
+  const hazePhase = miePhase.mul(SUN_GLOW).toVar();
   const rayLength = getRayLength(altitude, rayY).toVar();
   const throughput = vec3(1).toVar();
   const light = vec3(0).toVar();
@@ -60,22 +59,23 @@ const fillTexel = Fn(() => {
     const distance = share.mul(share).mul(rayLength).toVar();
     const stepLength = share.mul(rayLength).mul(2 / STEPS);
     const stepAltitude = getAltitudeAlongRay(altitude, rayY, distance).toVar();
-    const stepSunY = sunY
-      .add(towardSun.mul(distance).div(GROUND_RADIUS))
-      .toVar();
+    const groundTurn = towardSun.mul(distance).div(GROUND_RADIUS);
+    const stepSunY = sunY.add(groundTurn).toVar();
     const extinction = getExtinction(stepAltitude).toVar();
     const transmittance = exp(extinction.mul(stepLength).negate()).toVar();
     const visibleLength = throughput
       .mul(float(1).sub(transmittance))
       .div(extinction);
     const scattering = getScattering(stepAltitude).toVar();
-    const sunShare = scattering.rgb
-      .mul(airPhase)
-      .add(scattering.a.mul(hazePhase));
-    const airShare = scattering.rgb.add(scattering.a);
+    const airScattering = scattering.rgb.mul(airPhase);
+    const hazeScattering = scattering.a.mul(hazePhase);
+    const sunScattering = airScattering.add(hazeScattering);
+    const evenScattering = scattering.rgb.add(scattering.a);
     const sunlight = sampleTransmittance(stepAltitude, stepSunY);
     const airlight = sampleMultipleScattering(stepAltitude, stepSunY);
-    const scattered = sunlight.mul(sunShare).add(airlight.mul(airShare));
+    const scatteredSunlight = sunlight.mul(sunScattering);
+    const scatteredAirlight = airlight.mul(evenScattering);
+    const scattered = scatteredSunlight.add(scatteredAirlight);
     const stepLight = scattered.mul(visibleLength);
     light.addAssign(stepLight);
     throughput.mulAssign(transmittance);

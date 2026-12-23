@@ -1,13 +1,10 @@
-import { float, Fn, mix, uniform, vec3, vec4 } from "three/tsl";
+import { Fn, mix, vec3, vec4 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import { cloudLayer } from "./CloudLayer";
 import { sampleSkyView } from "./luts/SkyViewLut";
 
 const NIGHT_GLOW_AT_HORIZON = vec3(0.009, 0.013, 0.02);
 const NIGHT_GLOW_ABOVE = vec3(0.004, 0.006, 0.01);
-const FLASH_IN_CLOUDS = vec3(2, 2.15, 2.5);
-
-export const uLightningFlash = uniform(0);
 
 // rgb -> sky with its clouds
 // a -> share of the sky behind the clouds that shows
@@ -20,8 +17,3 @@ export const getSky = Fn<
   const clouds = cloudLayer.sample(origin, ray, air).toVar();
   return vec4(air.mul(clouds.a).add(clouds.rgb), clouds.a);
 });
-
-export const getFlash = Fn<[clearShare: Node<"float">], Node<"vec3">>(
-  ([clearShare]) =>
-    FLASH_IN_CLOUDS.mul(uLightningFlash).mul(float(1).sub(clearShare)),
-);

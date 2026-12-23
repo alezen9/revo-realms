@@ -51,13 +51,12 @@ const MIST_TILE_METERS = 48;
 const MIST_WIND_SHARE = 0.08;
 
 export class VolumetricFogPass {
-  private readonly uHazeDensity = uniform(0.0037);
-  private readonly uHumidHaze = uniform(0);
+  private readonly settings = { hazeDensity: 0.0037, mistDensity: 0.0115 };
+  private readonly uHazeDensity = uniform(0);
   private readonly uMistDensity = uniform(0);
   private readonly uMistHeight = uniform(4.5);
   private readonly uMistOffset = uniform(new Vector2());
   private readonly uSunScattering = uniform(1.5);
-  private readonly mistSettings = { density: 0.0115 };
   private readonly uCellOffset = uniform(new Vector3());
   private readonly uPreviousView = uniform(new Matrix4());
   private readonly uPreviousProjection = uniform(new Matrix4());
@@ -87,7 +86,7 @@ export class VolumetricFogPass {
     ([position]) => {
       const height = position.y.max(0);
       const hazeFade = exp(height.div(-HAZE_HEIGHT));
-      const haze = this.uHazeDensity.add(this.uHumidHaze).mul(hazeFade);
+      const haze = this.uHazeDensity.mul(hazeFade);
 
       const mistOffset = vec3(this.uMistOffset.x, 0, this.uMistOffset.y);
       const noiseCoordinate = position.div(MIST_TILE_METERS).sub(mistOffset);
@@ -125,10 +124,8 @@ export class VolumetricFogPass {
     const centerDirection = this.getRayDirection(centerUv).toVar();
     const uv = vec2(column).add(this.uCellOffset.xy).div(gridSize);
     const rayDirection = this.getRayDirection(uv).toVar();
-    const phase = getMiePhase(
-      rayDirection.dot(atmosphere.uLightDirection),
-      float(ANISOTROPY),
-    );
+    const towardSun = rayDirection.dot(atmosphere.uLightDirection);
+    const phase = getMiePhase(towardSun, float(ANISOTROPY));
     const sunLight = atmosphere.sunRadiance
       .mul(phase)
       .mul(this.uSunScattering)
@@ -149,7 +146,7 @@ export class VolumetricFogPass {
       const shadow = this.shadowPass.samplePoint(position, shadowDistance);
       const clouds = atmosphere.sunlightThroughClouds(position);
       const visibleSun = sunLight.mul(shadow).mul(clouds);
-      const sliceLight = visibleSun.add(atmosphere.horizonColor.rgb);
+      const sliceLight = visibleSun.add(atmosphere.horizonColor);
 
       const opticalDepth = this.getDensity(position).mul(end.sub(start));
       const sliceTransmittance = exp(opticalDepth.negate()).toVar();
@@ -192,12 +189,13 @@ export class VolumetricFogPass {
 
   update(delta: number) {
     const { mist, humidHaze, windVelocityXZ } = weatherState;
+    const { hazeDensity, mistDensity } = this.settings;
     const drift = (delta * MIST_WIND_SHARE) / MIST_TILE_METERS;
     const mistOffset = this.uMistOffset.value;
     mistOffset.addScaledVector(windVelocityXZ, drift);
     mistOffset.set(mistOffset.x % 1, mistOffset.y % 1);
-    this.uMistDensity.value = this.mistSettings.density * mist;
-    this.uHumidHaze.value = humidHaze * HUMID_HAZE_DENSITY;
+    this.uMistDensity.value = mistDensity * mist;
+    this.uHazeDensity.value = hazeDensity + humidHaze * HUMID_HAZE_DENSITY;
   }
 
   render() {
@@ -216,13 +214,13 @@ export class VolumetricFogPass {
   }
 
   addBindings(folder: DebugFolder) {
-    folder.addBinding(this.uHazeDensity, "value", {
+    folder.addBinding(this.settings, "hazeDensity", {
       label: "Haze density",
       min: 0,
       max: 0.03,
       step: 0.0005,
     });
-    folder.addBinding(this.mistSettings, "density", {
+    folder.addBinding(this.settings, "mistDensity", {
       label: "Mist density",
       min: 0,
       max: 0.05,
