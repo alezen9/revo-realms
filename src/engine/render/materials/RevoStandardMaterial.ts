@@ -19,14 +19,19 @@ type DirectLight = Parameters<LightingModel["direct"]>[0] & {
 
 class DirectSunPhysicalLightingModel extends PhysicalLightingModel {
   readonly directSun = vec3().toVar("directSun");
+  reflectionNode?: Node<"vec3">;
 
   indirect(
     builder: LightingBuilder & {
-      context: LightingContext & { irradiance: Node<"vec3"> };
+      context: LightingContext & {
+        irradiance: Node<"vec3">;
+        radiance: Node<"vec3">;
+      };
     },
   ) {
-    const { irradiance } = builder.context;
+    const { irradiance, radiance } = builder.context;
     irradiance.addAssign(atmosphere.surfaceIrradiance(normalWorld));
+    if (this.reflectionNode) radiance.addAssign(this.reflectionNode);
     super.indirect(builder);
   }
 
@@ -62,9 +67,11 @@ export class RevoStandardMaterial extends MeshStandardNodeMaterial {
   }
 
   extraDirectSunNode?: Node<"vec3">;
+  reflectionNode?: Node<"vec3">;
 
   setupLightingModel() {
     const lightingModel = new DirectSunPhysicalLightingModel();
+    lightingModel.reflectionNode = this.reflectionNode;
     let sunLight: Node<"vec3"> = lightingModel.directSun;
     if (this.extraDirectSunNode)
       sunLight = sunLight.add(this.extraDirectSunNode);

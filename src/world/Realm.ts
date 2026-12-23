@@ -1,5 +1,6 @@
 import type { Vector3 } from "three";
 import { Terrain } from "./terrain/Terrain";
+import { Tars } from "./Tars";
 import { Grass } from "./vegetation/grass/Grass";
 import { Flowers } from "./vegetation/flowers/Flowers";
 import { Butterflies } from "./butterflies/Butterflies";
@@ -51,6 +52,7 @@ export class Realm {
     new LakePlants();
 
     this.terrain = new Terrain(this.water.surfaceHeight);
+    new Tars();
     this.grass = new Grass();
     new FootballPitch();
     const campfire = getAnchorPosition("campfire");

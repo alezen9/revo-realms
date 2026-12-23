@@ -21,6 +21,7 @@ import zangetsuModelUrl from "/models/zangetsu.glb?url";
 import gokuStatueModelUrl from "/models/goku-statue.glb?url";
 import campfireModelUrl from "/models/campfire.glb?url";
 import footballModelUrl from "/models/football.glb?url";
+import tarsModelUrl from "/models/tars.glb?url";
 import koiModelUrl from "/models/koi.glb?url";
 import koiLakeFieldUrl from "/models/koi-lake-field.bin?url";
 import frogModelUrl from "/models/frog.glb?url";
@@ -60,6 +61,10 @@ import campfireNormalRoughnessUrl from "/textures/new-world/campfire/campfire-no
 import fireSpritesUrl from "/textures/new-world/campfire/fire-sprites.ktx2?url";
 import footballDiffuseUrl from "/textures/new-world/football/football-diffuse.ktx2?url";
 import footballNormalUrl from "/textures/new-world/football/football-normal.ktx2?url";
+import tarsDiffuseUrl from "/textures/new-world/tars/tars-diffuse.ktx2?url";
+import tarsNormalUrl from "/textures/new-world/tars/tars-normal.ktx2?url";
+import tarsArmUrl from "/textures/new-world/tars/tars-arm.ktx2?url";
+import tarsEmissiveUrl from "/textures/new-world/tars/tars-emissive.ktx2?url";
 import koiDiffuseUrl from "/textures/new-world/koi/koi-diffuse.ktx2?url";
 import frogDiffuseUrl from "/textures/new-world/frog/frog-diffuse.ktx2?url";
 import frogNormalUrl from "/textures/new-world/frog/frog-normal.ktx2?url";
@@ -139,6 +144,7 @@ export const manifest = [
   { name: "gokuStatueModel", url: gokuStatueModelUrl, type: "gltf" },
   { name: "campfireModel", url: campfireModelUrl, type: "gltf" },
   { name: "footballModel", url: footballModelUrl, type: "gltf" },
+  { name: "tarsModel", url: tarsModelUrl, type: "gltf" },
   { name: "koiModel", url: koiModelUrl, type: "gltf" },
   { name: "koiLakeField", url: koiLakeFieldUrl, type: "binary" },
   { name: "frogModel", url: frogModelUrl, type: "gltf" },
@@ -357,6 +363,23 @@ export const manifest = [
     url: footballNormalUrl,
     type: "ktx2",
     flipY: false,
+  },
+
+  {
+    name: "tarsDiffuse",
+    url: tarsDiffuseUrl,
+    type: "ktx2",
+    flipY: false,
+    colorSpace: SRGBColorSpace,
+  },
+  { name: "tarsNormal", url: tarsNormalUrl, type: "ktx2", flipY: false },
+  { name: "tarsARM", url: tarsArmUrl, type: "ktx2", flipY: false },
+  {
+    name: "tarsEmissive",
+    url: tarsEmissiveUrl,
+    type: "ktx2",
+    flipY: false,
+    colorSpace: SRGBColorSpace,
   },
 
   {
