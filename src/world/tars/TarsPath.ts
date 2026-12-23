@@ -5,7 +5,8 @@ import { getCollisionGroups } from "../../engine/physics/colliderTypes";
 import { physics } from "../../engine/physics/Physics";
 import { getTerrainHeight } from "../terrain/heightfield";
 
-const CLOSE_ENOUGH_IN_METERS = 6;
+export const CLOSE_ENOUGH_IN_METERS = 6;
+
 const CELL_SIZE_IN_METERS = 2.5;
 const MAX_CELLS = 1000;
 const DESTINATION_PULL = 1.2;
@@ -13,7 +14,7 @@ const CHEST_HEIGHT_IN_METERS = 1.5;
 const ELBOW_ROOM_IN_METERS = 1.6;
 const SHORTEST_CHECK_IN_METERS = 1;
 const OBSTACLES = {
-  flags: QueryFilterFlags.ONLY_FIXED,
+  flags: QueryFilterFlags.EXCLUDE_KINEMATIC,
   groups: getCollisionGroups("tars"),
 };
 const NEIGHBORS = [
@@ -44,6 +45,10 @@ export class TarsPath {
   private readonly seenCells = new Set<string>();
   private readonly checkpoint = new Vector3();
   private readonly chest = new Vector3();
+
+  get hasArrived() {
+    return this.metersToWalk === 0;
+  }
 
   find(start: Vector3, destination: Vector3) {
     let cell = this.findClosestCell(start, destination);

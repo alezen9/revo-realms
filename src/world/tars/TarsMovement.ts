@@ -3,9 +3,10 @@ import type { RigidBody } from "@dimforge/rapier3d";
 import { assets } from "../../engine/assets/Assets";
 import type { DebugFolder } from "../../engine/debug/DebugPanel";
 import { UP } from "../axes";
+import { guidingWind } from "../guidingWind/GuidingWind";
 import { player } from "../player/Player";
 import { getTerrainHeight } from "../terrain/heightfield";
-import { TarsPath } from "./TarsPath";
+import { CLOSE_ENOUGH_IN_METERS, TarsPath } from "./TarsPath";
 
 const START_POSITION = Object.freeze(new Vector3(44, 0, 43.5));
 const START_YAW = 0.5;
@@ -44,8 +45,10 @@ const GAITS = {
 };
 
 const SECONDS_BETWEEN_SEARCHES = 0.5;
+const LEAD_IN_METERS = 15;
+const LEAD_ASIDE_IN_RADIANS = 0.35;
 const CRUTCHES_TRIP_IN_METERS = 12;
-const MAX_ROLL_TURN_IN_RADIANS = 0.2;
+const FACING_TOLERANCE_IN_RADIANS = 0.2;
 const BRAKING_PACE = 0.3;
 const TURN_SPEED_IN_RADIANS_PER_SECOND = 2;
 const PACE_DAMPING_IN_INVERSE_SECONDS = 2;
@@ -79,17 +82,18 @@ export class TarsMovement {
   private speed = 0;
   private hipHeight = 0;
   private secondsToNextSearch = 0;
-  private metersToNextPoint = 0;
-  private radiansToNextPoint = 0;
-  private isFacingWay = false;
+  private metersToTarget = 0;
+  private radiansToTarget = 0;
+  private isFacingTarget = false;
 
   private readonly path = new TarsPath();
   private readonly position = START_POSITION.clone();
   private readonly destination = new Vector3();
-  private readonly toNextPoint = new Vector3();
+  private readonly toLandmark = new Vector3();
+  private readonly toTarget = new Vector3();
   private readonly movement = new Vector3();
   private readonly facing = new Quaternion();
-  private readonly facingNextPoint = new Quaternion();
+  private readonly facingTarget = new Quaternion();
   private readonly hip = new Vector3();
   private readonly swing = new Quaternion();
   private readonly columnPosition = new Vector3();
@@ -110,19 +114,33 @@ export class TarsMovement {
   }
 
   private updatePath(delta: number) {
-    const { path, position, destination, toNextPoint, facingNextPoint } = this;
+    const { path, position, destination, toTarget, facingTarget } = this;
     this.secondsToNextSearch -= delta;
     if (this.secondsToNextSearch <= 0) {
-      destination.copy(player.physicsPosition).setY(0);
+      this.updateDestination();
       path.find(position, destination);
       this.secondsToNextSearch = SECONDS_BETWEEN_SEARCHES;
     }
 
-    const { x, z } = toNextPoint.subVectors(path.nextPoint, position);
-    facingNextPoint.setFromAxisAngle(UP, Math.atan2(x, z));
-    this.metersToNextPoint = toNextPoint.length();
-    this.radiansToNextPoint = this.facing.angleTo(facingNextPoint);
-    this.isFacingWay = this.radiansToNextPoint < MAX_ROLL_TURN_IN_RADIANS;
+    const target = path.hasArrived ? player.physicsPosition : path.nextPoint;
+    const { x, z } = toTarget.subVectors(target, position).setY(0);
+    facingTarget.setFromAxisAngle(UP, Math.atan2(x, z));
+    this.metersToTarget = toTarget.length();
+    this.radiansToTarget = this.facing.angleTo(facingTarget);
+    this.isFacingTarget = this.radiansToTarget < FACING_TOLERANCE_IN_RADIANS;
+  }
+
+  private updateDestination() {
+    const { destination, toLandmark } = this;
+    destination.copy(player.physicsPosition).setY(0);
+    const landmark = guidingWind.targetPosition;
+    if (!landmark) return;
+    toLandmark
+      .subVectors(landmark, destination)
+      .setY(0)
+      .setLength(LEAD_IN_METERS + CLOSE_ENOUGH_IN_METERS)
+      .applyAxisAngle(UP, LEAD_ASIDE_IN_RADIANS);
+    destination.add(toLandmark);
   }
 
   private get areColumnsTogether() {
@@ -146,21 +164,22 @@ export class TarsMovement {
   }
 
   private pickGait(): Gait {
-    const { metersToWalk } = this.path;
+    const { metersToWalk, hasArrived } = this.path;
     const { shortestTripInMeters, rollDistanceInMeters } = config;
-    const shortestTrip = this.gait === "standing" ? shortestTripInMeters : 0;
-    if (metersToWalk <= shortestTrip) return "standing";
-    const isWayLong = this.metersToNextPoint > rollDistanceInMeters;
-    if (isWayLong && this.isFacingWay) return "wheel";
+    const isStanding = this.gait === "standing";
+    if (isStanding && metersToWalk <= shortestTripInMeters) return "standing";
+    if (hasArrived && this.isFacingTarget) return "standing";
+    const isWayLong = this.metersToTarget > rollDistanceInMeters;
+    if (isWayLong && this.isFacingTarget) return "wheel";
     if (metersToWalk > CRUTCHES_TRIP_IN_METERS) return "crutches";
     return "halves";
   }
 
   private updateProgress(delta: number) {
-    const { gait, metersToNextPoint, isFacingWay } = this;
+    const { gait, metersToTarget, isFacingTarget } = this;
     const { brakingDistanceInMeters, stepsPerSecond } = GAITS[gait];
-    const isClose = metersToNextPoint < brakingDistanceInMeters;
-    const isBraking = isClose || !isFacingWay;
+    const isClose = metersToTarget < brakingDistanceInMeters;
+    const isBraking = isClose || !isFacingTarget;
     const isRolling = gait === "wheel" && this.lastTurn === Infinity;
     if (isRolling && isBraking) this.lastTurn = Math.ceil(this.progress) + 1;
 
@@ -175,14 +194,14 @@ export class TarsMovement {
   }
 
   private turnBody(delta: number) {
-    const hasArrived = this.path.metersToWalk === 0;
-    if (hasArrived || this.gait === "standing") return;
-    if (this.gait === "wheel" && !this.isFacingWay) return;
+    if (this.gait === "standing") return;
+    if (this.gait === "wheel" && !this.isFacingTarget) return;
     this.facing.rotateTowards(
-      this.facingNextPoint,
+      this.facingTarget,
       TURN_SPEED_IN_RADIANS_PER_SECOND * delta,
     );
-    const stride = Math.max(0, Math.cos(this.radiansToNextPoint)) ** 2;
+    const fullStride = Math.max(0, Math.cos(this.radiansToTarget)) ** 2;
+    const stride = this.path.hasArrived ? 0 : fullStride;
     this.stride = MathUtils.damp(
       this.stride,
       stride,

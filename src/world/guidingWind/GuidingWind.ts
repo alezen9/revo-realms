@@ -38,6 +38,10 @@ export class GuidingWind {
     weatherSystem.blowWind(this.toTargetDirection);
   };
 
+  get targetPosition() {
+    return this.target?.position;
+  }
+
   update() {
     if (!this.target) return;
     const isAtTarget =
