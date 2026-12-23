@@ -11,6 +11,7 @@ import { player } from "../player/Player";
 import { realmConfig } from "../realmConfig";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
+import { surfaceHeight } from "../../engine/render/SurfaceHeight";
 import { physics } from "../../engine/physics/Physics";
 import { srgbColorTarget } from "../../engine/debug/tweakpaneColor";
 import { debugPanel } from "../../engine/debug/DebugPanel";
@@ -32,6 +33,7 @@ export class Terrain {
     const innerTerrain = createInnerTerrainMesh();
     innerTerrain.material = material;
     stage.mainScene.add(innerTerrain);
+    surfaceHeight.add(innerTerrain);
     const cellCount = HEIGHTMAP_GRID_SIZE - 1;
     const heightfieldDesc = ColliderDesc.heightfield(
       cellCount,
@@ -54,6 +56,7 @@ export class Terrain {
     this.outerTerrain.geometry.computeBoundingBox();
     this.outerTerrain.material = material;
     stage.mainScene.add(this.outerTerrain);
+    surfaceHeight.add(this.outerTerrain);
 
     // kintoun
     const kintounDesc = RigidBodyDesc.kinematicPositionBased().setTranslation(

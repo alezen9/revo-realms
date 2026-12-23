@@ -18,6 +18,7 @@ import { physics } from "../engine/physics/Physics";
 import { atmosphere } from "../engine/render/atmosphere/Atmosphere";
 import { RevoStandardMaterial } from "../engine/render/materials/RevoStandardMaterial";
 import { shadowCasters } from "../engine/render/shadows/casters/ShadowCasters";
+import { surfaceHeight } from "../engine/render/SurfaceHeight";
 import { stage } from "../engine/render/Stage";
 
 const COLUMNS = ["outer-left", "inner-left", "inner-right", "outer-right"];
@@ -48,6 +49,7 @@ export class Tars {
       this.columns.push({ mesh, size });
       this.root.add(mesh);
       shadowCasters.add(mesh);
+      surfaceHeight.add(mesh);
     }
 
     this.root.position.set(44, 0, 43.5);

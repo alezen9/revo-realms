@@ -31,6 +31,7 @@ import { uGameDeltaTimeInSeconds } from "../../engine/loop/gameTime";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
+import { surfaceHeight } from "../../engine/render/SurfaceHeight";
 import { srgbColorTarget } from "../../engine/debug/tweakpaneColor";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
@@ -112,6 +113,7 @@ export class DragonBalls {
     this.layBalls();
     stage.mainScene.add(this.ballsMesh);
     shadowCasters.add(this.ballsMesh);
+    surfaceHeight.add(this.ballsMesh);
     for (let socket = 1; socket <= HEXAGON_SOCKET_COUNT; socket++)
       this.freeSocketNames.push(`${SOCKET_NAME_PREFIX}${socket}`);
 

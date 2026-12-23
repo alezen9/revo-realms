@@ -31,6 +31,7 @@ import { weatherSystem } from "../../weather/WeatherSystem";
 import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
+import { surfaceHeight } from "../../../engine/render/SurfaceHeight";
 import { RevoLambertMaterial } from "../../../engine/render/materials/RevoLambertMaterial";
 import { physics } from "../../../engine/physics/Physics";
 import { assets } from "../../../engine/assets/Assets";
@@ -83,6 +84,8 @@ export class SpruceTrees {
     const barkMesh = this.createInstancedMesh(bark, barkMaterial, 0);
     const canopyMesh = this.createInstancedMesh(canopy, canopyMaterial, 1);
     stage.mainScene.add(barkMesh, canopyMesh);
+    surfaceHeight.add(barkMesh);
+    surfaceHeight.add(canopyMesh);
 
     const { placements } = this.compute;
     const positionNode = this.compute.shadowPosition();

@@ -4,6 +4,7 @@ import { createSwordCollider } from "./createSwordCollider";
 import { getSwordGraveyardFolder } from "./swordGraveyardDebug";
 import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandardMaterial";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
+import { surfaceHeight } from "../../engine/render/SurfaceHeight";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
 
@@ -26,6 +27,7 @@ export class Yoru {
     sword.material = new YoruMaterial();
     stage.mainScene.add(sword);
     shadowCasters.add(sword);
+    surfaceHeight.add(sword);
     createSwordCollider(sword, BLADE);
     createSwordCollider(sword, GUARD);
     this.debug();

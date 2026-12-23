@@ -5,6 +5,7 @@ import { renderDevice } from "./RenderDevice";
 import { atmosphere } from "./atmosphere/Atmosphere";
 import { ShadowPass } from "./shadows/ShadowPass";
 import { computePass } from "./compute/ComputePass";
+import { surfaceHeight } from "./SurfaceHeight";
 import { MainScenePass } from "./passes/MainScenePass";
 import { SceneColorPass } from "./passes/SceneColorPass";
 import { WaterPass } from "./passes/WaterPass";
@@ -68,6 +69,7 @@ export class FramePipeline {
       { pass: atmosphere },
       { pass: computePass },
       this.slots["water-ripples"],
+      { pass: surfaceHeight, when: weatherPass.hasVisibleObject },
       { pass: mainScenePass },
       { pass: shadowPass },
       { pass: sceneColorPass, when: this.getIsLakeVisible },

@@ -5,6 +5,7 @@ import { placeAtAnchor } from "../placeAtAnchor";
 import { CampfireFire } from "./CampfireFire";
 import { RevoStandardMaterial } from "../../../engine/render/materials/RevoStandardMaterial";
 import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
+import { surfaceHeight } from "../../../engine/render/SurfaceHeight";
 import { physics } from "../../../engine/physics/Physics";
 import { assets } from "../../../engine/assets/Assets";
 import { stage } from "../../../engine/render/Stage";
@@ -31,6 +32,7 @@ export class Campfire {
     campfire.material = new CampfireMaterial();
     stage.mainScene.add(campfire);
     shadowCasters.add(campfire);
+    surfaceHeight.add(campfire);
 
     const fire = new CampfireFire();
     fire.position.copy(campfire.position).setY(-0.15);

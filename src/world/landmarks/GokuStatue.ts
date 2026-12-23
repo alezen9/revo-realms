@@ -3,6 +3,7 @@ import { normalMap, texture, uniform, uv } from "three/tsl";
 import { placeAtAnchor } from "./placeAtAnchor";
 import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandardMaterial";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
+import { surfaceHeight } from "../../engine/render/SurfaceHeight";
 import { physics } from "../../engine/physics/Physics";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
@@ -25,6 +26,7 @@ export class GokuStatue {
     statue.material = new GokuStatueMaterial();
     stage.mainScene.add(statue);
     shadowCasters.add(statue);
+    surfaceHeight.add(statue);
 
     // physics
     const colliderDesc = ColliderDesc.cuboid(

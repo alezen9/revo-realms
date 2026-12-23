@@ -24,6 +24,7 @@ import { debugPlayer } from "./playerDebug";
 import { PlayerDeformation } from "./PlayerDeformation";
 import { PlayerMovement } from "./PlayerMovement";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
+import { surfaceHeight } from "../../engine/render/SurfaceHeight";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
 import { physics } from "../../engine/physics/Physics";
@@ -61,6 +62,8 @@ export class Player {
     this.visualRoot.add(this.mesh);
     stage.mainScene.add(this.visualRoot);
     shadowCasters.add(this.mesh);
+    surfaceHeight.add(this.mesh);
+    surfaceHeight.follow(this.visualRoot);
 
     // physics
     const { x, y, z } = config.PLAYER_INITIAL_POSITION;

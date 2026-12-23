@@ -39,6 +39,7 @@ import { uGameTimeInSeconds } from "../../engine/loop/gameTime";
 import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandardMaterial";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
+import { surfaceHeight } from "../../engine/render/SurfaceHeight";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
 import { physics } from "../../engine/physics/Physics";
@@ -148,6 +149,7 @@ export class WaterLilies {
       positionNode: lilyPosition,
       getMaskUv: getPadUv,
     });
+    surfaceHeight.add(this.pads);
     stage.mainScene.add(this.stems);
     shadowCasters.add(this.stems, {
       positionNode: lilyPosition,

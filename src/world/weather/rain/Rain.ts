@@ -30,18 +30,16 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import {
-  computeMapUvByPosition,
-  sampleTerrainHeight,
-} from "../../terrain/heightfield";
+import { computeMapUvByPosition } from "../../terrain/heightfield";
+import { player } from "../../player/Player";
 import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
 import { stage } from "../../../engine/render/Stage";
+import { surfaceHeight } from "../../../engine/render/SurfaceHeight";
 import { framePipeline } from "../../../engine/render/FramePipeline";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { assets } from "../../../engine/assets/Assets";
 
 const DROP_COUNT = 4096;
-const IMPACT_COUNT = 256;
 const FIELD_RADIUS = 24;
 const FALL_HEIGHT = 18;
 const BEND_PER_METER_PER_SECOND = 0.019;
@@ -91,10 +89,11 @@ export class Rain {
 
   update(amount: number, windVelocityXZ: Vector2) {
     const isRaining = amount > 0;
+    const dropCount = Math.round(amount * DROP_COUNT);
     this.drops.visible = isRaining;
     this.impacts.visible = isRaining;
-    this.drops.geometry.instanceCount = Math.round(amount * DROP_COUNT);
-    this.impacts.geometry.instanceCount = Math.round(amount * IMPACT_COUNT);
+    this.drops.geometry.instanceCount = dropCount;
+    this.impacts.geometry.instanceCount = dropCount;
     uniforms.uBend.value
       .copy(windVelocityXZ)
       .multiplyScalar(BEND_PER_METER_PER_SECOND);
@@ -146,29 +145,26 @@ class RainMaterial extends NodeMaterial {
     const lengthSeed = attribute<"float">("rainLength");
     const { uBend } = uniforms;
     const diameter = 2 * FIELD_RADIUS;
-    const cameraXZ = cameraPosition.xz;
+    const playerXZ = player.uPosition.xz;
     const relative = seed.xy
       .mul(diameter)
-      .sub(cameraXZ)
+      .sub(playerXZ)
       .add(FIELD_RADIUS)
       .div(diameter)
       .fract()
       .mul(diameter)
       .sub(FIELD_RADIUS)
       .toVar();
-    const landingXZ = cameraXZ.add(relative).toVar();
+    const landingXZ = playerXZ.add(relative).toVar();
     const mapUv = computeMapUvByPosition(landingXZ);
-    const groundHeight = sampleTerrainHeight(
-      landingXZ,
-      texture(assets.resources.heightfield.texture),
-    ).toVar();
+    const topHeight = surfaceHeight.sample(landingXZ).toVar();
     const waterMask = texture(assets.resources.terrainMasks, mapUv).level(
       float(0),
     ).b;
     const isWater = waterMask
       .greaterThan(0.5)
-      .and(groundHeight.lessThan(this.waterHeight));
-    const landingY = isWater.select(this.waterHeight, groundHeight);
+      .and(topHeight.lessThan(this.waterHeight));
+    const landingY = isWater.select(this.waterHeight, topHeight);
     const distanceFade = float(1).sub(
       smoothstep(15, FIELD_RADIUS, relative.length()),
     );

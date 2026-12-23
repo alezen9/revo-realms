@@ -4,6 +4,7 @@ import { texture, uniform, uv } from "three/tsl";
 import type { FrogSpots } from "./FrogSpots";
 import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
+import { surfaceHeight } from "../../engine/render/SurfaceHeight";
 import { physics } from "../../engine/physics/Physics";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
@@ -23,6 +24,7 @@ export class LakeRocks {
     rocks.name = "lake-rocks";
     stage.mainScene.add(rocks);
     shadowCasters.add(rocks);
+    surfaceHeight.add(rocks);
 
     // frog spots
     const markers = assets.getObject("frog-rock-spots", terrainModel);

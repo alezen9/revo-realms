@@ -4,6 +4,7 @@ import { color, normalMap, texture, uniform, uv } from "three/tsl";
 import { placeAtAnchor } from "./placeAtAnchor";
 import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandardMaterial";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
+import { surfaceHeight } from "../../engine/render/SurfaceHeight";
 import { physics } from "../../engine/physics/Physics";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
@@ -26,6 +27,7 @@ export class LeviathanAxe {
     axe.material = new LeviathanAxeMaterial();
     stage.mainScene.add(axe);
     shadowCasters.add(axe);
+    surfaceHeight.add(axe);
 
     // physics
     const scale = axe.scale.x;

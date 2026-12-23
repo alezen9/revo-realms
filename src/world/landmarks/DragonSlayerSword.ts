@@ -5,6 +5,7 @@ import { placeAtAnchor } from "./placeAtAnchor";
 import { getSwordGraveyardFolder } from "./swordGraveyardDebug";
 import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandardMaterial";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
+import { surfaceHeight } from "../../engine/render/SurfaceHeight";
 import { physics } from "../../engine/physics/Physics";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
@@ -27,6 +28,7 @@ export class DragonSlayerSword {
     sword.material = new DragonSlayerSwordMaterial();
     stage.mainScene.add(sword);
     shadowCasters.add(sword);
+    surfaceHeight.add(sword);
 
     // physics
     sword.geometry.computeBoundingBox();
