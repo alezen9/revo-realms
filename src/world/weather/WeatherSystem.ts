@@ -1,5 +1,6 @@
 import { MathUtils, type Vector2 } from "three";
-import { uniform } from "three/tsl";
+import { Fn, uniform } from "three/tsl";
+import type { Node } from "three/webgpu";
 import { debugPanel } from "../../engine/debug/DebugPanel";
 import { TOOLING_FLAGS } from "../../engine/debug/toolingFlags";
 import {
@@ -47,7 +48,6 @@ export class WeatherSystem {
   readonly uBreeze = wind.uBreeze;
   readonly uWetness = uniform(0);
   readonly getPuddleDepth = this.puddles.getDepth;
-  readonly getPuddleDampness = this.puddles.getDampness;
   readonly getPuddleWater = this.puddles.getWater;
 
   private readonly inputs = {
@@ -70,6 +70,13 @@ export class WeatherSystem {
   constructor() {
     if (TOOLING_FLAGS.debug) this.debug();
   }
+
+  getGroundWetness = Fn<[puddleDepth: Node<"float">], Node<"float">>(
+    ([puddleDepth]) => {
+      const dampness = this.puddles.getDampness(puddleDepth);
+      return this.uWetness.max(dampness);
+    },
+  );
 
   blowWind(directionXZ: Vector2) {
     if (wind.isBlowing) return;

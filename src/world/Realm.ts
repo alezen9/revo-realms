@@ -28,7 +28,6 @@ export class Realm {
   private readonly grass: Grass;
   private readonly flowers;
   private readonly dragonBalls;
-  private readonly water: Water;
   private readonly koi: Koi;
   private readonly lilies: WaterLilies;
   private readonly frogs: Frogs;
@@ -41,12 +40,12 @@ export class Realm {
     this.dragonBalls = new DragonBalls();
     this.spruce = new SpruceTrees();
     this.spruce.colliders.update();
-    this.water = new Water();
+    const water = new Water();
     const frogSpots = new FrogSpots();
     new LakeRocks(frogSpots);
     this.koi = new Koi();
-    this.lilies = new WaterLilies(frogSpots, this.water.ripples);
-    this.frogs = new Frogs(frogSpots, this.water);
+    this.lilies = new WaterLilies(frogSpots);
+    this.frogs = new Frogs(frogSpots, water);
     new LakePlants();
 
     this.terrain = new Terrain();
@@ -106,7 +105,6 @@ export class Realm {
     this.grass.update();
     this.flowers.update();
     this.dragonBalls.update();
-    this.water.update();
     this.koi.update();
     this.lilies.update(alpha);
     this.frogs.update(alpha);

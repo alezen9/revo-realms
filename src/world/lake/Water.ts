@@ -30,14 +30,13 @@ import {
   vec3,
 } from "three/tsl";
 import { MeshBasicNodeMaterial } from "three/webgpu";
-import { rippleSettings, rippleUniforms, WaterRipples } from "./WaterRipples";
+import { ripples } from "../Ripples";
 import { landmarks } from "../Landmarks";
 import { player } from "../player/Player";
 import { uGameTimeInSeconds } from "../../engine/loop/gameTime";
 import { blendRNM } from "../../engine/render/shaderLibrary/normals";
 import { framePipeline } from "../../engine/render/FramePipeline";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
-import { pipelineWarmup } from "../../engine/render/PipelineWarmup";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
 import { surfaceHeight } from "../../engine/render/SurfaceHeight";
@@ -76,7 +75,6 @@ const uniforms = {
 };
 
 export class Water {
-  readonly ripples: WaterRipples;
   readonly surfaceHeight: number;
 
   constructor() {
@@ -87,20 +85,7 @@ export class Water {
 
     const lakeBounds = new Box3().setFromObject(lakeSurface, true);
     this.surfaceHeight = lakeBounds.min.y;
-    this.ripples = new WaterRipples(lakeBounds);
-    pipelineWarmup.registerTask({
-      prepare: this.ripples.compileAsync,
-      restore: () => {},
-    });
-    lakeSurface.material = new WaterMaterial(
-      lakeSurface.matrixWorld,
-      this.ripples,
-    );
-    framePipeline.setPass(
-      "water-ripples",
-      this.ripples,
-      this.ripples.getIsRippling,
-    );
+    lakeSurface.material = new WaterMaterial(lakeSurface.matrixWorld);
 
     const { boundingSphere } = lakeSurface.geometry;
     if (boundingSphere) boundingSphere.radius *= 0.75;
@@ -118,62 +103,32 @@ export class Water {
     this.debug();
   }
 
-  update() {
-    rippleUniforms.uPlayerPosition.value.copy(player.position);
-    rippleUniforms.uPlayerRadius.value = player.radius;
-    this.ripples.trackPlayer();
-  }
-
   private debug() {
     const folder = debugPanel.world.addFolder({
       title: "Water",
       expanded: false,
     });
 
-    const ripples = folder.addFolder({ title: "Ripples", expanded: true });
-    ripples.addBinding(rippleSettings, "strength", {
-      label: "Strength",
-      min: 0,
-      max: 1,
-      step: 0.01,
-    });
-    ripples.addBinding(rippleSettings, "speed", {
-      label: "Speed",
-      min: 0.5,
-      max: 6,
-      step: 0.1,
-    });
-    ripples.addBinding(rippleSettings, "lifetime", {
-      label: "Lifetime",
-      min: 0.5,
-      max: 8,
-      step: 0.1,
-    });
-    ripples.addBinding(rippleSettings, "splashStrength", {
-      label: "Frog splash",
-      min: 0,
-      max: 1,
-      step: 0.01,
-    });
-    ripples.addBinding(uniforms.uRippleShading, "value", {
+    const rippleFolder = folder.addFolder({ title: "Ripples", expanded: true });
+    rippleFolder.addBinding(uniforms.uRippleShading, "value", {
       label: "Shading",
       min: 0,
       max: 1,
       step: 0.01,
     });
-    ripples.addBinding(uniforms.uRippleRefraction, "value", {
+    rippleFolder.addBinding(uniforms.uRippleRefraction, "value", {
       label: "Refraction",
       min: 0,
       max: 1,
       step: 0.01,
     });
-    ripples.addBinding(uniforms.uPlayerRippleRefraction, "value", {
+    rippleFolder.addBinding(uniforms.uPlayerRippleRefraction, "value", {
       label: "Under player",
       min: 0,
       max: 1,
       step: 0.01,
     });
-    ripples.addBinding(uniforms.uPlayerRefractionReach, "value", {
+    rippleFolder.addBinding(uniforms.uPlayerRefractionReach, "value", {
       label: "Player fade",
       min: 0,
       max: 5,
@@ -285,11 +240,8 @@ export class Water {
 }
 
 class WaterMaterial extends MeshBasicNodeMaterial {
-  private readonly ripples: WaterRipples;
-
-  constructor(surfaceMatrixWorld: Matrix4, ripples: WaterRipples) {
+  constructor(surfaceMatrixWorld: Matrix4) {
     super();
-    this.ripples = ripples;
     const { uTworld, uBworld, uNworld } = uniforms;
     uTworld.value.set(1, 0, 0).transformDirection(surfaceMatrixWorld);
     uBworld.value.set(0, 0, -1).transformDirection(surfaceMatrixWorld);
@@ -327,7 +279,7 @@ class WaterMaterial extends MeshBasicNodeMaterial {
     const tex2 = texture(assets.resources.normVeinWater, nUV2);
     // the blend normalizes its result and is homogeneous in both inputs
     const blendedTsn = blendRNM(tex1.rgb.mul(2).sub(1), tex2.rgb.mul(2).sub(1));
-    const rippleSlope = this.ripples.sampleSlope(positionWorld.xz);
+    const rippleSlope = ripples.sampleSlope(positionWorld.xz);
     const rippleNormal = rippleSlope.mul(uniforms.uRippleShading);
     const ambientSlope = blendedTsn.xy.mul(uniforms.uNormalScale);
     const surface = vec3(ambientSlope.add(rippleNormal), blendedTsn.z);
@@ -344,13 +296,11 @@ class WaterMaterial extends MeshBasicNodeMaterial {
       uniforms.uRefractionStrength.mul(1.5),
       waterDepth,
     );
-    const { uPlayerPosition, uPlayerRadius } = rippleUniforms;
-    const { uPlayerRefractionReach } = uniforms;
-    const playerDistance = positionWorld.xz.distance(uPlayerPosition.xz);
-    const playerFadeEnd = uPlayerRadius.add(uPlayerRefractionReach);
+    const playerDistance = positionWorld.xz.distance(player.uPosition.xz);
+    const playerFadeEnd = uniforms.uPlayerRefractionReach.add(player.radius);
     const playerProximity = smoothstep(
       playerFadeEnd,
-      uPlayerRadius,
+      player.radius,
       playerDistance,
     );
     const rippleRefractionScale = mix(

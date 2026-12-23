@@ -31,7 +31,7 @@ import {
 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import type { FrogSpots } from "./FrogSpots";
-import type { WaterRipples } from "./WaterRipples";
+import { ripples } from "../Ripples";
 import { player } from "../player/Player";
 import type { BodyPose } from "../../engine/physics/BodyPoses";
 import { getCollisionGroups } from "../../engine/physics/colliderTypes";
@@ -102,7 +102,7 @@ export class WaterLilies {
 
   private readonly frogSpots: FrogSpots;
 
-  constructor(frogSpots: FrogSpots, ripples: WaterRipples) {
+  constructor(frogSpots: FrogSpots) {
     this.frogSpots = frogSpots;
 
     const markers = assets.getObject(

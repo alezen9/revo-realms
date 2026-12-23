@@ -10,6 +10,7 @@ import { stage } from "../engine/render/Stage";
 import { frameLoop } from "../engine/loop/FrameLoop";
 import { renderDevice } from "../engine/render/RenderDevice";
 import { addLakeRockCollider } from "../world/lake/LakeRocks";
+import { initRipples } from "../world/Ripples";
 import { initWeather } from "../world/weather/WeatherSystem";
 
 export const startGame = async () => {
@@ -22,6 +23,7 @@ export const startGame = async () => {
 
   await addLakeRockCollider();
   initPlayer();
+  initRipples();
   initWeather();
   const realm = new Realm();
   const game = new Game(realm);

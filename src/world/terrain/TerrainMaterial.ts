@@ -177,8 +177,7 @@ export class TerrainMaterial extends RevoLambertMaterial {
       .sub(grassBlend)
       .sub(waterMask)
       .toVar();
-    const dampness = weatherSystem.getPuddleDampness(puddleDepth);
-    const wetness = weatherSystem.uWetness.max(dampness);
+    const wetness = weatherSystem.getGroundWetness(puddleDepth);
     const darkening = mix(1, WET_GROUND_DARKENING, wetness);
     const wetAlbedo = groundAlbedo.mul(darkening);
     const surfaceColor = mix(wetAlbedo, waterColor, waterMask);

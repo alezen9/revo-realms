@@ -30,10 +30,10 @@ const DAMP_RIM = 0.03;
 const EDGE_SOFTNESS = 0.008;
 const DARKENING = 0.6;
 const SHALLOW_SPEED = 4;
+const CLEAR_UNTIL_GRAZING = 0.5;
 
 const uniforms = {
   uSize: uniform(0.47),
-  uReflectivity: uniform(0.6),
   uShallowFullness: uniform(0),
   uDeepFullness: uniform(0),
 };
@@ -88,10 +88,8 @@ export class Puddles {
       const toCamera = cameraPosition.sub(positionWorld).normalize().toVar();
       const mirrored = toCamera.mul(vec3(-1, 1, -1));
       const sky = atmosphere.sampleReflection(positionWorld, mirrored);
-      const grazing = float(1).sub(toCamera.y).toVar();
-      const grazingSquared = grazing.mul(grazing).toVar();
-      const fresnel = grazingSquared.mul(grazingSquared).mul(grazing);
-      const reflectivity = mix(uniforms.uReflectivity, 1, fresnel);
+      const grazing = float(1).sub(toCamera.y);
+      const reflectivity = smoothstep(CLEAR_UNTIL_GRAZING, 1, grazing);
       const cover = smoothstep(0, EDGE_SOFTNESS, depth);
       const mirrorShare = reflectivity.mul(cover).toVar();
       const mirroredSky = sky.mul(mirrorShare);
@@ -113,12 +111,6 @@ export class Puddles {
       min: 0.3,
       max: 0.6,
       step: 0.005,
-    });
-    folder.addBinding(uniforms.uReflectivity, "value", {
-      label: "Reflection",
-      min: 0,
-      max: 1,
-      step: 0.01,
     });
   }
 }

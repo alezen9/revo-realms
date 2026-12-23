@@ -21,8 +21,8 @@ import {
 import { normalMap, texture, uniform, uv } from "three/tsl";
 import type { FrogSpots } from "./FrogSpots";
 import type { Water } from "./Water";
-import { isWaterAt } from "./WaterRipples";
-import type { WaterRipples } from "./WaterRipples";
+import { ripples } from "../Ripples";
+import { realmConfig } from "../realmConfig";
 import { player } from "../player/Player";
 import type { BodyPose } from "../../engine/physics/BodyPoses";
 import { getCollisionGroups } from "../../engine/physics/colliderTypes";
@@ -224,7 +224,6 @@ class Frog {
   private mixer: AnimationMixer;
   private idle: AnimationAction;
   private jump: AnimationAction;
-  private ripples: WaterRipples;
   private surfaceHeight: number;
   private kick = new Vector3();
   private downwardRay = new Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
@@ -237,7 +236,6 @@ class Frog {
     const { size, maxLeap } = traits;
     this.size = size;
     this.maxLeap = maxLeap;
-    this.ripples = water.ripples;
     this.surfaceHeight = water.surfaceHeight;
 
     const { frogModel } = assets.resources;
@@ -426,7 +424,7 @@ class Frog {
     const { root, landing, jump, body } = this;
     const { x, z } = landing;
     const isDive = isWaterAt(x, z);
-    if (isDive) this.ripples.splash(landing);
+    if (isDive) ripples.splash(landing);
     this.state = "hidden";
     root.scale.setScalar(0);
     jump.stop();
@@ -464,3 +462,16 @@ class FrogMaterial extends RevoStandardMaterial {
 
 const horizontalDistanceSquared = (from: Vector3, to: Vector3) =>
   (from.x - to.x) ** 2 + (from.z - to.z) ** 2;
+
+const isWaterAt = (x: number, z: number) => {
+  const { HALF_MAP_SIZE, MAP_SIZE } = realmConfig;
+  const { waterMaskResolution, waterMask } = assets.resources;
+  const column = Math.floor(
+    ((x + HALF_MAP_SIZE) / MAP_SIZE) * waterMaskResolution,
+  );
+  const row = Math.floor(
+    ((z + HALF_MAP_SIZE) / MAP_SIZE) * waterMaskResolution,
+  );
+  const index = row * waterMaskResolution + column;
+  return (waterMask[index >> 3] & (1 << (index & 7))) !== 0;
+};
