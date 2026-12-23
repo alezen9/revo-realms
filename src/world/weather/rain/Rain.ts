@@ -16,12 +16,10 @@ import {
   Discard,
   float,
   Fn,
-  If,
   mix,
   perspectiveDepthToViewZ,
   positionGeometry,
   positionView,
-  positionWorld,
   screenSize,
   screenUV,
   smoothstep,
@@ -50,7 +48,6 @@ const BEND_PER_METER_PER_SECOND = 0.019;
 
 const uniforms = {
   uBend: uniform(new Vector2()),
-  uHasWater: uniform(false),
 };
 
 export class Rain {
@@ -59,7 +56,6 @@ export class Rain {
 
   constructor() {
     const sceneDepth = framePipeline.mainSceneDepthNode;
-    const waterCoverage = framePipeline.mainSceneWaterNode;
     const { terrainModel } = assets.resources;
     const lakeSurface = assets.getMesh("lake-surface", terrainModel);
     const waterHeight = new Box3().setFromObject(lakeSurface, true).min.y;
@@ -81,32 +77,27 @@ export class Rain {
       plane,
       positionSeeds,
       lengthSeeds,
-      new RainMaterial(sceneDepth, waterCoverage, waterHeight, false),
+      new RainMaterial(sceneDepth, waterHeight, false),
     );
     this.impacts = this.createMesh(
       plane,
       positionSeeds,
       lengthSeeds,
-      new RainMaterial(sceneDepth, waterCoverage, waterHeight, true),
+      new RainMaterial(sceneDepth, waterHeight, true),
     );
     this.drops.renderOrder = 1;
-    stage.rainScene.add(this.impacts, this.drops);
-  }
-
-  get isVisible() {
-    return this.drops.geometry.instanceCount > 0;
+    stage.weatherScene.add(this.impacts, this.drops);
   }
 
   update(amount: number, windVelocityXZ: Vector2) {
+    const isRaining = amount > 0;
+    this.drops.visible = isRaining;
+    this.impacts.visible = isRaining;
     this.drops.geometry.instanceCount = Math.round(amount * DROP_COUNT);
     this.impacts.geometry.instanceCount = Math.round(amount * IMPACT_COUNT);
     uniforms.uBend.value
       .copy(windVelocityXZ)
       .multiplyScalar(BEND_PER_METER_PER_SECOND);
-  }
-
-  setWaterVisible(isVisible: boolean) {
-    uniforms.uHasWater.value = isVisible;
   }
 
   private createMesh(
@@ -134,7 +125,6 @@ class RainMaterial extends NodeMaterial {
 
   constructor(
     private sceneDepth: TextureNode,
-    private waterCoverage: TextureNode,
     private waterHeight: number,
     private isImpact: boolean,
   ) {
@@ -258,17 +248,6 @@ class RainMaterial extends NodeMaterial {
       ? smoothstep(-0.02, 0.06, gap)
       : smoothstep(0, 0.13, gap);
     alpha.mulAssign(depthFade);
-
-    const isAcrossWater = cameraPosition.y
-      .sub(this.waterHeight)
-      .mul(positionWorld.y.sub(this.waterHeight))
-      .lessThan(0);
-    If(uniforms.uHasWater.and(isAcrossWater), () => {
-      const waterDistance = this.waterCoverage
-        .sample(screenUV)
-        .level(float(0)).a;
-      alpha.mulAssign(float(waterDistance.equal(0)));
-    });
 
     const sky = atmosphere.skyLightUp.rgb;
     const sun = atmosphere.sunRadiance.rgb;

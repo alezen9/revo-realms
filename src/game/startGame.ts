@@ -10,7 +10,7 @@ import { stage } from "../engine/render/Stage";
 import { frameLoop } from "../engine/loop/FrameLoop";
 import { renderDevice } from "../engine/render/RenderDevice";
 import { addLakeRockCollider } from "../world/lake/LakeRocks";
-import { weatherSystem } from "../world/weather/WeatherSystem";
+import { initWeather } from "../world/weather/WeatherSystem";
 
 export const startGame = async () => {
   eventBus.on("engine-device-lost", () => frameLoop.stop());
@@ -22,7 +22,7 @@ export const startGame = async () => {
 
   await addLakeRockCollider();
   initPlayer();
-  weatherSystem.init();
+  initWeather();
   const realm = new Realm();
   const game = new Game(realm);
   eventBus.emit("engine-loading-core-progress", 90);

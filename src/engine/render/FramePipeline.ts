@@ -13,11 +13,10 @@ import {
   CompositePass,
   CompositeWithoutWaterPass,
 } from "./passes/CompositePass";
-import { RainPass } from "./passes/RainPass";
+import { WeatherPass } from "./passes/WeatherPass";
 import { BloomPass } from "./passes/BloomPass";
 import { OutputPass } from "./passes/OutputPass";
 import { FramePipelineDebug } from "./FramePipelineDebug";
-import type { Rain } from "../../world/weather/rain/Rain";
 
 export type Pass = {
   render: VoidFunction;
@@ -43,7 +42,6 @@ export class FramePipeline {
   private readonly slots: Record<PassSlot, PipelinePass> = {
     "water-ripples": { slot: "water-ripples" },
   };
-  private rain?: Rain;
   private isLakeVisible = false;
 
   init() {
@@ -62,7 +60,7 @@ export class FramePipeline {
       volumetricFogPass,
       compositePass,
     );
-    const rainPass = new RainPass(compositePass);
+    const weatherPass = new WeatherPass(compositePass);
     const bloomPass = new BloomPass(compositePass);
     const outputPass = new OutputPass(compositePass, bloomPass);
 
@@ -77,7 +75,7 @@ export class FramePipeline {
       { pass: volumetricFogPass },
       { pass: compositePass, when: this.getIsLakeVisible },
       { pass: compositeWithoutWaterPass, when: this.getIsLakeHidden },
-      { pass: rainPass, when: () => !!this.rain?.isVisible },
+      { pass: weatherPass, when: weatherPass.hasVisibleObject },
       { pass: bloomPass },
       { pass: outputPass },
     ];
@@ -111,21 +109,10 @@ export class FramePipeline {
     return this.mainScenePass.depth;
   }
 
-  get mainSceneWaterNode() {
-    return this.waterPass.output;
-  }
-
   setPass(slot: PassSlot, pass: Pass, when?: () => boolean) {
     const entry = this.slots[slot];
     entry.pass = pass;
     entry.when = when;
-  }
-
-  setRain(rain: Rain) {
-    this.rain = rain;
-    return () => {
-      if (this.rain === rain) this.rain = undefined;
-    };
   }
 
   async warmup() {
@@ -147,7 +134,6 @@ export class FramePipeline {
     renderer.toneMapping = NoToneMapping;
     renderer.outputColorSpace = ColorManagement.workingColorSpace;
     this.isLakeVisible = this.waterPass.hasVisibleSurface();
-    this.rain?.setWaterVisible(this.isLakeVisible);
     for (const { pass, when } of this.passes) {
       if (!pass) continue;
       if (when && !when()) continue;

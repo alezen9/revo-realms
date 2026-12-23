@@ -23,21 +23,17 @@ import {
   Mesh,
   MeshBasicNodeMaterial,
   PlaneGeometry,
-  Vector2,
 } from "three/webgpu";
 import { assets } from "../../../engine/assets/Assets";
 import { debugPanel } from "../../../engine/debug/DebugPanel";
 import { srgbColorTarget } from "../../../engine/debug/tweakpaneColor";
-import { TOOLING_FLAGS } from "../../../engine/debug/toolingFlags";
-import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { pipelineWarmup } from "../../../engine/render/PipelineWarmup";
 import { stage } from "../../../engine/render/Stage";
-import { player } from "../../player/Player";
 import { sampleTerrainHeight } from "../../terrain/heightfield";
 import { wind } from "./Wind";
 
-const STREAK_COUNT = 24;
+const STREAK_COUNT = 8;
 const SEGMENT_COUNT = 64;
 const FIELD_WIDTH_IN_METERS = 80;
 const FIRST_START_IN_METERS = -45;
@@ -47,9 +43,6 @@ const MIN_HEIGHT_IN_METERS = 2.5;
 const GOLDEN_RATIO_CONJUGATE = 0.61803398875;
 
 const streakUniforms = {
-  uBlowStartXZ: uniform(new Vector2()),
-  uBlowTravelInMeters: uniform(0),
-  uBlowSeed: uniform(0),
   uColor: uniform(new Color(1, 1, 1)),
   uOpacity: uniform(0.3),
   uLengthInMeters: uniform(34),
@@ -64,43 +57,91 @@ export class WindStreaks {
   private readonly mesh;
 
   constructor() {
-    const material = new WindStreakMaterial();
-    const geometry = new PlaneGeometry(1, 1, 1, SEGMENT_COUNT);
-    this.mesh = new Mesh(geometry, material);
-    this.mesh.count = STREAK_COUNT;
-    this.mesh.name = "wind-streaks";
-    this.mesh.visible = false;
-    this.mesh.frustumCulled = false;
-    stage.mainScene.add(this.mesh);
+    this.mesh = this.createMesh();
+    pipelineWarmup.registerTask({ prepare: this.show, restore: this.hide });
 
-    pipelineWarmup.registerTask({
-      prepare: () => {
-        this.mesh.visible = true;
-      },
-      restore: () => {
-        this.mesh.visible = false;
-      },
-    });
-
-    if (TOOLING_FLAGS.debug) debugWindStreaks(material);
+    this.debug();
   }
 
-  update = () => {
-    const { uBlowStartXZ, uBlowTravelInMeters, uBlowSeed } = streakUniforms;
-    const blowStrength = wind.uBlowStrength.value;
-    const isActive = blowStrength > 0;
-    if (isActive && !this.mesh.visible) {
-      const { x, z } = player.uPosition.value;
-      uBlowStartXZ.value.set(x, z);
-      uBlowTravelInMeters.value = 0;
-      uBlowSeed.value = Math.random();
-    }
-    const speedInMetersPerSecond =
-      wind.blowSpeedInMetersPerSecond * blowStrength;
-    uBlowTravelInMeters.value +=
-      speedInMetersPerSecond * uGameDeltaTimeInSeconds.value;
-    this.mesh.visible = isActive;
+  private createMesh() {
+    const geometry = new PlaneGeometry(1, 1, 1, SEGMENT_COUNT);
+    const mesh = new Mesh(geometry, new WindStreakMaterial());
+    mesh.count = STREAK_COUNT;
+    mesh.name = "wind-streaks";
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+    stage.mainScene.add(mesh);
+    return mesh;
+  }
+
+  update() {
+    this.mesh.visible = wind.isBlowing;
+  }
+
+  private show = () => {
+    this.mesh.visible = true;
   };
+
+  private hide = () => {
+    this.mesh.visible = false;
+  };
+
+  private debug() {
+    const folder = debugPanel.world.addFolder({
+      title: "Wind streaks",
+      expanded: false,
+    });
+    folder.addBinding(this.mesh.material, "wireframe", {
+      label: "Wireframe",
+    });
+    folder.addBinding(srgbColorTarget(streakUniforms.uColor.value), "value", {
+      label: "Color",
+      view: "color",
+      color: { type: "float" },
+    });
+    folder.addBinding(streakUniforms.uOpacity, "value", {
+      label: "Opacity",
+      min: 0,
+      max: 1,
+      step: 0.01,
+    });
+    folder.addBinding(streakUniforms.uLengthInMeters, "value", {
+      label: "Length (m)",
+      min: 4,
+      max: 60,
+      step: 0.5,
+    });
+    folder.addBinding(streakUniforms.uWidthInMeters, "value", {
+      label: "Width (m)",
+      min: 0.1,
+      max: 1.5,
+      step: 0.01,
+    });
+    folder.addBinding(streakUniforms.uMaxHeightInMeters, "value", {
+      label: "Max height (m)",
+      min: MIN_HEIGHT_IN_METERS,
+      max: 12,
+      step: 0.1,
+    });
+    folder.addBinding(streakUniforms.uWaveLengthInMeters, "value", {
+      label: "Wave length (m)",
+      min: 10,
+      max: 80,
+      step: 1,
+    });
+    folder.addBinding(streakUniforms.uWaveWidthInMeters, "value", {
+      label: "Wave width (m)",
+      min: 0,
+      max: 8,
+      step: 0.1,
+    });
+    folder.addBinding(streakUniforms.uWaveHeightInMeters, "value", {
+      label: "Wave height (m)",
+      min: 0,
+      max: 4,
+      step: 0.1,
+    });
+  }
 }
 
 class WindStreakMaterial extends MeshBasicNodeMaterial {
@@ -134,7 +175,7 @@ class WindStreakMaterial extends MeshBasicNodeMaterial {
 
     // where the streak is on its path
     const lengthInMeters = streakUniforms.uLengthInMeters.mul(size);
-    const headDistance = streakUniforms.uBlowTravelInMeters
+    const headDistance = wind.uBlowTravelInMeters
       .mul(speedScale)
       .sub(startDelayInMeters)
       .max(0);
@@ -154,7 +195,7 @@ class WindStreakMaterial extends MeshBasicNodeMaterial {
     );
     const lane = float(instanceIndex)
       .mul(GOLDEN_RATIO_CONJUGATE)
-      .add(streakUniforms.uBlowSeed)
+      .add(wind.uBlowSeed)
       .fract();
     const laneOffset = lane.sub(0.5).mul(FIELD_WIDTH_IN_METERS);
     const waveFrequency = float(PI2).div(
@@ -167,7 +208,7 @@ class WindStreakMaterial extends MeshBasicNodeMaterial {
     const heightWave = sin(wavePhase.mul(0.5)).mul(
       streakUniforms.uWaveHeightInMeters,
     );
-    const positionXZ = streakUniforms.uBlowStartXZ
+    const positionXZ = wind.uBlowStartXZ
       .add(forward.mul(startOffset.add(pathDistance)))
       .add(sideways.mul(laneOffset.add(sideWave)));
 
@@ -201,58 +242,3 @@ class WindStreakMaterial extends MeshBasicNodeMaterial {
     return position.add(sideOffset);
   });
 }
-
-const debugWindStreaks = (material: WindStreakMaterial) => {
-  const folder = debugPanel.world.addFolder({
-    title: "Wind streaks",
-    expanded: false,
-  });
-  folder.addBinding(material, "wireframe", { label: "Wireframe" });
-  folder.addBinding(srgbColorTarget(streakUniforms.uColor.value), "value", {
-    label: "Color",
-    view: "color",
-    color: { type: "float" },
-  });
-  folder.addBinding(streakUniforms.uOpacity, "value", {
-    label: "Opacity",
-    min: 0,
-    max: 1,
-    step: 0.01,
-  });
-  folder.addBinding(streakUniforms.uLengthInMeters, "value", {
-    label: "Length (m)",
-    min: 4,
-    max: 60,
-    step: 0.5,
-  });
-  folder.addBinding(streakUniforms.uWidthInMeters, "value", {
-    label: "Width (m)",
-    min: 0.1,
-    max: 1.5,
-    step: 0.01,
-  });
-  folder.addBinding(streakUniforms.uMaxHeightInMeters, "value", {
-    label: "Max height (m)",
-    min: MIN_HEIGHT_IN_METERS,
-    max: 12,
-    step: 0.1,
-  });
-  folder.addBinding(streakUniforms.uWaveLengthInMeters, "value", {
-    label: "Wave length (m)",
-    min: 10,
-    max: 80,
-    step: 1,
-  });
-  folder.addBinding(streakUniforms.uWaveWidthInMeters, "value", {
-    label: "Wave width (m)",
-    min: 0,
-    max: 8,
-    step: 0.1,
-  });
-  folder.addBinding(streakUniforms.uWaveHeightInMeters, "value", {
-    label: "Wave height (m)",
-    min: 0,
-    max: 4,
-    step: 0.1,
-  });
-};

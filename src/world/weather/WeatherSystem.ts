@@ -1,7 +1,6 @@
 import { MathUtils, type Vector2 } from "three";
 import { uniform } from "three/tsl";
 import { debugPanel } from "../../engine/debug/DebugPanel";
-import { TOOLING_FLAGS } from "../../engine/debug/toolingFlags";
 import {
   SECONDS_PER_HOUR,
   timeOfDay,
@@ -11,7 +10,6 @@ import {
   uGameDeltaTimeInSeconds,
   uGameTimeInSeconds,
 } from "../../engine/loop/gameTime";
-import { framePipeline } from "../../engine/render/FramePipeline";
 import { Rain } from "./rain/Rain";
 import { wind } from "./wind/Wind";
 import { WindParticles } from "./wind/WindParticles";
@@ -45,29 +43,21 @@ export class WeatherSystem {
     windDirection: Math.PI,
     changeability: 0.5,
   };
-  private windStreaks?: WindStreaks;
-  private windParticles?: WindParticles;
-  private rain?: Rain;
+  private readonly windStreaks = new WindStreaks();
+  private readonly windParticles = new WindParticles();
+  private readonly rain = new Rain();
 
   constructor() {
-    if (TOOLING_FLAGS.debug) this.debug();
+    this.debug();
   }
 
-  // streaks, particles and rain follow the player and read the frame, so they wait for both
-  init = () => {
-    this.windStreaks = new WindStreaks();
-    this.windParticles = new WindParticles();
-    this.rain = new Rain();
-    framePipeline.setRain(this.rain);
-  };
-
-  blowWind = (directionXZ: Vector2) => {
+  blowWind(directionXZ: Vector2) {
     if (wind.isBlowing) return;
     this.inputs.windDirection = Math.atan2(directionXZ.x, directionXZ.y);
     wind.blow(directionXZ);
-  };
+  }
 
-  update = () => {
+  update() {
     const { inputs, uWetness } = this;
     const hoursPlayed = uGameTimeInSeconds.value / SECONDS_PER_HOUR;
     const hoursPassed = uGameDeltaTimeInSeconds.value / SECONDS_PER_HOUR;
@@ -101,20 +91,20 @@ export class WeatherSystem {
     uWetness.value = MathUtils.clamp(uWetness.value + wetnessChange, 0, 1);
 
     wind.update(inputs.windDirection, windSpeed);
-    this.windParticles?.update();
-    this.windStreaks?.update();
-    this.rain?.update(rainAmount, wind.velocityXZ);
+    this.windParticles.update();
+    this.windStreaks.update();
+    this.rain.update(rainAmount, wind.uVelocityXZ.value);
 
     weatherState.cloudCover = cloudCover;
     weatherState.cloudVelocityXZ
       .copy(wind.breezeVelocityXZ)
       .multiplyScalar(CLOUD_WIND_SHARE);
-    weatherState.windVelocityXZ.copy(wind.velocityXZ);
+    weatherState.windVelocityXZ.copy(wind.uVelocityXZ.value);
     weatherState.mist = mist;
     weatherState.humidHaze = rainAmount;
-  };
+  }
 
-  private debug = () => {
+  private debug() {
     const { inputs } = this;
     const folder = debugPanel.world.addFolder({
       title: "Weather",
@@ -150,7 +140,11 @@ export class WeatherSystem {
       max: 1,
       step: 0.01,
     });
-  };
+  }
 }
 
-export const weatherSystem = new WeatherSystem();
+export let weatherSystem: WeatherSystem;
+
+export const initWeather = () => {
+  weatherSystem = new WeatherSystem();
+};

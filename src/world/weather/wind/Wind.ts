@@ -24,6 +24,7 @@ import { TOOLING_FLAGS } from "../../../engine/debug/toolingFlags";
 import { eventBus } from "../../../engine/events/EventBus";
 import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
 import { stage } from "../../../engine/render/Stage";
+import { player } from "../../player/Player";
 import { realmConfig } from "../../realmConfig";
 import { sampleTerrainHeight } from "../../terrain/heightfield";
 
@@ -33,32 +34,34 @@ const DEBUG_ARROW_HEIGHT_IN_METERS = 3;
 const DEBUG_ARROW_LENGTH_SCALE = 0.6;
 
 const LIGHT_BREEZE_IN_METERS_PER_SECOND = 3;
-const BLOW_MIN_SPEED_IN_METERS_PER_SECOND = 18;
+const BLOW_IN_METERS_PER_SECOND = 18;
 const BLOW_RISE_SECONDS = 0.67;
 const BLOW_FALL_START_SECONDS = 3.67;
 const BLOW_END_SECONDS = 4.85;
 
 export class Wind {
+  readonly uVelocityXZ = uniform(new Vector2());
   readonly uDirection = uniform(new Vector2(0, -1));
   // 0 in a light breeze, 1 at blow speed
   readonly uStrength = uniform(0);
   // 0 in still air, 1 from a light breeze up
   readonly uBreeze = uniform(1);
-  readonly uBlowDirection = uniform(new Vector2(0, -1));
-  readonly uBlowStrength = uniform(0);
-  blowSpeedInMetersPerSecond = BLOW_MIN_SPEED_IN_METERS_PER_SECOND;
+  readonly breezeVelocityXZ = new Vector2();
 
-  private readonly uBaseVelocityXZ = uniform(new Vector2());
+  readonly uBlowStrength = uniform(0);
+  readonly uBlowDirection = uniform(new Vector2(0, -1));
+  readonly uBlowStartXZ = uniform(new Vector2());
+  readonly uBlowTravelInMeters = uniform(0);
+  readonly uBlowSeed = uniform(0);
+  private readonly blowVelocityXZ = new Vector2();
+  private readonly velocityBeforeBlowXZ = new Vector2();
+  private blowAgeInSeconds = BLOW_END_SECONDS;
+
   private readonly uTravelOffsetXZ = uniform(new Vector2());
   private readonly uGustTileSizeInMeters = uniform(96);
   private readonly uTurbulenceTileSizeInMeters = uniform(48);
   private readonly uGustStrength = uniform(0.85);
   private readonly uTurbulenceStrength = uniform(0.6);
-
-  readonly breezeVelocityXZ = new Vector2();
-  private readonly velocityBeforeBlowXZ = new Vector2();
-  private readonly blowVelocityXZ = new Vector2();
-  private blowAgeInSeconds = BLOW_END_SECONDS;
 
   constructor() {
     if (TOOLING_FLAGS.debug) this.debug();
@@ -68,82 +71,65 @@ export class Wind {
     return this.blowAgeInSeconds < BLOW_END_SECONDS;
   }
 
-  get velocityXZ() {
-    return this.uBaseVelocityXZ.value;
-  }
-
-  blow = (directionXZ: Vector2) => {
+  blow(directionXZ: Vector2) {
+    const { x, z } = player.position;
     this.uBlowDirection.value.copy(directionXZ);
-    this.velocityBeforeBlowXZ.copy(this.uBaseVelocityXZ.value);
+    this.uBlowStartXZ.value.set(x, z);
+    this.uBlowTravelInMeters.value = 0;
+    this.uBlowSeed.value = Math.random();
+    this.velocityBeforeBlowXZ.copy(this.uVelocityXZ.value);
     this.blowAgeInSeconds = 0;
     eventBus.emit("game-wind-start");
-  };
+  }
 
-  update = (
-    windDirectionInRadians: number,
-    windSpeedInMetersPerSecond: number,
-  ) => {
+  update(breezeDirectionInRadians: number, breezeInMetersPerSecond: number) {
     const delta = uGameDeltaTimeInSeconds.value;
-    const directionX = Math.sin(windDirectionInRadians);
-    const directionZ = Math.cos(windDirectionInRadians);
+    const breezeDirectionX = Math.sin(breezeDirectionInRadians);
+    const breezeDirectionZ = Math.cos(breezeDirectionInRadians);
     this.breezeVelocityXZ
-      .set(directionX, directionZ)
-      .multiplyScalar(windSpeedInMetersPerSecond);
+      .set(breezeDirectionX, breezeDirectionZ)
+      .multiplyScalar(breezeInMetersPerSecond);
 
-    this.blowSpeedInMetersPerSecond = Math.max(
-      windSpeedInMetersPerSecond,
-      BLOW_MIN_SPEED_IN_METERS_PER_SECOND,
-    );
-    this.blowVelocityXZ
-      .copy(this.uBlowDirection.value)
-      .multiplyScalar(this.blowSpeedInMetersPerSecond);
-
-    const wasBeforeFall = this.blowAgeInSeconds < BLOW_FALL_START_SECONDS;
+    const wasFalling = this.blowAgeInSeconds >= BLOW_FALL_START_SECONDS;
     this.blowAgeInSeconds += delta;
     const age = this.blowAgeInSeconds;
+    const isFalling = age >= BLOW_FALL_START_SECONDS;
+    if (isFalling && !wasFalling) eventBus.emit("game-wind-end");
+
     const rise = MathUtils.smoothstep(age, 0, BLOW_RISE_SECONDS);
     const fall = MathUtils.smoothstep(
       age,
       BLOW_FALL_START_SECONDS,
       BLOW_END_SECONDS,
     );
-    this.uBlowStrength.value = rise * (1 - fall);
-    const isFallStarting = wasBeforeFall && age >= BLOW_FALL_START_SECONDS;
-    if (isFallStarting) eventBus.emit("game-wind-end");
+    const blowStrength = rise * (1 - fall);
+    const blowInMetersPerSecond = Math.max(
+      breezeInMetersPerSecond,
+      BLOW_IN_METERS_PER_SECOND,
+    );
+    this.blowVelocityXZ
+      .copy(this.uBlowDirection.value)
+      .multiplyScalar(blowInMetersPerSecond);
+    this.uBlowStrength.value = blowStrength;
+    this.uBlowTravelInMeters.value +=
+      blowInMetersPerSecond * blowStrength * delta;
 
     // the rise starts from the old breeze velocity, so a new direction never rotates the wind
     const isRising = age < BLOW_RISE_SECONDS;
-    const fromVelocityXZ = isRising
+    const calmVelocityXZ = isRising
       ? this.velocityBeforeBlowXZ
       : this.breezeVelocityXZ;
-    this.uBaseVelocityXZ.value.lerpVectors(
-      fromVelocityXZ,
-      this.blowVelocityXZ,
-      this.uBlowStrength.value,
-    );
+    const velocityXZ = this.uVelocityXZ.value;
+    velocityXZ.lerpVectors(calmVelocityXZ, this.blowVelocityXZ, blowStrength);
+    this.uTravelOffsetXZ.value.addScaledVector(velocityXZ, delta);
 
-    this.uTravelOffsetXZ.value.addScaledVector(
-      this.uBaseVelocityXZ.value,
-      delta,
-    );
-
-    const speedInMetersPerSecond = this.uBaseVelocityXZ.value.length();
-    if (speedInMetersPerSecond > 0)
-      this.uDirection.value
-        .copy(this.uBaseVelocityXZ.value)
-        .divideScalar(speedInMetersPerSecond);
-    const speedAboveBreeze = Math.max(
-      speedInMetersPerSecond - LIGHT_BREEZE_IN_METERS_PER_SECOND,
-      0,
-    );
+    const speed = velocityXZ.length();
+    if (speed > 0) this.uDirection.value.copy(velocityXZ).divideScalar(speed);
+    this.uBreeze.value = Math.min(speed / LIGHT_BREEZE_IN_METERS_PER_SECOND, 1);
     this.uStrength.value =
-      speedAboveBreeze /
-      (BLOW_MIN_SPEED_IN_METERS_PER_SECOND - LIGHT_BREEZE_IN_METERS_PER_SECOND);
-    this.uBreeze.value = Math.min(
-      speedInMetersPerSecond / LIGHT_BREEZE_IN_METERS_PER_SECOND,
-      1,
-    );
-  };
+      Math.max(speed - LIGHT_BREEZE_IN_METERS_PER_SECOND, 0) /
+      (BLOW_IN_METERS_PER_SECOND - LIGHT_BREEZE_IN_METERS_PER_SECOND);
+  }
 
   // 0 between gusts, 1 at a gust's core
   readonly sampleGust = Fn<[positionWorldXZ: Node<"vec2">], Node<"float">>(
@@ -181,11 +167,11 @@ export class Wind {
       );
 
       const perpendicularVelocityXZ = vec2(
-        this.uBaseVelocityXZ.y.negate(),
-        this.uBaseVelocityXZ.x,
+        this.uVelocityXZ.y.negate(),
+        this.uVelocityXZ.x,
       );
 
-      const gustVelocityXZ = this.uBaseVelocityXZ.mul(gustFactor);
+      const gustVelocityXZ = this.uVelocityXZ.mul(gustFactor);
       const turbulenceVelocityXZ =
         perpendicularVelocityXZ.mul(turbulenceFactor);
 
@@ -193,7 +179,7 @@ export class Wind {
     },
   );
 
-  private debug = () => {
+  private debug() {
     const folder = debugPanel.world.addFolder({
       title: "Wind field",
       expanded: false,
@@ -223,7 +209,7 @@ export class Wind {
       max: 1,
       step: 0.01,
     });
-  };
+  }
 }
 
 class WindFlowField {

@@ -15,7 +15,7 @@ import type { Sizes } from "./RenderDevice";
 export class Stage {
   mainScene = new Scene();
   waterScene = new Scene();
-  rainScene = new Scene();
+  weatherScene = new Scene();
   mainCamera: PerspectiveCamera;
   currentCamera: PerspectiveCamera;
   readonly uMainCameraFx = uniform(1);
