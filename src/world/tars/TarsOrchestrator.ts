@@ -15,6 +15,7 @@ import { pointing } from "./movements/Pointing";
 import { roll } from "./movements/Roll";
 import { roofIdle } from "./movements/RoofIdle";
 import { sitIdle } from "./movements/SitIdle";
+import { smallMovesIdle } from "./movements/SmallMovesIdle";
 import { stand } from "./movements/Stand";
 import { stretchIdle } from "./movements/StretchIdle";
 import { turn } from "./movements/Turn";
@@ -23,7 +24,14 @@ import { windmillIdle } from "./movements/WindmillIdle";
 import { tarsBody } from "./TarsBody";
 import { tarsPath } from "./TarsPath";
 
-const PASTIMES = [drumIdle, cupGameIdle, periscopeIdle];
+const PASTIMES = [
+  smallMovesIdle,
+  drumIdle,
+  smallMovesIdle,
+  cupGameIdle,
+  smallMovesIdle,
+  periscopeIdle,
+];
 const SECONDS_BETWEEN_SEARCHES = 0.5;
 const STILL_SPEED_IN_METERS_PER_SECOND = 1;
 const STRONG_WIND_IN_METERS_PER_SECOND = 6;
