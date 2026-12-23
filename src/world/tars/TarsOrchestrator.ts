@@ -16,6 +16,7 @@ import { roll } from "./movements/Roll";
 import { roofIdle } from "./movements/RoofIdle";
 import { sitIdle } from "./movements/SitIdle";
 import { stand } from "./movements/Stand";
+import { stretchIdle } from "./movements/StretchIdle";
 import { turn } from "./movements/Turn";
 import { walk } from "./movements/Walk";
 import { windmillIdle } from "./movements/WindmillIdle";
@@ -98,6 +99,7 @@ export class TarsOrchestrator {
     const isPlayerStill = this.secondsPlayerStill > 0;
     const isPlayerResting =
       this.secondsPlayerStill > config.secondsBetweenIdles;
+    const isWakingUp = this.idle === sitIdle || this.idle === stretchIdle;
     const isRaining = weatherSystem.precipitation > 0;
     const windSpeed = weatherState.windVelocityXZ.length();
     const isWindStrong = windSpeed > STRONG_WIND_IN_METERS_PER_SECOND;
@@ -107,6 +109,7 @@ export class TarsOrchestrator {
     if (!isPlayerResting) return stand;
     if (isRaining) return roofIdle;
     if (timeOfDay.isNight) return sitIdle;
+    if (isWakingUp) return stretchIdle;
     if (isWindStrong) return windmillIdle;
     return this.pastime;
   }

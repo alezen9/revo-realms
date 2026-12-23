@@ -3,18 +3,15 @@ import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
 import { player } from "../../player/Player";
 import { tarsBody } from "../TarsBody";
 
-const { clamp, degToRad, smoothstep } = MathUtils;
+const { clamp, degToRad, randFloat, randInt, smoothstep } = MathUtils;
 
 const RIGHT_ARM = 0;
 const LEFT_ARM = 3;
 const RAISED_ANGLE = -degToRad(90);
-const LIFT_IN_METERS = 0.4;
 const POKE_IN_METERS = 0.8;
-const POKES = 2;
-const SECONDS_PER_POKE = 0.8;
 const SECONDS_TO_RAISE = 1.4;
 const SECONDS_BEFORE_POKES = 1;
-const SECONDS_BEFORE_LOWERING = 4.6;
+const SECONDS_AFTER_POKES = 2;
 
 class Pointing {
   isPlaying = false;
@@ -22,6 +19,9 @@ class Pointing {
   private isRaising = false;
   private raised = 0;
   private secondsRaised = 0;
+  private liftInMeters = 0;
+  private pokes = 0;
+  private secondsPerPoke = 0;
 
   start() {
     const { physicsPosition } = player;
@@ -34,6 +34,9 @@ class Pointing {
     this.isPlaying = true;
     this.isRaising = true;
     this.secondsRaised = 0;
+    this.liftInMeters = randFloat(0.25, 0.45);
+    this.pokes = randInt(1, 3);
+    this.secondsPerPoke = randFloat(0.65, 0.95);
   }
 
   stop() {
@@ -46,15 +49,16 @@ class Pointing {
     this.raised = clamp(nextRaised, 0, 1);
     this.isPlaying = this.raised > 0;
     if (this.raised === 1) this.secondsRaised += FIXED_DELTA;
-    if (this.secondsRaised > SECONDS_BEFORE_LOWERING) this.stop();
 
     const secondsPoking = this.secondsRaised - SECONDS_BEFORE_POKES;
-    const pokes = clamp(secondsPoking / SECONDS_PER_POKE, 0, POKES);
+    const secondsOfPokes = this.pokes * this.secondsPerPoke;
+    if (secondsPoking > secondsOfPokes + SECONDS_AFTER_POKES) this.stop();
+    const pokes = clamp(secondsPoking / this.secondsPerPoke, 0, this.pokes);
     const poke = Math.sin(pokes * Math.PI) ** 2 * this.raised;
 
     const arm = tarsBody.columns[this.arm];
     arm.angle = smoothstep(this.raised, 0.15, 1) * RAISED_ANGLE;
-    arm.shift.y = Math.sin(this.raised * Math.PI) * LIFT_IN_METERS;
+    arm.shift.y = Math.sin(this.raised * Math.PI) * this.liftInMeters;
     arm.shift.z = poke * POKE_IN_METERS;
   }
 }

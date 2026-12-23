@@ -4,7 +4,7 @@ import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
 import { tarsBody } from "../TarsBody";
 import { tarsPath } from "../TarsPath";
 
-const { damp, degToRad } = MathUtils;
+const { damp, degToRad, randFloat } = MathUtils;
 
 const HALVES = {
   columnSides: [1, 1, -1, -1],
@@ -27,6 +27,7 @@ class Walk {
   private progress = 0;
   private stride = 0;
   private leadingSide = 1;
+  private stepSize = 1;
 
   start() {
     const isTripLong = tarsPath.metersToWalk > CRUTCHES_TRIP_IN_METERS;
@@ -34,6 +35,7 @@ class Walk {
     this.isPlaying = true;
     this.progress = 0;
     this.leadingSide *= -1;
+    this.stepSize = randFloat(0.9, 1.1);
   }
 
   update() {
@@ -44,7 +46,7 @@ class Walk {
     this.isPlaying = this.progress < 1;
     this.updateStride();
 
-    const angle = swingAngle * this.stride;
+    const angle = swingAngle * this.stride * this.stepSize;
     const legLength = columns[0].halfExtents.y * LEG_LENGTH_SHARE;
     tarsBody.targetSpeed = 2 * angle * paceInSteps * legLength;
     tarsBody.turnTowardsTarget();

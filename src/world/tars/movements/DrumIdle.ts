@@ -2,19 +2,27 @@ import { MathUtils } from "three";
 import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
 import { tarsBody } from "../TarsBody";
 
-const LENGTH_IN_SECONDS = 3.3;
-const SECONDS_PER_ROLL = 1.1;
-const SECONDS_PER_FINGER = 0.32;
-const SECONDS_BETWEEN_FINGERS = 0.16;
-const LIFT_IN_METERS = 0.4;
+const { clamp, randFloat, randInt } = MathUtils;
+
+const SECONDS_BETWEEN_ROLLS = 0.3;
 
 class DrumIdle {
   isPlaying = false;
   private seconds = 0;
+  private rolls = 0;
+  private isFromLeft = false;
+  private liftInMeters = 0;
+  private secondsPerFinger = 0;
+  private secondsBetweenFingers = 0;
 
   start() {
     this.isPlaying = true;
     this.seconds = 0;
+    this.rolls = randInt(2, 4);
+    this.isFromLeft = Math.random() < 0.5;
+    this.liftInMeters = randFloat(0.28, 0.6);
+    this.secondsPerFinger = randFloat(0.26, 0.4);
+    this.secondsBetweenFingers = randFloat(0.1, 0.22);
   }
 
   stop() {
@@ -22,19 +30,20 @@ class DrumIdle {
   }
 
   update() {
-    this.seconds += FIXED_DELTA;
-    if (this.seconds > LENGTH_IN_SECONDS) return this.stop();
-
     const { columns } = tarsBody;
-    const rollSeconds = this.seconds % SECONDS_PER_ROLL;
+    const lastFinger = columns.length - 1;
+    const secondsToLastFinger = lastFinger * this.secondsBetweenFingers;
+    const secondsPerRoll =
+      secondsToLastFinger + this.secondsPerFinger + SECONDS_BETWEEN_ROLLS;
+    this.seconds += FIXED_DELTA;
+    if (this.seconds > this.rolls * secondsPerRoll) return this.stop();
+
+    const rollSeconds = this.seconds % secondsPerRoll;
     for (let index = 0; index < columns.length; index++) {
-      const fingerSeconds = rollSeconds - index * SECONDS_BETWEEN_FINGERS;
-      const progress = MathUtils.clamp(
-        fingerSeconds / SECONDS_PER_FINGER,
-        0,
-        1,
-      );
-      columns[index].shift.y = Math.sin(progress * Math.PI) * LIFT_IN_METERS;
+      const finger = this.isFromLeft ? lastFinger - index : index;
+      const fingerSeconds = rollSeconds - finger * this.secondsBetweenFingers;
+      const progress = clamp(fingerSeconds / this.secondsPerFinger, 0, 1);
+      columns[index].shift.y = Math.sin(progress * Math.PI) * this.liftInMeters;
     }
   }
 }
