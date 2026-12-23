@@ -9,5 +9,4 @@ export const weatherState = {
   mist: 0,
   humidHaze: 0,
   lightningFlash: 0,
-  rainbow: 0,
 };

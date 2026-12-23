@@ -1,4 +1,4 @@
-import { BackSide, MathUtils, Mesh, SphereGeometry } from "three";
+import { BackSide, Mesh, SphereGeometry } from "three";
 import {
   cameraPosition,
   cameraProjectionMatrix,
@@ -37,17 +37,8 @@ const SUN_DISK_BRIGHTNESS = SUN_ENERGY * 4;
 const STAR_RADIUS = 0.0012;
 const STAR_RADIUS_IN_PIXELS = 1.5;
 const STAR_CLOUD_FADE = 4;
-const RAINBOW_INNER_COS = Math.cos(MathUtils.degToRad(40.2));
-const RAINBOW_OUTER_COS = Math.cos(MathUtils.degToRad(42.6));
-const RAINBOW_WIDTH = RAINBOW_INNER_COS - RAINBOW_OUTER_COS;
-const RAINBOW_HIGHEST_SUN = Math.sin(MathUtils.degToRad(42));
-const RAINBOW_BRIGHTNESS = 0.2;
-// where red, green and blue peak across the band
-const RAINBOW_HUES = vec3(0.15, 0.5, 0.85);
-const RAINBOW_HUE_WIDTH = 0.385;
 const FLASH_IN_CLOUDS = vec3(2, 2.15, 2.5);
 
-export const uRainbow = uniform(0);
 export const uStarBrightness = uniform(3);
 
 export class Sky extends Mesh<SphereGeometry, NodeMaterial> {
@@ -84,8 +75,7 @@ const getBackground = Fn<[direction: Node<"vec3">], Node<"vec3">>(
     const moonlight = uLightTint.mul(uMoonVisibility);
     const moon = getDisk(ray, uSunDirection.negate()).mul(moonlight);
     const disks = sun.add(moon).mul(sky.a);
-    const background = addGround(ray, sky.rgb.add(disks));
-    return background.add(getRainbow(ray));
+    return addGround(ray, sky.rgb.add(disks));
   },
 );
 
@@ -141,19 +131,4 @@ const getStars = Fn<
   const throughClouds = clearShare.pow(STAR_CLOUD_FADE);
   const brightness = star.w.mul(uStarBrightness).mul(uMoonVisibility);
   return brightness.mul(glow).mul(spread).mul(throughClouds);
-});
-
-const getRainbow = Fn<[ray: Node<"vec3">], Node<"vec3">>(([ray]) => {
-  const awayFromSun = ray.dot(uSunDirection.negate());
-  // 0 at the red outer edge, 1 at the violet inner edge
-  const band = awayFromSun.sub(RAINBOW_OUTER_COS).div(RAINBOW_WIDTH);
-  const fromHues = band.sub(RAINBOW_HUES).abs();
-  const color = float(1).sub(fromHues.div(RAINBOW_HUE_WIDTH)).max(0);
-  const sunHeight = uSunDirection.y;
-  const sunUp = smoothstep(0, 0.04, sunHeight);
-  const sunLow = smoothstep(0, 0.08, float(RAINBOW_HIGHEST_SUN).sub(sunHeight));
-  const aboveGround = smoothstep(-0.02, 0.03, ray.y);
-  const visibility = uRainbow.mul(sunUp).mul(sunLow).mul(aboveGround);
-  const sunlight = skyLight.sunRadiance.mul(skyLight.sunThroughClouds);
-  return color.mul(sunlight).mul(visibility).mul(RAINBOW_BRIGHTNESS);
 });

@@ -44,7 +44,6 @@ export const createWeatherDerived = () => ({
   mist: 0,
   humidHaze: 0,
   precipitationHaze: 0,
-  rainbow: 0,
 });
 
 export const deriveWeather = (
@@ -127,11 +126,6 @@ export const deriveWeather = (
     snowHaze,
     derived.snowShare,
   );
-  // a bow needs falling rain with sun shining through the gaps between showers
-  const rainRate = precipitationRate * (1 - derived.snowShare);
-  const isRaining = MathUtils.smoothstep(rainRate, 0.5, 4);
-  const sunGaps = 1 - MathUtils.smoothstep(layeredCloudCover, 0.4, 0.8);
-  derived.rainbow = isRaining * sunGaps;
 };
 
 const getDiurnalShape = (hour: number) => {

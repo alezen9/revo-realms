@@ -8,7 +8,7 @@ import { cloudLayer } from "./CloudLayer";
 import { fillMultipleScattering } from "./luts/MultipleScatteringLut";
 import { fillSkyView } from "./luts/SkyViewLut";
 import { fillTransmittance } from "./luts/TransmittanceLut";
-import { sampleReflection, Sky, uRainbow } from "./Sky";
+import { sampleReflection, Sky } from "./Sky";
 import { skyLight } from "./SkyLight";
 import { uLightDirection, updateSunAndMoon } from "./sunAndMoon";
 
@@ -42,7 +42,6 @@ export class Atmosphere {
     this.sunlight.position.copy(uLightDirection.value);
     cloudLayer.update(delta);
     skyLight.uLightningFlash.value = weatherState.lightningFlash;
-    uRainbow.value = weatherState.rainbow;
   }
 
   render() {

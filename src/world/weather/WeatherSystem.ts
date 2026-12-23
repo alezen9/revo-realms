@@ -129,7 +129,6 @@ export class WeatherSystem {
     );
     this.lightning.update(delta, derived.lightningStrikesPerMinute);
     weatherState.lightningFlash = this.lightning.flash;
-    weatherState.rainbow = derived.rainbow;
 
     this.windParticles?.update();
     this.windStreaks?.update(delta);
@@ -262,7 +261,6 @@ export class WeatherSystem {
       ...readout,
       label: "Lightning (per minute)",
     });
-    readouts.addBinding(derived, "rainbow", { ...readout, label: "Rainbow" });
     readouts.addBinding(derived, "mist", { ...readout, label: "Mist" });
 
     const { memory } = this;

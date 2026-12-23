@@ -42,7 +42,7 @@ export class SkyLight {
   // 5 -> back
   // 6 -> average of all sides
   // 7 -> rgb sun color, a exposure
-  // 8 -> rgb horizon color, a share of the sun that gets through the clouds
+  // 8 -> horizon color
   private readonly light = instancedArray(9, "vec4");
   readonly up = this.light.element(2).rgb;
   readonly down = this.light.element(3).rgb;
@@ -51,7 +51,6 @@ export class SkyLight {
   readonly sunRadiance = this.sunColor.mul(uLightIntensity);
   readonly exposure = this.light.element(7).a;
   readonly horizonColor = this.light.element(8).rgb;
-  readonly sunThroughClouds = this.light.element(8).a;
   readonly updateNode;
 
   constructor() {
@@ -126,7 +125,7 @@ export class SkyLight {
     light.element(5).rgb.assign(back.add(beside));
     light.element(6).rgb.assign(average);
     light.element(7).assign(vec4(sunColor, exposure));
-    light.element(8).assign(vec4(horizonColor, sunThroughClouds));
+    light.element(8).rgb.assign(horizonColor);
   });
 
   readonly surfaceIrradiance = Fn<[normal: Node<"vec3">], Node<"vec3">>(
