@@ -3,6 +3,8 @@ import {
   cameraPosition,
   cameraProjectionMatrix,
   cameraViewMatrix,
+  dFdx,
+  dFdy,
   equirectUV,
   float,
   Fn,
@@ -33,13 +35,16 @@ import {
 const DISK_RADIUS = 0.00465;
 const DISK_EDGE_BRIGHTNESS = 0.55;
 const SUN_DISK_BRIGHTNESS = SUN_ENERGY * 4;
+const STAR_RADIUS = 0.0012;
+const STAR_RADIUS_IN_PIXELS = 1.5;
+const STAR_CLOUD_FADE = 4;
 const RAINBOW_INNER_COS = Math.cos(MathUtils.degToRad(40.2));
 const RAINBOW_OUTER_COS = Math.cos(MathUtils.degToRad(42.6));
 const RAINBOW_HIGHEST_SUN = Math.sin(MathUtils.degToRad(42));
 const RAINBOW_BRIGHTNESS = 0.2;
 
 export const uRainbow = uniform(0);
-export const uStarBrightness = uniform(1);
+export const uStarBrightness = uniform(3);
 
 export class Sky extends Mesh<SphereGeometry, NodeMaterial> {
   constructor() {
@@ -65,7 +70,7 @@ export const getReflectedSky = Fn<
 >(([origin, direction]) => {
   const ray = direction.normalize().toVar();
   const sky = getSky(origin, ray).toVar();
-  const stars = getStars(ray).mul(sky.a);
+  const stars = getStars(ray, sky.a);
   const aboveGround = sky.rgb.add(stars).add(getFlash(sky.a));
   return addGround(ray, aboveGround);
 });
@@ -78,8 +83,9 @@ const getBackground = Fn<[direction: Node<"vec3">], Node<"vec3">>(
     const moon = getDisk(ray, uMoonDirection)
       .mul(uLightTint)
       .mul(uMoonVisibility);
-    const behindClouds = sun.add(moon).add(getStars(ray)).mul(sky.a);
-    const aboveGround = sky.rgb.add(behindClouds).add(getFlash(sky.a));
+    const stars = getStars(ray, sky.a);
+    const disks = sun.add(moon).mul(sky.a);
+    const aboveGround = sky.rgb.add(disks).add(stars).add(getFlash(sky.a));
     return addGround(ray, aboveGround).add(getRainbow(ray));
   },
 );
@@ -105,12 +111,26 @@ const getDisk = Fn<[ray: Node<"vec3">, center: Node<"vec3">], Node<"vec3">>(
 );
 
 // the stars turn with the sun and come out with the moon
-const getStars = Fn<[ray: Node<"vec3">], Node<"float">>(([ray]) => {
+const getStars = Fn<
+  [ray: Node<"vec3">, clearShare: Node<"float">],
+  Node<"float">
+>(([ray, clearShare]) => {
   const pole = vec3(CELESTIAL_POLE);
   const east = pole.cross(uSunDirection);
   const starRay = vec3(ray.dot(uSunDirection), ray.dot(pole), ray.dot(east));
-  const stars = texture(assets.resources.stars, equirectUV(starRay)).r;
-  return stars.mul(uStarBrightness).mul(uMoonVisibility);
+  // xyz -> direction of the closest star
+  // w -> its brightness
+  const star = texture(assets.resources.stars, equirectUV(starRay)).toVar();
+  const fromStar = starRay.sub(star.xyz).length();
+  const pixel = dFdx(ray).length().max(dFdy(ray).length());
+  const radius = pixel.mul(STAR_RADIUS_IN_PIXELS).max(STAR_RADIUS).toVar();
+  const glow = float(1).sub(smoothstep(0, radius, fromStar));
+  // a star widened to fill its pixels gets dimmer, not brighter
+  const spread = float(STAR_RADIUS).div(radius).pow2();
+  // clouds blur a point of light away long before they cover the sky
+  const throughClouds = clearShare.pow(STAR_CLOUD_FADE);
+  const brightness = star.w.mul(uStarBrightness).mul(uMoonVisibility);
+  return brightness.mul(glow).mul(spread).mul(throughClouds);
 });
 
 const getRainbow = Fn<[ray: Node<"vec3">], Node<"vec3">>(([ray]) => {

@@ -181,15 +181,13 @@ export const manifest = [
     type: "volume",
   },
   {
-    name: "stars", // real stars in equirect, the sun stands in the middle
+    name: "stars",
     url: starsUrl,
     type: "ktx2",
     wrap: true,
     flipY: false,
-    // keeps the stars around the pole sharp
-    anisotropy: 16,
-    minFilter: LinearMipmapLinearFilter,
-    magFilter: LinearFilter,
+    minFilter: NearestFilter,
+    magFilter: NearestFilter,
   },
 
   {
