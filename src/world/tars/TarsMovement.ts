@@ -6,6 +6,7 @@ import { UP } from "../axes";
 import { guidingWind } from "../guidingWind/GuidingWind";
 import { player } from "../player/Player";
 import { getTerrainHeight } from "../terrain/heightfield";
+import { TarsIdle } from "./TarsIdle";
 import { CLOSE_ENOUGH_IN_METERS, TarsPath } from "./TarsPath";
 
 const START_POSITION = Object.freeze(new Vector3(44, 0, 43.5));
@@ -68,6 +69,8 @@ export type TarsColumn = {
   sideOffset: number;
   angle: number;
   lift: number;
+  slide: Vector3;
+  twist: Quaternion;
 };
 
 type Gait = keyof typeof GAITS;
@@ -87,6 +90,7 @@ export class TarsMovement {
   private isFacingTarget = false;
 
   private readonly path = new TarsPath();
+  private readonly idle: TarsIdle;
   private readonly position = START_POSITION.clone();
   private readonly destination = new Vector3();
   private readonly toLandmark = new Vector3();
@@ -100,11 +104,13 @@ export class TarsMovement {
   private readonly columnRotation = new Quaternion();
 
   constructor(private readonly columns: TarsColumn[]) {
+    this.idle = new TarsIdle(columns);
     this.facing.setFromAxisAngle(UP, START_YAW);
   }
 
   beforePhysics(delta: number) {
     this.updatePath(delta);
+    if (this.gait === "standing") this.idle.update(delta, this.hasToWalk);
     if (this.areColumnsTogether) this.startGait();
     this.updateProgress(delta);
     this.turnBody(delta);
@@ -143,9 +149,13 @@ export class TarsMovement {
     destination.add(toLandmark);
   }
 
+  private get hasToWalk() {
+    return this.path.metersToWalk > config.shortestTripInMeters;
+  }
+
   private get areColumnsTogether() {
     const { gait, progress, lastTurn } = this;
-    if (gait === "standing") return true;
+    if (gait === "standing") return !this.idle.isPlaying;
     if (gait === "wheel")
       return progress >= lastTurn + GAITS.wheel.closingTurns;
     return progress >= 1;
@@ -165,11 +175,9 @@ export class TarsMovement {
 
   private pickGait(): Gait {
     const { metersToWalk, hasArrived } = this.path;
-    const { shortestTripInMeters, rollDistanceInMeters } = config;
-    const isStanding = this.gait === "standing";
-    if (isStanding && metersToWalk <= shortestTripInMeters) return "standing";
+    if (this.gait === "standing" && !this.hasToWalk) return "standing";
     if (hasArrived && this.isFacingTarget) return "standing";
-    const isWayLong = this.metersToTarget > rollDistanceInMeters;
+    const isWayLong = this.metersToTarget > config.rollDistanceInMeters;
     if (isWayLong && this.isFacingTarget) return "wheel";
     if (metersToWalk > CRUTCHES_TRIP_IN_METERS) return "crutches";
     return "halves";
@@ -285,14 +293,15 @@ export class TarsMovement {
     hip.copy(this.position).setY(this.hipHeight);
 
     for (const column of this.columns) {
-      const { body, sideOffset, angle } = column;
+      const { body, sideOffset, angle, slide, twist } = column;
       swing.setFromAxisAngle(HIP_AXIS, angle);
       columnRotation.multiplyQuaternions(facing, swing);
       columnPosition.set(sideOffset, -this.getHipToCenter(column), 0);
+      columnPosition.add(slide);
       columnPosition.applyQuaternion(columnRotation).add(hip);
       columnPosition.y += getTerrainHeight(columnPosition, samples);
       body.setNextKinematicTranslation(columnPosition);
-      body.setNextKinematicRotation(columnRotation);
+      body.setNextKinematicRotation(columnRotation.multiply(twist));
     }
   }
 
@@ -328,6 +337,7 @@ export class TarsMovement {
       min: 0,
       max: 1,
     });
+    this.idle.debug(folder);
   }
 }
 

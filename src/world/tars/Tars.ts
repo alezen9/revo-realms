@@ -1,5 +1,5 @@
 import { ColliderDesc, RigidBodyDesc, type Collider } from "@dimforge/rapier3d";
-import { Box3, Vector3, type Mesh } from "three";
+import { Box3, Quaternion, Vector3, type Mesh } from "three";
 import {
   Fn,
   mix,
@@ -84,6 +84,8 @@ export class Tars {
       sideOffset: modelOffset,
       angle: 0,
       lift: 0,
+      slide: new Vector3(),
+      twist: new Quaternion(),
     });
   }
 
