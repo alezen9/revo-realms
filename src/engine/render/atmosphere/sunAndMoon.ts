@@ -1,7 +1,9 @@
 import { Color, MathUtils, Vector3 } from "three";
-import { uniform } from "three/tsl";
+import { float, Fn, uniform } from "three/tsl";
 import { computeSolarDirections } from "../../environment/solarOrbit";
 import { timeOfDay } from "../../environment/TimeOfDay";
+import { OBSERVER_ALTITUDE } from "./luts/atmosphereMedium";
+import { sampleTransmittance } from "./luts/TransmittanceLut";
 
 export const SUN_ENERGY = 7.5;
 const MOON_ENERGY = 0.065;
@@ -16,6 +18,12 @@ export const uMoonVisibility = uniform(0);
 export const uLightDirection = uniform(new Vector3());
 export const uLightTint = uniform(new Color());
 export const uLightIntensity = uniform(0);
+
+export const getLightColor = Fn(() => {
+  const altitude = float(OBSERVER_ALTITUDE);
+  const throughAir = sampleTransmittance(altitude, uLightDirection.y);
+  return throughAir.mul(uLightTint);
+});
 
 export const updateSunAndMoon = () => {
   const sun = uSunDirection.value;
