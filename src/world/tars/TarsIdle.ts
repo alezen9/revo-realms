@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from "three";
 import type { DebugFolder } from "../../engine/debug/DebugPanel";
+import { timeOfDay } from "../../engine/environment/TimeOfDay";
 import { UP } from "../axes";
 import { player } from "../player/Player";
 import { weatherSystem } from "../weather/WeatherSystem";
@@ -31,18 +32,28 @@ const PERISCOPE_COLUMN = 1;
 const PERISCOPE_LIFT_IN_METERS = 1.7;
 const PERISCOPE_TURN_IN_RADIANS = 0.9;
 
-const ROOF_COLUMNS = [1, 2];
-const ROOF_HINGE_AXIS = Object.freeze(new Vector3(1, 0, 0));
-const ROOF_HINGE_HEIGHT = 0.88;
+const INNER_COLUMNS = [1, 2];
+const OUTER_COLUMNS = [0, 3];
+const HINGE_AXIS = Object.freeze(new Vector3(1, 0, 0));
+const HINGE_HEIGHT = 0.88;
+const SECONDS_TO_CHANGE_POSE = 1.2;
+
 const ROOF_ANGLE_IN_RADIANS = MathUtils.degToRad(84);
 const ROOF_HOP_IN_METERS = 1.5;
-const SECONDS_TO_RAISE_ROOF = 1.2;
+
+const SIT_ANGLE_IN_RADIANS = MathUtils.degToRad(40);
+const SIT_STEP_HEIGHT_IN_METERS = 0.6;
+const BREATH_ANGLE_IN_RADIANS = MathUtils.degToRad(1.2);
+const SECONDS_PER_BREATH = 3.5;
 
 const config = { secondsBetweenIdles: 10 };
 
+type Pose = (columns: TarsColumn[], share: number, seconds: number) => void;
+
 export class TarsIdle {
   isPlaying = false;
-  private isMakingRoof = false;
+  private pose?: Pose;
+  private poseShare = 0;
   private roundIndex = 0;
   private secondsStanding = 0;
   private secondsPlaying = 0;
@@ -61,7 +72,7 @@ export class TarsIdle {
 
   start() {
     this.isPlaying = true;
-    this.isMakingRoof = weatherSystem.precipitation > 0;
+    this.pose = pickPose();
     this.secondsStanding = 0;
     this.secondsPlaying = 0;
   }
@@ -73,19 +84,18 @@ export class TarsIdle {
         : 0;
       return;
     }
-    if (this.isMakingRoof) this.updateRoof(delta, isPlayerNear);
+    if (this.pose) this.updatePose(this.pose, delta, isPlayerNear);
     else this.updateRound(delta, isPlayerNear);
   }
 
-  private updateRoof(delta: number, isPlayerNear: boolean) {
-    const isRoofNeeded = weatherSystem.precipitation > 0 && isPlayerNear;
-    this.secondsPlaying = clamp(
-      this.secondsPlaying + (isRoofNeeded ? delta : -delta),
-      0,
-      SECONDS_TO_RAISE_ROOF,
-    );
-    raiseRoof(this.columns, this.secondsPlaying);
-    this.isPlaying = this.secondsPlaying > 0;
+  private updatePose(pose: Pose, delta: number, isPlayerNear: boolean) {
+    const isPoseNeeded = isPlayerNear && pose === pickPose();
+    const change = delta / SECONDS_TO_CHANGE_POSE;
+    const nextShare = this.poseShare + (isPoseNeeded ? change : -change);
+    this.poseShare = clamp(nextShare, 0, 1);
+    this.secondsPlaying += delta;
+    pose(this.columns, this.poseShare, this.secondsPlaying);
+    this.isPlaying = this.poseShare > 0;
   }
 
   private updateRound(delta: number, isPlayerNear: boolean) {
@@ -146,17 +156,44 @@ const lookAround = (columns: TarsColumn[], seconds: number) => {
   twist.setFromAxisAngle(UP, turn * PERISCOPE_TURN_IN_RADIANS);
 };
 
-const raiseRoof = (columns: TarsColumn[], seconds: number) => {
-  const progress = seconds / SECONDS_TO_RAISE_ROOF;
-  const hop = Math.sin(progress * Math.PI) * ROOF_HOP_IN_METERS;
-  const angle = smoothstep(progress, 0.25, 1) * ROOF_ANGLE_IN_RADIANS;
-  for (const index of ROOF_COLUMNS) {
+const makeRoof = (columns: TarsColumn[], share: number) => {
+  const hop = Math.sin(share * Math.PI) * ROOF_HOP_IN_METERS;
+  const angle = smoothstep(share, 0.25, 1) * ROOF_ANGLE_IN_RADIANS;
+  for (const index of INNER_COLUMNS) {
     const { halfExtents, slide, twist } = columns[index];
-    const centerToHinge = halfExtents.y * ROOF_HINGE_HEIGHT;
+    const centerToHinge = halfExtents.y * HINGE_HEIGHT;
     slide.y = centerToHinge * (1 - Math.cos(angle)) + hop;
     slide.z = centerToHinge * Math.sin(angle);
-    twist.setFromAxisAngle(ROOF_HINGE_AXIS, -angle);
+    twist.setFromAxisAngle(HINGE_AXIS, -angle);
   }
+};
+
+const sitDown = (columns: TarsColumn[], share: number, seconds: number) => {
+  const breath = Math.sin((seconds / SECONDS_PER_BREATH) * 2 * Math.PI);
+  const sitAngle = SIT_ANGLE_IN_RADIANS + breath * BREATH_ANGLE_IN_RADIANS;
+  const angle = smoothstep(share, 0, 1) * sitAngle;
+  const step = Math.sin(share * Math.PI) * SIT_STEP_HEIGHT_IN_METERS;
+  const sine = Math.sin(angle);
+
+  for (const index of INNER_COLUMNS) {
+    const { halfExtents, slide, twist } = columns[index];
+    slide.y = halfExtents.y * (Math.cos(angle) - 1) + halfExtents.z * sine;
+    slide.z = -halfExtents.y * sine;
+    twist.setFromAxisAngle(HINGE_AXIS, -angle);
+  }
+  for (const index of OUTER_COLUMNS) {
+    const { halfExtents, slide, twist } = columns[index];
+    const centerToHinge = halfExtents.y * HINGE_HEIGHT;
+    slide.y =
+      halfExtents.y * (Math.cos(angle) - 1) + halfExtents.z * sine + step;
+    slide.z = -(halfExtents.y + 2 * centerToHinge) * sine;
+    twist.setFromAxisAngle(HINGE_AXIS, angle);
+  }
+};
+
+const pickPose = () => {
+  if (weatherSystem.precipitation > 0) return makeRoof;
+  if (timeOfDay.isNight) return sitDown;
 };
 
 const ROUND = [

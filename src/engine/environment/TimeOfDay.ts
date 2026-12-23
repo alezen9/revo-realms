@@ -17,6 +17,10 @@ export class TimeOfDay {
     return this.currentHour;
   }
 
+  get isNight() {
+    return getSunHeight(this.currentHour) < 0;
+  }
+
   get jumpRevision() {
     return this.jumpCount;
   }
