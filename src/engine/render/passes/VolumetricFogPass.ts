@@ -10,7 +10,6 @@ import {
   Loop,
   max,
   mix,
-  PI,
   screenSize,
   smoothstep,
   texture3D,
@@ -24,6 +23,7 @@ import {
   vec4,
 } from "three/tsl";
 import { atmosphere } from "../atmosphere/Atmosphere";
+import { getMiePhase } from "../atmosphere/luts/atmosphereMedium";
 import { weatherState } from "../../environment/weatherState";
 import { assets } from "../../assets/Assets";
 import { stage } from "../Stage";
@@ -125,7 +125,10 @@ export class VolumetricFogPass {
     const centerDirection = this.getRayDirection(centerUv).toVar();
     const uv = vec2(column).add(this.uCellOffset.xy).div(gridSize);
     const rayDirection = this.getRayDirection(uv).toVar();
-    const phase = getPhase(rayDirection.dot(atmosphere.uLightDirection));
+    const phase = getMiePhase(
+      rayDirection.dot(atmosphere.uLightDirection),
+      float(ANISOTROPY),
+    );
     const sunLight = atmosphere.sunRadiance
       .mul(phase)
       .mul(this.uSunScattering)
@@ -151,7 +154,8 @@ export class VolumetricFogPass {
       const opticalDepth = this.getDensity(position).mul(end.sub(start));
       const sliceTransmittance = exp(opticalDepth.negate()).toVar();
       const opacity = float(1).sub(sliceTransmittance);
-      light.addAssign(sliceLight.mul(opacity).mul(transmittance));
+      const visibleLight = sliceLight.mul(opacity).mul(transmittance);
+      light.addAssign(visibleLight);
       transmittance.mulAssign(sliceTransmittance);
 
       const cellEnd = stage.uCurrentCameraPosition.add(
@@ -254,11 +258,4 @@ const getVolumeCoordinate = Fn<
 >(([uv, distance]) => {
   const slice = distance.div(FAR_DISTANCE).sqrt().mul(SLICE_COUNT);
   return vec3(uv, slice.sub(0.5).div(SLICE_COUNT));
-});
-
-const getPhase = Fn<[cosTheta: Node<"float">], Node<"float">>(([cosTheta]) => {
-  const g = float(ANISOTROPY);
-  const gSquared = g.mul(g);
-  const falloff = gSquared.add(1).sub(cosTheta.mul(g).mul(2)).pow(1.5);
-  return float(1).sub(gSquared).div(falloff.mul(PI).mul(4));
 });

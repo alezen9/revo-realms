@@ -4,7 +4,12 @@ import { debugPanel, type DebugBinding } from "../../debug/DebugPanel";
 import { TOOLING_FLAGS } from "../../debug/toolingFlags";
 import { HOURS_PER_DAY, timeOfDay } from "../../environment/TimeOfDay";
 import type { CloudLayer } from "./CloudLayer";
-import { mediumSettings } from "./luts/atmosphereMedium";
+import {
+  uMieAbsorption,
+  uMieAnisotropy,
+  uMieScattering,
+  uOzone,
+} from "./luts/atmosphereMedium";
 import type { SkyLight } from "./SkyLight";
 
 const HOURS_PER_RADIAN = HOURS_PER_DAY / (2 * Math.PI);
@@ -109,9 +114,8 @@ export const addAtmosphereMediumBindings = (onChange: VoidFunction) => {
     title: "Air",
     expanded: false,
   });
-  const { ozone, mieScattering, mieAbsorption, mieAnisotropy } = mediumSettings;
   folder
-    .addBinding(ozone, "value", {
+    .addBinding(uOzone, "value", {
       label: "Ozone (purple twilight)",
       min: 0,
       max: 5,
@@ -119,7 +123,7 @@ export const addAtmosphereMediumBindings = (onChange: VoidFunction) => {
     })
     .on("change", onChange);
   folder
-    .addBinding(mieScattering, "value", {
+    .addBinding(uMieScattering, "value", {
       label: "Mie scattering (haze glow)",
       min: 0,
       max: 0.03,
@@ -127,7 +131,7 @@ export const addAtmosphereMediumBindings = (onChange: VoidFunction) => {
     })
     .on("change", onChange);
   folder
-    .addBinding(mieAbsorption, "value", {
+    .addBinding(uMieAbsorption, "value", {
       label: "Mie absorption (haze darkening)",
       min: 0,
       max: 0.02,
@@ -135,7 +139,7 @@ export const addAtmosphereMediumBindings = (onChange: VoidFunction) => {
     })
     .on("change", onChange);
   folder
-    .addBinding(mieAnisotropy, "value", {
+    .addBinding(uMieAnisotropy, "value", {
       label: "Mie anisotropy (sun glow tightness)",
       min: 0,
       max: 0.95,

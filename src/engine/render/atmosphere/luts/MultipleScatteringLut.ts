@@ -1,9 +1,10 @@
 import {
+  exp,
   float,
   Fn,
   instanceIndex,
   Loop,
-  select,
+  step,
   texture,
   textureStore,
   uvec2,
@@ -12,100 +13,90 @@ import {
   vec4,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { createLut } from "./createLut";
 import {
-  altitudeAlongPath,
-  ATMOSPHERE_HEIGHT,
+  AIR_HEIGHT,
+  getAltitudeAlongRay,
+  getExtinction,
+  getHorizon,
+  getRayLength,
+  getScattering,
+  GROUND_ALBEDO,
   GROUND_RADIUS,
-  groundHorizon,
-  pathDistance,
-  sampleExtinction,
-  sampleScattering,
-  segmentIntegral,
 } from "./atmosphereMedium";
+import { createLut } from "./createLut";
 import { sampleTransmittance } from "./TransmittanceLut";
 
 const SIZE = 32;
-const DIRECTION_COUNT = 8;
-const INTEGRATION_STEPS = 12;
-const GOLDEN_ANGLE = 2.39996323;
-const ISOTROPIC_PHASE = 1 / (4 * Math.PI);
-const GROUND_ALBEDO = vec3(0.21, 0.19, 0.16);
+const RAYS = 8;
+const STEPS = 12;
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+const EVEN_PHASE = 1 / (4 * Math.PI);
 
 const lut = createLut("Atmosphere multiple scattering", SIZE, SIZE);
 
 const fillTexel = Fn(() => {
   const texel = uvec2(instanceIndex.mod(SIZE), instanceIndex.div(SIZE));
-  const uv = vec2(texel).div(SIZE - 1);
-  const height = uv.y.mul(uv.y).mul(ATMOSPHERE_HEIGHT);
-  const solarShare = uv.x.mul(2).sub(1);
-  const sunY = solarShare.mul(solarShare.abs());
-  const sunX = float(1).sub(sunY.mul(sunY)).max(0).sqrt();
-  const initialSunDot = height.add(GROUND_RADIUS).mul(sunY);
-  const firstOrder = vec3(0).toVar();
-  const scatteringRatio = vec3(0).toVar();
-  const horizon = groundHorizon(height);
+  const uv = vec2(texel).add(0.5).div(SIZE);
+  const altitude = uv.y.mul(uv.y).mul(AIR_HEIGHT).toVar();
+  const sunShare = uv.x.mul(2).sub(1);
+  const sunY = sunShare.mul(sunShare.abs()).toVar();
+  const sunX = float(1).sub(sunY.mul(sunY)).sqrt();
+  const firstBounce = vec3(0).toVar();
+  const nextBounceShare = vec3(0).toVar();
 
-  Loop(DIRECTION_COUNT, ({ i }) => {
-    const directionIndex = float(i);
-    const viewY = directionIndex
+  Loop(RAYS, ({ i }) => {
+    const rayY = float(i)
       .add(0.5)
-      .mul(2 / DIRECTION_COUNT)
+      .mul(2 / RAYS)
       .sub(1)
       .toVar();
-    const viewX = float(1)
-      .sub(viewY.mul(viewY))
-      .sqrt()
-      .mul(directionIndex.mul(GOLDEN_ANGLE).cos());
-    const viewSunDot = viewX.mul(sunX).add(viewY.mul(sunY)).toVar();
-    const path = pathDistance(height, viewY).toVar();
+    const rayRadius = float(1).sub(rayY.mul(rayY)).sqrt();
+    const rayX = rayRadius.mul(float(i).mul(GOLDEN_ANGLE).cos());
+    const towardSun = rayX.mul(sunX).add(rayY.mul(sunY)).toVar();
+    const rayLength = getRayLength(altitude, rayY).toVar();
     const throughput = vec3(1).toVar();
-    const start = float(0).toVar();
 
-    Loop(INTEGRATION_STEPS, ({ i: j }) => {
-      const fraction = float(j).add(1).div(INTEGRATION_STEPS);
-      const end = path.mul(fraction.mul(fraction));
-      const middle = start.add(end).mul(0.5);
-      const altitude = altitudeAlongPath(height, viewY, middle);
-      const localSunY = initialSunDot
-        .add(viewSunDot.mul(middle))
-        .div(altitude.add(GROUND_RADIUS));
-      const scattering = sampleScattering(altitude).toVar();
-      const extinction = sampleExtinction(altitude, scattering).toVar();
-      const segmentLength = end.sub(start);
-      const transmittance = extinction
-        .mul(segmentLength)
-        .negate()
-        .exp()
-        .toVar();
-      const contribution = throughput
-        .mul(segmentIntegral(extinction, transmittance, segmentLength))
-        .mul(scattering.rgb.add(scattering.a));
-      firstOrder.addAssign(
-        contribution
-          .mul(sampleTransmittance(altitude, localSunY))
-          .mul(ISOTROPIC_PHASE),
-      );
-      scatteringRatio.addAssign(contribution);
+    Loop(STEPS, ({ i: j }) => {
+      const share = float(j).add(0.5).div(STEPS);
+      const distance = share.mul(share).mul(rayLength).toVar();
+      const stepLength = share.mul(rayLength).mul(2 / STEPS);
+      const stepAltitude = getAltitudeAlongRay(
+        altitude,
+        rayY,
+        distance,
+      ).toVar();
+      const stepSunY = sunY.add(towardSun.mul(distance).div(GROUND_RADIUS));
+      const extinction = getExtinction(stepAltitude).toVar();
+      const transmittance = exp(extinction.mul(stepLength).negate()).toVar();
+      const visibleLength = throughput
+        .mul(float(1).sub(transmittance))
+        .div(extinction);
+      const scattering = getScattering(stepAltitude).toVar();
+      const scattered = scattering.rgb.add(scattering.a).mul(visibleLength);
+      const sunlight = sampleTransmittance(stepAltitude, stepSunY);
+      const stepLight = scattered.mul(sunlight).mul(EVEN_PHASE);
+      firstBounce.addAssign(stepLight);
+      nextBounceShare.addAssign(scattered);
       throughput.mulAssign(transmittance);
-      start.assign(end);
     });
 
-    const groundSunY = initialSunDot
-      .add(viewSunDot.mul(path))
-      .div(GROUND_RADIUS)
-      .max(0);
-    const bounce = throughput
-      .mul(sampleTransmittance(float(0), groundSunY))
+    const groundTurn = towardSun.mul(rayLength).div(GROUND_RADIUS);
+    const groundSunY = sunY.add(groundTurn).max(0).toVar();
+    const sunAtGround = sampleTransmittance(float(0), groundSunY);
+    const sunOnGround = sunAtGround.mul(groundSunY);
+    const hitsGround = step(rayY, getHorizon(altitude));
+    const groundLight = sunOnGround
       .mul(GROUND_ALBEDO)
-      .mul(groundSunY.div(Math.PI));
-    firstOrder.addAssign(select(viewY.lessThan(horizon), bounce, vec3(0)));
+      .div(Math.PI)
+      .mul(throughput)
+      .mul(hitsGround);
+    firstBounce.addAssign(groundLight);
   });
 
-  // sum the geometric series of isotropic higher orders.
-  const retained = scatteringRatio.div(DIRECTION_COUNT).min(0.85);
-  const radiance = firstOrder.div(DIRECTION_COUNT).div(vec3(1).sub(retained));
-  textureStore(lut, texel, vec4(radiance, 1));
+  // every bounce passes on the same share, all of them add up to 1 / (1 - share)
+  const lostShare = float(1).sub(nextBounceShare.div(RAYS));
+  const light = firstBounce.div(RAYS).div(lostShare);
+  textureStore(lut, texel, vec4(light, 1));
 });
 
 export const fillMultipleScattering = fillTexel()
@@ -113,20 +104,11 @@ export const fillMultipleScattering = fillTexel()
   .setName("Atmosphere multiple scattering");
 
 export const sampleMultipleScattering = Fn<
-  [altitude: Node<"float">, sunCosine: Node<"float">],
+  [altitude: Node<"float">, sunY: Node<"float">],
   Node<"vec3">
->(([altitude, sunCosine]) => {
-  const heightShare = altitude.div(ATMOSPHERE_HEIGHT).clamp(0, 1).sqrt();
-  const sunShare = sunCosine
-    .abs()
-    .clamp(0, 1)
-    .sqrt()
-    .mul(sunCosine.sign())
-    .mul(0.5)
-    .add(0.5);
-  const uv = vec2(sunShare, heightShare)
-    .mul(SIZE - 1)
-    .add(0.5)
-    .div(SIZE);
+>(([altitude, sunY]) => {
+  const sunShare = sunY.abs().sqrt().mul(sunY.sign());
+  const altitudeShare = altitude.div(AIR_HEIGHT).sqrt();
+  const uv = vec2(sunShare.add(1).div(2), altitudeShare);
   return texture(lut).sample(uv).level(float(0)).rgb;
 });
