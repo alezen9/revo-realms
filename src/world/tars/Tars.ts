@@ -91,6 +91,7 @@ export class Tars {
       shift: new Vector3(),
       easedSpin: 0,
       easedShift: new Vector3(),
+      liftForPlayerInMeters: 0,
     };
     this.columns.push(column);
     tarsBody.columns.push(column);

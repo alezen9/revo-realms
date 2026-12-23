@@ -10,6 +10,7 @@ import { player } from "../player/Player";
 import { weatherSystem } from "../weather/WeatherSystem";
 import { cupGameIdle } from "./movements/CupGameIdle";
 import { drumIdle } from "./movements/DrumIdle";
+import { letThrough } from "./movements/LetThrough";
 import { periscopeIdle } from "./movements/PeriscopeIdle";
 import { pointing } from "./movements/Pointing";
 import { roll } from "./movements/Roll";
@@ -87,6 +88,7 @@ export class TarsOrchestrator {
     if (!this.movement.isPlaying) this.startMovement(nextMovement);
 
     this.movement.update();
+    letThrough.update();
     tarsBody.update();
     if (!this.movement.isPlaying) this.finishMovement();
   }

@@ -29,6 +29,7 @@ export type TarsColumn = {
   shift: Vector3;
   easedSpin: number;
   easedShift: Vector3;
+  liftForPlayerInMeters: number;
 };
 
 class TarsBody {
@@ -132,6 +133,7 @@ class TarsBody {
     columnPosition.y += pivotHeight + centerHeight;
     columnPosition.add(easedShift).applyQuaternion(facing).add(position);
     columnPosition.y += getTerrainHeight(columnPosition, samples);
+    columnPosition.y += column.liftForPlayerInMeters;
     body.setNextKinematicTranslation(columnPosition);
 
     columnRotation.multiplyQuaternions(facing, swing);
