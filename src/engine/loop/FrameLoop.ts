@@ -14,7 +14,7 @@ import { timeOfDay } from "../environment/TimeOfDay";
 export type FrameBody = {
   beforePhysics: (fixedDelta: number) => void;
   afterPhysics: (fixedDelta: number) => void;
-  update: (delta: number, alpha: number) => void;
+  update: (alpha: number) => void;
 };
 
 export class FrameLoop {
@@ -60,14 +60,14 @@ export class FrameLoop {
     frameCadence.update();
     if (!frameCadence.shouldRender) return;
 
-    const delta = gameClock.consumeRenderDelta();
+    gameClock.consumeRenderDelta();
     performanceMonitor.sampleRender(timestamp, framePipeline.shadowPass.stats);
     debugCamera?.update();
     physicsDebug?.update();
     physics.applyPoses(fixedStep.alpha);
-    body.update(delta, fixedStep.alpha);
-    timeOfDay.advance(delta);
-    framePipeline.update(delta);
+    body.update(fixedStep.alpha);
+    timeOfDay.advance();
+    framePipeline.update();
     framePipeline.render();
 
     if (this.hasRenderedFirstFrame) return;

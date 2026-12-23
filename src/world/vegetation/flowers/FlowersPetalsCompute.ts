@@ -21,7 +21,10 @@ import {
 } from "three/tsl";
 import { type Node, Vector3 } from "three/webgpu";
 
-import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
+import {
+  uGameDeltaTimeInSeconds,
+  uGameTimeInSeconds,
+} from "../../../engine/loop/gameTime";
 import { weatherSystem } from "../../weather/WeatherSystem";
 
 export const COUNT = 4096;
@@ -54,7 +57,6 @@ const GUST_WAVES_PER_METER = 0.16;
 const GUST_WAVE_SPEED = 2;
 
 export const petalUniforms = {
-  uDelta: uniform(0),
   uPlayerVelocity: uniform(new Vector3()),
   uPlayerStepDistance: uniform(0),
   uShedSeed: uniform(0, "uint"),
@@ -151,7 +153,7 @@ export class FlowersPetalsCompute extends ComputeTasks {
     const gustRate = weatherSystem.uWindStrength
       .mul(petalUniforms.uGustShedRate)
       .add(CALM_SHED_RATE);
-    const gustChance = gustWave.mul(gustRate).mul(petalUniforms.uDelta);
+    const gustChance = gustWave.mul(gustRate).mul(uGameDeltaTimeInSeconds);
 
     const shedRoll = getPetalSeed(shedIndex, SEED_STREAMS.shedRoll);
 
@@ -208,7 +210,7 @@ export class FlowersPetalsCompute extends ComputeTasks {
   private updatePetals = Fn(() => {
     const petal = this.data1.element(instanceIndex);
     const motion = this.data2.element(instanceIndex);
-    const delta = petalUniforms.uDelta;
+    const delta = uGameDeltaTimeInSeconds;
     const age = petal.w;
 
     const isFlying = age.lessThan(getLifetime(instanceIndex));

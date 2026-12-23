@@ -7,6 +7,7 @@ import {
   RigidBodyDesc,
 } from "@dimforge/rapier3d";
 import { TerrainMaterial, terrainUniforms } from "./TerrainMaterial";
+import { player } from "../player/Player";
 import { realmConfig } from "../realmConfig";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
@@ -74,21 +75,24 @@ export class Terrain {
     this.debug();
   }
 
-  beforePhysics(playerPosition: Vector3) {
+  beforePhysics() {
+    const { physicsPosition } = player;
     const isPlayerNearEdgeX =
-      HALF_MAP_SIZE - Math.abs(playerPosition.x) < KINTOUN_ACTIVATION_THRESHOLD;
+      HALF_MAP_SIZE - Math.abs(physicsPosition.x) <
+      KINTOUN_ACTIVATION_THRESHOLD;
     const isPlayerNearEdgeZ =
-      HALF_MAP_SIZE - Math.abs(playerPosition.z) < KINTOUN_ACTIVATION_THRESHOLD;
+      HALF_MAP_SIZE - Math.abs(physicsPosition.z) <
+      KINTOUN_ACTIVATION_THRESHOLD;
     if (!isPlayerNearEdgeX && !isPlayerNearEdgeZ) return;
-    this.kintounPosition.copy(playerPosition).setY(-HALF_FLOOR_THICKNESS);
+    this.kintounPosition.copy(physicsPosition).setY(-HALF_FLOOR_THICKNESS);
     this.kintoun.setTranslation(this.kintounPosition, true);
   }
 
-  update(playerPosition: Vector3) {
-    const absPlayerX = Math.abs(playerPosition.x);
-    const directionX = Math.sign(playerPosition.x);
-    const absPlayerZ = Math.abs(playerPosition.z);
-    const directionZ = Math.sign(playerPosition.z);
+  update() {
+    const absPlayerX = Math.abs(player.position.x);
+    const directionX = Math.sign(player.position.x);
+    const absPlayerZ = Math.abs(player.position.z);
+    const directionZ = Math.sign(player.position.z);
     const offsetX = Math.max(0, absPlayerX - MAP_SIZE);
     const offsetZ = Math.max(0, absPlayerZ - MAP_SIZE);
     const nextX = offsetX * directionX;

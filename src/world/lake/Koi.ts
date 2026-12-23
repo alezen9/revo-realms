@@ -17,6 +17,8 @@ import {
   uniformArray,
   uv,
 } from "three/tsl";
+import { player } from "../player/Player";
+import { uGameDeltaTimeInSeconds } from "../../engine/loop/gameTime";
 import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
 import { assets } from "../../engine/assets/Assets";
@@ -165,12 +167,13 @@ export class Koi {
     this.debug();
   }
 
-  update(delta: number, playerPosition: Vector3) {
+  update() {
+    const delta = uGameDeltaTimeInSeconds.value;
     const { lake, material } = this;
     const { fishes } = lake;
     for (let index = 0; index < fishes.length; index++) {
       const fish = fishes[index];
-      steerFish(fish, lake, playerPosition, delta);
+      steerFish(fish, lake);
 
       const { body, speed, turnRate } = fish;
       const turnSpeed = Math.max(speed, CRUISE_SPEED);
@@ -308,18 +311,14 @@ const isCrowded = (field: KoiLakeField, cell: number, spawnCells: number[]) => {
   return false;
 };
 
-const steerFish = (
-  fish: Fish,
-  lake: KoiLake,
-  playerPosition: Vector3,
-  delta: number,
-) => {
+const steerFish = (fish: Fish, lake: KoiLake) => {
+  const delta = uGameDeltaTimeInSeconds.value;
   const { body } = fish;
   const { position } = body;
   const { fishes, field } = lake;
 
   const isPlayerNear =
-    position.distanceToSquared(playerPosition) < FLEE_RADIUS ** 2;
+    position.distanceToSquared(player.position) < FLEE_RADIUS ** 2;
   fish.fleeTime = isPlayerNear
     ? FLEE_DURATION
     : Math.max(0, fish.fleeTime - delta);
@@ -340,7 +339,7 @@ const steerFish = (
   steering.set(Math.sin(wanderYaw), 0, Math.cos(wanderYaw));
 
   if (isFleeing) {
-    awayFromPlayer.subVectors(position, playerPosition).setY(0);
+    awayFromPlayer.subVectors(position, player.position).setY(0);
     const threat = MathUtils.clamp(
       1 - awayFromPlayer.length() / (FLEE_RADIUS * FLEE_FADE_RADII),
       0,

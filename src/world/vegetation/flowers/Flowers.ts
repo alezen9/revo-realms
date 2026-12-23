@@ -22,7 +22,6 @@ import {
   Mesh,
   MeshBasicNodeMaterial,
   type Node,
-  Vector3,
 } from "three/webgpu";
 
 import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
@@ -37,6 +36,7 @@ import {
 } from "./FlowersCompute";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { assets } from "../../../engine/assets/Assets";
+import { player } from "../../player/Player";
 import { weatherSystem } from "../../weather/WeatherSystem";
 import { FlowersPetals } from "./FlowersPetals";
 import { petalUniforms } from "./FlowersPetalsCompute";
@@ -91,13 +91,14 @@ export class Flowers {
     this.debug();
   }
 
-  update(delta: number, playerPosition: Vector3) {
-    this.petals.update(delta, playerPosition);
+  update() {
+    this.petals.update();
     if (!this.compute.canUpdate) return;
-    const dx = playerPosition.x - this.mesh.position.x;
-    const dz = playerPosition.z - this.mesh.position.z;
+    const { position } = player;
+    const dx = position.x - this.mesh.position.x;
+    const dz = position.z - this.mesh.position.z;
     flowerUniforms.uPlayerDeltaXZ.value.set(dx, dz);
-    flowerUniforms.uPlayerPosition.value.copy(playerPosition);
+    flowerUniforms.uPlayerPosition.value.copy(position);
   }
 
   private finishUpdate = () => {

@@ -1,6 +1,6 @@
 import { Game } from "./Game";
 import { Realm } from "../world/Realm";
-import { initPlayer, player } from "../world/player/Player";
+import { initPlayer } from "../world/player/Player";
 import { atmosphere } from "../engine/render/atmosphere/Atmosphere";
 import { eventBus } from "../engine/events/EventBus";
 import { performanceMonitor } from "../engine/debug/monitoring/PerformanceMonitor";
@@ -23,8 +23,8 @@ export const startGame = async () => {
   await addLakeRockCollider();
   initPlayer();
   weatherSystem.init();
-  const realm = new Realm(player.position);
-  const game = new Game(player, realm);
+  const realm = new Realm();
+  const game = new Game(realm);
   eventBus.emit("engine-loading-core-progress", 90);
 
   const { completed, error } = await pipelineWarmup.runStartupPrewarmAsync();

@@ -26,6 +26,8 @@ import {
 import { Expedition33Petals } from "./Expedition33Petals";
 import { petalUniforms } from "./Expedition33PetalsCompute";
 import { UP } from "../../axes";
+import { player } from "../../player/Player";
+import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
 import { RevoLambertMaterial } from "../../../engine/render/materials/RevoLambertMaterial";
 import { RevoStandardMaterial } from "../../../engine/render/materials/RevoStandardMaterial";
 import { computePass } from "../../../engine/render/compute/ComputePass";
@@ -126,22 +128,23 @@ export class Expedition33Flag {
     });
   }
 
-  update(delta: number, playerPosition: Vector3, playerRadius: number) {
+  update() {
+    const { position, radius } = player;
     const isPlayerNear =
-      playerPosition.distanceToSquared(this.origin) < SIM_DISTANCE_SQUARED;
-    this.petals.update(delta, isPlayerNear);
+      position.distanceToSquared(this.origin) < SIM_DISTANCE_SQUARED;
+    this.petals.update(isPlayerNear);
     uniforms.uStepCount.value = 0;
     if (!isPlayerNear) return;
 
     this.pendingSeconds = Math.min(
-      this.pendingSeconds + delta,
+      this.pendingSeconds + uGameDeltaTimeInSeconds.value,
       MAX_CATCH_UP_SECONDS,
     );
     const stepCount = Math.floor(this.pendingSeconds / STEP_SECONDS);
     this.pendingSeconds -= stepCount * STEP_SECONDS;
     uniforms.uStepCount.value = stepCount;
-    uniforms.uPlayerLocalPosition.value.copy(playerPosition).sub(this.origin);
-    uniforms.uPlayerRadius.value = playerRadius;
+    uniforms.uPlayerLocalPosition.value.copy(position).sub(this.origin);
+    uniforms.uPlayerRadius.value = radius;
   }
 
   private hasSteps = () => uniforms.uStepCount.value > 0;

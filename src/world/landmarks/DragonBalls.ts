@@ -25,7 +25,9 @@ import {
 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import { placeAtAnchor } from "../landmarks/placeAtAnchor";
+import { player } from "../player/Player";
 import { playerConfig } from "../player/playerConfig";
+import { uGameDeltaTimeInSeconds } from "../../engine/loop/gameTime";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
@@ -139,9 +141,10 @@ export class DragonBalls {
     this.debug();
   }
 
-  update(delta: number, playerPosition: Vector3) {
+  update() {
     const { flyingBall } = this;
     if (flyingBall) {
+      const delta = uGameDeltaTimeInSeconds.value;
       const progress = uniforms.uFlightProgress.value + delta / flight.seconds;
       uniforms.uFlightProgress.value = Math.min(progress, 1);
       if (progress >= 1) this.land(flyingBall);
@@ -149,7 +152,7 @@ export class DragonBalls {
 
     for (const ball of this.balls) {
       if (this.collectedBallIds.has(ball.name)) continue;
-      const distanceSquared = ball.position.distanceToSquared(playerPosition);
+      const distanceSquared = ball.position.distanceToSquared(player.position);
       if (distanceSquared < COLLECT_DISTANCE ** 2) this.collect(ball);
     }
   }

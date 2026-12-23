@@ -120,7 +120,7 @@ export class Player {
     );
   }
 
-  update(delta: number, alpha: number) {
+  update(alpha: number) {
     const { yaw, previousYaw } = this.movement;
     const {
       SPIN_BLUR_START_IN_RADIANS_PER_SECOND: blurStart,
@@ -128,7 +128,7 @@ export class Player {
     } = config;
 
     this.pose.interpolate(alpha, this.visualRoot.position, this.bodyRotation);
-    this.deformation.apply(delta, this.bodyRotation);
+    this.deformation.apply(this.bodyRotation);
     this.uIsGrounded.value = Number(this.isGrounded);
 
     const yawOffset = yaw - previousYaw;
@@ -137,7 +137,7 @@ export class Player {
       Math.cos(yawOffset),
     );
     const interpolatedYaw = previousYaw + shortestYawOffset * alpha;
-    this.camera.update(delta, this.visualRoot.position, interpolatedYaw);
+    this.camera.update(this.visualRoot.position, interpolatedYaw);
 
     this.rigidBody.angvel(this.angularVelocity);
     const spinRate = this.angularVelocity.length();

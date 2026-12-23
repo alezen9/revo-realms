@@ -32,14 +32,14 @@ export class Atmosphere {
   init() {
     stage.mainScene.add(this.sunlight, new Sky());
     this.computeAir();
-    this.update(0);
+    this.update();
     if (TOOLING_FLAGS.debug) addAtmosphereBindings(this.computeAir);
   }
 
-  update(delta: number) {
+  update() {
     updateSunAndMoon();
     this.sunlight.position.copy(uLightDirection.value);
-    cloudLayer.update(delta);
+    cloudLayer.update();
   }
 
   render() {

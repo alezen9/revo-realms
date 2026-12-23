@@ -33,6 +33,8 @@ import {
   SHRINK_START,
   SPIN,
 } from "./FlowersPetalsCompute";
+import { player } from "../../player/Player";
+import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
 import { getPetalMask } from "../../../engine/render/shaderLibrary/petals";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { computePass } from "../../../engine/render/compute/ComputePass";
@@ -70,15 +72,16 @@ export class FlowersPetals {
     return hasPendingUpdate;
   };
 
-  update(delta: number, playerPosition: Vector3) {
+  update() {
+    const { position } = player;
+    const delta = uGameDeltaTimeInSeconds.value;
     if (delta <= 0) return;
 
-    if (!this.hasPreviousPosition)
-      this.previousPlayerPosition.copy(playerPosition);
+    if (!this.hasPreviousPosition) this.previousPlayerPosition.copy(position);
     this.hasPreviousPosition = true;
 
-    this.playerStep.subVectors(playerPosition, this.previousPlayerPosition);
-    this.previousPlayerPosition.copy(playerPosition);
+    this.playerStep.subVectors(position, this.previousPlayerPosition);
+    this.previousPlayerPosition.copy(position);
     const stepDistance = Math.hypot(this.playerStep.x, this.playerStep.z);
     const isContinuousStep = stepDistance < MAX_STEP_DISTANCE;
 
@@ -90,7 +93,6 @@ export class FlowersPetals {
       : 0;
     petalUniforms.uShedSeed.value =
       (petalUniforms.uShedSeed.value + SHED_SEED_STEP) % 0x100000000;
-    petalUniforms.uDelta.value = delta;
 
     this.hasPendingUpdate = true;
   }

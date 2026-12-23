@@ -1,4 +1,5 @@
 import { MathUtils } from "three";
+import { uGameDeltaTimeInSeconds } from "../loop/gameTime";
 import { getSunHeight, HOURS_PER_DAY } from "./solarOrbit";
 
 export const SECONDS_PER_HOUR = 60;
@@ -25,7 +26,7 @@ export class TimeOfDay {
     this.jumpCount++;
   }
 
-  advance(delta: number) {
+  advance() {
     if (!this.isRunning) return;
     const { day, twilight, night } = this.speeds;
     const sunHeight = getSunHeight(this.currentHour);
@@ -34,6 +35,7 @@ export class TimeOfDay {
     const twilightShare = 1 - dayShare - nightShare;
     const speed =
       day * dayShare + twilight * twilightShare + night * nightShare;
+    const delta = uGameDeltaTimeInSeconds.value;
     const hours = (delta * speed) / SECONDS_PER_HOUR;
     this.currentHour = (this.currentHour + hours) % HOURS_PER_DAY;
   }

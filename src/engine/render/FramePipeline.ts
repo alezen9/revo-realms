@@ -135,10 +135,10 @@ export class FramePipeline {
     }
   }
 
-  update(delta: number) {
-    atmosphere.update(delta);
-    this.volumetricFogPass.update(delta);
-    this.outputPass.update(delta);
+  update() {
+    atmosphere.update();
+    this.volumetricFogPass.update();
+    this.outputPass.update();
   }
 
   render() {

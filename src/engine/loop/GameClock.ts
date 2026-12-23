@@ -2,7 +2,7 @@ import { Timer } from "three";
 import { debugPanel } from "../debug/DebugPanel";
 import { eventBus } from "../events/EventBus";
 import { input } from "../input/Input";
-import { GameTime, uGameDeltaTimeInSeconds } from "./gameTime";
+import { uGameDeltaTimeInSeconds, uGameTimeInSeconds } from "./gameTime";
 import { MAX_CATCH_UP_SECONDS } from "./FixedStep";
 
 type TimeState = {
@@ -40,7 +40,8 @@ export class GameClock {
     this.pendingRenderDelta = 0;
     this.delta = 0;
     this.discardedDelta = 0;
-    GameTime.reset();
+    uGameTimeInSeconds.value = 0;
+    uGameDeltaTimeInSeconds.value = 0;
   }
 
   update(timestamp: DOMHighResTimeStamp) {
@@ -58,14 +59,12 @@ export class GameClock {
     this.delta = clampedDelta * this.timeScale;
     this.discardedDelta = (rawDelta - clampedDelta) * this.timeScale;
     this.pendingRenderDelta += this.delta;
-    GameTime.update(this.delta);
+    uGameTimeInSeconds.value += this.delta;
   }
 
   consumeRenderDelta() {
-    const delta = this.pendingRenderDelta;
+    uGameDeltaTimeInSeconds.value = this.pendingRenderDelta;
     this.pendingRenderDelta = 0;
-    uGameDeltaTimeInSeconds.value = delta;
-    return delta;
   }
 
   togglePause() {

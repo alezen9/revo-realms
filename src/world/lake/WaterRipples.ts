@@ -19,7 +19,9 @@ import {
   StorageTexture,
 } from "three/webgpu";
 
+import { player } from "../player/Player";
 import { realmConfig } from "../realmConfig";
+import { uGameDeltaTimeInSeconds } from "../../engine/loop/gameTime";
 import { renderDevice } from "../../engine/render/RenderDevice";
 import { assets } from "../../engine/assets/Assets";
 
@@ -178,9 +180,10 @@ export class WaterRipples {
     return this.output.sample(uv).level(baseLevel).r;
   });
 
-  trackPlayer(delta: number, isInWater: boolean) {
+  trackPlayer() {
+    const delta = uGameDeltaTimeInSeconds.value;
     const wavesFadeSeconds = rippleSettings.lifetime * LIFETIMES_UNTIL_CALM;
-    this.activeSeconds = isInWater
+    this.activeSeconds = player.isInWater
       ? wavesFadeSeconds
       : Math.max(0, this.activeSeconds - delta);
     const isActive = this.activeSeconds > 0;

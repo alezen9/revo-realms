@@ -1,4 +1,3 @@
-import type { Vector3 } from "three";
 import { Terrain } from "./terrain/Terrain";
 import { Tars } from "./Tars";
 import { Grass } from "./vegetation/grass/Grass";
@@ -22,7 +21,6 @@ import { GokuStatue } from "./landmarks/GokuStatue";
 import { Expedition33Flag } from "./landmarks/expedition33/Expedition33Flag";
 import { Campfire } from "./landmarks/campfire/Campfire";
 import { getAnchorPosition } from "./landmarks/placeAtAnchor";
-import type { Player } from "./player/Player";
 import { landmarks } from "./Landmarks";
 
 export class Realm {
@@ -37,12 +35,12 @@ export class Realm {
   private readonly spruce: SpruceTrees;
   private readonly flag: Expedition33Flag;
 
-  constructor(initialPosition: Vector3) {
+  constructor() {
     this.flowers = new Flowers();
     new Butterflies();
     this.dragonBalls = new DragonBalls();
     this.spruce = new SpruceTrees();
-    this.spruce.colliders.update(initialPosition);
+    this.spruce.colliders.update();
     this.water = new Water();
     const frogSpots = new FrogSpots();
     new LakeRocks(frogSpots);
@@ -92,29 +90,28 @@ export class Realm {
     new GokuStatue();
   }
 
-  beforePhysics(delta: number, position: Vector3, velocity: Vector3) {
-    this.terrain.beforePhysics(position);
-    this.spruce.colliders.update(position);
-    this.lilies.beforePhysics(delta, position, velocity);
-    this.frogs.beforePhysics(delta, position);
+  beforePhysics(fixedDelta: number) {
+    this.terrain.beforePhysics();
+    this.spruce.colliders.update();
+    this.lilies.beforePhysics(fixedDelta);
+    this.frogs.beforePhysics(fixedDelta);
   }
 
   afterPhysics() {
     this.lilies.afterPhysics();
   }
 
-  update(delta: number, player: Player, alpha: number) {
-    const { position, radius, isInWater } = player;
-    this.terrain.update(position);
+  update(alpha: number) {
+    this.terrain.update();
     this.grass.update();
-    this.flowers.update(delta, position);
-    this.dragonBalls.update(delta, position);
-    this.water.update(delta, position, radius, isInWater);
-    this.koi.update(delta, position);
-    this.lilies.update(position, alpha);
+    this.flowers.update();
+    this.dragonBalls.update();
+    this.water.update();
+    this.koi.update();
+    this.lilies.update(alpha);
     this.frogs.update(alpha);
-    this.spruce.update(delta);
-    this.flag.update(delta, position, radius);
+    this.spruce.update();
+    this.flag.update();
   }
 
   readGrassStats = () => this.grass.readMonitoringStats();

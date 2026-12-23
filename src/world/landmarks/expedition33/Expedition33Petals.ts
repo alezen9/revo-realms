@@ -28,6 +28,7 @@ import {
   petalUniforms,
   SEED_STREAMS,
 } from "./Expedition33PetalsCompute";
+import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
 import { getPetalMask } from "../../../engine/render/shaderLibrary/petals";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { stage } from "../../../engine/render/Stage";
@@ -56,7 +57,8 @@ export class Expedition33Petals {
     stage.mainScene.add(mesh);
   }
 
-  update(delta: number, canShed: boolean) {
+  update(canShed: boolean) {
+    const delta = uGameDeltaTimeInSeconds.value;
     const hasLivePetals = this.remainingLifeSeconds > 0;
     this.isSimulating = delta > 0 && (canShed || hasLivePetals);
     if (!this.isSimulating) return;
@@ -67,7 +69,6 @@ export class Expedition33Petals {
     petalUniforms.uCanShed.value = canShed;
     petalUniforms.uShedSeed.value =
       (petalUniforms.uShedSeed.value + SHED_SEED_STEP) % 0x100000000;
-    petalUniforms.uDelta.value = delta;
   }
 
   private getIsSimulating = () => this.isSimulating;

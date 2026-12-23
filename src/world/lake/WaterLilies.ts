@@ -32,6 +32,7 @@ import {
 import type { Node } from "three/webgpu";
 import type { FrogSpots } from "./FrogSpots";
 import type { WaterRipples } from "./WaterRipples";
+import { player } from "../player/Player";
 import type { BodyPose } from "../../engine/physics/BodyPoses";
 import { getCollisionGroups } from "../../engine/physics/colliderTypes";
 import { uGameTimeInSeconds } from "../../engine/loop/gameTime";
@@ -192,21 +193,17 @@ export class WaterLilies {
     return mesh;
   }
 
-  beforePhysics(
-    delta: number,
-    playerPosition: Vector3,
-    playerVelocity: Vector3,
-  ) {
-    const heightAbovePads = playerPosition.y - this.padHeight;
+  beforePhysics(fixedDelta: number) {
+    const heightAbovePads = player.physicsPosition.y - this.padHeight;
     const isPlayerOnWater = heightAbovePads < MAX_ON_WATER_HEIGHT;
     const targetOnWater = isPlayerOnWater ? 1 : 0;
     this.playerOnWater = MathUtils.damp(
       this.playerOnWater,
       targetOnWater,
       ON_WATER_RATE,
-      delta,
+      fixedDelta,
     );
-    this.pushLilies(playerPosition, playerVelocity, delta);
+    this.pushLilies(fixedDelta);
   }
 
   afterPhysics() {
@@ -216,22 +213,19 @@ export class WaterLilies {
     this.updateFrogSpots();
   }
 
-  update(playerPosition: Vector3, alpha: number) {
+  update(alpha: number) {
     const { uPlayerPosition, uPlayerOnWater } = uniforms;
-    uPlayerPosition.value.copy(playerPosition);
+    uPlayerPosition.value.copy(player.position);
     uPlayerOnWater.value = this.playerOnWater;
     if (!this.hasMoved && !this.hasMovedLastStep) return;
     this.updateLilyMatrices(alpha);
     this.hasMoved = false;
   }
 
-  private pushLilies(
-    playerPosition: Vector3,
-    playerVelocity: Vector3,
-    delta: number,
-  ) {
+  private pushLilies(fixedDelta: number) {
+    const { physicsPosition, physicsVelocity } = player;
     for (const { body, position, colliderRadius } of this.lilies) {
-      this.awayFromPlayer.subVectors(position, playerPosition).setY(0);
+      this.awayFromPlayer.subVectors(position, physicsPosition).setY(0);
       const playerDistance = this.awayFromPlayer.length();
       const playerProximity = Math.max(0, 1 - playerDistance / PUSH_RADIUS);
       const playerInfluence = playerProximity * this.playerOnWater;
@@ -247,9 +241,9 @@ export class WaterLilies {
       this.pushPointVelocity.crossVectors(this.spin, this.pushArm);
       this.pushPointVelocity.add(this.velocity);
 
-      const pushSpeed = playerInfluence * motion.pushStrength * delta;
-      const wakeRate = playerInfluence * motion.wakeDrag * delta;
-      this.impulse.subVectors(playerVelocity, this.pushPointVelocity);
+      const pushSpeed = playerInfluence * motion.pushStrength * fixedDelta;
+      const wakeRate = playerInfluence * motion.wakeDrag * fixedDelta;
+      this.impulse.subVectors(physicsVelocity, this.pushPointVelocity);
       this.impulse.setY(0).multiplyScalar(wakeRate);
       this.impulse.addScaledVector(this.awayFromPlayer, pushSpeed);
       const mass = body.mass();

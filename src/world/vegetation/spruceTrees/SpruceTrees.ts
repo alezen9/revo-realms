@@ -26,7 +26,9 @@ import {
 } from "three/tsl";
 import { MeshBasicNodeMaterial, NodeMaterial } from "three/webgpu";
 import { SpruceTreesCompute } from "./SpruceTreesCompute";
+import { player } from "../../player/Player";
 import { weatherSystem } from "../../weather/WeatherSystem";
+import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
 import { RevoLambertMaterial } from "../../../engine/render/materials/RevoLambertMaterial";
@@ -182,7 +184,8 @@ export class SpruceTrees {
     return mesh;
   }
 
-  update = (delta: number) => {
+  update = () => {
+    const delta = uGameDeltaTimeInSeconds.value;
     const { value: canopyWind } = spruceUniforms.uCanopyWind;
     const { value: direction } = weatherSystem.uWindDirection;
     const { value: intensity } = weatherSystem.uWindStrength;
@@ -291,7 +294,8 @@ class SpruceTreeColliders {
     }
   }
 
-  update({ x, z }: Vector3) {
+  update() {
+    const { x, z } = player.physicsPosition;
     for (const tile of this.tiles.values()) {
       const { minX, minZ, colliders, descriptors } = tile;
       const isActive = colliders.length > 0;

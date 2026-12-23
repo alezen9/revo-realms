@@ -11,6 +11,7 @@ import {
   vec4,
 } from "three/tsl";
 import { eventBus } from "../../events/EventBus";
+import { uGameDeltaTimeInSeconds } from "../../loop/gameTime";
 import type { BloomPass } from "./BloomPass";
 import type { CompositePass } from "./CompositePass";
 import { atmosphere } from "../atmosphere/Atmosphere";
@@ -56,9 +57,10 @@ export class OutputPass {
     if (isEnabled) this.saturationTarget = 0;
   };
 
-  update(delta: number) {
+  update() {
     const { saturation } = this;
     if (saturation.value === this.saturationTarget) return;
+    const delta = uGameDeltaTimeInSeconds.value;
     const t = 1 - Math.exp(-SATURATION_LERP_SPEED * delta);
     saturation.value += (this.saturationTarget - saturation.value) * t;
   }

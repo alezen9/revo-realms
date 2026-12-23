@@ -1,6 +1,7 @@
 import { PerspectiveCamera, Quaternion, Vector3 } from "three";
 import { UP } from "../axes";
 import { playerCameraConfig } from "./playerConfig";
+import { uGameDeltaTimeInSeconds } from "../../engine/loop/gameTime";
 
 export class PlayerCamera {
   private camera: PerspectiveCamera;
@@ -15,7 +16,8 @@ export class PlayerCamera {
     this.camera = camera;
   }
 
-  update(delta: number, focusPosition: Vector3, playerYawInRadians: number) {
+  update(focusPosition: Vector3, playerYawInRadians: number) {
+    const delta = uGameDeltaTimeInSeconds.value;
     const {
       POSITION_FOLLOW_SPEED_IN_INVERSE_SECONDS: positionFollow,
       TARGET_FOLLOW_SPEED_IN_INVERSE_SECONDS: targetFollow,

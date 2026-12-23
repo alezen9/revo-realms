@@ -32,6 +32,7 @@ import {
 import { MeshBasicNodeMaterial } from "three/webgpu";
 import { rippleSettings, rippleUniforms, WaterRipples } from "./WaterRipples";
 import { landmarks } from "../Landmarks";
+import { player } from "../player/Player";
 import { uGameTimeInSeconds } from "../../engine/loop/gameTime";
 import { blendRNM } from "../../engine/render/shaderLibrary/normals";
 import { framePipeline } from "../../engine/render/FramePipeline";
@@ -115,15 +116,10 @@ export class Water {
     this.debug();
   }
 
-  update(
-    delta: number,
-    playerPosition: Vector3,
-    playerRadius: number,
-    isInWater: boolean,
-  ) {
-    rippleUniforms.uPlayerPosition.value.copy(playerPosition);
-    rippleUniforms.uPlayerRadius.value = playerRadius;
-    this.ripples.trackPlayer(delta, isInWater);
+  update() {
+    rippleUniforms.uPlayerPosition.value.copy(player.position);
+    rippleUniforms.uPlayerRadius.value = player.radius;
+    this.ripples.trackPlayer();
   }
 
   private debug() {

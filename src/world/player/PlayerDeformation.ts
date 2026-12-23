@@ -2,6 +2,7 @@ import { MathUtils, Mesh, Object3D, Quaternion, Vector3 } from "three";
 import type { RigidBody } from "@dimforge/rapier3d";
 import { playerConfig as config } from "./playerConfig";
 import { FORWARD } from "../axes";
+import { uGameDeltaTimeInSeconds } from "../../engine/loop/gameTime";
 
 export class PlayerDeformation {
   private visualRoot: Object3D;
@@ -58,7 +59,8 @@ export class PlayerDeformation {
     this.wasOnGround = isOnGround;
   }
 
-  apply(delta: number, bodyQuaternion: Quaternion) {
+  apply(bodyQuaternion: Quaternion) {
+    const delta = uGameDeltaTimeInSeconds.value;
     const { SQUASH_RECOVERY_SPEED_IN_INVERSE_SECONDS: recoverySpeed } = config;
     const recoveryFactor = 1 - Math.exp(-recoverySpeed * delta);
 

@@ -1,14 +1,12 @@
 import { Vector2, type Vector3 } from "three";
 import { eventBus } from "../../engine/events/EventBus";
 import { landmarks, type Landmark } from "../Landmarks";
+import { player } from "../player/Player";
 import { weatherSystem } from "../weather/WeatherSystem";
 
 export class GuidingWind {
   private target?: Landmark;
   private targetArrivalRadiusSquared = 0;
-  private targetPositionXZ = new Vector2();
-  private playerPositionXZ = new Vector2();
-  private hasPlayerPosition = false;
   private toTargetDirection = new Vector2();
 
   constructor() {
@@ -23,46 +21,39 @@ export class GuidingWind {
     const { position, arrivalRadius } = landmark;
     const arrivalRadiusSquared = arrivalRadius * arrivalRadius;
     const isAlreadyThere =
-      this.hasPlayerPosition &&
-      this.getDistanceSquaredToPlayer(position) <= arrivalRadiusSquared;
+      getDistanceSquaredToPlayer(position) <= arrivalRadiusSquared;
     if (isAlreadyThere) return;
 
     this.target = landmark;
     this.targetArrivalRadiusSquared = arrivalRadiusSquared;
-    this.targetPositionXZ.set(position.x, position.z);
     eventBus.emit("wind-target-change", landmarkId);
   };
 
   private onSwipeUp = () => {
     if (!this.target) return;
+    const { position } = this.target;
     this.toTargetDirection
-      .subVectors(this.targetPositionXZ, this.playerPositionXZ)
+      .set(position.x - player.position.x, position.z - player.position.z)
       .normalize();
     weatherSystem.blowWind(this.toTargetDirection);
   };
 
-  update(playerPosition: Vector3) {
-    this.playerPositionXZ.set(playerPosition.x, playerPosition.z);
-    this.hasPlayerPosition = true;
-    this.clearTargetIfReached();
-  }
-
-  private clearTargetIfReached() {
+  update() {
     if (!this.target) return;
     const isAtTarget =
-      this.getDistanceSquaredToPlayer(this.target.position) <=
+      getDistanceSquaredToPlayer(this.target.position) <=
       this.targetArrivalRadiusSquared;
     if (!isAtTarget) return;
 
     this.target = undefined;
     eventBus.emit("wind-target-change", null);
   }
-
-  private getDistanceSquaredToPlayer(position: Vector3) {
-    const dx = position.x - this.playerPositionXZ.x;
-    const dz = position.z - this.playerPositionXZ.y;
-    return dx * dx + dz * dz;
-  }
 }
+
+const getDistanceSquaredToPlayer = ({ x, z }: Vector3) => {
+  const dx = x - player.position.x;
+  const dz = z - player.position.z;
+  return dx * dx + dz * dz;
+};
 
 export const guidingWind = new GuidingWind();

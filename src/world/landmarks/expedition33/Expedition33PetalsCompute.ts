@@ -26,6 +26,7 @@ import {
   uniforms as flagUniforms,
 } from "./Expedition33FlagCompute";
 import { weatherSystem } from "../../weather/WeatherSystem";
+import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
 
 export const COUNT = 256;
 export const MAX_LIFE_SECONDS = 9;
@@ -57,7 +58,6 @@ export const SEED_STREAMS = {
 type SeedStream = (typeof SEED_STREAMS)[keyof typeof SEED_STREAMS];
 
 export const petalUniforms = {
-  uDelta: uniform(0),
   uCanShed: uniform(false),
   uFlagOrigin: uniform(new Vector3()),
   uShedSeed: uniform(0, "uint"),
@@ -120,7 +120,7 @@ export class Expedition33PetalsCompute extends ComputeTasks {
     const shedRate = weatherSystem.uWindStrength
       .mul(petalUniforms.uWindShedRate)
       .add(petalUniforms.uCalmShedRate);
-    const shedChance = isShedBand.mul(shedRate).mul(petalUniforms.uDelta);
+    const shedChance = isShedBand.mul(shedRate).mul(uGameDeltaTimeInSeconds);
     const shedIndex = instanceIndex.add(petalUniforms.uShedSeed);
     const shedRoll = getPetalSeed(shedIndex, SEED_STREAMS.shedRoll);
 
@@ -137,7 +137,7 @@ export class Expedition33PetalsCompute extends ComputeTasks {
   private updatePetals = Fn(() => {
     const petal = this.data1.element(instanceIndex);
     const motion = this.data2.element(instanceIndex);
-    const delta = petalUniforms.uDelta;
+    const delta = uGameDeltaTimeInSeconds;
     const age = petal.w;
 
     const isFlying = age.lessThan(getLifetime(instanceIndex));

@@ -16,6 +16,7 @@ import { assets } from "../../assets/Assets";
 import { HOURS_PER_DAY } from "../../environment/solarOrbit";
 import { timeOfDay } from "../../environment/TimeOfDay";
 import { weatherState } from "../../environment/weatherState";
+import { uGameDeltaTimeInSeconds } from "../../loop/gameTime";
 import { getLightColor, uLightDirection, uLightIntensity } from "./sunAndMoon";
 
 const CLOUD_HEIGHT = 170;
@@ -54,7 +55,8 @@ export class CloudLayer {
   private readonly uAge = uniform(0);
   private previousHour = timeOfDay.hour;
 
-  update(delta: number) {
+  update() {
+    const delta = uGameDeltaTimeInSeconds.value;
     const { cloudCover, cloudVelocityXZ } = weatherState;
     const { driftSpeed, changeSpeed } = this.settings;
     const { hour } = timeOfDay;

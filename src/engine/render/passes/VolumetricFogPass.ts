@@ -25,6 +25,7 @@ import {
 import { atmosphere } from "../atmosphere/Atmosphere";
 import { getMiePhase } from "../atmosphere/luts/atmosphereMedium";
 import { weatherState } from "../../environment/weatherState";
+import { uGameDeltaTimeInSeconds } from "../../loop/gameTime";
 import { assets } from "../../assets/Assets";
 import { stage } from "../Stage";
 import type { MainScenePass } from "./MainScenePass";
@@ -187,7 +188,8 @@ export class VolumetricFogPass {
     return vec4(color.rgb.mul(fog.a).add(fog.rgb), color.a);
   });
 
-  update(delta: number) {
+  update() {
+    const delta = uGameDeltaTimeInSeconds.value;
     const { mist, humidHaze, windVelocityXZ } = weatherState;
     const { hazeDensity, mistDensity } = this.settings;
     const drift = (delta * MIST_WIND_SHARE) / MIST_TILE_METERS;

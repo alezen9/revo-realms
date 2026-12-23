@@ -23,6 +23,7 @@ import type { FrogSpots } from "./FrogSpots";
 import type { Water } from "./Water";
 import { isWaterAt } from "./WaterRipples";
 import type { WaterRipples } from "./WaterRipples";
+import { player } from "../player/Player";
 import type { BodyPose } from "../../engine/physics/BodyPoses";
 import { getCollisionGroups } from "../../engine/physics/colliderTypes";
 import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandardMaterial";
@@ -76,11 +77,11 @@ export class Frogs {
     this.debug();
   }
 
-  beforePhysics(delta: number, playerPosition: Vector3) {
+  beforePhysics(fixedDelta: number) {
     for (const frog of this.frogs) {
-      frog.beforePhysics(delta);
-      if (frog.isHidden) this.respawn(frog, playerPosition);
-      else if (frog.isSitting) this.reactToPlayer(frog, playerPosition);
+      frog.beforePhysics(fixedDelta);
+      if (frog.isHidden) this.respawn(frog);
+      else if (frog.isSitting) this.reactToPlayer(frog);
     }
   }
 
@@ -88,24 +89,24 @@ export class Frogs {
     for (const frog of this.frogs) frog.update(alpha);
   }
 
-  private reactToPlayer(frog: Frog, playerPosition: Vector3) {
+  private reactToPlayer(frog: Frog) {
     const { position } = frog.root;
     const playerDistanceSquared = horizontalDistanceSquared(
       position,
-      playerPosition,
+      player.physicsPosition,
     );
     const isStartled = playerDistanceSquared < ALERT_RADIUS ** 2;
     if (!isStartled) return;
 
-    const safeSpotId = this.findSafeSpot(frog, playerPosition);
+    const safeSpotId = this.findSafeSpot(frog);
     if (safeSpotId === null) {
-      frog.escape(playerPosition);
+      frog.escape();
       return;
     }
     frog.leapTo(safeSpotId);
   }
 
-  private findSafeSpot(frog: Frog, playerPosition: Vector3) {
+  private findSafeSpot(frog: Frog) {
     const { position } = frog.root;
     const { positions } = this.frogSpots;
     let safestSpotId: number | null = null;
@@ -118,7 +119,7 @@ export class Frogs {
 
       const playerDistanceSquared = horizontalDistanceSquared(
         spot,
-        playerPosition,
+        player.physicsPosition,
       );
       const isSafer = playerDistanceSquared > safestPlayerDistanceSquared;
       if (!isSafer) continue;
@@ -128,7 +129,7 @@ export class Frogs {
     return safestSpotId;
   }
 
-  private respawn(frog: Frog, playerPosition: Vector3) {
+  private respawn(frog: Frog) {
     this.respawnBounds.radius = frog.size;
 
     const { positions } = this.frogSpots;
@@ -138,7 +139,7 @@ export class Frogs {
       const spot = positions[spotId];
       const playerDistanceSquared = horizontalDistanceSquared(
         spot,
-        playerPosition,
+        player.physicsPosition,
       );
       const isOutsideAlert = playerDistanceSquared > ALERT_RADIUS ** 2;
       if (!isOutsideAlert || this.isSpotTaken(spotId)) continue;
@@ -300,10 +301,10 @@ class Frog {
     this.startLeap(spotId);
   }
 
-  escape(playerPosition: Vector3) {
+  escape() {
     const { landing } = this;
     const { position } = this.root;
-    landing.subVectors(position, playerPosition).setY(0).normalize();
+    landing.subVectors(position, player.physicsPosition).setY(0).normalize();
     landing.multiplyScalar(this.maxLeap).add(position);
     const { x, z } = landing;
     const isOverWater = isWaterAt(x, z);
@@ -316,13 +317,13 @@ class Frog {
     this.startLeap(null);
   }
 
-  beforePhysics(delta: number) {
+  beforePhysics(fixedDelta: number) {
     const { state, spotId, root } = this;
     if (state === "hidden") return;
     this.previousYaw = this.physicsYaw;
     root.position.copy(this.pose.position);
     root.rotation.y = this.physicsYaw;
-    this.mixer.update(delta);
+    this.mixer.update(fixedDelta);
     if (state === "leaping") this.updateLeap();
     else if (spotId !== null)
       root.position.copy(this.frogSpots.positions[spotId]);
