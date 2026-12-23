@@ -22,6 +22,13 @@ const GAITS = {
     stepsPerSecond: 0,
     brakingDistanceInMeters: Infinity,
   },
+  turning: {
+    columnSides: [1, 1, -1, -1],
+    swingAngle: MathUtils.degToRad(20),
+    hipHeight: 0.8,
+    stepsPerSecond: 1.6,
+    brakingDistanceInMeters: Infinity,
+  },
   halves: {
     columnSides: [1, 1, -1, -1],
     swingAngle: MathUtils.degToRad(20),
@@ -51,6 +58,7 @@ const LEAD_ASIDE_IN_RADIANS = 0.35;
 const CRUTCHES_TRIP_IN_METERS = 12;
 const FACING_TOLERANCE_IN_RADIANS = 0.2;
 const BRAKING_PACE = 0.3;
+const LARGEST_TURN_PER_STEP_IN_RADIANS = MathUtils.degToRad(65);
 const TURN_SPEED_IN_RADIANS_PER_SECOND = 2;
 const PACE_DAMPING_IN_INVERSE_SECONDS = 2;
 const STRIDE_DAMPING_IN_INVERSE_SECONDS = 6;
@@ -84,6 +92,9 @@ export class TarsMovement {
   private stride = 0;
   private speed = 0;
   private hipHeight = 0;
+  private yaw = START_YAW;
+  private stepStartYaw = START_YAW;
+  private targetYaw = START_YAW;
   private secondsToNextSearch = 0;
   private metersToTarget = 0;
   private radiansToTarget = 0;
@@ -97,7 +108,7 @@ export class TarsMovement {
   private readonly toTarget = new Vector3();
   private readonly movement = new Vector3();
   private readonly facing = new Quaternion();
-  private readonly facingTarget = new Quaternion();
+  private readonly toStandingFeet = new Vector3();
   private readonly hip = new Vector3();
   private readonly swing = new Quaternion();
   private readonly columnPosition = new Vector3();
@@ -105,7 +116,7 @@ export class TarsMovement {
 
   constructor(private readonly columns: TarsColumn[]) {
     this.idle = new TarsIdle(columns);
-    this.facing.setFromAxisAngle(UP, START_YAW);
+    this.facing.setFromAxisAngle(UP, this.yaw);
   }
 
   beforePhysics(delta: number) {
@@ -120,7 +131,7 @@ export class TarsMovement {
   }
 
   private updatePath(delta: number) {
-    const { path, position, destination, toTarget, facingTarget } = this;
+    const { path, position, destination, toTarget } = this;
     this.secondsToNextSearch -= delta;
     if (this.secondsToNextSearch <= 0) {
       this.updateDestination();
@@ -130,10 +141,12 @@ export class TarsMovement {
 
     const target = path.hasArrived ? player.physicsPosition : path.nextPoint;
     const { x, z } = toTarget.subVectors(target, position).setY(0);
-    facingTarget.setFromAxisAngle(UP, Math.atan2(x, z));
+    // a turn keeps its aim, or he would spin after a circling player
+    if (this.gait !== "turning") this.targetYaw = Math.atan2(x, z);
     this.metersToTarget = toTarget.length();
-    this.radiansToTarget = this.facing.angleTo(facingTarget);
-    this.isFacingTarget = this.radiansToTarget < FACING_TOLERANCE_IN_RADIANS;
+    this.radiansToTarget = getTurn(this.yaw, this.targetYaw);
+    this.isFacingTarget =
+      Math.abs(this.radiansToTarget) < FACING_TOLERANCE_IN_RADIANS;
   }
 
   private updateDestination() {
@@ -166,6 +179,7 @@ export class TarsMovement {
     this.progress = 0;
     this.lastTurn = Infinity;
     this.leadingSide *= -1;
+    this.stepStartYaw = this.yaw;
     for (const column of this.columns) {
       column.angle = 0;
       // after a full turn rapier would spin the column all the way back
@@ -177,6 +191,11 @@ export class TarsMovement {
     const { metersToWalk, hasArrived } = this.path;
     if (this.gait === "standing" && !this.hasToWalk) return "standing";
     if (hasArrived && this.isFacingTarget) return "standing";
+    const isMoving = this.gait !== "standing" && this.gait !== "turning";
+    const isTurnSharp =
+      Math.abs(this.radiansToTarget) > LARGEST_TURN_PER_STEP_IN_RADIANS;
+    const canTurnOnTheWay = isMoving && !hasArrived && !isTurnSharp;
+    if (!this.isFacingTarget && !canTurnOnTheWay) return "turning";
     const isWayLong = this.metersToTarget > config.rollDistanceInMeters;
     if (isWayLong && this.isFacingTarget) return "wheel";
     if (metersToWalk > CRUTCHES_TRIP_IN_METERS) return "crutches";
@@ -198,16 +217,24 @@ export class TarsMovement {
       PACE_DAMPING_IN_INVERSE_SECONDS,
       delta,
     );
-    this.progress += stepsPerSecond * this.pace * delta;
+    const stepPace = gait === "turning" ? 1 : this.pace;
+    this.progress += stepsPerSecond * stepPace * delta;
   }
 
   private turnBody(delta: number) {
     if (this.gait === "standing") return;
+    if (this.gait === "turning") {
+      this.turnAroundStandingFeet();
+      return;
+    }
     if (this.gait === "wheel" && !this.isFacingTarget) return;
-    this.facing.rotateTowards(
-      this.facingTarget,
-      TURN_SPEED_IN_RADIANS_PER_SECOND * delta,
+    const largestTurn = TURN_SPEED_IN_RADIANS_PER_SECOND * delta;
+    this.yaw += MathUtils.clamp(
+      this.radiansToTarget,
+      -largestTurn,
+      largestTurn,
     );
+    this.facing.setFromAxisAngle(UP, this.yaw);
     const fullStride = Math.max(0, Math.cos(this.radiansToTarget)) ** 2;
     const stride = this.path.hasArrived ? 0 : fullStride;
     this.stride = MathUtils.damp(
@@ -216,6 +243,23 @@ export class TarsMovement {
       STRIDE_DAMPING_IN_INVERSE_SECONDS,
       delta,
     );
+  }
+
+  private turnAroundStandingFeet() {
+    const { columns, position, facing, toStandingFeet, leadingSide } = this;
+    const turn = getTurn(this.stepStartYaw, this.targetYaw);
+    const steps = Math.ceil(Math.abs(turn) / LARGEST_TURN_PER_STEP_IN_RADIANS);
+    const turnedPart = MathUtils.smoothstep(this.progress, 0, 1);
+    this.yaw = this.stepStartYaw + (turn / steps) * turnedPart;
+
+    const [outer, inner] = columns;
+    const middleOffset = (outer.sideOffset + inner.sideOffset) / 2;
+    const standingOffset = middleOffset * leadingSide;
+    toStandingFeet.set(standingOffset, 0, 0).applyQuaternion(facing);
+    position.add(toStandingFeet);
+    facing.setFromAxisAngle(UP, this.yaw);
+    toStandingFeet.set(standingOffset, 0, 0).applyQuaternion(facing);
+    position.sub(toStandingFeet);
   }
 
   private swingColumns(delta: number) {
@@ -260,6 +304,11 @@ export class TarsMovement {
     }
     const { columnSides, swingAngle } = GAITS[gait];
     const side = columnSides[index] * leadingSide;
+    if (gait === "turning") {
+      const swingSide = leadingSide * Math.sign(this.radiansToTarget);
+      const swing = side < 0 ? Math.sin(progress * Math.PI) ** 2 : 0;
+      return swingSide * swingAngle * swing;
+    }
     const isFirstHalf = progress < 0.5;
     const isPlanted = isFirstHalf ? side > 0 : side < 0;
     const plantedSwing = 1 - Math.abs(2 * progress - 1);
@@ -272,6 +321,10 @@ export class TarsMovement {
     const { gait, progress, leadingSide, pace } = this;
     if (gait === "wheel") return 0;
     const side = GAITS[gait].columnSides[index] * leadingSide;
+    if (gait === "turning") {
+      const lift = -side * Math.sin(progress * Math.PI);
+      return Math.max(0, lift) * config.stepHeightInMeters;
+    }
     const forwardSwing = -side * Math.cos(progress * Math.PI);
     return Math.max(0, forwardSwing) * config.stepHeightInMeters * pace;
   }
@@ -332,6 +385,11 @@ export class TarsMovement {
       min: 0.5,
       max: 3,
     });
+    folder.addBinding(GAITS.turning, "swingAngle", {
+      label: "Leg swing while turning",
+      min: 0,
+      max: 0.6,
+    });
     folder.addBinding(config, "stepHeightInMeters", {
       label: "Step height",
       min: 0,
@@ -348,4 +406,9 @@ const getReach = (column: TarsColumn, hipToCenter: number) => {
   const topReach = (hipToCenter - halfExtents.y) * cosine;
   const cornerReach = halfExtents.z * Math.abs(Math.sin(angle));
   return Math.max(bottomReach, topReach) + cornerReach;
+};
+
+const getTurn = (fromYaw: number, toYaw: number) => {
+  const turn = toYaw - fromYaw + Math.PI;
+  return MathUtils.euclideanModulo(turn, FULL_TURN) - Math.PI;
 };
