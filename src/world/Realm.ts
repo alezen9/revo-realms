@@ -50,7 +50,7 @@ export class Realm {
     new LakePlants();
 
     this.terrain = new Terrain();
-    this.tars = new Tars(this.dragonBalls);
+    this.tars = new Tars(this.terrain, this.dragonBalls);
     this.grass = new Grass();
     new FootballPitch();
     const campfire = getAnchorPosition("campfire");

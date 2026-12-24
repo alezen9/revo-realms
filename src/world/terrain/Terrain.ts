@@ -1,6 +1,7 @@
 import { BatchedMesh, Mesh, Vector3 } from "three/webgpu";
 import {
   CoefficientCombineRule,
+  type Collider,
   ColliderDesc,
   HeightFieldFlags,
   type RigidBody,
@@ -23,6 +24,7 @@ const KINTOUN_ACTIVATION_THRESHOLD = 2;
 const KINTOUN_HALF_SIZE = 2;
 
 export class Terrain {
+  readonly collider: Collider;
   private readonly outerTerrain: Mesh;
   private readonly kintoun: RigidBody;
   private readonly kintounPosition = new Vector3();
@@ -47,7 +49,7 @@ export class Terrain {
       .setFrictionCombineRule(CoefficientCombineRule.Max)
       .setRestitution(0.2)
       .setCollisionGroups(getCollisionGroups("terrain"));
-    physics.addCollider(heightfieldDesc);
+    this.collider = physics.addCollider(heightfieldDesc);
 
     // outer
     this.outerTerrain = assets.getMesh(

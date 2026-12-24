@@ -22,6 +22,7 @@ import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters
 import { surfaceHeight } from "../../engine/render/SurfaceHeight";
 import { stage } from "../../engine/render/Stage";
 import type { DragonBalls } from "../landmarks/DragonBalls";
+import type { Terrain } from "../terrain/Terrain";
 import { tarsBody, type TarsColumn } from "./TarsBody";
 import { TarsOrchestrator } from "./TarsOrchestrator";
 
@@ -50,11 +51,12 @@ export class Tars {
   private readonly columns: TarsModelColumn[] = [];
   private readonly orchestrator: TarsOrchestrator;
 
-  constructor(dragonBalls: DragonBalls) {
+  constructor(terrain: Terrain, dragonBalls: DragonBalls) {
     this.orchestrator = new TarsOrchestrator(dragonBalls);
     const bodyDesc = RigidBodyDesc.kinematicPositionBased();
     bodyDesc.setGravityScale(FALL_GRAVITY_MULTIPLIER);
     tarsBody.rigidBody = physics.addBody(bodyDesc);
+    tarsBody.terrainCollider = terrain.collider;
     const material = new TarsMaterial();
     for (const name of COLUMNS) this.addColumn(name, material);
     this.updateScale();

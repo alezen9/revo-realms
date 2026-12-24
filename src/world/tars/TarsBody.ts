@@ -1,14 +1,13 @@
 import {
+  Ray,
   RigidBodyType,
   type Collider,
   type RigidBody,
 } from "@dimforge/rapier3d";
 import { MathUtils, Quaternion, Vector3 } from "three";
-import { assets } from "../../engine/assets/Assets";
 import type { DebugFolder } from "../../engine/debug/DebugPanel";
 import { FIXED_DELTA } from "../../engine/loop/FixedStep";
-import { FORWARD, RIGHT, UP } from "../axes";
-import { getTerrainHeight } from "../terrain/heightfield";
+import { DOWN, FORWARD, RIGHT, UP } from "../axes";
 
 const { clamp, damp, degToRad, lerp } = MathUtils;
 
@@ -34,6 +33,7 @@ const FASTEST_RISE_IN_RADIANS_PER_SECOND = 1.6;
 const TURN_SPEED_IN_RADIANS_PER_SECOND = 2;
 const PACE_DAMPING_IN_INVERSE_SECONDS = 2;
 const SPEED_DAMPING_IN_INVERSE_SECONDS = 6;
+const GROUND_RAY_HEIGHT_IN_METERS = 20;
 const POSE_DAMPING_IN_INVERSE_SECONDS = 30;
 const POSE_EASING =
   1 - Math.exp(-POSE_DAMPING_IN_INVERSE_SECONDS * FIXED_DELTA);
@@ -54,6 +54,7 @@ export type TarsColumn = {
 
 class TarsBody {
   rigidBody!: RigidBody;
+  terrainCollider!: Collider;
   readonly columns: TarsColumn[] = [];
   readonly position = START_POSITION.clone();
   readonly facing = new Quaternion().setFromAxisAngle(UP, START_YAW_IN_RADIANS);
@@ -74,6 +75,10 @@ class TarsBody {
   private readonly turnRotation = new Quaternion();
   private readonly columnPosition = new Vector3();
   private readonly columnRotation = new Quaternion();
+  private readonly groundRay = new Ray(
+    { x: 0, y: GROUND_RAY_HEIGHT_IN_METERS, z: 0 },
+    DOWN,
+  );
 
   get isFacingTarget() {
     return Math.abs(this.radiansToTarget) < FACING_TOLERANCE_IN_RADIANS;
@@ -219,14 +224,13 @@ class TarsBody {
   }
 
   private findStandingHeight() {
-    const { samples } = assets.resources.heightfield;
-    const groundHeight = getTerrainHeight(this.position, samples);
+    const groundHeight = this.findGroundHeight(this.position);
     let standingHeight = -Infinity;
     for (const column of this.columns) {
       this.columnPosition.copy(column.position).applyQuaternion(this.rotation);
       const heightAboveFeet = this.columnPosition.y;
       this.columnPosition.add(this.position);
-      const columnGroundHeight = getTerrainHeight(this.columnPosition, samples);
+      const columnGroundHeight = this.findGroundHeight(this.columnPosition);
       column.groundStepInMeters = columnGroundHeight - groundHeight;
 
       this.columnRotation.multiplyQuaternions(this.rotation, column.rotation);
@@ -239,6 +243,20 @@ class TarsBody {
       standingHeight = Math.max(standingHeight, height);
     }
     return standingHeight;
+  }
+
+  private findGroundHeight({ x, z }: Vector3) {
+    const { origin } = this.groundRay;
+    origin.x = x;
+    origin.z = z;
+    const metersToGround = this.terrainCollider.castRay(
+      this.groundRay,
+      2 * GROUND_RAY_HEIGHT_IN_METERS,
+      true,
+    );
+    // rays can slip through the seams between terrain cells
+    if (metersToGround < 0) return this.rigidBody.translation().y;
+    return GROUND_RAY_HEIGHT_IN_METERS - metersToGround;
   }
 
   private tumble() {
