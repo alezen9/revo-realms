@@ -114,6 +114,20 @@ export class Physics {
     );
   }
 
+  findNearest(
+    point: Vector3,
+    { flags, groups, excludeBody }: QueryOptions = {},
+  ) {
+    return this.world.projectPoint(
+      point,
+      true,
+      flags,
+      groups,
+      undefined,
+      excludeBody,
+    );
+  }
+
   debugVertices(flags: QueryFilterFlags) {
     return this.world.debugRender(flags).vertices;
   }

@@ -1,5 +1,6 @@
 import {
   ColliderDesc,
+  QueryFilterFlags,
   type RigidBody,
   RigidBodyDesc,
 } from "@dimforge/rapier3d";
@@ -18,6 +19,7 @@ import {
   Fn,
   hash,
   instanceIndex,
+  mix,
   normalMap,
   positionLocal,
   sin,
@@ -25,6 +27,7 @@ import {
   texture,
   transformNormalToView,
   uniform,
+  uniformArray,
   uv,
   vec2,
   vec3,
@@ -32,10 +35,12 @@ import {
 import type { Node } from "three/webgpu";
 import type { FrogSpots } from "./FrogSpots";
 import { ripples } from "../Ripples";
-import { player } from "../player/Player";
 import type { BodyPose } from "../../engine/physics/BodyPoses";
 import { getCollisionGroups } from "../../engine/physics/colliderTypes";
-import { uGameTimeInSeconds } from "../../engine/loop/gameTime";
+import {
+  uGameDeltaTimeInSeconds,
+  uGameTimeInSeconds,
+} from "../../engine/loop/gameTime";
 import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandardMaterial";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
@@ -53,10 +58,14 @@ const COLLIDER_HALF_THICKNESS = 0.02;
 const COLLIDER_FRICTION = 0.3;
 const SWELL_FREQUENCY = 0.9;
 const SWELL_SPEED = 0.5;
-const DIP_RADIUS = 1.6;
-const ON_WATER_RATE = 4;
-const MAX_ON_WATER_HEIGHT = 1.2;
-const PUSH_RADIUS = 2.4;
+const DIP_REACH_IN_METERS = 1.1;
+const DIP_FOLLOW_REACH_IN_METERS = 2.5;
+const DIP_FOLLOW_RATE_PER_SECOND = 25;
+const PUSH_REACH_IN_METERS = 1.9;
+const THINGS_THAT_PUSH = {
+  flags: QueryFilterFlags.EXCLUDE_FIXED,
+  groups: getCollisionGroups("water"),
+};
 const MIN_DRIFT_SPEED = 0.001;
 const MIN_SPIN_SPEED = 0.001;
 
@@ -76,21 +85,17 @@ const uniforms = {
   uSwell: uniform(0.02),
   uRippleLift: uniform(0.4),
   uDipDepth: uniform(0.5),
-  uPlayerPosition: uniform(new Vector3()),
-  uPlayerOnWater: uniform(0),
 };
 
 export class WaterLilies {
   private lilies: Lily[] = [];
   private pads: InstancedMesh;
   private stems: InstancedMesh;
-  private padHeight: number;
-  private playerOnWater = 0;
   private hasMoved = false;
-  private awayFromPlayer = new Vector3();
+  private awayFromThing = new Vector3();
   private pushPoint = new Vector3();
-  private pushArm = new Vector3();
   private pushPointVelocity = new Vector3();
+  private thingVelocity = new Vector3();
   private velocity = new Vector3();
   private spin = new Vector3();
   private impulse = new Vector3();
@@ -130,15 +135,25 @@ export class WaterLilies {
         rotation: pose.rotation,
         scale,
         colliderRadius,
+        nearestThingPoint: new Vector3(),
+        dipCenter: new Vector3(),
         frogSpotId,
         frogSpotOffset,
       });
     }
-    const [firstLily] = this.lilies;
-    this.padHeight = firstLily.position.y;
 
+    // x -> worldX
+    // y -> worldY
+    // z -> worldZ
+    const dipCenters = this.lilies.map(({ dipCenter }) => dipCenter);
+    const uDipCenters = uniformArray<"vec3">(dipCenters, "vec3");
+    const dipCenter = uDipCenters.element(instanceIndex);
     const rippleHeight = ripples.sampleHeight(positionLocal.xz);
-    const lilyPosition = getLilyPosition(positionLocal, rippleHeight);
+    const lilyPosition = getLilyPosition(
+      positionLocal,
+      rippleHeight,
+      dipCenter,
+    );
     const padMaterial = new WaterLilyPadsMaterial(lilyPosition);
     const stemMaterial = new WaterLilyStemsMaterial(lilyPosition);
     this.pads = this.createLilyMesh("lily-pad", padMaterial);
@@ -196,16 +211,7 @@ export class WaterLilies {
   }
 
   beforePhysics(fixedDelta: number) {
-    const heightAbovePads = player.physicsPosition.y - this.padHeight;
-    const isPlayerOnWater = heightAbovePads < MAX_ON_WATER_HEIGHT;
-    const targetOnWater = isPlayerOnWater ? 1 : 0;
-    this.playerOnWater = MathUtils.damp(
-      this.playerOnWater,
-      targetOnWater,
-      ON_WATER_RATE,
-      fixedDelta,
-    );
-    this.pushLilies(fixedDelta);
+    for (const lily of this.lilies) this.pushLily(lily, fixedDelta);
   }
 
   afterPhysics() {
@@ -216,42 +222,45 @@ export class WaterLilies {
   }
 
   update(alpha: number) {
-    const { uPlayerPosition, uPlayerOnWater } = uniforms;
-    uPlayerPosition.value.copy(player.position);
-    uPlayerOnWater.value = this.playerOnWater;
+    const followFactor =
+      1 - Math.exp(-DIP_FOLLOW_RATE_PER_SECOND * uGameDeltaTimeInSeconds.value);
+    for (const { position, nearestThingPoint, dipCenter } of this.lilies) {
+      const metersToThing = position.distanceTo(nearestThingPoint);
+      const isInReach = metersToThing < DIP_FOLLOW_REACH_IN_METERS;
+      dipCenter.lerp(nearestThingPoint, isInReach ? followFactor : 1);
+    }
     if (!this.hasMoved && !this.hasMovedLastStep) return;
     this.updateLilyMatrices(alpha);
     this.hasMoved = false;
   }
 
-  private pushLilies(fixedDelta: number) {
-    const { physicsPosition, physicsVelocity } = player;
-    for (const { body, position, colliderRadius } of this.lilies) {
-      this.awayFromPlayer.subVectors(position, physicsPosition).setY(0);
-      const playerDistance = this.awayFromPlayer.length();
-      const playerProximity = Math.max(0, 1 - playerDistance / PUSH_RADIUS);
-      const playerInfluence = playerProximity * this.playerOnWater;
-      if (playerInfluence === 0) continue;
+  private pushLily(lily: Lily, fixedDelta: number) {
+    const { body, position, colliderRadius, nearestThingPoint } = lily;
+    const thing = physics.findNearest(position, THINGS_THAT_PUSH);
+    const thingBody = thing?.collider.parent();
+    if (!thing || !thingBody) return;
 
-      this.awayFromPlayer.normalize();
-      const nearestReach = Math.min(playerDistance, colliderRadius);
-      this.pushPoint.copy(position);
-      this.pushPoint.addScaledVector(this.awayFromPlayer, -nearestReach);
-      this.pushArm.subVectors(this.pushPoint, position);
-      body.linvel(this.velocity);
-      body.angvel(this.spin);
-      this.pushPointVelocity.crossVectors(this.spin, this.pushArm);
-      this.pushPointVelocity.add(this.velocity);
+    nearestThingPoint.copy(thing.point);
+    const metersToThing = position.distanceTo(nearestThingPoint);
+    if (metersToThing > PUSH_REACH_IN_METERS) return;
 
-      const pushSpeed = playerInfluence * motion.pushStrength * fixedDelta;
-      const wakeRate = playerInfluence * motion.wakeDrag * fixedDelta;
-      this.impulse.subVectors(physicsVelocity, this.pushPointVelocity);
-      this.impulse.setY(0).multiplyScalar(wakeRate);
-      this.impulse.addScaledVector(this.awayFromPlayer, pushSpeed);
-      const mass = body.mass();
-      this.impulse.multiplyScalar(mass);
-      body.applyImpulseAtPoint(this.impulse, this.pushPoint, true);
-    }
+    const thingCenter = thing.collider.translation();
+    this.awayFromThing.subVectors(position, thingCenter).setY(0);
+    const nearestReach = Math.min(this.awayFromThing.length(), colliderRadius);
+    this.awayFromThing.normalize();
+    this.pushPoint.copy(position);
+    this.pushPoint.addScaledVector(this.awayFromThing, -nearestReach);
+    body.velocityAtPoint(this.pushPoint, this.pushPointVelocity);
+    thingBody.linvel(this.thingVelocity);
+
+    const pushFactor = 1 - metersToThing / PUSH_REACH_IN_METERS;
+    const pushSpeed = pushFactor * motion.pushStrength * fixedDelta;
+    const wakeRate = pushFactor * motion.wakeDrag * fixedDelta;
+    this.impulse.subVectors(this.thingVelocity, this.pushPointVelocity);
+    this.impulse.setY(0).multiplyScalar(wakeRate);
+    this.impulse.addScaledVector(this.awayFromThing, pushSpeed);
+    this.impulse.multiplyScalar(body.mass());
+    body.applyImpulseAtPoint(this.impulse, this.pushPoint, true);
   }
 
   private checkLilyMotion() {
@@ -270,10 +279,9 @@ export class WaterLilies {
   }
 
   private updateLilyMatrices(alpha: number) {
-    const { renderPosition, renderRotation } = this;
     for (const { instanceId, pose, scale } of this.lilies) {
-      pose.interpolate(alpha, renderPosition, renderRotation);
-      this.lilyMatrix.compose(renderPosition, renderRotation, scale);
+      pose.interpolate(alpha, this.renderPosition, this.renderRotation);
+      this.lilyMatrix.compose(this.renderPosition, this.renderRotation, scale);
       this.pads.setMatrixAt(instanceId, this.lilyMatrix);
       this.stems.setMatrixAt(instanceId, this.lilyMatrix);
     }
@@ -282,15 +290,22 @@ export class WaterLilies {
   }
 
   private updateFrogSpots() {
-    const { frogSpot } = this;
     const swellTime = uGameTimeInSeconds.value * SWELL_SPEED;
     for (const lily of this.lilies) {
-      const { position, rotation, frogSpotId, frogSpotOffset } = lily;
-      frogSpot.copy(frogSpotOffset).applyQuaternion(rotation).add(position);
-      const swellAlongX = Math.sin(frogSpot.x * SWELL_FREQUENCY + swellTime);
-      const swellAlongZ = Math.sin(frogSpot.z * SWELL_FREQUENCY - swellTime);
-      frogSpot.y += (swellAlongX + swellAlongZ) * uniforms.uSwell.value;
-      this.frogSpots.updatePosition(frogSpotId, frogSpot);
+      const { position, rotation, dipCenter } = lily;
+      const { frogSpotId, frogSpotOffset } = lily;
+      this.frogSpot.copy(frogSpotOffset).applyQuaternion(rotation);
+      this.frogSpot.add(position);
+      const { x, z } = this.frogSpot;
+      const metersToDip = this.frogSpot.distanceTo(dipCenter);
+      const dipFactor =
+        1 - MathUtils.smoothstep(metersToDip, 0, DIP_REACH_IN_METERS);
+      const dip = dipFactor * uniforms.uDipDepth.value;
+      const swellAlongX = Math.sin(x * SWELL_FREQUENCY + swellTime);
+      const swellAlongZ = Math.sin(z * SWELL_FREQUENCY - swellTime);
+      const swell = (swellAlongX + swellAlongZ) * uniforms.uSwell.value;
+      this.frogSpot.y += swell - dip;
+      this.frogSpots.updatePosition(frogSpotId, this.frogSpot);
     }
   }
 
@@ -339,7 +354,7 @@ export class WaterLilies {
       step: 0.1,
     });
     folder.addBinding(uniforms.uDipDepth, "value", {
-      label: "Dip depth",
+      label: "Dip depth (m)",
       min: 0,
       max: 1,
       step: 0.01,
@@ -387,6 +402,8 @@ type Lily = {
   rotation: Quaternion;
   scale: Vector3;
   colliderRadius: number;
+  nearestThingPoint: Vector3;
+  dipCenter: Vector3;
   frogSpotId: number;
   frogSpotOffset: Vector3;
 };
@@ -440,23 +457,24 @@ const getPadUv = Fn<
 });
 
 const getLilyPosition = Fn<
-  [position: Node<"vec3">, rippleHeight: Node<"float">],
+  [
+    position: Node<"vec3">,
+    rippleHeight: Node<"float">,
+    dipCenter: Node<"vec3">,
+  ],
   Node<"vec3">
->(([position, rippleHeight]) => {
+>(([position, rippleHeight, dipCenter]) => {
   const swellTime = uGameTimeInSeconds.mul(SWELL_SPEED);
   const swellPhaseX = position.x.mul(SWELL_FREQUENCY).add(swellTime);
   const swellPhaseZ = position.z.mul(SWELL_FREQUENCY).sub(swellTime);
   const swellAlongX = sin(swellPhaseX);
   const swellAlongZ = sin(swellPhaseZ);
   const swell = swellAlongX.add(swellAlongZ).mul(uniforms.uSwell);
-  const playerDistance = position.xz.distance(uniforms.uPlayerPosition.xz);
-  const playerProximity = smoothstep(DIP_RADIUS, 0, playerDistance);
-  const playerInfluence = playerProximity.mul(uniforms.uPlayerOnWater);
-  const freeFromPlayer = float(1).sub(playerInfluence);
   const rippleLift = rippleHeight.mul(uniforms.uRippleLift);
-  const ripple = rippleLift.mul(freeFromPlayer);
-  const dip = playerInfluence.mul(uniforms.uDipDepth);
-  const heightOffset = swell.add(ripple).sub(dip);
+  const metersToDip = position.distance(dipCenter);
+  const dipFactor = smoothstep(DIP_REACH_IN_METERS, 0, metersToDip);
+  const lift = mix(rippleLift, uniforms.uDipDepth.negate(), dipFactor);
+  const heightOffset = swell.add(lift);
   const surfaceOffset = vec3(0, heightOffset, 0);
   return position.add(surfaceOffset);
 });
