@@ -11,6 +11,7 @@ import { framePipeline } from "../engine/render/FramePipeline";
 import { renderDevice } from "../engine/render/RenderDevice";
 import { stage } from "../engine/render/Stage";
 import { guidingWind } from "../world/guidingWind/GuidingWind";
+import { submergedDepth } from "../world/lake/SubmergedDepth";
 import { player } from "../world/player/Player";
 import { Realm } from "../world/Realm";
 import { weatherSystem } from "../world/weather/WeatherSystem";
@@ -20,6 +21,7 @@ export class Game {
 
   async start() {
     this.update();
+    submergedDepth.render();
     await framePipeline.compileShaders();
     await frameCadence.measureRefreshRate();
     performanceMonitor.setGrassProvider(this.realm.readGrassStats);

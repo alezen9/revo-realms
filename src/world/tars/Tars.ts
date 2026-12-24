@@ -47,8 +47,10 @@ export class Tars {
 
   constructor(terrain: Terrain, dragonBalls: DragonBalls) {
     this.orchestrator = new TarsOrchestrator(dragonBalls);
-    const bodyDesc = RigidBodyDesc.kinematicPositionBased();
-    bodyDesc.setGravityScale(GRAVITY_FACTOR);
+    const { x, y, z } = tarsBody.position;
+    const bodyDesc = RigidBodyDesc.kinematicPositionBased()
+      .setTranslation(x, y, z)
+      .setGravityScale(GRAVITY_FACTOR);
     tarsBody.rigidBody = physics.addBody(bodyDesc);
     tarsBody.terrainCollider = terrain.collider;
     const material = new TarsMaterial();
