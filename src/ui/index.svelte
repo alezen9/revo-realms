@@ -5,7 +5,7 @@
 	import MonitoringPanel from "./components/MonitoringPanel.svelte"
 	import Toggles from "./components/Toggles.svelte"
 	import WindIcon from "./components/WindIcon.svelte"
-	import RadialMenu from "./components/RadialMenu.svelte"
+	import LandmarksMenu from "./components/LandmarksMenu.svelte"
 	import WipBadge from "./components/WipBadge.svelte"
 
 	let isLandmarksOpen = $state(false)
@@ -19,7 +19,7 @@
 	<KeyboardHints bind:isLandmarksOpen />
 	<LoadingScreen />
 	<WindIcon />
-	<RadialMenu bind:isVisible={isLandmarksOpen} />
+	<LandmarksMenu bind:isVisible={isLandmarksOpen} />
 </div>
 
 <style>

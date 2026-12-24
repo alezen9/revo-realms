@@ -17,7 +17,9 @@
 
 <div class="keys" aria-label="Game controls">
 	<Button
+		id="landmarks-trigger"
 		aria-expanded={isLandmarksOpen}
+		aria-controls={isLandmarksOpen ? "landmarks-menu" : undefined}
 		aria-keyshortcuts="L"
 		onpointerdown={event => event.stopPropagation()}
 		onclick={() => (isLandmarksOpen = !isLandmarksOpen)}

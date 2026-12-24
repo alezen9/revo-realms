@@ -292,7 +292,6 @@
 		position: fixed;
 		left: 0.5rem;
 		bottom: 0.5rem;
-		z-index: 20;
 		width: 21rem;
 		max-width: calc(100vw - 1rem);
 		display: grid;
