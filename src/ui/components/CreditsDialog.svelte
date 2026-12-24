@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { HTMLDialogAttributes } from "svelte/elements"
 	import AssetCredit from "./AssetCredit.svelte"
+	import Button from "./Button.svelte"
 	import Link from "./Link.svelte"
 	import Separator from "./Separator.svelte"
 
@@ -27,20 +28,7 @@
 	onwheel={stopPropagation}
 >
 	<form method="dialog" class="close">
-		<button type="submit" aria-label="Close credits" title="Close credits">
-			<svg
-				viewBox="0 0 24 24"
-				width="24"
-				height="24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.5"
-				stroke-linecap="round"
-				aria-hidden="true"
-			>
-				<path d="M6 6l12 12M18 6L6 18" />
-			</svg>
-		</button>
+		<Button type="submit">Close</Button>
 	</form>
 
 	<div class="credits-content">
@@ -210,6 +198,15 @@
 						description="Simplified the geometry for the lake and used a separate texture for the rock surfaces."
 					/>
 					<AssetCredit
+						name="Rocks"
+						href="https://sketchfab.com/3d-models/rocks-3b2f2fefc2e143af8292689e9c4bb9ec"
+						author="AspectStudios"
+						authorHref="https://sketchfab.com/AspectStudio"
+						license="CC BY 4.0"
+						licenseHref="https://creativecommons.org/licenses/by/4.0/"
+						description="I only used the texture from this model for the surface of the lake rocks."
+					/>
+					<AssetCredit
 						name="Campfire"
 						href="https://sketchfab.com/3d-models/campfire-c9d956a68c894a92bc5bedd5fed95831"
 						author="filthycent"
@@ -241,15 +238,6 @@
 						license="CC0"
 						licenseHref="https://creativecommons.org/publicdomain/zero/1.0/"
 						description="Used for the dirt, gravel, sand and mud materials on the terrain. An incredible library of textures, freely available to everyone. Thank you for making all of this accessible!"
-					/>
-					<AssetCredit
-						name="Rocks"
-						href="https://sketchfab.com/3d-models/rocks-3b2f2fefc2e143af8292689e9c4bb9ec"
-						author="AspectStudios"
-						authorHref="https://sketchfab.com/AspectStudio"
-						license="CC BY 4.0"
-						licenseHref="https://creativecommons.org/licenses/by/4.0/"
-						description="Used for the surface of the lake rocks."
 					/>
 				</ul>
 			</div>
@@ -305,26 +293,6 @@
 		top: 1rem;
 		right: 1rem;
 		z-index: 1;
-	}
-
-	button {
-		display: grid;
-		place-items: center;
-		width: 3rem;
-		height: 3rem;
-		border: 0;
-		background: transparent;
-		color: inherit;
-		cursor: pointer;
-	}
-
-	button:hover {
-		background: #ffffff10;
-	}
-
-	button:focus-visible {
-		outline: 2px solid currentColor;
-		outline-offset: 2px;
 	}
 
 	.credits-content {
@@ -422,13 +390,4 @@
 		font-style: italic;
 	}
 
-	@media (max-width: 52rem) {
-		button {
-			background: rgb(0 0 0 / 65%);
-		}
-
-		button:hover {
-			background: rgb(0 0 0 / 85%);
-		}
-	}
 </style>

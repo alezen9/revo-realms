@@ -11,7 +11,7 @@
 	import IconSword from "./icons/IconSword.svelte"
 	import IconWater from "./icons/IconWater.svelte"
 
-	let isVisible = $state(false)
+	let { isVisible = $bindable(false) }: { isVisible: boolean } = $props()
 	let menuLandmarks = $state<Landmark[]>([])
 	let selectedId = $state<string | null>(null)
 
@@ -115,7 +115,6 @@
 	const onWindowKeyDown = (event: KeyboardEvent) => {
 		const isToggleKey = event.code === "KeyL" && !event.repeat
 		if (isToggleKey) {
-			menuLandmarks = landmarks.getAll()
 			isVisible = !isVisible
 			return
 		}
@@ -150,6 +149,10 @@
 			window.removeEventListener("keydown", onWindowKeyDown)
 			window.removeEventListener("pointerdown", onWindowPointerDown)
 		}
+	})
+
+	$effect(() => {
+		if (isVisible) menuLandmarks = landmarks.getAll()
 	})
 
 	$effect(() => {

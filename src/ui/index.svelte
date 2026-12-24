@@ -7,6 +7,8 @@
 	import WindIcon from "./components/WindIcon.svelte"
 	import RadialMenu from "./components/RadialMenu.svelte"
 	import WipBadge from "./components/WipBadge.svelte"
+
+	let isLandmarksOpen = $state(false)
 </script>
 
 <div class="ui-root">
@@ -14,10 +16,10 @@
 	<MonitoringPanel />
 	<WipBadge />
 	<Compass />
-	<KeyboardHints />
+	<KeyboardHints bind:isLandmarksOpen />
 	<LoadingScreen />
 	<WindIcon />
-	<RadialMenu />
+	<RadialMenu bind:isVisible={isLandmarksOpen} />
 </div>
 
 <style>

@@ -18,6 +18,7 @@ type EngineEvents = {
   "engine-loading-failed": (failure?: LoadingFailure) => void;
   "engine-monitoring-update": (snapshot: MonitoringSnapshot) => void;
   "engine-slowmo-change": (enabled: boolean) => void;
+  "engine-pause-change": (isPaused: boolean) => void;
 };
 
 type InputEvents = {

@@ -1,8 +1,32 @@
-<script lang="ts"></script>
+<script lang="ts">
+	import { onMount } from "svelte"
+	import { eventBus } from "../../engine/events/EventBus"
+	import { gameClock } from "../../engine/loop/GameClock"
+	import Button from "./Button.svelte"
 
-<div class="keys" aria-label="Keyboard shortcuts">
-	<span class="key" title="Landmarks Wheel">L</span>
-	<span class="key" title="Pause / Resume">P </span>
+	let { isLandmarksOpen = $bindable(false) }: { isLandmarksOpen: boolean } = $props()
+	let isPaused = $state(gameClock.isPaused)
+
+	onMount(() => {
+		isPaused = gameClock.isPaused
+		return eventBus.on("engine-pause-change", value => {
+			isPaused = value
+		})
+	})
+</script>
+
+<div class="keys" aria-label="Game controls">
+	<Button
+		aria-expanded={isLandmarksOpen}
+		aria-keyshortcuts="L"
+		onpointerdown={event => event.stopPropagation()}
+		onclick={() => (isLandmarksOpen = !isLandmarksOpen)}
+	>
+		Landmarks <span aria-hidden="true">[L]</span>
+	</Button>
+	<Button aria-keyshortcuts="P" onclick={() => gameClock.togglePause()}>
+		{isPaused ? "Resume" : "Pause"} <span aria-hidden="true">[P]</span>
+	</Button>
 </div>
 
 <style>
@@ -11,34 +35,13 @@
 		left: 1rem;
 		top: 1rem;
 		display: flex;
-		gap: 0.4rem;
+		gap: 1.25rem;
 		pointer-events: auto;
 		user-select: none;
 	}
 
-	.keys .key {
-		--text-mix: 65%;
-		--bg-mix: 100%;
-		--border-mix: 60%;
-		display: grid;
-		place-items: center;
-		min-width: 1rem;
-		height: 1rem;
-		padding: 0 0.25em;
-		border-radius: 0.25em;
-		color: color-mix(in oklab, rgb(200, 200, 200) var(--text-mix), transparent);
-		background: color-mix(
-			in oklab,
-			rgba(0, 0, 0, 0.5) var(--bg-mix),
-			transparent
-		);
-		border: 1px solid
-			color-mix(
-				in oklab,
-				rgb(200, 200, 200) var(--border-mix),
-				rgba(0, 0, 0, 0.5)
-			);
-		font-size: 0.6em;
-		backdrop-filter: blur(4px);
+	span {
+		font-size: 0.75rem;
+		opacity: 0.65;
 	}
 </style>

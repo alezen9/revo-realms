@@ -78,6 +78,7 @@ export class GameClock {
 
   setPaused(isPaused: boolean) {
     this.updateState({ isPaused });
+    eventBus.emit("engine-pause-change", isPaused);
   }
 
   setSlowMotionEnabled(isSlowMotion: boolean) {
