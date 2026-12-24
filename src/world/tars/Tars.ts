@@ -1,5 +1,5 @@
-import { ColliderDesc, RigidBodyDesc, type Collider } from "@dimforge/rapier3d";
-import { Box3, Vector3, type Mesh } from "three";
+import { ColliderDesc, RigidBodyDesc } from "@dimforge/rapier3d";
+import { Box3, Quaternion, Vector3, type Mesh } from "three";
 import {
   Fn,
   mix,
@@ -26,6 +26,8 @@ import { tarsBody, type TarsColumn } from "./TarsBody";
 import { TarsOrchestrator } from "./TarsOrchestrator";
 
 const COLUMNS = ["outer-left", "inner-left", "inner-right", "outer-right"];
+const FALL_GRAVITY_MULTIPLIER = 3;
+const COLUMN_MASS_IN_KILOGRAMS = 8;
 const config = { scale: 2.5, hasReflections: true };
 const uniforms = {
   uDiffuseScale: uniform(1.5),
@@ -40,7 +42,6 @@ const uniforms = {
 
 type TarsModelColumn = TarsColumn & {
   mesh: Mesh;
-  collider: Collider;
   modelOffset: number;
   modelHalfExtents: Vector3;
 };
@@ -51,6 +52,9 @@ export class Tars {
 
   constructor(dragonBalls: DragonBalls) {
     this.orchestrator = new TarsOrchestrator(dragonBalls);
+    const bodyDesc = RigidBodyDesc.kinematicPositionBased();
+    bodyDesc.setGravityScale(FALL_GRAVITY_MULTIPLIER);
+    tarsBody.rigidBody = physics.addBody(bodyDesc);
     const material = new TarsMaterial();
     for (const name of COLUMNS) this.addColumn(name, material);
     this.updateScale();
@@ -69,29 +73,29 @@ export class Tars {
     // physics
     const box = new Box3().setFromObject(mesh);
     const modelHalfExtents = box.getSize(new Vector3()).divideScalar(2);
-    const body = physics.addBody(RigidBodyDesc.kinematicPositionBased());
     const collisionGroups = getCollisionGroups("tars");
     const colliderDesc = ColliderDesc.cuboid(...modelHalfExtents.toArray())
+      .setMass(COLUMN_MASS_IN_KILOGRAMS)
       .setRestitution(0.4)
       .setCollisionGroups(collisionGroups);
-    const collider = physics.addCollider(colliderDesc, body);
-    physics.bindPose(body, mesh);
+    const collider = physics.addCollider(colliderDesc, tarsBody.rigidBody);
+    physics.bindPose(collider, mesh);
 
     const column = {
       mesh,
       modelOffset,
       modelHalfExtents,
-      body,
       collider,
       halfExtents: modelHalfExtents.clone(),
       sideOffset: modelOffset,
+      position: new Vector3(),
+      rotation: new Quaternion(),
       pivotHeightShare: 0,
       angle: 0,
       spin: 0,
       shift: new Vector3(),
-      easedSpin: 0,
-      easedShift: new Vector3(),
       liftForPlayerInMeters: 0,
+      groundStepInMeters: 0,
     };
     this.columns.push(column);
     tarsBody.columns.push(column);
@@ -109,6 +113,7 @@ export class Tars {
       halfExtents.copy(column.modelHalfExtents).multiplyScalar(scale);
       collider.setHalfExtents(halfExtents);
       column.sideOffset = column.modelOffset * scale;
+      column.position.set(column.sideOffset, halfExtents.y, 0);
     }
   };
 

@@ -1,10 +1,9 @@
 import { MathUtils } from "three";
 import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
-import { tarsBody } from "../TarsBody";
+import { PIVOT_HEIGHT_SHARES, tarsBody } from "../TarsBody";
 
 const { clamp, degToRad, randFloat, smoothstep } = MathUtils;
 
-const HINGE_HEIGHT_SHARE = 0.94;
 const HOP_IN_METERS = 1.5;
 
 class RoofIdle {
@@ -32,7 +31,7 @@ class RoofIdle {
 
     const [, innerRight, innerLeft] = tarsBody.columns;
     for (const column of [innerRight, innerLeft]) {
-      column.pivotHeightShare = HINGE_HEIGHT_SHARE;
+      column.pivotHeightShare = PIVOT_HEIGHT_SHARES.hinge;
       column.angle = smoothstep(this.open, 0.25, 1) * this.openAngle;
       column.shift.y = Math.sin(this.open * Math.PI) * HOP_IN_METERS;
     }

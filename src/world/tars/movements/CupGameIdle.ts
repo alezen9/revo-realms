@@ -38,11 +38,10 @@ class CupGameIdle {
     const across = smoothstep(progress, 0.25, 0.6);
     const stepIn = smoothstep(progress, 0.7, 1);
 
-    const { columns } = tarsBody;
-    for (let index = 0; index < columns.length; index++) {
-      const { shift, sideOffset } = columns[index];
-      const from = columns[this.places[swap][index]].sideOffset;
-      const to = columns[this.places[swap + 1][index]].sideOffset;
+    for (let index = 0; index < tarsBody.columns.length; index++) {
+      const { shift, sideOffset } = tarsBody.columns[index];
+      const from = tarsBody.columns[this.places[swap][index]].sideOffset;
+      const to = tarsBody.columns[this.places[swap + 1][index]].sideOffset;
       const side = Math.sign(to - from);
       shift.x = lerp(from, to, across) - sideOffset;
       shift.z = side * (stepOut - stepIn) * this.stepAsideInMeters;

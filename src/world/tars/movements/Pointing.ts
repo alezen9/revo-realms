@@ -24,12 +24,11 @@ class Pointing {
   private secondsPerPoke = 0;
 
   start() {
-    const { physicsPosition } = player;
-    const leftArm = tarsBody.columns[LEFT_ARM].body.translation();
-    const rightArm = tarsBody.columns[RIGHT_ARM].body.translation();
-    const isPlayerOnLeft =
-      physicsPosition.distanceTo(leftArm) <
-      physicsPosition.distanceTo(rightArm);
+    const leftArm = tarsBody.columns[LEFT_ARM].collider.translation();
+    const rightArm = tarsBody.columns[RIGHT_ARM].collider.translation();
+    const metersToLeftArm = player.physicsPosition.distanceTo(leftArm);
+    const metersToRightArm = player.physicsPosition.distanceTo(rightArm);
+    const isPlayerOnLeft = metersToLeftArm < metersToRightArm;
     this.arm = isPlayerOnLeft ? RIGHT_ARM : LEFT_ARM;
     this.isPlaying = true;
     this.isRaising = true;

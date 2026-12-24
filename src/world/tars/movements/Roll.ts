@@ -1,11 +1,10 @@
 import { MathUtils } from "three";
 import type { DebugFolder } from "../../../engine/debug/DebugPanel";
 import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
-import { tarsBody } from "../TarsBody";
+import { PIVOT_HEIGHT_SHARES, tarsBody } from "../TarsBody";
 
 const COLUMN_DELAYS_IN_TURNS = [0, 1 / 6, 1 / 3, 0];
 const LONGEST_DELAY_IN_TURNS = 1 / 3;
-const CENTER_HEIGHT_SHARE = 0.5;
 
 const config = { turnsPerSecond: 1.6 };
 
@@ -26,23 +25,23 @@ class Roll {
   }
 
   update() {
-    const { columns, pace } = tarsBody;
-    const { turns, lastTurn } = this;
-    const turnsPerSecond = config.turnsPerSecond * pace;
+    const turnsPerSecond = config.turnsPerSecond * tarsBody.pace;
     this.turns += turnsPerSecond * FIXED_DELTA;
-    this.isPlaying = turns < lastTurn + LONGEST_DELAY_IN_TURNS;
+    this.isPlaying = this.turns < this.lastTurn + LONGEST_DELAY_IN_TURNS;
 
-    const areAllTurning = turns > LONGEST_DELAY_IN_TURNS && turns < lastTurn;
-    const metersPerTurn = 2 * Math.PI * columns[0].halfExtents.y;
+    const hasLastColumnStarted = this.turns > LONGEST_DELAY_IN_TURNS;
+    const areAllTurning = hasLastColumnStarted && this.turns < this.lastTurn;
+    const metersPerTurn = 2 * Math.PI * tarsBody.columns[0].halfExtents.y;
     tarsBody.targetSpeed = areAllTurning ? turnsPerSecond * metersPerTurn : 0;
-    tarsBody.isBraking = lastTurn < Infinity;
+    tarsBody.isBraking = this.lastTurn < Infinity;
     if (tarsBody.isFacingTarget) tarsBody.turnTowardsTarget();
 
-    for (let index = 0; index < columns.length; index++) {
+    for (let index = 0; index < tarsBody.columns.length; index++) {
+      const column = tarsBody.columns[index];
       const columnTurns = this.turns - COLUMN_DELAYS_IN_TURNS[index];
-      const clampedTurns = MathUtils.clamp(columnTurns, 0, lastTurn);
-      columns[index].pivotHeightShare = CENTER_HEIGHT_SHARE;
-      columns[index].angle = clampedTurns * 2 * Math.PI;
+      const clampedTurns = MathUtils.clamp(columnTurns, 0, this.lastTurn);
+      column.pivotHeightShare = PIVOT_HEIGHT_SHARES.center;
+      column.angle = clampedTurns * 2 * Math.PI;
     }
   }
 

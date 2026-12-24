@@ -1,70 +1,58 @@
-import { Line3, MathUtils, Vector3 } from "three";
-import { assets } from "../../../engine/assets/Assets";
+import { Capsule } from "@dimforge/rapier3d";
+import { MathUtils, Quaternion } from "three";
 import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
 import { player } from "../../player/Player";
-import { getTerrainHeight } from "../../terrain/heightfield";
 import { tarsBody, type TarsColumn } from "../TarsBody";
 
-const { damp } = MathUtils;
-
-const SECONDS_AHEAD = 0.45;
-const ROLLING_HEIGHT_IN_METERS = 1.2;
-const HIGHEST_LIFT_IN_METERS = 1.6;
-const LIFT_DAMPING_IN_INVERSE_SECONDS = 14;
+const SECONDS_AHEAD = 0.15;
+const LIFT_IN_METERS = 1.5;
+const LARGEST_LIFT_OF_A_STANDING_FOOT_IN_METERS = 0.1;
+const LIFT_DAMPING_IN_INVERSE_SECONDS = 20;
+const NO_ROTATION = Object.freeze(new Quaternion());
 
 class LetThrough {
-  private readonly playerPath = new Line3();
-  private readonly closestPoint = new Vector3();
-  private readonly foot = new Vector3();
+  isPlayerInTheWay = false;
 
   update() {
-    const { samples } = assets.resources.heightfield;
-    const { physicsPosition, physicsVelocity } = player;
-    const ground = getTerrainHeight(physicsPosition, samples);
-    const isRolling = physicsPosition.y - ground < ROLLING_HEIGHT_IN_METERS;
+    const feetDown = tarsBody.columns.filter(isFootDown).length;
+    const secondsToHits = tarsBody.columns.map(getSecondsToHit);
+    const secondsToLastHit = Math.max(...secondsToHits);
+    this.isPlayerInTheWay = Math.min(...secondsToHits) < Infinity;
 
-    const { start, end } = this.playerPath;
-    start.copy(physicsPosition).setY(0);
-    end.copy(physicsVelocity).multiplyScalar(SECONDS_AHEAD).setY(0).add(start);
-
-    const farthestColumn = this.findFarthestColumn();
-    for (const column of tarsBody.columns) {
-      const metersToPath = this.getMetersToPath(column);
-      const isInTheWay = metersToPath < player.radius + column.halfExtents.x;
-      const isLifted = isRolling && isInTheWay && column !== farthestColumn;
-      if (isLifted) farthestColumn.shift.y = 0;
-      column.liftForPlayerInMeters = damp(
+    const canLift = player.isGrounded && tarsBody.isUpright;
+    for (let index = 0; index < tarsBody.columns.length; index++) {
+      const column = tarsBody.columns[index];
+      const isHitLast = secondsToHits[index] === secondsToLastHit;
+      const isOnlyFootDown = isFootDown(column) && feetDown === 1;
+      const isLifted = canLift && !isHitLast && !isOnlyFootDown;
+      column.liftForPlayerInMeters = MathUtils.damp(
         column.liftForPlayerInMeters,
-        isLifted ? HIGHEST_LIFT_IN_METERS - metersToPath / 2 : 0,
+        isLifted ? LIFT_IN_METERS : 0,
         LIFT_DAMPING_IN_INVERSE_SECONDS,
         FIXED_DELTA,
       );
+      column.shift.y += column.liftForPlayerInMeters;
     }
-  }
-
-  private findFarthestColumn() {
-    let [farthestColumn] = tarsBody.columns;
-    let mostMeters = 0;
-    for (const column of tarsBody.columns) {
-      const meters = this.findFoot(column).distanceTo(this.playerPath.start);
-      if (meters < mostMeters) continue;
-      mostMeters = meters;
-      farthestColumn = column;
-    }
-    return farthestColumn;
-  }
-
-  private getMetersToPath(column: TarsColumn) {
-    const foot = this.findFoot(column);
-    this.playerPath.closestPointToPoint(foot, true, this.closestPoint);
-    return this.closestPoint.distanceTo(foot);
-  }
-
-  private findFoot({ body, halfExtents }: TarsColumn) {
-    const { foot } = this;
-    foot.set(0, -halfExtents.y, 0).applyQuaternion(body.rotation());
-    return foot.add(body.translation()).setY(0);
   }
 }
+
+const isFootDown = ({ liftForPlayerInMeters }: TarsColumn) =>
+  liftForPlayerInMeters < LARGEST_LIFT_OF_A_STANDING_FOOT_IN_METERS;
+
+const getSecondsToHit = ({ collider }: TarsColumn) => {
+  const lane = new Capsule(LIFT_IN_METERS, player.radius);
+  const hit = collider.castShape(
+    tarsBody.rigidBody.linvel(),
+    lane,
+    player.physicsPosition,
+    NO_ROTATION,
+    player.physicsVelocity,
+    0,
+    SECONDS_AHEAD,
+    true,
+  );
+  if (!hit) return Infinity;
+  return hit.time_of_impact;
+};
 
 export const letThrough = new LetThrough();

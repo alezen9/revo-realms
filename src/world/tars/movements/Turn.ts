@@ -18,23 +18,21 @@ class Turn {
   private standingSide = 1;
 
   start() {
-    const { radiansToTarget } = tarsBody;
-    const steps = Math.abs(radiansToTarget) / LARGEST_STEP_IN_RADIANS;
-    this.radians = radiansToTarget / Math.ceil(steps);
+    const steps = Math.abs(tarsBody.radiansToTarget) / LARGEST_STEP_IN_RADIANS;
+    this.radians = tarsBody.radiansToTarget / Math.ceil(steps);
     this.isPlaying = true;
     this.progress = 0;
     this.standingSide *= -1;
   }
 
   update() {
-    const { columns, stepHeightInMeters } = tarsBody;
     const turnedBefore = smoothstep(this.progress, 0, 1);
     const change = FIXED_DELTA / SECONDS_PER_STEP;
     this.progress = Math.min(this.progress + change, 1);
-    this.isPlaying = this.progress < 1;
+    this.isPlaying = this.progress < 1 && !tarsBody.isTumbling;
 
     const turned = smoothstep(this.progress, 0, 1) - turnedBefore;
-    const [outer, inner] = columns;
+    const [outer, inner] = tarsBody.columns;
     const footOffset = (outer.sideOffset + inner.sideOffset) / 2;
     tarsBody.turnAroundFoot(
       turned * this.radians,
@@ -44,10 +42,11 @@ class Turn {
     const lift = Math.sin(this.progress * Math.PI);
     const direction = this.standingSide * Math.sign(this.radians);
     const angle = direction * config.swingAngle * lift ** 2;
-    for (let index = 0; index < columns.length; index++) {
+    for (let index = 0; index < tarsBody.columns.length; index++) {
       if (COLUMN_SIDES[index] === this.standingSide) continue;
-      columns[index].angle = angle;
-      columns[index].shift.y = lift * stepHeightInMeters;
+      const column = tarsBody.columns[index];
+      column.angle = angle;
+      column.shift.y = lift * tarsBody.stepHeightInMeters;
     }
   }
 

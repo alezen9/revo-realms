@@ -1,12 +1,11 @@
 import { MathUtils } from "three";
 import { weatherState } from "../../../engine/environment/weatherState";
 import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
-import { tarsBody } from "../TarsBody";
+import { PIVOT_HEIGHT_SHARES, tarsBody } from "../TarsBody";
 
 const { clamp, lerp, smoothstep } = MathUtils;
 
 const SECONDS_TO_OPEN = 1.2;
-const CENTER_HEIGHT_SHARE = 0.5;
 const RISE_IN_METERS = 2.2;
 const METERS_OF_WIND_PER_TURN = 24;
 const FULL_TURN = 2 * Math.PI;
@@ -45,7 +44,7 @@ class WindmillIdle {
       const angle = this.angle + BLADE_ANGLES[index];
       const uprightAngle = Math.round(angle / FULL_TURN) * FULL_TURN;
       const spread = smoothstep(this.open, 0.4, 1);
-      blades[index].pivotHeightShare = CENTER_HEIGHT_SHARE;
+      blades[index].pivotHeightShare = PIVOT_HEIGHT_SHARES.center;
       blades[index].angle = lerp(uprightAngle, angle, spread);
       blades[index].shift.y = smoothstep(this.open, 0, 0.6) * RISE_IN_METERS;
     }

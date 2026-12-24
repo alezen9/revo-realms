@@ -39,35 +39,34 @@ class Walk {
   }
 
   update() {
-    const { columns, pace, stepHeightInMeters } = tarsBody;
     const { columnSides, swingAngle, stepsPerSecond } = this.gait;
-    const paceInSteps = stepsPerSecond * pace;
+    const paceInSteps = stepsPerSecond * tarsBody.pace;
     this.progress = Math.min(this.progress + paceInSteps * FIXED_DELTA, 1);
-    this.isPlaying = this.progress < 1;
+    this.isPlaying = this.progress < 1 && !tarsBody.isTumbling;
     this.updateStride();
 
     const angle = swingAngle * this.stride * this.stepSize;
-    const legLength = columns[0].halfExtents.y * LEG_LENGTH_SHARE;
+    const legLength = tarsBody.columns[0].halfExtents.y * LEG_LENGTH_SHARE;
     tarsBody.targetSpeed = 2 * angle * paceInSteps * legLength;
     tarsBody.turnTowardsTarget();
 
     const standingSwing = 1 - Math.abs(2 * this.progress - 1);
     const liftedSwing = Math.sin(this.progress * Math.PI);
     const passing = Math.cos(this.progress * Math.PI);
-    for (let index = 0; index < columns.length; index++) {
+    for (let index = 0; index < tarsBody.columns.length; index++) {
+      const column = tarsBody.columns[index];
       const side = columnSides[index] * this.leadingSide;
       const lift = Math.max(0, -side * passing);
       const swing = lift > 0 ? liftedSwing : standingSwing;
-      columns[index].angle = side * swing * angle;
-      columns[index].shift.y = lift * pace * stepHeightInMeters;
+      column.angle = side * swing * angle;
+      column.shift.y = lift * tarsBody.pace * tarsBody.stepHeightInMeters;
     }
   }
 
   private updateStride() {
-    const { metersToTarget, radiansToTarget, isFacingTarget } = tarsBody;
-    const isTargetClose = metersToTarget < BRAKING_DISTANCE_IN_METERS;
-    tarsBody.isBraking = isTargetClose || !isFacingTarget;
-    const fullStride = Math.max(0, Math.cos(radiansToTarget)) ** 2;
+    const isTargetClose = tarsBody.metersToTarget < BRAKING_DISTANCE_IN_METERS;
+    tarsBody.isBraking = isTargetClose || !tarsBody.isFacingTarget;
+    const fullStride = Math.max(0, Math.cos(tarsBody.radiansToTarget)) ** 2;
     this.stride = damp(
       this.stride,
       tarsPath.hasArrived ? 0 : fullStride,

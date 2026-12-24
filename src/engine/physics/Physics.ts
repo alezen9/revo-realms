@@ -6,10 +6,13 @@ import {
   type Ray,
   type RigidBody,
   type RigidBodyDesc,
+  type Shape,
 } from "@dimforge/rapier3d";
-import type { Vector3, Object3D, Quaternion } from "three";
+import { Quaternion, type Object3D, type Vector3 } from "three";
 import { FIXED_DELTA } from "../loop/FixedStep";
 import { BodyPose } from "./BodyPoses";
+
+const NO_ROTATION = Object.freeze(new Quaternion());
 
 type QueryOptions = {
   flags?: QueryFilterFlags;
@@ -19,7 +22,7 @@ type QueryOptions = {
 
 export class Physics {
   private world!: World;
-  private readonly poses = new Map<RigidBody, BodyPose>();
+  private readonly poses = new Map<RigidBody | Collider, BodyPose>();
   private colliderVersion = 0;
   private isDisposed = false;
 
@@ -58,9 +61,9 @@ export class Physics {
     this.colliderVersion++;
   }
 
-  bindPose(body: RigidBody, object?: Object3D) {
-    const pose = new BodyPose(body, object);
-    this.poses.set(body, pose);
+  bindPose(source: RigidBody | Collider, object?: Object3D) {
+    const pose = new BodyPose(source, object);
+    this.poses.set(source, pose);
     return pose;
   }
 
@@ -90,10 +93,25 @@ export class Physics {
     );
   }
 
-  getDistanceToNearest(point: Vector3, { flags, groups }: QueryOptions = {}) {
-    const nearest = this.world.projectPoint(point, true, flags, groups);
-    if (!nearest) return Infinity;
-    return point.distanceTo(nearest.point);
+  castShape(
+    shape: Shape,
+    position: Vector3,
+    movement: Vector3,
+    { flags, groups, excludeBody }: QueryOptions = {},
+  ) {
+    return this.world.castShape(
+      position,
+      NO_ROTATION,
+      movement,
+      shape,
+      0,
+      1,
+      false,
+      flags,
+      groups,
+      undefined,
+      excludeBody,
+    );
   }
 
   debugVertices(flags: QueryFilterFlags) {

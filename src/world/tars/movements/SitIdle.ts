@@ -1,12 +1,10 @@
 import { MathUtils } from "three";
 import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
-import { tarsBody } from "../TarsBody";
+import { PIVOT_HEIGHT_SHARES, tarsBody } from "../TarsBody";
 
 const { clamp, degToRad, randFloat, smoothstep } = MathUtils;
 
 const SECONDS_TO_SIT_DOWN = 1.2;
-const FEET_HEIGHT_SHARE = 0;
-const HINGE_HEIGHT_SHARE = 0.94;
 const STEP_HEIGHT_IN_METERS = 0.6;
 const BREATH_ANGLE = degToRad(1.2);
 
@@ -44,12 +42,12 @@ class SitIdle {
 
     const [outerRight, innerRight, innerLeft, outerLeft] = tarsBody.columns;
     for (const column of [innerRight, innerLeft]) {
-      column.pivotHeightShare = FEET_HEIGHT_SHARE;
+      column.pivotHeightShare = PIVOT_HEIGHT_SHARES.feet;
       column.angle = -angle;
     }
-    const feetToHinge = 2 * innerLeft.halfExtents.y * HINGE_HEIGHT_SHARE;
+    const feetToHinge = 2 * innerLeft.halfExtents.y * PIVOT_HEIGHT_SHARES.hinge;
     for (const column of [outerRight, outerLeft]) {
-      column.pivotHeightShare = HINGE_HEIGHT_SHARE;
+      column.pivotHeightShare = PIVOT_HEIGHT_SHARES.hinge;
       column.angle = angle;
       column.shift.y = step - feetToHinge * (1 - Math.cos(angle));
       column.shift.z = -feetToHinge * Math.sin(angle);

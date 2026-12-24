@@ -1,4 +1,4 @@
-import type { RigidBody } from "@dimforge/rapier3d";
+import { RigidBody, type Collider } from "@dimforge/rapier3d";
 import { Quaternion, Vector3, type Object3D } from "three";
 
 export class BodyPose {
@@ -8,7 +8,7 @@ export class BodyPose {
   private readonly previousRotation = new Quaternion();
 
   constructor(
-    private readonly body: RigidBody,
+    private readonly source: RigidBody | Collider,
     private readonly object?: Object3D,
   ) {
     this.reset();
@@ -17,14 +17,15 @@ export class BodyPose {
   capture() {
     this.previousPosition.copy(this.position);
     this.previousRotation.copy(this.rotation);
-    if (this.body.isSleeping() || !this.body.isEnabled()) return;
-    this.body.translation(this.position);
-    this.body.rotation(this.rotation);
+    if (this.source instanceof RigidBody && this.source.isSleeping()) return;
+    if (!this.source.isEnabled()) return;
+    this.source.translation(this.position);
+    this.source.rotation(this.rotation);
   }
 
   reset() {
-    this.body.translation(this.position);
-    this.body.rotation(this.rotation);
+    this.source.translation(this.position);
+    this.source.rotation(this.rotation);
     this.previousPosition.copy(this.position);
     this.previousRotation.copy(this.rotation);
   }

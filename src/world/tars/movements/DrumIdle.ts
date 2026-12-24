@@ -30,8 +30,7 @@ class DrumIdle {
   }
 
   update() {
-    const { columns } = tarsBody;
-    const lastFinger = columns.length - 1;
+    const lastFinger = tarsBody.columns.length - 1;
     const secondsToLastFinger = lastFinger * this.secondsBetweenFingers;
     const secondsPerRoll =
       secondsToLastFinger + this.secondsPerFinger + SECONDS_BETWEEN_ROLLS;
@@ -39,11 +38,12 @@ class DrumIdle {
     if (this.seconds > this.rolls * secondsPerRoll) return this.stop();
 
     const rollSeconds = this.seconds % secondsPerRoll;
-    for (let index = 0; index < columns.length; index++) {
+    for (let index = 0; index < tarsBody.columns.length; index++) {
       const finger = this.isFromLeft ? lastFinger - index : index;
       const fingerSeconds = rollSeconds - finger * this.secondsBetweenFingers;
       const progress = clamp(fingerSeconds / this.secondsPerFinger, 0, 1);
-      columns[index].shift.y = Math.sin(progress * Math.PI) * this.liftInMeters;
+      const lift = Math.sin(progress * Math.PI);
+      tarsBody.columns[index].shift.y = lift * this.liftInMeters;
     }
   }
 }

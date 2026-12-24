@@ -48,11 +48,11 @@ class StretchIdle {
     const tremble = Math.sin(trembles * 2 * Math.PI) * TREMBLE_SHARE;
     const share = smoothstep(this.stretched, 0, 1) * (this.poseSize + tremble);
 
-    const { columns } = tarsBody;
     const { degrees, liftsInMeters } = POSES[this.poseIndex];
-    for (let index = 0; index < columns.length; index++) {
-      columns[index].angle = degToRad(degrees[index]) * share;
-      columns[index].shift.y = liftsInMeters[index] * share;
+    for (let index = 0; index < tarsBody.columns.length; index++) {
+      const column = tarsBody.columns[index];
+      column.angle = degToRad(degrees[index]) * share;
+      column.shift.y = liftsInMeters[index] * share;
     }
     if (this.stretched === 0 && this.posesLeft > 0) this.startNextPose();
   }

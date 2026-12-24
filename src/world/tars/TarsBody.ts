@@ -1,38 +1,59 @@
-import type { RigidBody } from "@dimforge/rapier3d";
+import {
+  RigidBodyType,
+  type Collider,
+  type RigidBody,
+} from "@dimforge/rapier3d";
 import { MathUtils, Quaternion, Vector3 } from "three";
 import { assets } from "../../engine/assets/Assets";
 import type { DebugFolder } from "../../engine/debug/DebugPanel";
 import { FIXED_DELTA } from "../../engine/loop/FixedStep";
-import { RIGHT, UP } from "../axes";
+import { FORWARD, RIGHT, UP } from "../axes";
 import { getTerrainHeight } from "../terrain/heightfield";
 
-const { clamp, damp, degToRad, euclideanModulo } = MathUtils;
+const { clamp, damp, degToRad, lerp } = MathUtils;
+
+export const PIVOT_HEIGHT_SHARES = {
+  feet: 0,
+  center: 0.5,
+  hip: 0.8,
+  hinge: 0.94,
+};
 
 const START_POSITION = Object.freeze(new Vector3(44, 0, 43.5));
 const START_YAW_IN_RADIANS = 0.5;
-const HIP_HEIGHT_SHARE = 0.8;
+const STANDING_STILL = Object.freeze(new Vector3());
 const BRAKING_PACE = 0.3;
 const FACING_TOLERANCE_IN_RADIANS = 0.2;
 const SHARP_TURN_IN_RADIANS = degToRad(65);
+const LARGEST_UPRIGHT_TILT_IN_RADIANS = degToRad(25);
+const LARGEST_STANDING_TILT_IN_RADIANS = degToRad(2);
+const STILL_SPEED_IN_METERS_PER_SECOND = 0.2;
+const SECONDS_UNTIL_STILL = 0.3;
+const SLOWEST_RISE_IN_RADIANS_PER_SECOND = 0.35;
+const FASTEST_RISE_IN_RADIANS_PER_SECOND = 1.6;
 const TURN_SPEED_IN_RADIANS_PER_SECOND = 2;
 const PACE_DAMPING_IN_INVERSE_SECONDS = 2;
 const SPEED_DAMPING_IN_INVERSE_SECONDS = 6;
-const SHIFT_DAMPING_IN_INVERSE_SECONDS = 20;
+const POSE_DAMPING_IN_INVERSE_SECONDS = 30;
+const POSE_EASING =
+  1 - Math.exp(-POSE_DAMPING_IN_INVERSE_SECONDS * FIXED_DELTA);
 
 export type TarsColumn = {
-  body: RigidBody;
+  collider: Collider;
   halfExtents: Vector3;
   sideOffset: number;
+  groundStepInMeters: number;
+  position: Vector3;
+  rotation: Quaternion;
   pivotHeightShare: number;
   angle: number;
   spin: number;
   shift: Vector3;
-  easedSpin: number;
-  easedShift: Vector3;
   liftForPlayerInMeters: number;
 };
 
 class TarsBody {
+  rigidBody!: RigidBody;
   readonly columns: TarsColumn[] = [];
   readonly position = START_POSITION.clone();
   readonly facing = new Quaternion().setFromAxisAngle(UP, START_YAW_IN_RADIANS);
@@ -44,9 +65,13 @@ class TarsBody {
   targetSpeed = 0;
 
   private speed = 0;
-  private yaw = START_YAW_IN_RADIANS;
+  private secondsStill = 0;
+  private lastTiltInRadians = 0;
+  private isSwingingBack = false;
+  private readonly rotation = this.facing.clone();
   private readonly offset = new Vector3();
-  private readonly swing = new Quaternion();
+  private readonly axis = new Vector3();
+  private readonly turnRotation = new Quaternion();
   private readonly columnPosition = new Vector3();
   private readonly columnRotation = new Quaternion();
 
@@ -58,18 +83,60 @@ class TarsBody {
     return Math.abs(this.radiansToTarget) > SHARP_TURN_IN_RADIANS;
   }
 
+  get tiltInRadians() {
+    return this.getAxis(UP).angleTo(UP);
+  }
+
+  get isUpright() {
+    return this.tiltInRadians < LARGEST_UPRIGHT_TILT_IN_RADIANS;
+  }
+
+  get isBackOnFeet() {
+    const isVertical = this.tiltInRadians < LARGEST_STANDING_TILT_IN_RADIANS;
+    return isVertical && this.isSwingingBack;
+  }
+
+  get isOnSide() {
+    return Math.abs(this.getAxis(RIGHT).y) > Math.SQRT1_2;
+  }
+
+  get isFaceDown() {
+    return this.getAxis(FORWARD).y > 0;
+  }
+
+  get isStill() {
+    return this.secondsStill > SECONDS_UNTIL_STILL;
+  }
+
+  get isTumbling() {
+    return !this.isHeld && !this.isStill;
+  }
+
+  private get isHeld() {
+    return this.rigidBody.isKinematic();
+  }
+
+  findLowerColumns() {
+    const upperSide = Math.sign(this.getAxis(RIGHT).y);
+    return this.columns.filter(({ sideOffset }) => sideOffset * upperSide < 0);
+  }
+
+  private getAxis(direction: Vector3) {
+    return this.axis.copy(direction).applyQuaternion(this.rotation);
+  }
+
   aimAt(target: Vector3) {
-    const toTargetX = target.x - this.position.x;
-    const toTargetZ = target.z - this.position.z;
-    const turn = Math.atan2(toTargetX, toTargetZ) - this.yaw;
-    this.metersToTarget = Math.hypot(toTargetX, toTargetZ);
-    this.radiansToTarget =
-      euclideanModulo(turn + Math.PI, 2 * Math.PI) - Math.PI;
+    this.turnRotation.copy(this.facing).invert();
+    this.offset.subVectors(target, this.position);
+    this.offset.setY(0).applyQuaternion(this.turnRotation);
+    this.metersToTarget = this.offset.length();
+    this.radiansToTarget = Math.atan2(this.offset.x, this.offset.z);
   }
 
   turn(radians: number) {
-    this.yaw += radians;
-    this.facing.setFromAxisAngle(UP, this.yaw);
+    this.turnRotation.setFromAxisAngle(UP, radians);
+    this.facing.premultiply(this.turnRotation);
+    this.rotation.premultiply(this.turnRotation);
   }
 
   turnTowardsTarget() {
@@ -78,26 +145,52 @@ class TarsBody {
   }
 
   turnAroundFoot(radians: number, sideOffset: number) {
-    const { position, facing, offset } = this;
-    position.add(offset.set(sideOffset, 0, 0).applyQuaternion(facing));
+    this.offset.set(sideOffset, 0, 0).applyQuaternion(this.facing);
+    this.position.add(this.offset);
     this.turn(radians);
-    position.sub(offset.set(sideOffset, 0, 0).applyQuaternion(facing));
+    this.offset.set(sideOffset, 0, 0).applyQuaternion(this.facing);
+    this.position.sub(this.offset);
   }
 
   straighten() {
     this.isBraking = true;
     this.targetSpeed = 0;
     for (const column of this.columns) {
-      column.pivotHeightShare = HIP_HEIGHT_SHARE;
+      column.pivotHeightShare = PIVOT_HEIGHT_SHARES.hip;
       column.angle = 0;
       column.spin = 0;
       column.shift.set(0, 0, 0);
-      // after a full turn rapier would spin the column all the way back
-      column.body.setRotation(this.facing, true);
     }
   }
 
+  letGo() {
+    if (!this.isHeld) return;
+    this.rigidBody.setBodyType(RigidBodyType.Dynamic, true);
+    this.rigidBody.setLinvel(STANDING_STILL, true);
+  }
+
+  hold() {
+    if (this.isHeld) return;
+    const right = this.getAxis(RIGHT).setY(0).normalize();
+    this.facing.setFromUnitVectors(RIGHT, right);
+    this.speed = 0;
+    this.rigidBody.setBodyType(RigidBodyType.KinematicPositionBased, true);
+  }
+
   update() {
+    for (const column of this.columns) placeColumn(column);
+    if (this.isHeld) this.move();
+    else this.tumble();
+
+    this.isSwingingBack = this.tiltInRadians < this.lastTiltInRadians;
+    this.lastTiltInRadians = this.tiltInRadians;
+
+    const { x, y, z } = this.rigidBody.linvel();
+    const isMoving = Math.hypot(x, y, z) > STILL_SPEED_IN_METERS_PER_SECOND;
+    this.secondsStill = isMoving ? 0 : this.secondsStill + FIXED_DELTA;
+  }
+
+  private move() {
     this.pace = damp(
       this.pace,
       this.isBraking ? BRAKING_PACE : 1,
@@ -110,35 +203,47 @@ class TarsBody {
       SPEED_DAMPING_IN_INVERSE_SECONDS,
       FIXED_DELTA,
     );
-    const { position, offset, facing } = this;
-    offset.set(0, 0, this.speed * FIXED_DELTA).applyQuaternion(facing);
-    position.add(offset);
+    this.offset.set(0, 0, this.speed * FIXED_DELTA);
+    this.position.add(this.offset.applyQuaternion(this.facing));
 
-    let centerHeight = 0;
-    for (const column of this.columns) {
-      easeShift(column);
-      centerHeight = Math.max(centerHeight, getReachBelowCenter(column));
-    }
-    for (const column of this.columns) this.placeColumn(column, centerHeight);
+    const riseSpeed = lerp(
+      SLOWEST_RISE_IN_RADIANS_PER_SECOND,
+      FASTEST_RISE_IN_RADIANS_PER_SECOND,
+      Math.abs(Math.sin(2 * this.tiltInRadians)),
+    );
+    this.rotation.rotateTowards(this.facing, riseSpeed * FIXED_DELTA);
+
+    this.offset.copy(this.position).setY(this.findStandingHeight());
+    this.rigidBody.setNextKinematicTranslation(this.offset);
+    this.rigidBody.setNextKinematicRotation(this.rotation);
   }
 
-  private placeColumn(column: TarsColumn, centerHeight: number) {
-    const { position, facing, swing, columnPosition, columnRotation } = this;
-    const { body, sideOffset, angle, easedShift, easedSpin } = column;
+  private findStandingHeight() {
     const { samples } = assets.resources.heightfield;
-    const pivotHeight = getPivotAboveCenter(column);
+    const groundHeight = getTerrainHeight(this.position, samples);
+    let standingHeight = -Infinity;
+    for (const column of this.columns) {
+      this.columnPosition.copy(column.position).applyQuaternion(this.rotation);
+      const heightAboveFeet = this.columnPosition.y;
+      this.columnPosition.add(this.position);
+      const columnGroundHeight = getTerrainHeight(this.columnPosition, samples);
+      column.groundStepInMeters = columnGroundHeight - groundHeight;
 
-    swing.setFromAxisAngle(RIGHT, angle);
-    columnPosition.set(sideOffset, -pivotHeight, 0).applyQuaternion(swing);
-    columnPosition.y += pivotHeight + centerHeight;
-    columnPosition.add(easedShift).applyQuaternion(facing).add(position);
-    columnPosition.y += getTerrainHeight(columnPosition, samples);
-    columnPosition.y += column.liftForPlayerInMeters;
-    body.setNextKinematicTranslation(columnPosition);
+      this.columnRotation.multiplyQuaternions(this.rotation, column.rotation);
+      const up = this.axis.copy(UP);
+      up.applyQuaternion(this.columnRotation.invert());
+      const { x, y, z } = column.halfExtents;
+      const reach =
+        Math.abs(up.x) * x + Math.abs(up.y) * y + Math.abs(up.z) * z;
+      const height = columnGroundHeight + reach - heightAboveFeet;
+      standingHeight = Math.max(standingHeight, height);
+    }
+    return standingHeight;
+  }
 
-    columnRotation.multiplyQuaternions(facing, swing);
-    columnRotation.multiply(swing.setFromAxisAngle(UP, easedSpin));
-    body.setNextKinematicRotation(columnRotation);
+  private tumble() {
+    this.position.copy(this.rigidBody.translation()).setY(0);
+    this.rotation.copy(this.rigidBody.rotation());
   }
 
   debug(folder: DebugFolder) {
@@ -150,24 +255,23 @@ class TarsBody {
   }
 }
 
-const getPivotAboveCenter = ({ halfExtents, pivotHeightShare }: TarsColumn) =>
-  (2 * pivotHeightShare - 1) * halfExtents.y;
+const swing = new Quaternion();
+const spin = new Quaternion();
+const nextPosition = new Vector3();
 
-const getReachBelowCenter = (column: TarsColumn) => {
-  const { halfExtents, angle, easedShift } = column;
-  const cosine = Math.cos(angle);
-  const sine = Math.sin(angle);
-  const rise = getPivotAboveCenter(column) * (1 - cosine) + easedShift.y;
-  const halfHeight =
-    halfExtents.y * Math.abs(cosine) + halfExtents.z * Math.abs(sine);
-  return halfHeight - rise;
-};
+const placeColumn = (column: TarsColumn) => {
+  const { collider, halfExtents, position, rotation } = column;
+  const pivotHeight = 2 * column.pivotHeightShare * halfExtents.y;
+  swing.setFromAxisAngle(RIGHT, column.angle);
+  spin.setFromAxisAngle(UP, column.spin);
+  nextPosition.set(column.sideOffset, halfExtents.y - pivotHeight, 0);
+  nextPosition.applyQuaternion(swing).add(column.shift);
+  nextPosition.y += pivotHeight + column.groundStepInMeters;
 
-const easeShift = (column: TarsColumn) => {
-  const { shift, spin, easedShift, easedSpin } = column;
-  const share = 1 - Math.exp(-SHIFT_DAMPING_IN_INVERSE_SECONDS * FIXED_DELTA);
-  easedShift.lerp(shift, share);
-  column.easedSpin = MathUtils.lerp(easedSpin, spin, share);
+  position.lerp(nextPosition, POSE_EASING);
+  rotation.slerp(swing.multiply(spin), POSE_EASING);
+  collider.setTranslationWrtParent(position);
+  collider.setRotationWrtParent(rotation);
 };
 
 export const tarsBody = new TarsBody();
