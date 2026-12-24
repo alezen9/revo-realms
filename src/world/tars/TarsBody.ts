@@ -30,6 +30,16 @@ const LARGEST_TILT_ON_FEET_IN_RADIANS = degToRad(2);
 const FASTEST_STILL_SPEED_IN_METERS_PER_SECOND = 0.2;
 const SECONDS_UNTIL_STILL = 0.3;
 const GROUND_RAY_HEIGHT_IN_METERS = 20;
+const BOX_CORNERS = [
+  new Vector3(-1, -1, -1),
+  new Vector3(1, -1, -1),
+  new Vector3(1, -1, 1),
+  new Vector3(-1, -1, 1),
+  new Vector3(-1, 1, -1),
+  new Vector3(1, 1, -1),
+  new Vector3(1, 1, 1),
+  new Vector3(-1, 1, 1),
+];
 
 export type TarsColumn = {
   collider: Collider;
@@ -58,7 +68,7 @@ class TarsBody {
   isBackOnFeet = false;
 
   private secondsStill = 0;
-  private groundHeightInMeters = 0;
+  private lastGroundHeightInMeters = 0;
   private readonly uprightRotation = new Quaternion().setFromAxisAngle(
     UP,
     START_YAW_IN_RADIANS,
@@ -67,9 +77,8 @@ class TarsBody {
   private readonly turnRotation = new Quaternion();
   private readonly direction = new Vector3();
   private readonly offset = new Vector3();
-  private readonly columnOffset = new Vector3();
   private readonly columnPosition = new Vector3();
-  private readonly columnRotation = new Quaternion();
+  private readonly cornerPosition = new Vector3();
   private readonly groundRay = new Ray(
     { x: 0, y: GROUND_RAY_HEIGHT_IN_METERS, z: 0 },
     DOWN,
@@ -121,6 +130,12 @@ class TarsBody {
     return this.columns.filter(
       ({ sideOffsetInMeters }) => sideOffsetInMeters * upperSide < 0,
     );
+  }
+
+  findFootDrop(column: TarsColumn) {
+    const bodyGroundHeight = this.findGroundHeight(this.position);
+    const footPosition = this.findFootPosition(column);
+    return bodyGroundHeight - this.findGroundHeight(footPosition);
   }
 
   setTarget(target: Vector3) {
@@ -191,7 +206,7 @@ class TarsBody {
   }
 
   private move() {
-    this.keepStandingFeetInPlace();
+    this.moveBodyOverStandingFeet();
 
     const riseSpeedInRadiansPerSecond = lerp(
       SLOWEST_RISE_IN_RADIANS_PER_SECOND,
@@ -205,8 +220,7 @@ class TarsBody {
     this.standOnGround();
   }
 
-  // a foot that stands never moves, so the body moves instead
-  private keepStandingFeetInPlace() {
+  private moveBodyOverStandingFeet() {
     let standingFeet = 0;
     this.offset.set(0, 0, 0);
     for (const column of this.columns) {
@@ -227,25 +241,33 @@ class TarsBody {
 
   private standOnGround() {
     const bodyGroundHeight = this.findGroundHeight(this.position);
+    const uprightFactor = this.getBodyDirection(UP).y;
     let bodyHeight = -Infinity;
     for (const column of this.columns) {
-      this.columnOffset.copy(column.position).applyQuaternion(this.rotation);
-      this.columnPosition.addVectors(this.position, this.columnOffset);
+      this.columnPosition.copy(column.position).applyQuaternion(this.rotation);
+      this.columnPosition.add(this.position);
       const groundHeight = this.findGroundHeight(this.columnPosition);
-      column.groundRiseInMeters = groundHeight - bodyGroundHeight;
-
-      this.columnRotation.multiplyQuaternions(this.rotation, column.rotation);
-      this.direction.copy(UP).applyQuaternion(this.columnRotation.invert());
-      const centerToBottom =
-        Math.abs(this.direction.x) * column.halfExtents.x +
-        Math.abs(this.direction.y) * column.halfExtents.y +
-        Math.abs(this.direction.z) * column.halfExtents.z;
-      const heightOnGround =
-        groundHeight + centerToBottom - this.columnOffset.y;
-      bodyHeight = Math.max(bodyHeight, heightOnGround);
+      column.groundRiseInMeters =
+        uprightFactor * (groundHeight - bodyGroundHeight);
+      bodyHeight = Math.max(bodyHeight, this.findHeightOnGround(column));
     }
     this.offset.copy(this.position).setY(bodyHeight);
     this.rigidBody.setNextKinematicTranslation(this.offset);
+  }
+
+  private findHeightOnGround({ position, rotation, halfExtents }: TarsColumn) {
+    let heightOnGround = -Infinity;
+    for (const corner of BOX_CORNERS) {
+      this.cornerPosition.copy(corner).multiply(halfExtents);
+      this.cornerPosition.applyQuaternion(rotation).add(position);
+      this.cornerPosition.applyQuaternion(this.rotation).add(this.position);
+      const groundHeight = this.findGroundHeight(this.cornerPosition);
+      heightOnGround = Math.max(
+        heightOnGround,
+        groundHeight - this.cornerPosition.y,
+      );
+    }
+    return heightOnGround;
   }
 
   private findGroundHeight({ x, z }: Vector3) {
@@ -256,10 +278,11 @@ class TarsBody {
       2 * GROUND_RAY_HEIGHT_IN_METERS,
       true,
     );
-    // rays can slip through the seams between terrain cells
-    if (metersToGround >= 0)
-      this.groundHeightInMeters = GROUND_RAY_HEIGHT_IN_METERS - metersToGround;
-    return this.groundHeightInMeters;
+    const hasFoundGround = metersToGround >= 0;
+    if (hasFoundGround)
+      this.lastGroundHeightInMeters =
+        GROUND_RAY_HEIGHT_IN_METERS - metersToGround;
+    return this.lastGroundHeightInMeters;
   }
 }
 
