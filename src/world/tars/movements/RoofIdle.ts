@@ -1,22 +1,22 @@
 import { MathUtils } from "three";
 import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
-import { PIVOT_HEIGHT_SHARES, tarsBody } from "../TarsBody";
+import { PIVOT_HEIGHT_FACTORS, tarsBody } from "../TarsBody";
 
 const { clamp, degToRad, randFloat, smoothstep } = MathUtils;
 
-const HOP_IN_METERS = 1.5;
+const LIFT_IN_METERS = 1.5;
 
 class RoofIdle {
   isPlaying = false;
   private isOpening = false;
-  private open = 0;
-  private openAngle = 0;
+  private openFactor = 0;
+  private openSwingInRadians = 0;
   private secondsToOpen = 0;
 
   start() {
     this.isPlaying = true;
     this.isOpening = true;
-    this.openAngle = -degToRad(randFloat(78, 88));
+    this.openSwingInRadians = -degToRad(randFloat(78, 88));
     this.secondsToOpen = randFloat(1, 1.5);
   }
 
@@ -25,15 +25,18 @@ class RoofIdle {
   }
 
   update() {
-    const change = FIXED_DELTA / this.secondsToOpen;
-    this.open = clamp(this.open + (this.isOpening ? change : -change), 0, 1);
-    this.isPlaying = this.open > 0;
+    const change =
+      (this.isOpening ? 1 : -1) * (FIXED_DELTA / this.secondsToOpen);
+    this.openFactor = clamp(this.openFactor + change, 0, 1);
+    this.isPlaying = this.openFactor > 0;
+    const swingFactor = smoothstep(this.openFactor, 0.25, 1);
+    const liftFactor = Math.sin(this.openFactor * Math.PI);
 
-    const [, innerRight, innerLeft] = tarsBody.columns;
-    for (const column of [innerRight, innerLeft]) {
-      column.pivotHeightShare = PIVOT_HEIGHT_SHARES.hinge;
-      column.angle = smoothstep(this.open, 0.25, 1) * this.openAngle;
-      column.shift.y = Math.sin(this.open * Math.PI) * HOP_IN_METERS;
+    const [, innerLeft, innerRight] = tarsBody.columns;
+    for (const column of [innerLeft, innerRight]) {
+      column.pivotHeightFactor = PIVOT_HEIGHT_FACTORS.shoulder;
+      column.swingInRadians = swingFactor * this.openSwingInRadians;
+      column.shift.y = liftFactor * LIFT_IN_METERS;
     }
   }
 }

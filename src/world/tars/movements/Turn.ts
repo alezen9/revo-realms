@@ -1,61 +1,52 @@
 import { MathUtils } from "three";
-import type { DebugFolder } from "../../../engine/debug/DebugPanel";
 import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
-import { tarsBody } from "../TarsBody";
+import { STEP_HEIGHT_IN_METERS, tarsBody } from "../TarsBody";
 
 const { degToRad, smoothstep } = MathUtils;
 
-const COLUMN_SIDES = [1, 1, -1, -1];
 const SECONDS_PER_STEP = 0.625;
 const LARGEST_STEP_IN_RADIANS = degToRad(65);
-
-const config = { swingAngle: degToRad(20) };
+const LEG_SWING_IN_RADIANS = degToRad(20);
 
 class Turn {
   isPlaying = false;
-  private progress = 0;
-  private radians = 0;
-  private standingSide = 1;
+  private stepProgress = 0;
+  private radiansPerStep = 0;
+  private standingSide = -1;
 
   start() {
     const steps = Math.abs(tarsBody.radiansToTarget) / LARGEST_STEP_IN_RADIANS;
-    this.radians = tarsBody.radiansToTarget / Math.ceil(steps);
+    this.radiansPerStep = tarsBody.radiansToTarget / Math.ceil(steps);
     this.isPlaying = true;
-    this.progress = 0;
+    this.stepProgress = 0;
     this.standingSide *= -1;
   }
 
   update() {
-    const turnedBefore = smoothstep(this.progress, 0, 1);
-    const change = FIXED_DELTA / SECONDS_PER_STEP;
-    this.progress = Math.min(this.progress + change, 1);
-    this.isPlaying = this.progress < 1 && !tarsBody.isTumbling;
+    const lastTurnFactor = smoothstep(this.stepProgress, 0, 1);
+    const nextProgress = this.stepProgress + FIXED_DELTA / SECONDS_PER_STEP;
+    this.stepProgress = Math.min(nextProgress, 1);
+    this.isPlaying = this.stepProgress < 1 && !tarsBody.isSwayingOrFalling;
 
-    const turned = smoothstep(this.progress, 0, 1) - turnedBefore;
-    const [outer, inner] = tarsBody.columns;
-    const footOffset = (outer.sideOffset + inner.sideOffset) / 2;
+    const turnFactor = smoothstep(this.stepProgress, 0, 1);
+    const turnInRadians = (turnFactor - lastTurnFactor) * this.radiansPerStep;
+    const [, , innerRight, outerRight] = tarsBody.columns;
+    const footOffsetInMeters =
+      (innerRight.sideOffsetInMeters + outerRight.sideOffsetInMeters) / 2;
     tarsBody.turnAroundFoot(
-      turned * this.radians,
-      footOffset * this.standingSide,
+      turnInRadians,
+      footOffsetInMeters * this.standingSide,
     );
 
-    const lift = Math.sin(this.progress * Math.PI);
-    const direction = this.standingSide * Math.sign(this.radians);
-    const angle = direction * config.swingAngle * lift ** 2;
-    for (let index = 0; index < tarsBody.columns.length; index++) {
-      if (COLUMN_SIDES[index] === this.standingSide) continue;
-      const column = tarsBody.columns[index];
-      column.angle = angle;
-      column.shift.y = lift * tarsBody.stepHeightInMeters;
+    const liftFactor = Math.sin(this.stepProgress * Math.PI);
+    const swingDirection = -this.standingSide * Math.sign(this.radiansPerStep);
+    for (const column of tarsBody.columns) {
+      const isStanding = column.sideOffsetInMeters * this.standingSide > 0;
+      if (isStanding) continue;
+      column.swingInRadians =
+        swingDirection * LEG_SWING_IN_RADIANS * liftFactor ** 2;
+      column.shift.y = liftFactor * STEP_HEIGHT_IN_METERS;
     }
-  }
-
-  debug(folder: DebugFolder) {
-    folder.addBinding(config, "swingAngle", {
-      label: "Leg swing while turning",
-      min: 0,
-      max: 0.6,
-    });
   }
 }
 

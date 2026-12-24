@@ -4,21 +4,21 @@ import { tarsBody } from "../TarsBody";
 
 const { lerp, randFloat, randInt, smoothstep } = MathUtils;
 
-const HOME_PLACES = [0, 1, 2, 3];
+const HOME_ORDER = [0, 1, 2, 3];
 
 class CupGameIdle {
   isPlaying = false;
   private seconds = 0;
   private secondsPerSwap = 0;
   private stepAsideInMeters = 0;
-  private places = [HOME_PLACES];
+  private columnOrders = [HOME_ORDER];
 
   start() {
     this.isPlaying = true;
     this.seconds = 0;
     this.secondsPerSwap = randFloat(0.5, 0.75);
     this.stepAsideInMeters = randFloat(0.7, 0.85);
-    this.places = [HOME_PLACES];
+    this.columnOrders = [HOME_ORDER];
     this.shuffleColumns();
     this.bringColumnsHome();
   }
@@ -29,22 +29,25 @@ class CupGameIdle {
 
   update() {
     this.seconds += FIXED_DELTA;
-    const swaps = this.seconds / this.secondsPerSwap;
-    const swap = Math.floor(swaps);
-    if (swap === this.places.length - 1) return this.stop();
+    const swapsDone = this.seconds / this.secondsPerSwap;
+    const swapIndex = Math.floor(swapsDone);
+    if (swapIndex === this.columnOrders.length - 1) return this.stop();
 
-    const progress = swaps - swap;
-    const stepOut = smoothstep(progress, 0, 0.3);
-    const across = smoothstep(progress, 0.25, 0.6);
-    const stepIn = smoothstep(progress, 0.7, 1);
+    const swapProgress = swapsDone - swapIndex;
+    const stepOutFactor = smoothstep(swapProgress, 0, 0.3);
+    const moveAcrossFactor = smoothstep(swapProgress, 0.25, 0.6);
+    const stepInFactor = smoothstep(swapProgress, 0.7, 1);
+    const asideFactor = stepOutFactor - stepInFactor;
 
+    const order = this.columnOrders[swapIndex];
+    const nextOrder = this.columnOrders[swapIndex + 1];
     for (let index = 0; index < tarsBody.columns.length; index++) {
-      const { shift, sideOffset } = tarsBody.columns[index];
-      const from = tarsBody.columns[this.places[swap][index]].sideOffset;
-      const to = tarsBody.columns[this.places[swap + 1][index]].sideOffset;
-      const side = Math.sign(to - from);
-      shift.x = lerp(from, to, across) - sideOffset;
-      shift.z = side * (stepOut - stepIn) * this.stepAsideInMeters;
+      const { shift, sideOffsetInMeters } = tarsBody.columns[index];
+      const from = tarsBody.columns[order[index]].sideOffsetInMeters;
+      const to = tarsBody.columns[nextOrder[index]].sideOffsetInMeters;
+      const direction = Math.sign(to - from);
+      shift.x = lerp(from, to, moveAcrossFactor) - sideOffsetInMeters;
+      shift.z = direction * asideFactor * this.stepAsideInMeters;
     }
   }
 
@@ -52,25 +55,25 @@ class CupGameIdle {
     const swaps = randInt(3, 4);
     for (let swap = 0; swap < swaps; swap++) {
       const column = randInt(0, 3);
-      const otherColumn = (column + randInt(1, 3)) % HOME_PLACES.length;
+      const otherColumn = (column + randInt(1, 3)) % HOME_ORDER.length;
       this.addSwap(column, otherColumn);
     }
   }
 
   private bringColumnsHome() {
-    for (const column of HOME_PLACES) {
-      const lastPlaces = this.places[this.places.length - 1];
-      const columnInPlace = lastPlaces.indexOf(column);
-      if (columnInPlace !== column) this.addSwap(column, columnInPlace);
+    for (const column of HOME_ORDER) {
+      const lastOrder = this.columnOrders[this.columnOrders.length - 1];
+      const columnInItsPlace = lastOrder.indexOf(column);
+      if (columnInItsPlace !== column) this.addSwap(column, columnInItsPlace);
     }
   }
 
   private addSwap(column: number, otherColumn: number) {
-    const nextPlaces = [...this.places[this.places.length - 1]];
-    const place = nextPlaces[column];
-    nextPlaces[column] = nextPlaces[otherColumn];
-    nextPlaces[otherColumn] = place;
-    this.places.push(nextPlaces);
+    const lastOrder = this.columnOrders[this.columnOrders.length - 1];
+    const nextOrder = [...lastOrder];
+    nextOrder[column] = lastOrder[otherColumn];
+    nextOrder[otherColumn] = lastOrder[column];
+    this.columnOrders.push(nextOrder);
   }
 }
 

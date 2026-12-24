@@ -1,91 +1,85 @@
 import { MathUtils } from "three";
-import type { DebugFolder } from "../../../engine/debug/DebugPanel";
 import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
-import { tarsBody } from "../TarsBody";
+import {
+  PIVOT_HEIGHT_FACTORS,
+  STEP_HEIGHT_IN_METERS,
+  tarsBody,
+} from "../TarsBody";
 import { tarsPath } from "../TarsPath";
 
 const { damp, degToRad, randFloat } = MathUtils;
 
-const HALVES = {
-  columnSides: [1, 1, -1, -1],
-  swingAngle: degToRad(20),
+const HALVES_GAIT = {
+  swingDirections: [1, 1, -1, -1],
+  swingInRadians: degToRad(20),
   stepsPerSecond: 1.6,
 };
-const CRUTCHES = {
-  columnSides: [1, -1, -1, 1],
-  swingAngle: degToRad(28),
+const CRUTCHES_GAIT = {
+  swingDirections: [1, -1, -1, 1],
+  swingInRadians: degToRad(28),
   stepsPerSecond: 2,
 };
-const CRUTCHES_TRIP_IN_METERS = 12;
-const BRAKING_DISTANCE_IN_METERS = 3;
-const LEG_LENGTH_SHARE = 1.6;
+const SHORTEST_CRUTCHES_TRIP_IN_METERS = 12;
+const SLOWDOWN_DISTANCE_IN_METERS = 3;
 const STRIDE_DAMPING_IN_INVERSE_SECONDS = 6;
 
 class Walk {
   isPlaying = false;
-  private gait = HALVES;
-  private progress = 0;
-  private stride = 0;
-  private leadingSide = 1;
-  private stepSize = 1;
+  private gait = HALVES_GAIT;
+  private stepProgress = 0;
+  private stepSizeFactor = 1;
+  private strideFactor = 0;
+  private leadingDirection = 1;
 
   start() {
-    const isTripLong = tarsPath.metersToWalk > CRUTCHES_TRIP_IN_METERS;
-    this.gait = isTripLong ? CRUTCHES : HALVES;
+    const isTripLong = tarsPath.metersToWalk > SHORTEST_CRUTCHES_TRIP_IN_METERS;
+    this.gait = isTripLong ? CRUTCHES_GAIT : HALVES_GAIT;
     this.isPlaying = true;
-    this.progress = 0;
-    this.leadingSide *= -1;
-    this.stepSize = randFloat(0.9, 1.1);
+    this.stepProgress = 0;
+    this.stepSizeFactor = randFloat(0.9, 1.1);
+    this.leadingDirection *= -1;
   }
 
   update() {
-    const { columnSides, swingAngle, stepsPerSecond } = this.gait;
-    const paceInSteps = stepsPerSecond * tarsBody.pace;
-    this.progress = Math.min(this.progress + paceInSteps * FIXED_DELTA, 1);
-    this.isPlaying = this.progress < 1 && !tarsBody.isTumbling;
+    const stepsPerSecond = this.gait.stepsPerSecond * tarsBody.paceFactor;
+    const nextProgress = this.stepProgress + stepsPerSecond * FIXED_DELTA;
+    this.stepProgress = Math.min(nextProgress, 1);
+    this.isPlaying = this.stepProgress < 1 && !tarsBody.isSwayingOrFalling;
     this.updateStride();
 
-    const angle = swingAngle * this.stride * this.stepSize;
-    const legLength = tarsBody.columns[0].halfExtents.y * LEG_LENGTH_SHARE;
-    tarsBody.targetSpeed = 2 * angle * paceInSteps * legLength;
+    const swingInRadians =
+      this.gait.swingInRadians * this.strideFactor * this.stepSizeFactor;
+    const columnHeight = 2 * tarsBody.columns[0].halfExtents.y;
+    const legLength = columnHeight * PIVOT_HEIGHT_FACTORS.hip;
+    const stepLength = 2 * swingInRadians * legLength;
+    tarsBody.targetSpeedInMetersPerSecond = stepLength * stepsPerSecond;
     tarsBody.turnTowardsTarget();
 
-    const standingSwing = 1 - Math.abs(2 * this.progress - 1);
-    const liftedSwing = Math.sin(this.progress * Math.PI);
-    const passing = Math.cos(this.progress * Math.PI);
+    const standingSwingFactor = 1 - Math.abs(2 * this.stepProgress - 1);
+    const liftedSwingFactor = Math.sin(this.stepProgress * Math.PI);
+    const leadingLiftFactor = Math.cos(this.stepProgress * Math.PI);
     for (let index = 0; index < tarsBody.columns.length; index++) {
       const column = tarsBody.columns[index];
-      const side = columnSides[index] * this.leadingSide;
-      const lift = Math.max(0, -side * passing);
-      const swing = lift > 0 ? liftedSwing : standingSwing;
-      column.angle = side * swing * angle;
-      column.shift.y = lift * tarsBody.pace * tarsBody.stepHeightInMeters;
+      const direction =
+        this.gait.swingDirections[index] * this.leadingDirection;
+      const liftFactor = Math.max(0, -direction * leadingLiftFactor);
+      const swingFactor =
+        liftFactor > 0 ? liftedSwingFactor : standingSwingFactor;
+      column.swingInRadians = direction * swingFactor * swingInRadians;
+      column.shift.y = liftFactor * tarsBody.paceFactor * STEP_HEIGHT_IN_METERS;
     }
   }
 
   private updateStride() {
-    const isTargetClose = tarsBody.metersToTarget < BRAKING_DISTANCE_IN_METERS;
-    tarsBody.isBraking = isTargetClose || !tarsBody.isFacingTarget;
-    const fullStride = Math.max(0, Math.cos(tarsBody.radiansToTarget)) ** 2;
-    this.stride = damp(
-      this.stride,
-      tarsPath.hasArrived ? 0 : fullStride,
+    const isTargetClose = tarsBody.metersToTarget < SLOWDOWN_DISTANCE_IN_METERS;
+    tarsBody.shouldSlowDown = isTargetClose || !tarsBody.isFacingTarget;
+    const facingFactor = Math.max(0, Math.cos(tarsBody.radiansToTarget)) ** 2;
+    this.strideFactor = damp(
+      this.strideFactor,
+      tarsPath.hasArrived ? 0 : facingFactor,
       STRIDE_DAMPING_IN_INVERSE_SECONDS,
       FIXED_DELTA,
     );
-  }
-
-  debug(folder: DebugFolder) {
-    folder.addBinding(HALVES, "stepsPerSecond", {
-      label: "Halves walk steps per second",
-      min: 0.5,
-      max: 4,
-    });
-    folder.addBinding(CRUTCHES, "stepsPerSecond", {
-      label: "Crutches walk steps per second",
-      min: 0.5,
-      max: 4,
-    });
   }
 }
 

@@ -1,5 +1,5 @@
 import { ColliderDesc, RigidBodyDesc } from "@dimforge/rapier3d";
-import { Box3, Quaternion, Vector3, type Mesh } from "three";
+import { Box3, Quaternion, Vector3 } from "three";
 import {
   Fn,
   mix,
@@ -23,13 +23,14 @@ import { surfaceHeight } from "../../engine/render/SurfaceHeight";
 import { stage } from "../../engine/render/Stage";
 import type { DragonBalls } from "../landmarks/DragonBalls";
 import type { Terrain } from "../terrain/Terrain";
-import { tarsBody, type TarsColumn } from "./TarsBody";
+import { PIVOT_HEIGHT_FACTORS, tarsBody } from "./TarsBody";
 import { TarsOrchestrator } from "./TarsOrchestrator";
 
-const COLUMNS = ["outer-left", "inner-left", "inner-right", "outer-right"];
-const FALL_GRAVITY_MULTIPLIER = 3;
+const COLUMN_NAMES = ["outer-left", "inner-left", "inner-right", "outer-right"];
 const COLUMN_MASS_IN_KILOGRAMS = 8;
-const config = { scale: 2.5, hasReflections: true };
+const GRAVITY_FACTOR = 3;
+const MODEL_SCALE = 2.5;
+const config = { hasReflections: true };
 const uniforms = {
   uDiffuseScale: uniform(1.5),
   uNormalScale: uniform(1),
@@ -41,32 +42,25 @@ const uniforms = {
   uEmissionScale: uniform(1.5),
 };
 
-type TarsModelColumn = TarsColumn & {
-  mesh: Mesh;
-  modelOffset: number;
-  modelHalfExtents: Vector3;
-};
-
 export class Tars {
-  private readonly columns: TarsModelColumn[] = [];
   private readonly orchestrator: TarsOrchestrator;
 
   constructor(terrain: Terrain, dragonBalls: DragonBalls) {
     this.orchestrator = new TarsOrchestrator(dragonBalls);
     const bodyDesc = RigidBodyDesc.kinematicPositionBased();
-    bodyDesc.setGravityScale(FALL_GRAVITY_MULTIPLIER);
+    bodyDesc.setGravityScale(GRAVITY_FACTOR);
     tarsBody.rigidBody = physics.addBody(bodyDesc);
     tarsBody.terrainCollider = terrain.collider;
     const material = new TarsMaterial();
-    for (const name of COLUMNS) this.addColumn(name, material);
-    this.updateScale();
+    for (const name of COLUMN_NAMES) this.addColumn(name, material);
     this.debug(material);
   }
 
   private addColumn(name: string, material: TarsMaterial) {
     const { tarsModel } = assets.resources;
     const mesh = assets.getMesh(name, tarsModel).clone(false);
-    const modelOffset = mesh.position.x;
+    const sideOffsetInMeters = mesh.position.x * MODEL_SCALE;
+    mesh.scale.setScalar(MODEL_SCALE);
     mesh.material = material;
     stage.mainScene.add(mesh);
     shadowCasters.add(mesh);
@@ -74,59 +68,38 @@ export class Tars {
 
     // physics
     const box = new Box3().setFromObject(mesh);
-    const modelHalfExtents = box.getSize(new Vector3()).divideScalar(2);
-    const collisionGroups = getCollisionGroups("tars");
-    const colliderDesc = ColliderDesc.cuboid(...modelHalfExtents.toArray())
+    const halfExtents = box.getSize(new Vector3()).divideScalar(2);
+    const colliderDesc = ColliderDesc.cuboid(...halfExtents.toArray())
       .setMass(COLUMN_MASS_IN_KILOGRAMS)
       .setRestitution(0.4)
-      .setCollisionGroups(collisionGroups);
+      .setCollisionGroups(getCollisionGroups("tars"));
     const collider = physics.addCollider(colliderDesc, tarsBody.rigidBody);
     physics.bindPose(collider, mesh);
 
-    const column = {
-      mesh,
-      modelOffset,
-      modelHalfExtents,
+    tarsBody.columns.push({
       collider,
-      halfExtents: modelHalfExtents.clone(),
-      sideOffset: modelOffset,
-      position: new Vector3(),
+      halfExtents,
+      sideOffsetInMeters,
+      position: new Vector3(sideOffsetInMeters, halfExtents.y, 0),
       rotation: new Quaternion(),
-      pivotHeightShare: 0,
-      angle: 0,
-      spin: 0,
+      pivotHeightFactor: PIVOT_HEIGHT_FACTORS.hip,
+      swingInRadians: 0,
+      twistInRadians: 0,
       shift: new Vector3(),
       liftForPlayerInMeters: 0,
-      groundStepInMeters: 0,
-    };
-    this.columns.push(column);
-    tarsBody.columns.push(column);
+      groundRiseInMeters: 0,
+    });
   }
 
   beforePhysics() {
     this.orchestrator.beforePhysics();
   }
 
-  private updateScale = () => {
-    const { scale } = config;
-    for (const column of this.columns) {
-      const { mesh, collider, halfExtents } = column;
-      mesh.scale.setScalar(scale);
-      halfExtents.copy(column.modelHalfExtents).multiplyScalar(scale);
-      collider.setHalfExtents(halfExtents);
-      column.sideOffset = column.modelOffset * scale;
-      column.position.set(column.sideOffset, halfExtents.y, 0);
-    }
-  };
-
   private debug(material: TarsMaterial) {
     const folder = debugPanel.world.addFolder({
       title: "TARS",
       expanded: false,
     });
-    folder
-      .addBinding(config, "scale", { label: "Scale", min: 0.25, max: 3 })
-      .on("change", this.updateScale);
     this.orchestrator.debug(folder);
     folder.addBinding(material, "wireframe", { label: "Wireframe" });
     folder

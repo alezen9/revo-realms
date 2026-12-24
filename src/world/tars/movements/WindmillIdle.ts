@@ -1,27 +1,26 @@
 import { MathUtils } from "three";
 import { weatherState } from "../../../engine/environment/weatherState";
 import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
-import { PIVOT_HEIGHT_SHARES, tarsBody } from "../TarsBody";
+import { PIVOT_HEIGHT_FACTORS, tarsBody } from "../TarsBody";
 
 const { clamp, lerp, smoothstep } = MathUtils;
 
 const SECONDS_TO_OPEN = 1.2;
-const RISE_IN_METERS = 2.2;
+const LIFT_IN_METERS = 2.2;
 const METERS_OF_WIND_PER_TURN = 24;
-const FULL_TURN = 2 * Math.PI;
-const BLADE_ANGLES = [0, FULL_TURN / 4];
+const BLADE_OFFSETS_IN_TURNS = [0, 1 / 4];
 
 class WindmillIdle {
   isPlaying = false;
   private isOpening = false;
-  private open = 0;
-  private angle = 0;
+  private openFactor = 0;
+  private turns = 0;
   private turnDirection = 1;
 
   start() {
     this.isPlaying = true;
     this.isOpening = true;
-    this.angle = 0;
+    this.turns = 0;
     this.turnDirection = Math.random() < 0.5 ? 1 : -1;
   }
 
@@ -30,23 +29,27 @@ class WindmillIdle {
   }
 
   update() {
-    const change = FIXED_DELTA / SECONDS_TO_OPEN;
-    this.open = clamp(this.open + (this.isOpening ? change : -change), 0, 1);
-    this.isPlaying = this.open > 0;
-    const metersOfWind = weatherState.windVelocityXZ.length() * FIXED_DELTA;
-    const turnChange = (metersOfWind / METERS_OF_WIND_PER_TURN) * FULL_TURN;
-    if (this.isOpening)
-      this.angle += this.open * this.turnDirection * turnChange;
+    const change = (this.isOpening ? 1 : -1) * (FIXED_DELTA / SECONDS_TO_OPEN);
+    this.openFactor = clamp(this.openFactor + change, 0, 1);
+    this.isPlaying = this.openFactor > 0;
 
-    const [, innerRight, innerLeft] = tarsBody.columns;
-    const blades = [innerRight, innerLeft];
+    const metersOfWind = weatherState.windVelocityXZ.length() * FIXED_DELTA;
+    const windTurns = metersOfWind / METERS_OF_WIND_PER_TURN;
+    if (this.isOpening)
+      this.turns += windTurns * this.openFactor * this.turnDirection;
+
+    const liftFactor = smoothstep(this.openFactor, 0, 0.6);
+    const spreadFactor = smoothstep(this.openFactor, 0.4, 1);
+    const [, innerLeft, innerRight] = tarsBody.columns;
+    const blades = [innerLeft, innerRight];
     for (let index = 0; index < blades.length; index++) {
-      const angle = this.angle + BLADE_ANGLES[index];
-      const uprightAngle = Math.round(angle / FULL_TURN) * FULL_TURN;
-      const spread = smoothstep(this.open, 0.4, 1);
-      blades[index].pivotHeightShare = PIVOT_HEIGHT_SHARES.center;
-      blades[index].angle = lerp(uprightAngle, angle, spread);
-      blades[index].shift.y = smoothstep(this.open, 0, 0.6) * RISE_IN_METERS;
+      const blade = blades[index];
+      const openTurns = this.turns + BLADE_OFFSETS_IN_TURNS[index];
+      const uprightTurns = Math.round(openTurns);
+      const bladeTurns = lerp(uprightTurns, openTurns, spreadFactor);
+      blade.pivotHeightFactor = PIVOT_HEIGHT_FACTORS.center;
+      blade.swingInRadians = bladeTurns * 2 * Math.PI;
+      blade.shift.y = liftFactor * LIFT_IN_METERS;
     }
   }
 }

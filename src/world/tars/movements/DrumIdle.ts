@@ -10,19 +10,19 @@ class DrumIdle {
   isPlaying = false;
   private seconds = 0;
   private rolls = 0;
-  private isFromLeft = false;
+  private isRightToLeft = false;
   private liftInMeters = 0;
-  private secondsPerFinger = 0;
-  private secondsBetweenFingers = 0;
+  private secondsPerTap = 0;
+  private secondsBetweenTaps = 0;
 
   start() {
     this.isPlaying = true;
     this.seconds = 0;
     this.rolls = randInt(2, 4);
-    this.isFromLeft = Math.random() < 0.5;
+    this.isRightToLeft = Math.random() < 0.5;
     this.liftInMeters = randFloat(0.28, 0.6);
-    this.secondsPerFinger = randFloat(0.26, 0.4);
-    this.secondsBetweenFingers = randFloat(0.1, 0.22);
+    this.secondsPerTap = randFloat(0.26, 0.4);
+    this.secondsBetweenTaps = randFloat(0.1, 0.22);
   }
 
   stop() {
@@ -30,20 +30,20 @@ class DrumIdle {
   }
 
   update() {
-    const lastFinger = tarsBody.columns.length - 1;
-    const secondsToLastFinger = lastFinger * this.secondsBetweenFingers;
+    const lastIndex = tarsBody.columns.length - 1;
+    const secondsToLastTap = lastIndex * this.secondsBetweenTaps;
     const secondsPerRoll =
-      secondsToLastFinger + this.secondsPerFinger + SECONDS_BETWEEN_ROLLS;
+      secondsToLastTap + this.secondsPerTap + SECONDS_BETWEEN_ROLLS;
     this.seconds += FIXED_DELTA;
     if (this.seconds > this.rolls * secondsPerRoll) return this.stop();
 
-    const rollSeconds = this.seconds % secondsPerRoll;
+    const secondsInRoll = this.seconds % secondsPerRoll;
     for (let index = 0; index < tarsBody.columns.length; index++) {
-      const finger = this.isFromLeft ? lastFinger - index : index;
-      const fingerSeconds = rollSeconds - finger * this.secondsBetweenFingers;
-      const progress = clamp(fingerSeconds / this.secondsPerFinger, 0, 1);
-      const lift = Math.sin(progress * Math.PI);
-      tarsBody.columns[index].shift.y = lift * this.liftInMeters;
+      const tapIndex = this.isRightToLeft ? lastIndex - index : index;
+      const secondsInTap = secondsInRoll - tapIndex * this.secondsBetweenTaps;
+      const tapProgress = clamp(secondsInTap / this.secondsPerTap, 0, 1);
+      const liftFactor = Math.sin(tapProgress * Math.PI);
+      tarsBody.columns[index].shift.y = liftFactor * this.liftInMeters;
     }
   }
 }

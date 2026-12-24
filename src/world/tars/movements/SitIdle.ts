@@ -1,26 +1,26 @@
 import { MathUtils } from "three";
 import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
-import { PIVOT_HEIGHT_SHARES, tarsBody } from "../TarsBody";
+import { PIVOT_HEIGHT_FACTORS, tarsBody } from "../TarsBody";
 
 const { clamp, degToRad, randFloat, smoothstep } = MathUtils;
 
 const SECONDS_TO_SIT_DOWN = 1.2;
-const STEP_HEIGHT_IN_METERS = 0.6;
-const BREATH_ANGLE = degToRad(1.2);
+const LIFT_IN_METERS = 0.6;
+const BREATH_SWING_IN_RADIANS = degToRad(1.2);
 
 class SitIdle {
   isPlaying = false;
   private isSittingDown = false;
-  private seated = 0;
+  private seatedFactor = 0;
   private seconds = 0;
-  private sitAngle = 0;
+  private seatedSwingInRadians = 0;
   private secondsPerBreath = 0;
 
   start() {
     this.isPlaying = true;
     this.isSittingDown = true;
     this.seconds = 0;
-    this.sitAngle = degToRad(randFloat(35, 43));
+    this.seatedSwingInRadians = degToRad(randFloat(35, 43));
     this.secondsPerBreath = randFloat(3, 4.5);
   }
 
@@ -29,28 +29,34 @@ class SitIdle {
   }
 
   update() {
-    const change = FIXED_DELTA / SECONDS_TO_SIT_DOWN;
-    const nextSeated = this.seated + (this.isSittingDown ? change : -change);
-    this.seated = clamp(nextSeated, 0, 1);
-    this.isPlaying = this.seated > 0;
+    const change =
+      (this.isSittingDown ? 1 : -1) * (FIXED_DELTA / SECONDS_TO_SIT_DOWN);
+    this.seatedFactor = clamp(this.seatedFactor + change, 0, 1);
+    this.isPlaying = this.seatedFactor > 0;
     this.seconds += FIXED_DELTA;
 
     const breaths = this.seconds / this.secondsPerBreath;
-    const breathAngle = Math.sin(breaths * 2 * Math.PI) * BREATH_ANGLE;
-    const angle = smoothstep(this.seated, 0, 1) * (this.sitAngle + breathAngle);
-    const step = Math.sin(this.seated * Math.PI) * STEP_HEIGHT_IN_METERS;
+    const breathFactor = Math.sin(breaths * 2 * Math.PI);
+    const largestSwingInRadians =
+      this.seatedSwingInRadians + breathFactor * BREATH_SWING_IN_RADIANS;
+    const swingFactor = smoothstep(this.seatedFactor, 0, 1);
+    const swingInRadians = swingFactor * largestSwingInRadians;
+    const liftFactor = Math.sin(this.seatedFactor * Math.PI);
 
-    const [outerRight, innerRight, innerLeft, outerLeft] = tarsBody.columns;
-    for (const column of [innerRight, innerLeft]) {
-      column.pivotHeightShare = PIVOT_HEIGHT_SHARES.feet;
-      column.angle = -angle;
+    const [outerLeft, innerLeft, innerRight, outerRight] = tarsBody.columns;
+    for (const column of [innerLeft, innerRight]) {
+      column.pivotHeightFactor = PIVOT_HEIGHT_FACTORS.feet;
+      column.swingInRadians = -swingInRadians;
     }
-    const feetToHinge = 2 * innerLeft.halfExtents.y * PIVOT_HEIGHT_SHARES.hinge;
-    for (const column of [outerRight, outerLeft]) {
-      column.pivotHeightShare = PIVOT_HEIGHT_SHARES.hinge;
-      column.angle = angle;
-      column.shift.y = step - feetToHinge * (1 - Math.cos(angle));
-      column.shift.z = -feetToHinge * Math.sin(angle);
+    const columnHeight = 2 * innerLeft.halfExtents.y;
+    const shoulderHeight = columnHeight * PIVOT_HEIGHT_FACTORS.shoulder;
+    for (const column of [outerLeft, outerRight]) {
+      column.pivotHeightFactor = PIVOT_HEIGHT_FACTORS.shoulder;
+      column.swingInRadians = swingInRadians;
+      column.shift.y =
+        liftFactor * LIFT_IN_METERS -
+        shoulderHeight * (1 - Math.cos(swingInRadians));
+      column.shift.z = -shoulderHeight * Math.sin(swingInRadians);
     }
   }
 }

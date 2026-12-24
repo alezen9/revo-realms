@@ -35,15 +35,15 @@ const PASTIMES = [
   smallMovesIdle,
   periscopeIdle,
 ];
-const SECONDS_BETWEEN_SEARCHES = 0.5;
-const STILL_SPEED_IN_METERS_PER_SECOND = 1;
+const SECONDS_BETWEEN_PATH_SEARCHES = 0.5;
+const FASTEST_STILL_PLAYER_SPEED_IN_METERS_PER_SECOND = 1;
 const STRONG_WIND_IN_METERS_PER_SECOND = 6;
-const SHORTEST_TRIP_WHILE_PLAYING_IN_METERS = 5;
+const SHORTEST_TRIP_WHILE_IDLE_IN_METERS = 5;
 
 const config = {
   shortestTripInMeters: 10,
   shortestRollInMeters: 40,
-  secondsBetweenIdles: 10,
+  secondsBeforeIdle: 10,
 };
 
 type Movement = {
@@ -54,13 +54,13 @@ type Movement = {
 };
 
 export class TarsOrchestrator {
-  private movement: Movement = stand;
-  private idle: Movement = stand;
-  private placeToShow?: Vector3;
-  private isOnTheWay = false;
+  private currentMovement: Movement = stand;
+  private chosenIdle: Movement = stand;
   private pastimesPlayed = 0;
+  private placeToPointAt?: Vector3;
+  private isGoingToPlayer = false;
   private secondsPlayerStill = 0;
-  private secondsToNextSearch = 0;
+  private secondsToPathSearch = 0;
   private readonly destination = new Vector3();
 
   constructor(private readonly dragonBalls: DragonBalls) {
@@ -69,68 +69,64 @@ export class TarsOrchestrator {
   }
 
   private onWindStart = () => {
-    this.placeToShow = guidingWind.targetPosition;
+    this.placeToPointAt = guidingWind.targetPosition;
   };
 
   private onLandmarkReach = (position: Vector3) => {
-    this.placeToShow = position;
+    this.placeToPointAt = position;
   };
 
   private get pastime() {
     return PASTIMES[this.pastimesPlayed % PASTIMES.length];
   }
 
+  private get isIdle() {
+    return this.currentMovement === this.chosenIdle;
+  }
+
   beforePhysics() {
-    this.watchPlayer();
+    this.countSecondsPlayerStill();
     this.updateIdle();
-    this.updatePath();
+    this.updateTarget();
 
     const nextMovement = this.pickMovement();
-    if (nextMovement !== this.movement) this.movement.stop?.();
-    if (!this.movement.isPlaying) this.startMovement(nextMovement);
+    if (nextMovement !== this.currentMovement) this.currentMovement.stop?.();
+    if (!this.currentMovement.isPlaying) this.startMovement(nextMovement);
 
-    tarsBody.straighten();
-    this.movement.update();
+    tarsBody.resetToStanding();
+    this.currentMovement.update();
     letThrough.update();
     this.updateBalance();
     tarsBody.update();
-    if (!this.movement.isPlaying) this.finishMovement();
-  }
-
-  private updateBalance() {
-    if (!tarsBody.isUpright) return;
-    const isWheelOrRoof = this.movement === roll || this.movement === roofIdle;
-    const isSteady = tarsBody.isStill || tarsBody.isBackOnFeet;
-    if (letThrough.isPlayerInTheWay && !isWheelOrRoof) tarsBody.letGo();
-    else if (isSteady) tarsBody.hold();
+    if (this.isIdle && !this.currentMovement.isPlaying) this.finishIdle();
   }
 
   private pickMovement() {
-    const isWayLong = tarsBody.metersToTarget > config.shortestRollInMeters;
-    const canRoll = isWayLong && tarsBody.isFacingTarget;
+    const isTargetFar = tarsBody.metersToTarget > config.shortestRollInMeters;
+    const canRoll = isTargetFar && tarsBody.isFacingTarget;
 
-    if (tarsBody.isTumbling) return stand;
+    if (tarsBody.isSwayingOrFalling) return stand;
     if (tarsBody.isOnSide) return rollFlat;
     if (!tarsBody.isUpright) return getUp;
-    if (this.isOnTheWay && tarsBody.isTargetTurnSharp) return turn;
-    if (this.isOnTheWay && canRoll) return roll;
-    if (this.isOnTheWay) return walk;
-    if (this.movement === this.idle) return this.idle;
+    if (this.isGoingToPlayer && !tarsBody.canTurnWhileWalking) return turn;
+    if (this.isGoingToPlayer && canRoll) return roll;
+    if (this.isGoingToPlayer) return walk;
+    if (this.isIdle) return this.chosenIdle;
     if (!tarsBody.isFacingTarget) return turn;
-    return this.idle;
+    return this.chosenIdle;
   }
 
   private pickIdle() {
     const isPlayerStill = this.secondsPlayerStill > 0;
-    const isPlayerResting =
-      this.secondsPlayerStill > config.secondsBetweenIdles;
-    const isWakingUp = this.idle === sitIdle || this.idle === stretchIdle;
+    const isPlayerResting = this.secondsPlayerStill > config.secondsBeforeIdle;
+    const isWakingUp =
+      this.chosenIdle === sitIdle || this.chosenIdle === stretchIdle;
     const isRaining = weatherSystem.precipitation > 0;
     const windSpeed = weatherState.windVelocityXZ.length();
     const isWindStrong = windSpeed > STRONG_WIND_IN_METERS_PER_SECOND;
 
     if (pointing.isPlaying) return pointing;
-    if (this.placeToShow && isPlayerStill) return pointing;
+    if (this.placeToPointAt && isPlayerStill) return pointing;
     if (!isPlayerResting) return stand;
     if (isRaining) return roofIdle;
     if (timeOfDay.isNight) return sitIdle;
@@ -139,12 +135,23 @@ export class TarsOrchestrator {
     return this.pastime;
   }
 
-  private watchPlayer() {
-    const isIdling = this.movement === this.idle;
-    const canPlayerMoveAround = isIdling && this.idle !== stand;
+  private updateBalance() {
+    if (!tarsBody.isUpright) return;
+    const isWheel = this.currentMovement === roll;
+    const isRoof = this.currentMovement === roofIdle;
+    const canLoseBalance = !isWheel && !isRoof;
+    const hasRegainedBalance = tarsBody.isStill || tarsBody.isBackOnFeet;
+    if (letThrough.isPlayerAboutToHit && canLoseBalance)
+      tarsBody.handToRapier();
+    else if (hasRegainedBalance) tarsBody.takeFromRapier();
+  }
+
+  private countSecondsPlayerStill() {
+    const canPlayerMoveAround = this.isIdle && this.chosenIdle !== stand;
     if (canPlayerMoveAround) return;
     const playerSpeed = player.physicsVelocity.length();
-    const isPlayerStill = playerSpeed < STILL_SPEED_IN_METERS_PER_SECOND;
+    const isPlayerStill =
+      playerSpeed < FASTEST_STILL_PLAYER_SPEED_IN_METERS_PER_SECOND;
     this.secondsPlayerStill = isPlayerStill
       ? this.secondsPlayerStill + FIXED_DELTA
       : 0;
@@ -152,49 +159,49 @@ export class TarsOrchestrator {
 
   private updateIdle() {
     const idle = this.pickIdle();
-    if (idle === this.idle) return;
-    this.idle = idle;
-    this.isOnTheWay = true;
-    this.secondsToNextSearch = 0;
+    if (idle === this.chosenIdle) return;
+    this.chosenIdle = idle;
+    this.isGoingToPlayer = true;
+    this.secondsToPathSearch = 0;
   }
 
-  private updatePath() {
-    this.secondsToNextSearch -= FIXED_DELTA;
-    if (this.secondsToNextSearch <= 0) this.searchPath();
-    if (this.isOnTheWay) tarsBody.aimAt(tarsPath.nextPoint);
-    else tarsBody.aimAt(this.placeToShow ?? player.physicsPosition);
+  private updateTarget() {
+    this.secondsToPathSearch -= FIXED_DELTA;
+    if (this.secondsToPathSearch <= 0) this.searchPath();
+    if (this.isGoingToPlayer) tarsBody.setTarget(tarsPath.nextPoint);
+    else tarsBody.setTarget(this.placeToPointAt ?? player.physicsPosition);
   }
 
   private searchPath() {
-    this.secondsToNextSearch = SECONDS_BETWEEN_SEARCHES;
+    this.secondsToPathSearch = SECONDS_BETWEEN_PATH_SEARCHES;
     this.destination.copy(player.physicsPosition).setY(0);
-    tarsPath.find(tarsBody.position, this.destination);
+    tarsPath.findPath(tarsBody.position, this.destination);
 
     const shortestTripInMeters =
-      this.idle === stand
+      this.chosenIdle === stand
         ? config.shortestTripInMeters
-        : SHORTEST_TRIP_WHILE_PLAYING_IN_METERS;
-    if (tarsPath.metersToWalk > shortestTripInMeters) this.isOnTheWay = true;
-    if (tarsPath.hasArrived) this.isOnTheWay = false;
+        : SHORTEST_TRIP_WHILE_IDLE_IN_METERS;
+    if (tarsPath.metersToWalk > shortestTripInMeters)
+      this.isGoingToPlayer = true;
+    if (tarsPath.hasArrived) this.isGoingToPlayer = false;
   }
 
   private startMovement(movement: Movement) {
-    if (movement === pointing) this.placeToShow = undefined;
+    if (movement === pointing) this.placeToPointAt = undefined;
     movement.start();
-    this.movement = movement;
+    this.currentMovement = movement;
   }
 
-  private finishMovement() {
-    if (this.movement !== this.idle) return;
-    if (this.idle === this.pastime) this.pastimesPlayed++;
-    if (this.idle === periscopeIdle) this.showDragonBall();
-    this.movement = stand;
-    this.idle = stand;
+  private finishIdle() {
+    if (this.chosenIdle === this.pastime) this.pastimesPlayed++;
+    if (this.chosenIdle === periscopeIdle) this.pointAtDragonBall();
+    this.currentMovement = stand;
+    this.chosenIdle = stand;
     this.secondsPlayerStill = 0;
   }
 
-  private showDragonBall() {
-    this.placeToShow ??= this.dragonBalls.findClosestUncollected(
+  private pointAtDragonBall() {
+    this.placeToPointAt ??= this.dragonBalls.findClosestUncollected(
       player.position,
     );
   }
@@ -207,16 +214,12 @@ export class TarsOrchestrator {
       max: 20,
     });
     folder.addBinding(config, "shortestRollInMeters", {
-      label: "Wheel distance",
+      label: "Shortest roll",
       min: 40,
       max: 100,
     });
-    walk.debug(folder);
-    roll.debug(folder);
-    turn.debug(folder);
-    tarsBody.debug(folder);
-    folder.addBinding(config, "secondsBetweenIdles", {
-      label: "Seconds between idles",
+    folder.addBinding(config, "secondsBeforeIdle", {
+      label: "Seconds before idle",
       min: 1,
       max: 60,
     });

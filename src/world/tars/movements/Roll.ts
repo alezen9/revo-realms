@@ -1,56 +1,49 @@
 import { MathUtils } from "three";
-import type { DebugFolder } from "../../../engine/debug/DebugPanel";
 import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
-import { PIVOT_HEIGHT_SHARES, tarsBody } from "../TarsBody";
+import { PIVOT_HEIGHT_FACTORS, tarsBody } from "../TarsBody";
 
+const TURNS_PER_SECOND = 1.6;
 const COLUMN_DELAYS_IN_TURNS = [0, 1 / 6, 1 / 3, 0];
-const LONGEST_DELAY_IN_TURNS = 1 / 3;
-
-const config = { turnsPerSecond: 1.6 };
+const LONGEST_DELAY_IN_TURNS = Math.max(...COLUMN_DELAYS_IN_TURNS);
 
 class Roll {
   isPlaying = false;
   private turns = 0;
-  private lastTurn = Infinity;
+  private turnsUntilStop = Infinity;
 
   start() {
     this.isPlaying = true;
     this.turns = 0;
-    this.lastTurn = Infinity;
+    this.turnsUntilStop = Infinity;
   }
 
   stop() {
-    const nextWholeTurn = Math.ceil(this.turns) + 1;
-    this.lastTurn = Math.min(this.lastTurn, nextWholeTurn);
+    const turnsUntilUpright = Math.ceil(this.turns) + 1;
+    this.turnsUntilStop = Math.min(this.turnsUntilStop, turnsUntilUpright);
   }
 
   update() {
-    const turnsPerSecond = config.turnsPerSecond * tarsBody.pace;
+    const turnsPerSecond = TURNS_PER_SECOND * tarsBody.paceFactor;
     this.turns += turnsPerSecond * FIXED_DELTA;
-    this.isPlaying = this.turns < this.lastTurn + LONGEST_DELAY_IN_TURNS;
+    this.isPlaying = this.turns < this.turnsUntilStop + LONGEST_DELAY_IN_TURNS;
 
     const hasLastColumnStarted = this.turns > LONGEST_DELAY_IN_TURNS;
-    const areAllTurning = hasLastColumnStarted && this.turns < this.lastTurn;
+    const isFirstColumnTurning = this.turns < this.turnsUntilStop;
+    const isWheel = hasLastColumnStarted && isFirstColumnTurning;
     const metersPerTurn = 2 * Math.PI * tarsBody.columns[0].halfExtents.y;
-    tarsBody.targetSpeed = areAllTurning ? turnsPerSecond * metersPerTurn : 0;
-    tarsBody.isBraking = this.lastTurn < Infinity;
+    tarsBody.targetSpeedInMetersPerSecond = isWheel
+      ? turnsPerSecond * metersPerTurn
+      : 0;
+    tarsBody.shouldSlowDown = this.turnsUntilStop < Infinity;
     if (tarsBody.isFacingTarget) tarsBody.turnTowardsTarget();
 
     for (let index = 0; index < tarsBody.columns.length; index++) {
       const column = tarsBody.columns[index];
-      const columnTurns = this.turns - COLUMN_DELAYS_IN_TURNS[index];
-      const clampedTurns = MathUtils.clamp(columnTurns, 0, this.lastTurn);
-      column.pivotHeightShare = PIVOT_HEIGHT_SHARES.center;
-      column.angle = clampedTurns * 2 * Math.PI;
+      const turns = this.turns - COLUMN_DELAYS_IN_TURNS[index];
+      const columnTurns = MathUtils.clamp(turns, 0, this.turnsUntilStop);
+      column.pivotHeightFactor = PIVOT_HEIGHT_FACTORS.center;
+      column.swingInRadians = columnTurns * 2 * Math.PI;
     }
-  }
-
-  debug(folder: DebugFolder) {
-    folder.addBinding(config, "turnsPerSecond", {
-      label: "Wheel turns per second",
-      min: 0.5,
-      max: 3,
-    });
   }
 }
 

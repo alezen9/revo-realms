@@ -5,9 +5,9 @@ import { tarsBody } from "../TarsBody";
 
 const { clamp, degToRad, randFloat, randInt, smoothstep } = MathUtils;
 
-const RIGHT_ARM = 0;
-const LEFT_ARM = 3;
-const RAISED_ANGLE = -degToRad(90);
+const LEFT_ARM_INDEX = 0;
+const RIGHT_ARM_INDEX = 3;
+const RAISED_SWING_IN_RADIANS = -degToRad(90);
 const POKE_IN_METERS = 0.8;
 const SECONDS_TO_RAISE = 1.4;
 const SECONDS_BEFORE_POKES = 1;
@@ -15,21 +15,21 @@ const SECONDS_AFTER_POKES = 2;
 
 class Pointing {
   isPlaying = false;
-  private arm = RIGHT_ARM;
+  private armIndex = LEFT_ARM_INDEX;
   private isRaising = false;
-  private raised = 0;
+  private raisedFactor = 0;
   private secondsRaised = 0;
   private liftInMeters = 0;
   private pokes = 0;
   private secondsPerPoke = 0;
 
   start() {
-    const leftArm = tarsBody.columns[LEFT_ARM].collider.translation();
-    const rightArm = tarsBody.columns[RIGHT_ARM].collider.translation();
+    const leftArm = tarsBody.columns[LEFT_ARM_INDEX].collider.translation();
+    const rightArm = tarsBody.columns[RIGHT_ARM_INDEX].collider.translation();
     const metersToLeftArm = player.physicsPosition.distanceTo(leftArm);
     const metersToRightArm = player.physicsPosition.distanceTo(rightArm);
-    const isPlayerOnLeft = metersToLeftArm < metersToRightArm;
-    this.arm = isPlayerOnLeft ? RIGHT_ARM : LEFT_ARM;
+    const isPlayerOnRight = metersToRightArm < metersToLeftArm;
+    this.armIndex = isPlayerOnRight ? LEFT_ARM_INDEX : RIGHT_ARM_INDEX;
     this.isPlaying = true;
     this.isRaising = true;
     this.secondsRaised = 0;
@@ -43,22 +43,23 @@ class Pointing {
   }
 
   update() {
-    const change = FIXED_DELTA / SECONDS_TO_RAISE;
-    const nextRaised = this.raised + (this.isRaising ? change : -change);
-    this.raised = clamp(nextRaised, 0, 1);
-    this.isPlaying = this.raised > 0;
-    if (this.raised === 1) this.secondsRaised += FIXED_DELTA;
+    const change = (this.isRaising ? 1 : -1) * (FIXED_DELTA / SECONDS_TO_RAISE);
+    this.raisedFactor = clamp(this.raisedFactor + change, 0, 1);
+    this.isPlaying = this.raisedFactor > 0;
+    if (this.raisedFactor === 1) this.secondsRaised += FIXED_DELTA;
 
     const secondsPoking = this.secondsRaised - SECONDS_BEFORE_POKES;
     const secondsOfPokes = this.pokes * this.secondsPerPoke;
     if (secondsPoking > secondsOfPokes + SECONDS_AFTER_POKES) this.stop();
-    const pokes = clamp(secondsPoking / this.secondsPerPoke, 0, this.pokes);
-    const poke = Math.sin(pokes * Math.PI) ** 2 * this.raised;
+    const pokesDone = clamp(secondsPoking / this.secondsPerPoke, 0, this.pokes);
+    const pokeFactor = Math.sin(pokesDone * Math.PI) ** 2 * this.raisedFactor;
+    const swingFactor = smoothstep(this.raisedFactor, 0.15, 1);
+    const liftFactor = Math.sin(this.raisedFactor * Math.PI);
 
-    const arm = tarsBody.columns[this.arm];
-    arm.angle = smoothstep(this.raised, 0.15, 1) * RAISED_ANGLE;
-    arm.shift.y = Math.sin(this.raised * Math.PI) * this.liftInMeters;
-    arm.shift.z = poke * POKE_IN_METERS;
+    const arm = tarsBody.columns[this.armIndex];
+    arm.swingInRadians = swingFactor * RAISED_SWING_IN_RADIANS;
+    arm.shift.y = liftFactor * this.liftInMeters;
+    arm.shift.z = pokeFactor * POKE_IN_METERS;
   }
 }
 
