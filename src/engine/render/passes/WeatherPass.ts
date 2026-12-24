@@ -1,29 +1,29 @@
 import { stage } from "../Stage";
 import type { CompositePass } from "./CompositePass";
 import { renderDevice } from "../RenderDevice";
+import { surfaceHeight } from "../SurfaceHeight";
 
 export class WeatherPass {
   constructor(private readonly compositePass: CompositePass) {}
 
-  hasVisibleObject = () =>
-    stage.weatherScene.children.some(({ visible }) => visible);
-
-  async warmup() {
-    const { renderer } = renderDevice;
-    const previousRenderTarget = renderer.getRenderTarget();
-    renderer.setRenderTarget(this.compositePass.renderTarget);
-    await renderer.compileAsync(stage.weatherScene, stage.currentCamera);
-    renderer.setRenderTarget(previousRenderTarget);
+  compile() {
+    renderDevice.renderer.setRenderTarget(this.compositePass.renderTarget);
+    return renderDevice.renderer.compileAsync(
+      stage.weatherScene,
+      stage.currentCamera,
+    );
   }
 
   render() {
-    const { renderer } = renderDevice;
-    const { autoClear } = renderer;
-    const previousRenderTarget = renderer.getRenderTarget();
-    renderer.autoClear = false;
-    renderer.setRenderTarget(this.compositePass.renderTarget);
-    renderer.render(stage.weatherScene, stage.currentCamera);
-    renderer.setRenderTarget(previousRenderTarget);
-    renderer.autoClear = autoClear;
+    const hasWeather = stage.weatherScene.children.some(isVisible);
+    if (!hasWeather) return;
+
+    surfaceHeight.render();
+    renderDevice.renderer.setRenderTarget(this.compositePass.renderTarget);
+    renderDevice.renderer.autoClear = false;
+    renderDevice.renderer.render(stage.weatherScene, stage.currentCamera);
+    renderDevice.renderer.autoClear = true;
   }
 }
+
+const isVisible = ({ visible }: { visible: boolean }) => visible;

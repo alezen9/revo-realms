@@ -44,7 +44,6 @@ const SHED_SEED_STEP = 0x9e3779b1;
 
 export class FlowersPetals {
   readonly compute;
-  private hasPendingUpdate = false;
   private playerStep = new Vector3();
   private previousPlayerPosition = new Vector3();
   private hasPreviousPosition = false;
@@ -52,9 +51,7 @@ export class FlowersPetals {
   constructor() {
     this.compute = new FlowersPetalsCompute();
 
-    computePass.add(this.compute, {
-      shouldUpdate: this.consumeUpdate,
-    });
+    computePass.add(this.compute);
 
     const mesh = new InstancedMesh(
       new PlaneGeometry(1, 1),
@@ -65,12 +62,6 @@ export class FlowersPetals {
     mesh.frustumCulled = false;
     stage.mainScene.add(mesh);
   }
-
-  private consumeUpdate = () => {
-    const hasPendingUpdate = this.hasPendingUpdate;
-    this.hasPendingUpdate = false;
-    return hasPendingUpdate;
-  };
 
   update() {
     const { position } = player;
@@ -93,8 +84,6 @@ export class FlowersPetals {
       : 0;
     petalUniforms.uShedSeed.value =
       (petalUniforms.uShedSeed.value + SHED_SEED_STEP) % 0x100000000;
-
-    this.hasPendingUpdate = true;
   }
 }
 

@@ -19,8 +19,6 @@ import {
 } from "./lake/SubmergedDepth";
 import { uGameDeltaTimeInSeconds } from "../engine/loop/gameTime";
 import { debugPanel } from "../engine/debug/DebugPanel";
-import { framePipeline } from "../engine/render/FramePipeline";
-import { pipelineWarmup } from "../engine/render/PipelineWarmup";
 import { renderDevice } from "../engine/render/RenderDevice";
 
 const STEP_SECONDS = 1 / 60;
@@ -53,12 +51,6 @@ export class Ripples {
   private unsteppedSeconds = 0;
 
   constructor() {
-    framePipeline.setPass(
-      "water-ripples",
-      this,
-      framePipeline.getIsLakeVisible,
-    );
-    pipelineWarmup.registerTask({ prepare: this.compile, restore: () => {} });
     this.debug();
   }
 
@@ -72,7 +64,7 @@ export class Ripples {
     return this.latestMap.sample(lakeUv).level(float(0)).ba;
   });
 
-  render() {
+  update() {
     this.unsteppedSeconds += uGameDeltaTimeInSeconds.value;
     const dueSteps = Math.floor(this.unsteppedSeconds / STEP_SECONDS);
     if (dueSteps === 0) return;
@@ -92,11 +84,6 @@ export class Ripples {
     }
     this.latestMap.value = this.maps[this.latestIndex];
   }
-
-  private compile = () => {
-    submergedDepth.render();
-    return renderDevice.renderer.compileComputeAsync(this.steps);
-  };
 
   private debug() {
     const folder = debugPanel.world.addFolder({
@@ -123,12 +110,6 @@ export class Ripples {
     });
   }
 }
-
-export let ripples: Ripples;
-
-export const initRipples = () => {
-  ripples = new Ripples();
-};
 
 const createMap = () => {
   const map = new StorageTexture(LAKE_CELLS_PER_SIDE, LAKE_CELLS_PER_SIDE);
@@ -176,3 +157,5 @@ const createStep = (latestMap: StorageTexture, nextMap: StorageTexture) => {
     .compute(LAKE_CELLS_PER_SIDE * LAKE_CELLS_PER_SIDE)
     .setName("Ripples");
 };
+
+export const ripples = new Ripples();

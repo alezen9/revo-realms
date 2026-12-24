@@ -1,7 +1,6 @@
 import type { Agrimensor, PassKind } from "agrimensor";
+import { FIXED_DELTA_IN_SECONDS, fixedStep } from "../../loop/FixedStep";
 import { frameCadence } from "../../loop/FrameCadence";
-import { fixedStep } from "../../loop/FixedStep";
-import { gameClock } from "../../loop/GameClock";
 import { eventBus } from "../../events/EventBus";
 import type {
   DeviceGpuPassMetrics,
@@ -89,10 +88,6 @@ export class PerformanceMonitor {
   private isDisposed = false;
   readonly isEnabled = TOOLING_FLAGS.monitoring;
 
-  constructor() {
-    eventBus.on("engine-device-lost", this.dispose);
-  }
-
   setGrassProvider(provider: GrassProvider) {
     this.grassProvider = provider;
   }
@@ -100,15 +95,13 @@ export class PerformanceMonitor {
   samplePhysics() {
     if (!this.isEnabled) return;
 
-    const { pendingSteps, alpha, fixedDelta } = fixedStep;
-    const { discardedDelta } = gameClock;
-    const remainderDelta = alpha * fixedDelta;
-    const steps = pendingSteps;
+    const steps = fixedStep.pendingSteps;
+    const remainderInSeconds =
+      fixedStep.progressToNextStep * FIXED_DELTA_IN_SECONDS;
     this.physicsStepCount += steps;
     this.physicsMaxSteps = Math.max(this.physicsMaxSteps, steps);
     this.physicsCatchUpSteps += Math.max(0, steps - 1);
-    this.physicsDiscardedMs += discardedDelta * 1_000;
-    this.physicsRemainderMs = remainderDelta * 1_000;
+    this.physicsRemainderMs = remainderInSeconds * 1_000;
   }
 
   async initAsync() {
@@ -152,12 +145,11 @@ export class PerformanceMonitor {
     agrimensor.beginRenderFrame();
     this.frameCount++;
 
-    const budgetMs = 1000 / frameCadence.effectiveFps;
     if (this.lastRenderSampleTime > 0) {
       const frameIntervalMs = renderTimestamp - this.lastRenderSampleTime;
       const elapsedRefreshPeriods = Math.max(
         1,
-        Math.round(frameIntervalMs / budgetMs),
+        Math.round((frameIntervalMs * frameCadence.effectiveFps) / 1000),
       );
       this.missedFrames += elapsedRefreshPeriods - 1;
     }
@@ -325,7 +317,6 @@ export class PerformanceMonitor {
       return;
     }
 
-    const { effectiveFps, refreshHz } = frameCadence;
     const grass = this.grassStats;
     const { canvas, renderer } = renderDevice;
     let sceneTriangles = this.lastSceneTriangles;
@@ -335,8 +326,8 @@ export class PerformanceMonitor {
     const snapshot: MonitoringSnapshot = {
       fps: {
         live: this.frameCount / (elapsedMs / 1000),
-        target: effectiveFps,
-        refreshHz,
+        target: frameCadence.effectiveFps,
+        refreshHz: frameCadence.refreshRateInHz,
         missedFrames: this.missedFrames,
       },
       physics: {
@@ -351,7 +342,7 @@ export class PerformanceMonitor {
         height: canvas.height,
         pixelRatio: renderer.getPixelRatio(),
       },
-      frameBudgetMs: 1000 / effectiveFps,
+      frameBudgetMs: 1000 / frameCadence.effectiveFps,
       sampleRateMs: SNAPSHOT_INTERVAL_MS,
       sceneTriangles,
       grass,

@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../../engine/loop/FixedStep";
 import { player } from "../../player/Player";
 import { tarsBody } from "../TarsBody";
 
@@ -43,10 +43,11 @@ class Pointing {
   }
 
   update() {
-    const change = (this.isRaising ? 1 : -1) * (FIXED_DELTA / SECONDS_TO_RAISE);
+    const change =
+      (this.isRaising ? 1 : -1) * (FIXED_DELTA_IN_SECONDS / SECONDS_TO_RAISE);
     this.raisedFactor = clamp(this.raisedFactor + change, 0, 1);
     this.isPlaying = this.raisedFactor > 0;
-    if (this.raisedFactor === 1) this.secondsRaised += FIXED_DELTA;
+    if (this.raisedFactor === 1) this.secondsRaised += FIXED_DELTA_IN_SECONDS;
 
     const secondsPoking = this.secondsRaised - SECONDS_BEFORE_POKES;
     const secondsOfPokes = this.pokes * this.secondsPerPoke;

@@ -28,7 +28,6 @@ import {
 import { IndirectStorageBufferAttribute, type Node } from "three/webgpu";
 import { assets } from "../../../engine/assets/Assets";
 import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
-import { ComputeTasks } from "../../../engine/render/compute/ComputeTask";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { computeSphereFrustumVisibility } from "../../../engine/render/shaderLibrary/frustum";
 import { stage } from "../../../engine/render/Stage";
@@ -87,7 +86,10 @@ export const grassUniforms = {
   uFourSegmentsFromPixels: uniform(45),
 };
 
-export class GrassCompute extends ComputeTasks {
+export class GrassCompute {
+  readonly name = "Grass";
+  readonly isActive = true;
+  readonly initNodes = [];
   readonly uViewDirectionXZ = uniform(new Vector2());
   readonly uPixelsPerRadian = uniform(1);
   private readonly bladeCapacity = LOD_SEGMENTS.length * BLADES_PER_LOD;
@@ -128,7 +130,6 @@ export class GrassCompute extends ComputeTasks {
   readonly updateNodes;
 
   constructor() {
-    super("Grass");
     const baseBlades = this.placeBlades(
       uint(BASE_BLADES_PER_SIDE),
       float(BASE_SPACING_IN_METERS),

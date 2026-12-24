@@ -1,6 +1,6 @@
 import { Capsule } from "@dimforge/rapier3d";
 import { MathUtils, Quaternion } from "three";
-import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../../engine/loop/FixedStep";
 import { player } from "../../player/Player";
 import { tarsBody, type TarsColumn } from "../TarsBody";
 
@@ -30,7 +30,7 @@ class LetThrough {
         column.liftForPlayerInMeters,
         shouldLift ? LIFT_IN_METERS : 0,
         LIFT_DAMPING_IN_INVERSE_SECONDS,
-        FIXED_DELTA,
+        FIXED_DELTA_IN_SECONDS,
       );
     }
   }

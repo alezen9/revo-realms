@@ -48,12 +48,10 @@ class SubmergedDepth {
     this.maps.reverse();
     const [latestMap, previousMap] = this.maps;
 
-    const previousRenderTarget = renderDevice.renderer.getRenderTarget();
     renderDevice.renderer.setRenderTarget(latestMap);
     stage.mainScene.overrideMaterial = this.material;
     renderDevice.renderer.render(stage.mainScene, this.camera);
     stage.mainScene.overrideMaterial = null;
-    renderDevice.renderer.setRenderTarget(previousRenderTarget);
 
     this.latestMap.value = latestMap.texture;
     this.previousMap.value = previousMap.texture;

@@ -2,7 +2,6 @@ import {
   Float32BufferAttribute,
   InstancedBufferGeometry,
   Mesh,
-  Vector2,
   Vector3,
 } from "three";
 import type { GrassMonitoringStats } from "../../../engine/debug/monitoring/monitoringTypes";
@@ -23,7 +22,6 @@ import { trail } from "./Trail";
 export class Grass {
   private readonly compute = new GrassCompute();
   private readonly viewDirection = new Vector3();
-  private readonly drawingBufferSize = new Vector2();
 
   constructor() {
     computePass.add(trail);
@@ -38,14 +36,12 @@ export class Grass {
 
   update() {
     const { mainCamera, uMainCameraFy } = stage;
-    const { compute, drawingBufferSize, viewDirection } = this;
-    renderDevice.renderer.getDrawingBufferSize(drawingBufferSize);
-    compute.uPixelsPerRadian.value =
-      uMainCameraFy.value * drawingBufferSize.y * 0.5;
+    this.compute.uPixelsPerRadian.value =
+      uMainCameraFy.value * renderDevice.sizeInPixels.y * 0.5;
 
-    mainCamera.getWorldDirection(viewDirection);
-    compute.uViewDirectionXZ.value
-      .set(viewDirection.x, viewDirection.z)
+    mainCamera.getWorldDirection(this.viewDirection);
+    this.compute.uViewDirectionXZ.value
+      .set(this.viewDirection.x, this.viewDirection.z)
       .normalize();
   }
 

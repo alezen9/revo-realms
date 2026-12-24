@@ -1,4 +1,4 @@
-import { MathUtils, Vector2, Vector3 } from "three";
+import { MathUtils, Vector3 } from "three";
 import type { Node } from "three/webgpu";
 import {
   ceil,
@@ -26,6 +26,7 @@ import {
   SHADOW_SLICE_COUNT,
 } from "../shadowConfig";
 import { timeOfDay } from "../../../environment/TimeOfDay";
+import { renderDevice } from "../../RenderDevice";
 import { stage } from "../../Stage";
 import { atmosphere } from "../../atmosphere/Atmosphere";
 import { ShadowLevelLight } from "./ShadowLevelLight";
@@ -74,7 +75,6 @@ export class ShadowClipmap {
   // a pixel's width in meters, one meter in front of the camera
   readonly uPixelWidthPerMeter = uniform(0);
   readonly uCameraPosition = uniform(new Vector3());
-  readonly drawingBufferSize = new Vector2();
   lightSizeInDegrees = SHADOW_LIGHT_SIZE_DEGREES;
   private readonly sunRay = new Vector3();
   private lightRevision = -1;
@@ -101,7 +101,7 @@ export class ShadowClipmap {
 
     // element 5 is 1 / tan(half the vertical field of view)
     const viewHeightPerMeter = 2 / camera.projectionMatrix.elements[5];
-    const pixelWidthPerMeter = viewHeightPerMeter / this.drawingBufferSize.y;
+    const pixelWidthPerMeter = viewHeightPerMeter / renderDevice.sizeInPixels.y;
     this.uPixelWidthPerMeter.value = pixelWidthPerMeter;
   }
 

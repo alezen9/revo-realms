@@ -2,6 +2,7 @@ import { MathUtils, Mesh, Object3D, Quaternion, Vector3 } from "three";
 import type { RigidBody } from "@dimforge/rapier3d";
 import { playerConfig as config } from "./playerConfig";
 import { FORWARD } from "../axes";
+import { FIXED_DELTA_IN_SECONDS } from "../../engine/loop/FixedStep";
 import { uGameDeltaTimeInSeconds } from "../../engine/loop/gameTime";
 
 export class PlayerDeformation {
@@ -34,12 +35,7 @@ export class PlayerDeformation {
     this.jumpStretchImpulse = 1;
   }
 
-  update(
-    delta: number,
-    isOnGround: boolean,
-    isInWater: boolean,
-    forwardDirection: Vector3,
-  ) {
+  update(isOnGround: boolean, isInWater: boolean, forwardDirection: Vector3) {
     const { velocity } = this;
     this.rigidBody.linvel(velocity);
     this.velocityDelta.subVectors(velocity, this.previousVelocity);
@@ -49,12 +45,7 @@ export class PlayerDeformation {
     if (didLand) this.accumulateLanding();
     if (isOnGround) this.accumulateImpact();
 
-    this.updateDeformationTarget(
-      delta,
-      isOnGround,
-      isInWater,
-      forwardDirection,
-    );
+    this.updateDeformationTarget(isOnGround, isInWater, forwardDirection);
     this.previousVelocity.copy(velocity);
     this.wasOnGround = isOnGround;
   }
@@ -121,7 +112,6 @@ export class PlayerDeformation {
   }
 
   private updateDeformationTarget(
-    delta: number,
     isOnGround: boolean,
     isInWater: boolean,
     forwardDirection: Vector3,
@@ -161,7 +151,7 @@ export class PlayerDeformation {
     this.targetSquashScale.set(scaleX, scaleY, scaleZ);
     this.clampTargetScale();
     this.updateDeformationDirection(horizontalSpeed, forwardDirection);
-    this.decayImpulses(delta);
+    this.decayImpulses();
   }
 
   private updateDeformationDirection(
@@ -196,9 +186,9 @@ export class PlayerDeformation {
     );
   }
 
-  private decayImpulses(delta: number) {
+  private decayImpulses() {
     const { SQUASH_RECOVERY_SPEED_IN_INVERSE_SECONDS: recoverySpeed } = config;
-    const decay = Math.exp(-recoverySpeed * delta);
+    const decay = Math.exp(-recoverySpeed * FIXED_DELTA_IN_SECONDS);
 
     this.jumpStretchImpulse *= decay;
     this.landingSquashImpulse *= decay;

@@ -42,7 +42,6 @@ import {
 } from "../../engine/loop/gameTime";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { computePass } from "../../engine/render/compute/ComputePass";
-import { ComputeTasks } from "../../engine/render/compute/ComputeTask";
 import { createShadowOutputs } from "../../engine/render/materials/shadowOutputs";
 import { stage } from "../../engine/render/Stage";
 import { player } from "../player/Player";
@@ -177,16 +176,14 @@ class ButterflyMaterial extends MeshBasicNodeMaterial {
   });
 }
 
-class ButterfliesCompute extends ComputeTasks {
+class ButterfliesCompute {
+  readonly name = "Butterflies";
+  readonly isActive = true;
   // x -> worldX
   // y -> worldY
   // z -> worldZ
   // w -> yawInRadians
   readonly data = instancedArray(COUNT, "vec4");
-
-  constructor() {
-    super("Butterflies");
-  }
 
   readonly initNodes = [
     Fn(() => {

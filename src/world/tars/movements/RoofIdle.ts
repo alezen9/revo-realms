@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../../engine/loop/FixedStep";
 import { PIVOT_HEIGHT_FACTORS, tarsBody } from "../TarsBody";
 
 const { clamp, degToRad, randFloat, smoothstep } = MathUtils;
@@ -26,7 +26,7 @@ class RoofIdle {
 
   update() {
     const change =
-      (this.isOpening ? 1 : -1) * (FIXED_DELTA / this.secondsToOpen);
+      (this.isOpening ? 1 : -1) * (FIXED_DELTA_IN_SECONDS / this.secondsToOpen);
     this.openFactor = clamp(this.openFactor + change, 0, 1);
     this.isPlaying = this.openFactor > 0;
     const swingFactor = smoothstep(this.openFactor, 0.25, 1);

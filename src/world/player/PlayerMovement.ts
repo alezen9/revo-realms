@@ -4,6 +4,7 @@ import { getCollisionGroups } from "../../engine/physics/colliderTypes";
 import { DOWN, UP } from "../axes";
 import type { PlayerBuoyancy } from "./PlayerBuoyancy";
 import { playerConfig as config } from "./playerConfig";
+import { FIXED_DELTA_IN_SECONDS } from "../../engine/loop/FixedStep";
 import { physics } from "../../engine/physics/Physics";
 import { input } from "../../engine/input/Input";
 
@@ -30,12 +31,12 @@ export class PlayerMovement {
     private buoyancy: PlayerBuoyancy,
   ) {}
 
-  update(delta: number) {
+  update() {
     this.hasJumped = false;
-    this.updateYaw(delta);
-    this.applyHorizontalDamping(delta);
-    this.updateVerticalMovement(delta);
-    this.updateHorizontalMovement(delta);
+    this.updateYaw();
+    this.applyHorizontalDamping();
+    this.updateVerticalMovement();
+    this.updateHorizontalMovement();
     return this.hasJumped;
   }
 
@@ -56,13 +57,16 @@ export class PlayerMovement {
     input.consumeJumpPress();
   }
 
-  private updateVerticalMovement(delta: number) {
+  private updateVerticalMovement() {
     const isJumpKeyPressed = input.isJumpPressed();
     const didPressJump = input.consumeJumpPress();
     const didReleaseJump =
       !isJumpKeyPressed && (this.wasJumpHeld || didPressJump);
 
-    this.groundingLockTimer = Math.max(0, this.groundingLockTimer - delta);
+    this.groundingLockTimer = Math.max(
+      0,
+      this.groundingLockTimer - FIXED_DELTA_IN_SECONDS,
+    );
     this.isOnGround = this.groundingLockTimer === 0 && this.hasGroundContact;
 
     if (this.isOnGround) this.jumpsRemaining = config.MAX_JUMPS;
@@ -70,7 +74,10 @@ export class PlayerMovement {
     if (didPressJump) {
       this.jumpBufferTimer = config.JUMP_BUFFER_DURATION_IN_SECONDS;
     } else {
-      this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - delta);
+      this.jumpBufferTimer = Math.max(
+        0,
+        this.jumpBufferTimer - FIXED_DELTA_IN_SECONDS,
+      );
     }
 
     if (this.jumpBufferTimer > 0 && this.canJump()) {
@@ -79,13 +86,12 @@ export class PlayerMovement {
     }
 
     if (!this.buoyancy.isInWater) {
-      this.updateVerticalVelocity(delta, isJumpKeyPressed, didReleaseJump);
+      this.updateVerticalVelocity(isJumpKeyPressed, didReleaseJump);
     }
     this.wasJumpHeld = isJumpKeyPressed;
   }
 
   private updateVerticalVelocity(
-    delta: number,
     isJumpKeyPressed: boolean,
     didReleaseJump: boolean,
   ) {
@@ -95,7 +101,7 @@ export class PlayerMovement {
 
     this.applyJumpCut(didReleaseJump, linearVelocity);
     if (!this.isOnGround) {
-      this.applyAirGravity(delta, linearVelocity, physics.gravityY);
+      this.applyAirGravity(linearVelocity, physics.gravityY);
     }
 
     const isSlowBounce =
@@ -149,30 +155,33 @@ export class PlayerMovement {
     velocity.y *= config.JUMP_CUT_MULTIPLIER;
   }
 
-  private applyAirGravity(delta: number, velocity: Vector, gravityY: number) {
+  private applyAirGravity(velocity: Vector, gravityY: number) {
     let gravityMultiplier = config.RISE_GRAVITY_MULTIPLIER;
     if (velocity.y < 0) gravityMultiplier = config.FALL_GRAVITY_MULTIPLIER;
-    velocity.y -= (gravityMultiplier - 1) * Math.abs(gravityY) * delta;
+    velocity.y -=
+      (gravityMultiplier - 1) * Math.abs(gravityY) * FIXED_DELTA_IN_SECONDS;
   }
 
-  private applyHorizontalDamping(delta: number) {
+  private applyHorizontalDamping() {
     if (this.buoyancy.isInWater) return;
     const { linearVelocity } = this;
     this.rigidBody.linvel(linearVelocity);
     const damping = Math.exp(
-      -config.HORIZONTAL_DAMPING_IN_INVERSE_SECONDS * delta,
+      -config.HORIZONTAL_DAMPING_IN_INVERSE_SECONDS * FIXED_DELTA_IN_SECONDS,
     );
     linearVelocity.x *= damping;
     linearVelocity.z *= damping;
     this.rigidBody.setLinvel(linearVelocity, false);
   }
 
-  private updateYaw(delta: number) {
+  private updateYaw() {
     const { TURN_SPEED_IN_RADIANS_PER_SECOND: turnSpeed } = config;
 
     this.previousYawInRadians = this.yawInRadians;
-    if (input.isLeftward()) this.yawInRadians += turnSpeed * delta;
-    if (input.isRightward()) this.yawInRadians -= turnSpeed * delta;
+    if (input.isLeftward())
+      this.yawInRadians += turnSpeed * FIXED_DELTA_IN_SECONDS;
+    if (input.isRightward())
+      this.yawInRadians -= turnSpeed * FIXED_DELTA_IN_SECONDS;
 
     this.forwardDirection.set(
       -Math.sin(this.yawInRadians),
@@ -187,7 +196,7 @@ export class PlayerMovement {
     return config.AIR_CONTROL_FACTOR;
   }
 
-  private updateHorizontalMovement(delta: number) {
+  private updateHorizontalMovement() {
     const isForward = input.isForward();
     const isBackward = input.isBackward();
     if (!isForward && !isBackward) return;
@@ -200,7 +209,8 @@ export class PlayerMovement {
     const { linearVelocity, angularVelocity, forwardDirection } = this;
 
     const driveSign = Number(isForward) - Number(isBackward);
-    const velocityGain = acceleration * delta * this.getMovementMultiplier();
+    const velocityGain =
+      acceleration * FIXED_DELTA_IN_SECONDS * this.getMovementMultiplier();
 
     this.rigidBody.linvel(linearVelocity);
     linearVelocity.addScaledVector(forwardDirection, velocityGain * driveSign);

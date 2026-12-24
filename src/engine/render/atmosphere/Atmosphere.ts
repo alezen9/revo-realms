@@ -29,25 +29,17 @@ export class Atmosphere {
 
   private readonly sunlight = new Sunlight();
 
-  init() {
+  constructor() {
     stage.mainScene.add(this.sunlight, new Sky());
     this.computeAir();
-    this.update();
     if (TOOLING_FLAGS.debug) addAtmosphereBindings(this.computeAir);
   }
 
-  update() {
+  render() {
     updateSunAndMoon();
     this.sunlight.position.copy(uLightDirection.value);
     cloudLayer.update();
-  }
-
-  render() {
     renderDevice.renderer.compute([fillSkyView, skyLight.updateNode]);
-  }
-
-  warmup() {
-    this.render();
   }
 
   isSunLight(light: unknown) {

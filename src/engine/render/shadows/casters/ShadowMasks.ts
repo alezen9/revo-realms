@@ -60,12 +60,10 @@ export class ShadowMasks {
     this.bakedCount = masks.length;
     const layerCount = Math.max(masks.length, MIN_LAYER_COUNT);
     target.setSize(SHADOW_MASK_SIZE, SHADOW_MASK_SIZE, layerCount);
-    const previousTarget = renderer.getRenderTarget();
     for (let layer = 0; layer < masks.length; layer++) {
       renderer.setRenderTarget(target, layer);
       masks[layer].quad.render(renderer);
     }
-    renderer.setRenderTarget(previousTarget);
   }
 
   // mip: 0 -> a texel of the mask, each next one is twice as wide

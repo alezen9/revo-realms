@@ -18,7 +18,6 @@ import {
 import { Mesh, PlaneGeometry, SpriteNodeMaterial } from "three/webgpu";
 import { assets } from "../../../engine/assets/Assets";
 import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
-import { pipelineWarmup } from "../../../engine/render/PipelineWarmup";
 import { stage } from "../../../engine/render/Stage";
 import { sampleTerrainHeight } from "../../terrain/heightfield";
 import { wind } from "./Wind";
@@ -41,14 +40,12 @@ export class WindParticles {
 
   constructor() {
     this.mesh = this.createMesh();
-    pipelineWarmup.registerTask({ prepare: this.show, restore: this.hide });
   }
 
   private createMesh() {
     const mesh = new Mesh(new PlaneGeometry(), new WindParticleMaterial());
     mesh.count = PARTICLE_COUNT;
     mesh.name = "wind-particles";
-    mesh.visible = false;
     mesh.frustumCulled = false;
     stage.mainScene.add(mesh);
     return mesh;
@@ -57,14 +54,6 @@ export class WindParticles {
   update() {
     this.mesh.visible = wind.isBlowing;
   }
-
-  private show = () => {
-    this.mesh.visible = true;
-  };
-
-  private hide = () => {
-    this.mesh.visible = false;
-  };
 }
 
 class WindParticleMaterial extends SpriteNodeMaterial {

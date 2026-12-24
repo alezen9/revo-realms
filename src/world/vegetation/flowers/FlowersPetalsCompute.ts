@@ -1,4 +1,3 @@
-import { ComputeTasks } from "../../../engine/render/compute/ComputeTask";
 import {
   Fn,
   If,
@@ -97,7 +96,9 @@ export const SEED_STREAMS = {
   spinZ: 21,
 } as const;
 
-export class FlowersPetalsCompute extends ComputeTasks {
+export class FlowersPetalsCompute {
+  readonly name = "Flowers petals";
+  readonly isActive = true;
   readonly initNodes;
   readonly updateNodes;
   // x -> world position x
@@ -114,7 +115,6 @@ export class FlowersPetalsCompute extends ComputeTasks {
   private readonly data3 = instancedArray(1, "uint").toAtomic();
 
   constructor() {
-    super("Flowers petals");
     this.data1.value.name = "flowersPetals.petals";
     this.data2.value.name = "flowersPetals.motions";
     const workgroup = [WORKGROUP_SIZE];

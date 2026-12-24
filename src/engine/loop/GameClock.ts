@@ -1,142 +1,48 @@
 import { Timer } from "three";
-import { debugPanel } from "../debug/DebugPanel";
 import { eventBus } from "../events/EventBus";
 import { input } from "../input/Input";
 import { uGameDeltaTimeInSeconds, uGameTimeInSeconds } from "./gameTime";
-import { MAX_CATCH_UP_SECONDS } from "./FixedStep";
 
-type TimeState = {
-  isPaused: boolean;
-  isSlowMotion: boolean;
-  slowMotionScale: number;
-};
+const LONGEST_FRAME_IN_SECONDS = 1 / 15;
+const SLOW_MOTION_SPEED = 0.125;
 
 export class GameClock {
-  private timer = new Timer();
-  private state: TimeState = {
-    isPaused: false,
-    isSlowMotion: false,
-    slowMotionScale: 0.125,
-  };
-  private pendingRenderDelta = 0;
-  private timeScale = 1;
-  private lastSlowMoState = false;
-  delta = 0;
-  discardedDelta = 0;
+  private readonly timer = new Timer();
+  isPaused = false;
+  isSlowMotion = false;
 
   constructor() {
-    input.onKeyDown("KeyP", () => this.togglePause());
-    input.onKeyDown("KeyT", () => this.toggleSlowMotion());
-    this.setupDebug();
-    this.emitInitialState();
-  }
-
-  get isPaused() {
-    return this.state.isPaused;
-  }
-
-  reset() {
     this.timer.connect(document);
-    this.pendingRenderDelta = 0;
-    this.delta = 0;
-    this.discardedDelta = 0;
-    uGameTimeInSeconds.value = 0;
-    uGameDeltaTimeInSeconds.value = 0;
+    input.onKeyDown("KeyP", this.togglePause);
+    input.onKeyDown("KeyT", this.toggleSlowMotion);
   }
 
   update(timestamp: DOMHighResTimeStamp) {
     this.timer.update(timestamp);
-    const rawDelta = this.timer.getDelta();
-    const clampedDelta = Math.min(rawDelta, MAX_CATCH_UP_SECONDS);
+    if (this.isPaused) return;
 
-    if (this.state.isPaused) {
-      this.pendingRenderDelta = 0;
-      this.delta = 0;
-      this.discardedDelta = 0;
-      return;
-    }
-
-    this.delta = clampedDelta * this.timeScale;
-    this.discardedDelta = (rawDelta - clampedDelta) * this.timeScale;
-    this.pendingRenderDelta += this.delta;
-    uGameTimeInSeconds.value += this.delta;
+    const realDeltaInSeconds = Math.min(
+      this.timer.getDelta(),
+      LONGEST_FRAME_IN_SECONDS,
+    );
+    const speed = this.isSlowMotion ? SLOW_MOTION_SPEED : 1;
+    uGameDeltaTimeInSeconds.value = realDeltaInSeconds * speed;
+    uGameTimeInSeconds.value += realDeltaInSeconds * speed;
   }
 
-  consumeRenderDelta() {
-    uGameDeltaTimeInSeconds.value = this.pendingRenderDelta;
-    this.pendingRenderDelta = 0;
-  }
-
-  togglePause() {
-    this.setPaused(!this.state.isPaused);
-  }
-
-  toggleSlowMotion() {
-    if (this.state.isPaused) return;
-    this.setSlowMotionEnabled(!this.state.isSlowMotion);
-  }
-
-  setPaused(isPaused: boolean) {
-    this.updateState({ isPaused });
-    eventBus.emit("engine-pause-change", isPaused);
-  }
+  togglePause = () => {
+    this.isPaused = !this.isPaused;
+    eventBus.emit("engine-pause-change", this.isPaused);
+  };
 
   setSlowMotionEnabled(isSlowMotion: boolean) {
-    this.updateState({ isSlowMotion });
+    this.isSlowMotion = isSlowMotion;
   }
 
-  setSlowMotionScale(scale: number) {
-    this.updateState({ slowMotionScale: Math.max(0, scale) });
-  }
-
-  private computeTimeScale() {
-    const { isPaused, isSlowMotion, slowMotionScale } = this.state;
-    if (isPaused) return 0;
-    if (isSlowMotion) return slowMotionScale;
-    return 1;
-  }
-
-  private updateState(update: Partial<TimeState>) {
-    Object.assign(this.state, update);
-    this.applyTimeScale();
-  }
-
-  private applyTimeScale() {
-    this.timeScale = this.computeTimeScale();
-
-    if (this.lastSlowMoState !== this.state.isSlowMotion) {
-      this.lastSlowMoState = this.state.isSlowMotion;
-      eventBus.emit("engine-slowmo-change", this.state.isSlowMotion);
-    }
-  }
-
-  private emitInitialState() {
-    this.timeScale = this.computeTimeScale();
-    this.lastSlowMoState = this.state.isSlowMotion;
-    eventBus.emit("engine-slowmo-change", this.state.isSlowMotion);
-  }
-
-  private setupDebug() {
-    const folder = debugPanel.engine.addFolder({
-      title: "Time",
-      expanded: false,
-    });
-
-    folder
-      .addBinding(this.state, "isPaused", { label: "Paused" })
-      .on("change", ({ value }) => this.setPaused(value));
-    folder
-      .addBinding(this.state, "isSlowMotion", { label: "Slow motion" })
-      .on("change", ({ value }) => this.setSlowMotionEnabled(value));
-    folder
-      .addBinding(this.state, "slowMotionScale", {
-        label: "Slow motion scale",
-        min: 0,
-        max: 1,
-        step: 0.01,
-      })
-      .on("change", ({ value }) => this.setSlowMotionScale(value));
-  }
+  private toggleSlowMotion = () => {
+    if (this.isPaused) return;
+    this.isSlowMotion = !this.isSlowMotion;
+  };
 }
 
 export const gameClock = new GameClock();

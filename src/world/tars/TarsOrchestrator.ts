@@ -3,7 +3,7 @@ import type { DebugFolder } from "../../engine/debug/DebugPanel";
 import { timeOfDay } from "../../engine/environment/TimeOfDay";
 import { weatherState } from "../../engine/environment/weatherState";
 import { eventBus } from "../../engine/events/EventBus";
-import { FIXED_DELTA } from "../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../engine/loop/FixedStep";
 import { guidingWind } from "../guidingWind/GuidingWind";
 import type { DragonBalls } from "../landmarks/DragonBalls";
 import { player } from "../player/Player";
@@ -156,7 +156,7 @@ export class TarsOrchestrator {
     const isPlayerStill =
       playerSpeed < FASTEST_STILL_PLAYER_SPEED_IN_METERS_PER_SECOND;
     this.secondsPlayerStill = isPlayerStill
-      ? this.secondsPlayerStill + FIXED_DELTA
+      ? this.secondsPlayerStill + FIXED_DELTA_IN_SECONDS
       : 0;
   }
 
@@ -169,7 +169,7 @@ export class TarsOrchestrator {
   }
 
   private updateTarget() {
-    this.secondsToPathSearch -= FIXED_DELTA;
+    this.secondsToPathSearch -= FIXED_DELTA_IN_SECONDS;
     if (this.secondsToPathSearch <= 0) this.searchPath();
     if (this.isGoingToPlayer) tarsBody.setTarget(tarsPath.nextPoint);
     else tarsBody.setTarget(this.placeToPointAt ?? player.physicsPosition);

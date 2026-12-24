@@ -24,7 +24,7 @@ export class PlayerCamera {
       TARGET_HEIGHT_IN_METERS: targetHeight,
     } = playerCameraConfig;
 
-    this.updateYaw(delta, playerYawInRadians);
+    this.updateYaw(playerYawInRadians);
 
     this.desiredPosition
       .copy(playerCameraConfig.OFFSET)
@@ -61,7 +61,8 @@ export class PlayerCamera {
     this.camera.updateMatrixWorld();
   }
 
-  private updateYaw(delta: number, playerYawInRadians: number) {
+  private updateYaw(playerYawInRadians: number) {
+    const delta = uGameDeltaTimeInSeconds.value;
     const { ROTATION_FOLLOW_SPEED_IN_INVERSE_SECONDS: rotationFollow } =
       playerCameraConfig;
 

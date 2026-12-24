@@ -1,6 +1,8 @@
+import { ColorManagement, Vector2 } from "three";
 import { WebGPUBackend, WebGPURenderer } from "three/webgpu";
 import { MeshoptClusterizer } from "meshoptimizer/clusterizer";
 import { debounce } from "lodash-es";
+import { debugPanel } from "../debug/DebugPanel";
 import { eventBus } from "../events/EventBus";
 
 const MAX_DEVICE_PIXEL_RATIO = 1.5;
@@ -20,6 +22,7 @@ export const rendererConfig = {
 export class RenderDevice {
   renderer: WebGPURenderer;
   canvas: HTMLCanvasElement;
+  readonly sizeInPixels = new Vector2();
   hasLostDevice = false;
   private sizes?: Sizes;
   private readonly onRendererDeviceLost: WebGPURenderer["onDeviceLost"];
@@ -40,12 +43,14 @@ export class RenderDevice {
       depth: false,
     });
     renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = ColorManagement.workingColorSpace;
 
     this.renderer = renderer;
     this.onRendererDeviceLost = renderer.onDeviceLost.bind(renderer);
     renderer.onDeviceLost = this.onDeviceLost;
 
     this.resizeObserver = new ResizeObserver(this.onResizeDebounced);
+    this.debug();
   }
 
   applyResolution() {
@@ -53,6 +58,7 @@ export class RenderDevice {
     const { width, height, dpr } = this.sizes;
     this.renderer.setSize(width, height);
     this.renderer.setPixelRatio(dpr * rendererConfig.resolutionScale);
+    this.renderer.getDrawingBufferSize(this.sizeInPixels);
   }
 
   async init() {
@@ -88,12 +94,23 @@ export class RenderDevice {
     this.hasLostDevice = true;
     this.onRendererDeviceLost(info);
     this.stopResizing();
-    eventBus.emit("engine-device-lost");
+    this.renderer.setAnimationLoop(null);
     eventBus.emit("engine-loading-failed", {
       headline: "Graphics device lost",
       hint: "Reload the page to try again.",
     });
   };
+
+  private debug() {
+    debugPanel.engine
+      .addBinding(rendererConfig, "resolutionScale", {
+        label: "Resolution scale",
+        min: 0.4,
+        max: 1,
+        step: 0.05,
+      })
+      .on("change", () => this.applyResolution());
+  }
 }
 
 export const renderDevice = new RenderDevice();

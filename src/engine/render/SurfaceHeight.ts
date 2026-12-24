@@ -63,14 +63,8 @@ export class SurfaceHeight {
     return texture(this.map.texture, mapUv);
   });
 
-  // compileAsync loses the positionNode of each mesh
-  warmup() {
-    this.render();
-  }
-
   render() {
     const { renderer } = renderDevice;
-    const { autoClear } = renderer;
     const { mainCamera } = stage;
     const { uCenterXZ, camera, center } = this;
 
@@ -87,7 +81,6 @@ export class SurfaceHeight {
       .divideScalar(PIXELS_PER_METER);
     camera.position.set(uCenterXZ.value.x, CAMERA_HEIGHT, uCenterXZ.value.y);
 
-    const previousRenderTarget = renderer.getRenderTarget();
     renderer.setRenderTarget(this.map);
     renderer.autoClear = false;
     renderer.clear();
@@ -96,8 +89,7 @@ export class SurfaceHeight {
       renderer.render(scene, camera);
       scene.overrideMaterial = null;
     }
-    renderer.autoClear = autoClear;
-    renderer.setRenderTarget(previousRenderTarget);
+    renderer.autoClear = true;
   }
 }
 

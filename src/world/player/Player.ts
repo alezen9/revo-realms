@@ -27,6 +27,8 @@ import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters
 import { surfaceHeight } from "../../engine/render/SurfaceHeight";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
+import { eventBus } from "../../engine/events/EventBus";
+import { fixedStep } from "../../engine/loop/FixedStep";
 import { physics } from "../../engine/physics/Physics";
 import { getCollisionGroups } from "../../engine/physics/colliderTypes";
 import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
@@ -100,36 +102,37 @@ export class Player {
     return mesh;
   }
 
-  beforePhysics(delta: number) {
-    this.buoyancy.update(delta, this.physicsPosition);
-    const hasJumped = this.movement.update(delta);
+  beforePhysics() {
+    this.buoyancy.update(this.physicsPosition);
+    const hasJumped = this.movement.update();
     if (hasJumped) this.deformation.noteJump();
     this.rigidBody.linvel(this.physicsVelocity);
   }
 
-  afterPhysics(delta: number) {
+  afterPhysics() {
     this.rigidBody.linvel(this.physicsVelocity);
-    if (this.needsRespawn) return;
+    const hasFallenOffTheWorld =
+      this.physicsPosition.y <= config.RESET_Y_IN_METERS;
+    if (hasFallenOffTheWorld) this.teleport(config.PLAYER_INITIAL_POSITION);
 
     const { movement } = this;
 
     movement.updateGrounding();
     this.deformation.update(
-      delta,
       movement.isGrounded,
       this.buoyancy.isInWater,
       movement.forward,
     );
   }
 
-  update(alpha: number) {
+  update() {
     const { yaw, previousYaw } = this.movement;
     const {
       SPIN_BLUR_START_IN_RADIANS_PER_SECOND: blurStart,
       SPIN_BLUR_FULL_IN_RADIANS_PER_SECOND: blurFull,
     } = config;
 
-    this.pose.interpolate(alpha, this.visualRoot.position, this.bodyRotation);
+    this.pose.interpolate(this.visualRoot.position, this.bodyRotation);
     this.deformation.apply(this.bodyRotation);
     this.uIsGrounded.value = Number(this.isGrounded);
 
@@ -138,8 +141,11 @@ export class Player {
       Math.sin(yawOffset),
       Math.cos(yawOffset),
     );
-    const interpolatedYaw = previousYaw + shortestYawOffset * alpha;
+    const interpolatedYaw =
+      previousYaw + shortestYawOffset * fixedStep.progressToNextStep;
     this.camera.update(this.visualRoot.position, interpolatedYaw);
+    const { x, z } = this.visualRoot.position;
+    eventBus.emit("game-player-pose", x, z, yaw);
 
     this.rigidBody.angvel(this.angularVelocity);
     const spinRate = this.angularVelocity.length();
@@ -148,10 +154,6 @@ export class Player {
       blurStart,
       blurFull,
     );
-  }
-
-  get needsRespawn() {
-    return this.physicsPosition.y <= config.RESET_Y_IN_METERS;
   }
 
   teleport(position: Vector3) {
@@ -193,12 +195,6 @@ export class Player {
   }
 }
 
-export let player: Player;
-
-export const initPlayer = () => {
-  player = new Player();
-};
-
 class PlayerMaterial extends RevoLambertMaterial {
   constructor() {
     super();
@@ -229,3 +225,5 @@ class PlayerMaterial extends RevoLambertMaterial {
     this.normalNode = normalMap(normal, normalScale);
   }
 }
+
+export const player = new Player();

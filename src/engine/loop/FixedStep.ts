@@ -1,24 +1,19 @@
-export const FIXED_DELTA = 1 / 60;
-export const MAX_CATCH_UP_SECONDS = 1 / 15;
-const MAX_STEPS_PER_FRAME = Math.floor(MAX_CATCH_UP_SECONDS / FIXED_DELTA);
+import { uGameDeltaTimeInSeconds } from "./gameTime";
+
+export const FIXED_DELTA_IN_SECONDS = 1 / 60;
 
 export class FixedStep {
-  private accumulator = 0;
+  private remainderInSeconds = 0;
   pendingSteps = 0;
-  fixedDelta = FIXED_DELTA;
+  progressToNextStep = 0;
 
-  get alpha() {
-    return this.accumulator / this.fixedDelta;
-  }
-
-  update(delta: number) {
-    this.accumulator += delta;
-    this.pendingSteps = Math.min(
-      Math.floor(this.accumulator / this.fixedDelta),
-      MAX_STEPS_PER_FRAME,
+  update() {
+    this.remainderInSeconds += uGameDeltaTimeInSeconds.value;
+    this.pendingSteps = Math.floor(
+      this.remainderInSeconds / FIXED_DELTA_IN_SECONDS,
     );
-    this.accumulator -= this.pendingSteps * this.fixedDelta;
-    if (this.accumulator > this.fixedDelta) this.accumulator = this.fixedDelta;
+    this.remainderInSeconds -= this.pendingSteps * FIXED_DELTA_IN_SECONDS;
+    this.progressToNextStep = this.remainderInSeconds / FIXED_DELTA_IN_SECONDS;
   }
 }
 

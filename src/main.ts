@@ -3,7 +3,6 @@ import { mount } from "svelte";
 import UiRoot from "./ui/index.svelte";
 import { eventBus } from "./engine/events/EventBus";
 import { performanceMonitor } from "./engine/debug/monitoring/PerformanceMonitor";
-import { physics } from "./engine/physics/Physics";
 import { renderDevice } from "./engine/render/RenderDevice";
 
 const boot = async () => {
@@ -34,12 +33,8 @@ const boot = async () => {
 
     await performanceMonitor.initAsync();
     eventBus.emit("engine-loading-core-progress", 25);
-    const [game] = await Promise.all([
-      import("./game/startGame"),
-      physics.initAsync(),
-    ]);
-    if (renderDevice.hasLostDevice) return;
-    await game.startGame();
+    const { Game } = await import("./game/Game");
+    await new Game().start();
   } catch (error) {
     console.error("[main] Startup failed.", error);
     eventBus.emit("engine-loading-failed");

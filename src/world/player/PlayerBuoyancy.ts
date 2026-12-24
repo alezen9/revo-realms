@@ -2,6 +2,7 @@ import { Vector3 } from "three";
 import type { RigidBody } from "@dimforge/rapier3d";
 import { realmConfig } from "../realmConfig";
 import { playerConfig as config } from "./playerConfig";
+import { FIXED_DELTA_IN_SECONDS } from "../../engine/loop/FixedStep";
 import { assets } from "../../engine/assets/Assets";
 
 export class PlayerBuoyancy {
@@ -18,13 +19,13 @@ export class PlayerBuoyancy {
     this.rigidBody = rigidBody;
   }
 
-  update(delta: number, position: Vector3) {
+  update(position: Vector3) {
     const bottomY = position.y - config.RADIUS_IN_METERS;
     const wasInWater = this.isInWater;
     this.isInWater = this.checkIfInWater(position, bottomY);
 
     if (this.isInWater !== wasInWater) this.applyDamping();
-    if (this.isInWater) this.applyBuoyancy(delta, bottomY);
+    if (this.isInWater) this.applyBuoyancy(bottomY);
   }
 
   reset(position: Vector3) {
@@ -67,14 +68,14 @@ export class PlayerBuoyancy {
     this.rigidBody.setAngularDamping(landAngular);
   }
 
-  private applyBuoyancy(delta: number, bottomY: number) {
+  private applyBuoyancy(bottomY: number) {
     const submergedDepth = realmConfig.WATER_SURFACE_Y_IN_METERS - bottomY;
     if (submergedDepth <= 0) {
       this.bobTime = 0;
       return;
     }
 
-    this.bobTime += delta;
+    this.bobTime += FIXED_DELTA_IN_SECONDS;
 
     const {
       BUOYANCY_FORCE_IN_NEWTONS: buoyancyForce,
@@ -93,7 +94,11 @@ export class PlayerBuoyancy {
     const verticalDamping = this.velocity.y * -verticalDampingRate * edgeFade;
     const bob = Math.sin(this.bobTime * bobFrequency) * bobForce * edgeFade;
 
-    this.impulse.set(0, (buoyancy + verticalDamping + bob) * delta, 0);
+    this.impulse.set(
+      0,
+      (buoyancy + verticalDamping + bob) * FIXED_DELTA_IN_SECONDS,
+      0,
+    );
     this.rigidBody.applyImpulse(this.impulse, true);
   }
 }

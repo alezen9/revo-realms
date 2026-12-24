@@ -12,6 +12,7 @@ import {
   uvec2,
   vec2,
 } from "three/tsl";
+import { renderDevice } from "../../RenderDevice";
 import type { MainScenePass } from "../../passes/MainScenePass";
 import { SHADOW_SLICES_IN_FRONT, SHADOW_COLUMN_COUNT } from "../shadowConfig";
 import {
@@ -22,7 +23,6 @@ import {
   getReadPosition,
   getSliceBits,
   getSmallestBlur,
-  shadowClipmap,
 } from "./ShadowClipmap";
 import { createStorage } from "./ShadowPageCache";
 
@@ -46,10 +46,13 @@ export class ShadowPageRequests {
   }
 
   updateSize() {
-    const { drawingBufferSize } = shadowClipmap;
-    this.uSize.value.copy(drawingBufferSize);
-    this.dispatchSize[0] = Math.ceil(drawingBufferSize.x / WORKGROUP_PIXELS);
-    this.dispatchSize[1] = Math.ceil(drawingBufferSize.y / WORKGROUP_PIXELS);
+    this.uSize.value.copy(renderDevice.sizeInPixels);
+    this.dispatchSize[0] = Math.ceil(
+      renderDevice.sizeInPixels.x / WORKGROUP_PIXELS,
+    );
+    this.dispatchSize[1] = Math.ceil(
+      renderDevice.sizeInPixels.y / WORKGROUP_PIXELS,
+    );
   }
 
   // the slices holding casters that a surface in this one can see blurred

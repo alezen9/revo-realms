@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../../engine/loop/FixedStep";
 import { tarsBody } from "../TarsBody";
 
 const { degToRad, randFloat, randInt, smoothstep } = MathUtils;
@@ -40,7 +40,7 @@ class SmallMovesIdle {
   }
 
   update() {
-    this.seconds += FIXED_DELTA;
+    this.seconds += FIXED_DELTA_IN_SECONDS;
     const progress = smoothstep(this.seconds, 0, this.secondsToMove);
     const bounce = Math.abs(Math.sin(progress * this.move.bounces * Math.PI));
     const sway = Math.sin(progress * 2 * Math.PI);

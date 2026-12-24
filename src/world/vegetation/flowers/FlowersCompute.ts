@@ -1,4 +1,3 @@
-import { ComputeTasks } from "../../../engine/render/compute/ComputeTask";
 import {
   atomicAdd,
   atomicStore,
@@ -72,7 +71,9 @@ export const flowerUniforms = {
   uMaxScale: uniform(0.325),
 };
 
-export class FlowersCompute extends ComputeTasks {
+export class FlowersCompute {
+  readonly name = "Flowers";
+  readonly isActive = true;
   readonly initNodes;
   readonly updateNodes;
   readonly heightRange;
@@ -93,7 +94,6 @@ export class FlowersCompute extends ComputeTasks {
     visibleCount: StorageArrayElementNode<"uint">,
     petalsCompute: FlowersPetalsCompute,
   ) {
-    super("Flowers");
     this.heightRange = vec2(
       Math.floor(assets.resources.heightfield.minHeight),
       Math.ceil(assets.resources.heightfield.maxHeight),

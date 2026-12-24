@@ -23,6 +23,7 @@ import type { FrogSpots } from "./FrogSpots";
 import type { Water } from "./Water";
 import { realmConfig } from "../realmConfig";
 import { player } from "../player/Player";
+import { FIXED_DELTA_IN_SECONDS, fixedStep } from "../../engine/loop/FixedStep";
 import type { BodyPose } from "../../engine/physics/BodyPoses";
 import { getCollisionGroups } from "../../engine/physics/colliderTypes";
 import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandardMaterial";
@@ -76,16 +77,16 @@ export class Frogs {
     this.debug();
   }
 
-  beforePhysics(fixedDelta: number) {
+  beforePhysics() {
     for (const frog of this.frogs) {
-      frog.beforePhysics(fixedDelta);
+      frog.beforePhysics();
       if (frog.isHidden) this.respawn(frog);
       else if (frog.isSitting) this.reactToPlayer(frog);
     }
   }
 
-  update(alpha: number) {
-    for (const frog of this.frogs) frog.update(alpha);
+  update() {
+    for (const frog of this.frogs) frog.update();
   }
 
   private reactToPlayer(frog: Frog) {
@@ -314,13 +315,13 @@ class Frog {
     this.startLeap(null);
   }
 
-  beforePhysics(fixedDelta: number) {
+  beforePhysics() {
     const { state, spotId, root } = this;
     if (state === "hidden") return;
     this.previousYaw = this.physicsYaw;
     root.position.copy(this.pose.position);
     root.rotation.y = this.physicsYaw;
-    this.mixer.update(fixedDelta);
+    this.mixer.update(FIXED_DELTA_IN_SECONDS);
     if (state === "leaping") this.updateLeap();
     else if (spotId !== null)
       root.position.copy(this.frogSpots.positions[spotId]);
@@ -329,13 +330,13 @@ class Frog {
     this.body.setNextKinematicTranslation(root.position);
   }
 
-  update(alpha: number) {
+  update() {
     if (this.isHidden) return;
-    this.pose.interpolate(alpha, this.root.position);
+    this.pose.interpolate(this.root.position);
     this.root.rotation.y = MathUtils.lerp(
       this.previousYaw,
       this.physicsYaw,
-      alpha,
+      fixedStep.progressToNextStep,
     );
   }
 

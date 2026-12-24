@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../../engine/loop/FixedStep";
 import { tarsBody } from "../TarsBody";
 
 const { degToRad, randFloat, randInt, smoothstep } = MathUtils;
@@ -29,7 +29,7 @@ class PeriscopeIdle {
   }
 
   update() {
-    this.seconds += this.paceFactor * FIXED_DELTA;
+    this.seconds += this.paceFactor * FIXED_DELTA_IN_SECONDS;
     if (this.seconds > LENGTH_IN_SECONDS) return this.stop();
 
     const goUpFactor = smoothstep(this.seconds, 0, 0.8);

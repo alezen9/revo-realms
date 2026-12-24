@@ -26,7 +26,6 @@ import {
 import { assets } from "../../../engine/assets/Assets";
 import { debugPanel } from "../../../engine/debug/DebugPanel";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
-import { pipelineWarmup } from "../../../engine/render/PipelineWarmup";
 import { stage } from "../../../engine/render/Stage";
 import { sampleTerrainHeight } from "../../terrain/heightfield";
 import { wind } from "./Wind";
@@ -55,7 +54,6 @@ export class WindStreaks {
 
   constructor() {
     this.mesh = this.createMesh();
-    pipelineWarmup.registerTask({ prepare: this.show, restore: this.hide });
 
     this.debug();
   }
@@ -65,7 +63,6 @@ export class WindStreaks {
     const mesh = new Mesh(geometry, new WindStreakMaterial());
     mesh.count = STREAK_COUNT;
     mesh.name = "wind-streaks";
-    mesh.visible = false;
     mesh.frustumCulled = false;
     stage.mainScene.add(mesh);
     return mesh;
@@ -74,14 +71,6 @@ export class WindStreaks {
   update() {
     this.mesh.visible = wind.isBlowing;
   }
-
-  private show = () => {
-    this.mesh.visible = true;
-  };
-
-  private hide = () => {
-    this.mesh.visible = false;
-  };
 
   private debug() {
     const folder = debugPanel.weather.addFolder({

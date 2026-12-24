@@ -1,4 +1,3 @@
-import { ComputeTasks } from "../../../engine/render/compute/ComputeTask";
 import { Color, Vector3 } from "three";
 import {
   atomicAdd,
@@ -74,7 +73,9 @@ export const petalUniforms = {
   uWhiteShare: uniform(1 / 6),
 };
 
-export class Expedition33PetalsCompute extends ComputeTasks {
+export class Expedition33PetalsCompute {
+  readonly name = "Expedition33 petals";
+  isActive = true;
   readonly initNodes;
   readonly updateNodes;
   // x -> world position x
@@ -92,7 +93,6 @@ export class Expedition33PetalsCompute extends ComputeTasks {
   private readonly flagPositions: StorageBufferNode<"vec4">;
 
   constructor(flagPositions: StorageBufferNode<"vec4">) {
-    super("Expedition33 petals");
     this.flagPositions = flagPositions;
     this.data1.value.name = "flagPetals.petals";
     this.data2.value.name = "flagPetals.motions";

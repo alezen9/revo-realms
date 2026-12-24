@@ -1,148 +1,77 @@
-import { ColorManagement, NoToneMapping } from "three";
-import { debugPanel } from "../debug/DebugPanel";
+import type { Object3D } from "three";
 import { TOOLING_FLAGS } from "../debug/toolingFlags";
-import { renderDevice } from "./RenderDevice";
 import { atmosphere } from "./atmosphere/Atmosphere";
-import { ShadowPass } from "./shadows/ShadowPass";
 import { computePass } from "./compute/ComputePass";
-import { surfaceHeight } from "./SurfaceHeight";
-import { MainScenePass } from "./passes/MainScenePass";
-import { SceneColorPass } from "./passes/SceneColorPass";
-import { WaterPass } from "./passes/WaterPass";
-import { VolumetricFogPass } from "./passes/VolumetricFogPass";
-import {
-  CompositePass,
-  CompositeWithoutWaterPass,
-} from "./passes/CompositePass";
-import { WeatherPass } from "./passes/WeatherPass";
-import { BloomPass } from "./passes/BloomPass";
-import { OutputPass } from "./passes/OutputPass";
 import { FramePipelineDebug } from "./FramePipelineDebug";
-
-export type Pass = {
-  render: VoidFunction;
-  warmup?: () => void | Promise<void>;
-};
-
-export type PassSlot = "water-ripples";
-
-type PipelinePass = {
-  pass?: Pass;
-  slot?: PassSlot;
-  when?: () => boolean;
-};
+import { BloomPass } from "./passes/BloomPass";
+import { CompositePass } from "./passes/CompositePass";
+import { MainScenePass } from "./passes/MainScenePass";
+import { OutputPass } from "./passes/OutputPass";
+import { SceneColorPass } from "./passes/SceneColorPass";
+import { VolumetricFogPass } from "./passes/VolumetricFogPass";
+import { WaterPass } from "./passes/WaterPass";
+import { WeatherPass } from "./passes/WeatherPass";
+import { ShadowPass } from "./shadows/ShadowPass";
+import { stage } from "./Stage";
 
 export class FramePipeline {
-  shadowPass!: ShadowPass;
-  private mainScenePass!: MainScenePass;
-  private sceneColorPass!: SceneColorPass;
-  private waterPass!: WaterPass;
-  private outputPass!: OutputPass;
-  private volumetricFogPass!: VolumetricFogPass;
-  private passes: PipelinePass[] = [];
-  private readonly slots: Record<PassSlot, PipelinePass> = {
-    "water-ripples": { slot: "water-ripples" },
-  };
-  private isLakeVisible = false;
+  readonly mainScenePass = new MainScenePass();
+  readonly shadowPass = new ShadowPass(this.mainScenePass);
+  readonly sceneColorPass = new SceneColorPass(
+    this.mainScenePass,
+    this.shadowPass,
+  );
+  readonly waterPass = new WaterPass();
+  readonly volumetricFogPass = new VolumetricFogPass(
+    this.mainScenePass,
+    this.shadowPass,
+  );
+  readonly compositePass = new CompositePass(
+    this.sceneColorPass,
+    this.waterPass,
+    this.volumetricFogPass,
+  );
+  readonly weatherPass = new WeatherPass(this.compositePass);
+  readonly bloomPass = new BloomPass(this.compositePass);
+  readonly outputPass = new OutputPass(this.compositePass, this.bloomPass);
 
-  init() {
-    const mainScenePass = new MainScenePass();
-    const shadowPass = new ShadowPass(mainScenePass);
-    const sceneColorPass = new SceneColorPass(mainScenePass, shadowPass);
-    const waterPass = new WaterPass();
-    const volumetricFogPass = new VolumetricFogPass(mainScenePass, shadowPass);
-    const compositePass = new CompositePass(
-      sceneColorPass,
-      waterPass,
-      volumetricFogPass,
-    );
-    const compositeWithoutWaterPass = new CompositeWithoutWaterPass(
-      sceneColorPass,
-      volumetricFogPass,
-      compositePass,
-    );
-    const weatherPass = new WeatherPass(compositePass);
-    const bloomPass = new BloomPass(compositePass);
-    const outputPass = new OutputPass(compositePass, bloomPass);
+  constructor() {
+    if (TOOLING_FLAGS.debug) new FramePipelineDebug(this);
+  }
 
-    this.passes = [
-      { pass: atmosphere },
-      { pass: computePass },
-      this.slots["water-ripples"],
-      { pass: surfaceHeight, when: weatherPass.hasVisibleObject },
-      { pass: mainScenePass },
-      { pass: shadowPass },
-      { pass: sceneColorPass, when: this.getIsLakeVisible },
-      { pass: waterPass, when: this.getIsLakeVisible },
-      { pass: volumetricFogPass },
-      { pass: compositePass, when: this.getIsLakeVisible },
-      { pass: compositeWithoutWaterPass, when: this.getIsLakeHidden },
-      { pass: weatherPass, when: weatherPass.hasVisibleObject },
-      { pass: bloomPass },
-      { pass: outputPass },
-    ];
-
-    this.shadowPass = shadowPass;
-    this.mainScenePass = mainScenePass;
-    this.sceneColorPass = sceneColorPass;
-    this.waterPass = waterPass;
-    this.outputPass = outputPass;
-    this.volumetricFogPass = volumetricFogPass;
-
-    if (TOOLING_FLAGS.debug)
-      new FramePipelineDebug(debugPanel.rendering, {
-        mainScenePass,
-        shadowPass,
-        volumetricFogPass,
-        bloomPass,
-        outputPass,
+  async compileShaders() {
+    const hiddenObjects: Object3D[] = [];
+    const cullableObjects: Object3D[] = [];
+    for (const scene of stage.scenes)
+      scene.traverse((object) => {
+        if (!object.visible) hiddenObjects.push(object);
+        if (object.frustumCulled) cullableObjects.push(object);
+        object.visible = true;
+        object.frustumCulled = false;
       });
-  }
 
-  getIsLakeVisible = () => this.isLakeVisible;
+    await computePass.init();
+    await this.mainScenePass.compile();
+    await this.waterPass.compile();
+    await this.weatherPass.compile();
+    this.render();
 
-  private getIsLakeHidden = () => !this.isLakeVisible;
-
-  get mainSceneColorNode() {
-    return this.sceneColorPass.output;
-  }
-
-  get mainSceneDepthNode() {
-    return this.mainScenePass.depth;
-  }
-
-  setPass(slot: PassSlot, pass: Pass, when?: () => boolean) {
-    const entry = this.slots[slot];
-    entry.pass = pass;
-    entry.when = when;
-  }
-
-  async warmup() {
-    for (const { pass, slot } of this.passes) {
-      if (slot || !pass?.warmup) continue;
-      await pass.warmup();
-    }
-  }
-
-  update() {
-    atmosphere.update();
-    this.volumetricFogPass.update();
-    this.outputPass.update();
+    for (const object of hiddenObjects) object.visible = false;
+    for (const object of cullableObjects) object.frustumCulled = true;
   }
 
   render() {
-    const { renderer } = renderDevice;
-    const { toneMapping, outputColorSpace } = renderer;
-    renderer.toneMapping = NoToneMapping;
-    renderer.outputColorSpace = ColorManagement.workingColorSpace;
-    this.isLakeVisible = this.waterPass.hasVisibleSurface();
-    for (const { pass, when } of this.passes) {
-      if (!pass) continue;
-      if (when && !when()) continue;
-      pass.render();
-    }
-    renderer.toneMapping = toneMapping;
-    renderer.outputColorSpace = outputColorSpace;
+    atmosphere.render();
+    computePass.render();
+    this.mainScenePass.render();
+    this.shadowPass.render();
+    this.sceneColorPass.render();
+    this.waterPass.render();
+    this.volumetricFogPass.render();
+    this.compositePass.render();
+    this.weatherPass.render();
+    this.bloomPass.render();
+    this.outputPass.render();
   }
 }
 

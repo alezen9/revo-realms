@@ -94,9 +94,7 @@ export class Expedition33Flag {
     physics.addCollider(staffColliderDesc);
 
     // cloth
-    computePass.add(this.compute, {
-      shouldUpdate: this.hasSteps,
-    });
+    computePass.add(this.compute);
     this.createFlag();
     this.petals = new Expedition33Petals(this.origin, this.compute.data1);
 
@@ -133,7 +131,7 @@ export class Expedition33Flag {
     const isPlayerNear =
       position.distanceToSquared(this.origin) < SIM_DISTANCE_SQUARED;
     this.petals.update(isPlayerNear);
-    uniforms.uStepCount.value = 0;
+    this.compute.isActive = isPlayerNear;
     if (!isPlayerNear) return;
 
     this.pendingSeconds = Math.min(
@@ -143,11 +141,10 @@ export class Expedition33Flag {
     const stepCount = Math.floor(this.pendingSeconds / STEP_SECONDS);
     this.pendingSeconds -= stepCount * STEP_SECONDS;
     uniforms.uStepCount.value = stepCount;
+    this.compute.isActive = stepCount > 0;
     uniforms.uPlayerLocalPosition.value.copy(position).sub(this.origin);
     uniforms.uPlayerRadius.value = radius;
   }
-
-  private hasSteps = () => uniforms.uStepCount.value > 0;
 
   private debug() {
     const folder = debugPanel.landmarks.addFolder({

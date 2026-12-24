@@ -1,4 +1,9 @@
-import { ACESFilmicToneMapping, NoToneMapping } from "three";
+import {
+  ACESFilmicToneMapping,
+  MathUtils,
+  NoToneMapping,
+  SRGBColorSpace,
+} from "three";
 import { NodeMaterial, QuadMesh, type Node } from "three/webgpu";
 import {
   Fn,
@@ -10,7 +15,7 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { eventBus } from "../../events/EventBus";
+import { gameClock } from "../../loop/GameClock";
 import { uGameDeltaTimeInSeconds } from "../../loop/gameTime";
 import type { BloomPass } from "./BloomPass";
 import type { CompositePass } from "./CompositePass";
@@ -34,7 +39,6 @@ export class OutputPass {
   readonly saturation = uniform(1);
   private readonly material = new NodeMaterial();
   private readonly quad = new QuadMesh(this.material);
-  private saturationTarget = 1;
 
   constructor(compositePass: CompositePass, bloomPass: BloomPass) {
     const sceneColor = compositePass.output.sample(screenUV).rgb;
@@ -49,33 +53,25 @@ export class OutputPass {
     this.material.name = "Output";
     this.quad.name = "Output";
     this.show(this.toneMapped);
-    eventBus.on("engine-slowmo-change", this.onSlowmoChange);
-  }
-
-  private onSlowmoChange = (isEnabled: boolean) => {
-    this.saturationTarget = 1;
-    if (isEnabled) this.saturationTarget = 0;
-  };
-
-  update() {
-    const { saturation } = this;
-    if (saturation.value === this.saturationTarget) return;
-    const delta = uGameDeltaTimeInSeconds.value;
-    const t = 1 - Math.exp(-SATURATION_LERP_SPEED * delta);
-    saturation.value += (this.saturationTarget - saturation.value) * t;
   }
 
   show(color: Node<"vec4">) {
-    const { outputColorSpace } = renderDevice.renderer;
     this.material.fragmentNode = renderOutput(
       color,
       NoToneMapping,
-      outputColorSpace,
+      SRGBColorSpace,
     );
     this.material.needsUpdate = true;
   }
 
   render() {
+    this.saturation.value = MathUtils.damp(
+      this.saturation.value,
+      gameClock.isSlowMotion ? 0 : 1,
+      SATURATION_LERP_SPEED,
+      uGameDeltaTimeInSeconds.value,
+    );
+    renderDevice.renderer.setRenderTarget(null);
     this.quad.render(renderDevice.renderer);
   }
 }

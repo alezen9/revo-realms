@@ -188,7 +188,7 @@ export class VolumetricFogPass {
     return vec4(color.rgb.mul(fog.a).add(fog.rgb), color.a);
   });
 
-  update() {
+  private blowMist() {
     const delta = uGameDeltaTimeInSeconds.value;
     const { mist, humidHaze, windVelocityXZ } = weatherState;
     const { hazeDensity, mistDensity } = this.settings;
@@ -201,6 +201,7 @@ export class VolumetricFogPass {
   }
 
   render() {
+    this.blowMist();
     const { renderer } = renderDevice;
     const { projectionMatrix, matrixWorldInverse } = stage.currentCamera;
     const cellOffset = this.uCellOffset.value.add(CELL_OFFSET_STEP);

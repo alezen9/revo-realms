@@ -25,6 +25,7 @@ export class LakeRocks {
     stage.mainScene.add(rocks);
     shadowCasters.add(rocks);
     surfaceHeight.add(rocks);
+    addSurfacingRockCollider();
 
     // frog spots
     const markers = assets.getObject("frog-rock-spots", terrainModel);
@@ -57,57 +58,28 @@ export class LakeRocks {
   }
 }
 
-export const addLakeRockCollider = async () => {
+const addSurfacingRockCollider = () => {
   const { lakeRocksModel, lakeRocksPlacements } = assets.resources;
-  const { buffer, byteOffset, byteLength } = lakeRocksPlacements;
-  if (byteLength < 16 * Float32Array.BYTES_PER_ELEMENT)
-    return Promise.reject(
-      new Error("Surfacing lake rock has no placement matrix"),
-    );
-  const surfacingPlacement = new Float32Array(buffer, byteOffset, 16);
-  if (!surfacingPlacement.every(Number.isFinite))
-    return Promise.reject(
-      new Error("Surfacing lake rock placement is invalid"),
-    );
-
-  const surfacing = assets.getMesh("lake-rock-surfacing", lakeRocksModel);
-  const placement = new Matrix4().fromArray(surfacingPlacement);
-  if (placement.determinantAffine() === 0)
-    return Promise.reject(
-      new Error("Surfacing lake rock placement is singular"),
-    );
+  const rock = assets.getMesh("lake-rock-surfacing", lakeRocksModel);
+  const placement = new Matrix4().fromArray(
+    new Float32Array(
+      lakeRocksPlacements.buffer,
+      lakeRocksPlacements.byteOffset,
+      16,
+    ),
+  );
   const position = new Vector3();
   const quaternion = new Quaternion();
   const scale = new Vector3();
   placement.decompose(position, quaternion, scale);
 
-  const vertices = surfacing.geometry.getAttribute("position");
-  if (vertices.count < 4)
-    return Promise.reject(
-      new Error("Surfacing lake rock needs at least four hull vertices"),
-    );
-  const hull = Float32Array.from(vertices.array, (value) => value * scale.x);
-  if (!hull.every(Number.isFinite))
-    return Promise.reject(
-      new Error("Surfacing lake rock hull has invalid vertices"),
-    );
-  const colliderDesc = ColliderDesc.convexHull(hull);
-  if (!colliderDesc)
-    return Promise.reject(new Error("Surfacing lake rock has no convex hull"));
+  const hullGeometry = rock.geometry.clone().scale(scale.x, scale.x, scale.x);
+  const colliderDesc = ColliderDesc.convexHull(
+    Float32Array.from(hullGeometry.attributes.position.array),
+  );
+  if (!colliderDesc) return;
   colliderDesc.setTranslation(...position.toArray()).setRotation(quaternion);
-  try {
-    const collider = physics.addCollider(colliderDesc);
-    const volume = collider.volume();
-    if (Number.isFinite(volume) && volume > 0) return;
-    physics.removeCollider(collider);
-  } catch (error) {
-    return Promise.reject(
-      new Error("Surfacing lake rock hull could not be added", {
-        cause: error,
-      }),
-    );
-  }
-  return Promise.reject(new Error("Surfacing lake rock hull has no volume"));
+  physics.addCollider(colliderDesc);
 };
 
 class LakeRocksMaterial extends RevoLambertMaterial {

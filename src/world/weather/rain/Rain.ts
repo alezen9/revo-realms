@@ -219,7 +219,7 @@ class RainMaterial extends MeshBasicNodeMaterial {
     const mask = mix(drop, splash, hasLanded);
 
     // the picture that weather draws on has no depth buffer
-    const sceneDepth = framePipeline.mainSceneDepthNode.sample(screenUV).r;
+    const sceneDepth = framePipeline.mainScenePass.depth.sample(screenUV).r;
     const sceneZ = perspectiveDepthToViewZ(sceneDepth, cameraNear, cameraFar);
     const nearestZ = sceneZ.sub(SURFACE_TOLERANCE_METERS);
     const isInFront = step(nearestZ, positionView.z);

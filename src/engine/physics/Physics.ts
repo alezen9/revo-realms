@@ -9,7 +9,7 @@ import {
   type Shape,
 } from "@dimforge/rapier3d";
 import { Quaternion, type Object3D, type Vector3 } from "three";
-import { FIXED_DELTA } from "../loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../loop/FixedStep";
 import { BodyPose } from "./BodyPoses";
 
 const NO_ROTATION = Object.freeze(new Quaternion());
@@ -21,16 +21,12 @@ type QueryOptions = {
 };
 
 export class Physics {
-  private world!: World;
+  private readonly world = new World({ x: 0, y: -9.81, z: 0 });
   private readonly poses = new Map<RigidBody | Collider, BodyPose>();
   private colliderVersion = 0;
-  private isDisposed = false;
 
-  async initAsync() {
-    await import("@dimforge/rapier3d");
-    if (this.isDisposed) return;
-    this.world = new World({ x: 0, y: -9.81, z: 0 });
-    this.world.timestep = FIXED_DELTA;
+  constructor() {
+    this.world.timestep = FIXED_DELTA_IN_SECONDS;
   }
 
   get gravityY() {
@@ -73,8 +69,8 @@ export class Physics {
     this.poses.get(body)?.reset();
   }
 
-  applyPoses(alpha: number) {
-    for (const pose of this.poses.values()) pose.apply(alpha);
+  applyPoses() {
+    for (const pose of this.poses.values()) pose.apply();
   }
 
   raycast(

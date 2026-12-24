@@ -39,15 +39,14 @@ const FADE_OUT_START = 0.6;
 const SHED_SEED_STEP = 0x9e3779b1;
 
 export class Expedition33Petals {
-  private isSimulating = false;
+  private readonly compute;
   private remainingLifeSeconds = 0;
 
   constructor(origin: Vector3, flagPositions: StorageBufferNode<"vec4">) {
     const compute = new Expedition33PetalsCompute(flagPositions);
+    this.compute = compute;
     petalUniforms.uFlagOrigin.value.copy(origin);
-    computePass.add(compute, {
-      shouldUpdate: this.getIsSimulating,
-    });
+    computePass.add(compute);
 
     const geometry = new PlaneGeometry(1, 1);
     geometry.boundingSphere = new Sphere(origin.clone(), REACH);
@@ -60,8 +59,8 @@ export class Expedition33Petals {
   update(canShed: boolean) {
     const delta = uGameDeltaTimeInSeconds.value;
     const hasLivePetals = this.remainingLifeSeconds > 0;
-    this.isSimulating = delta > 0 && (canShed || hasLivePetals);
-    if (!this.isSimulating) return;
+    this.compute.isActive = canShed || hasLivePetals;
+    if (!this.compute.isActive) return;
 
     this.remainingLifeSeconds = canShed
       ? MAX_LIFE_SECONDS
@@ -70,8 +69,6 @@ export class Expedition33Petals {
     petalUniforms.uShedSeed.value =
       (petalUniforms.uShedSeed.value + SHED_SEED_STEP) % 0x100000000;
   }
-
-  private getIsSimulating = () => this.isSimulating;
 }
 
 class Expedition33PetalsMaterial extends MeshBasicNodeMaterial {

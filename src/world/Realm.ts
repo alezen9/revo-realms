@@ -22,6 +22,7 @@ import { Expedition33Flag } from "./landmarks/expedition33/Expedition33Flag";
 import { Campfire } from "./landmarks/campfire/Campfire";
 import { getAnchorPosition } from "./landmarks/placeAtAnchor";
 import { landmarks } from "./Landmarks";
+import { ripples } from "./Ripples";
 
 export class Realm {
   private readonly terrain: Terrain;
@@ -34,6 +35,7 @@ export class Realm {
   private readonly frogs: Frogs;
   private readonly spruce: SpruceTrees;
   private readonly flag: Expedition33Flag;
+  private readonly campfire: Campfire;
 
   constructor() {
     this.flowers = new Flowers();
@@ -53,14 +55,14 @@ export class Realm {
     this.tars = new Tars(this.terrain, this.dragonBalls);
     this.grass = new Grass();
     new FootballPitch();
-    const campfire = getAnchorPosition("campfire");
+    const emberNook = getAnchorPosition("campfire");
     const ironReach = getAnchorPosition("dragon-slayer");
     const statue = getAnchorPosition("goku-statue");
     const flag = getAnchorPosition("expedition-33-flag");
     landmarks.register({
       name: "Ember Nook",
       icon: "fire",
-      position: campfire,
+      position: emberNook,
       arrivalRadius: 15,
     });
     landmarks.register({
@@ -82,7 +84,7 @@ export class Realm {
       arrivalRadius: 15,
     });
     this.flag = new Expedition33Flag();
-    new Campfire();
+    this.campfire = new Campfire();
     new LeviathanAxe();
     new DragonSlayerSword();
     new Yoru();
@@ -90,11 +92,11 @@ export class Realm {
     new GokuStatue();
   }
 
-  beforePhysics(fixedDelta: number) {
+  beforePhysics() {
     this.terrain.beforePhysics();
     this.spruce.colliders.update();
-    this.lilies.beforePhysics(fixedDelta);
-    this.frogs.beforePhysics(fixedDelta);
+    this.lilies.beforePhysics();
+    this.frogs.beforePhysics();
     this.tars.beforePhysics();
   }
 
@@ -102,16 +104,18 @@ export class Realm {
     this.lilies.afterPhysics();
   }
 
-  update(alpha: number) {
+  update() {
     this.terrain.update();
     this.grass.update();
     this.flowers.update();
     this.dragonBalls.update();
     this.koi.update();
-    this.lilies.update(alpha);
-    this.frogs.update(alpha);
+    this.lilies.update();
+    this.frogs.update();
     this.spruce.update();
     this.flag.update();
+    this.campfire.update();
+    ripples.update();
   }
 
   readGrassStats = () => this.grass.readMonitoringStats();

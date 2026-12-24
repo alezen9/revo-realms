@@ -1,56 +1,36 @@
-import { Frustum, Matrix4, Mesh } from "three";
-import { NodeFrame, type PassNode, type TextureNode } from "three/webgpu";
-import { pass, texture } from "three/tsl";
+import { HalfFloatType } from "three";
+import { RenderTarget } from "three/webgpu";
+import { texture } from "three/tsl";
 import { stage } from "../Stage";
 import { renderDevice } from "../RenderDevice";
 
 export class WaterPass {
-  readonly output: TextureNode;
-  private readonly passNode: PassNode;
-  private readonly frame = new NodeFrame();
-  private readonly frustum = new Frustum();
-  private readonly projectionView = new Matrix4();
+  private readonly renderTarget = new RenderTarget(1, 1, {
+    type: HalfFloatType,
+    depthBuffer: false,
+  });
+  // rgb -> color of the lake
+  // a -> its distance from the camera, 0 where there is no lake
+  readonly output = texture(this.renderTarget.texture);
 
   constructor() {
-    this.passNode = pass(stage.waterScene, stage.currentCamera, {
-      samples: 0,
-      depthBuffer: false,
-    });
-    this.passNode.name = "Water";
-    this.output = texture(this.passNode.getTexture("output"));
-    this.frame.renderer = renderDevice.renderer;
+    this.renderTarget.texture.name = "Water";
   }
 
-  hasVisibleSurface() {
-    const camera = stage.currentCamera;
-    camera.updateWorldMatrix(true, false);
-    this.projectionView.multiplyMatrices(
-      camera.projectionMatrix,
-      camera.matrixWorldInverse,
+  compile() {
+    renderDevice.renderer.setRenderTarget(this.renderTarget);
+    return renderDevice.renderer.compileAsync(
+      stage.waterScene,
+      stage.currentCamera,
     );
-    this.frustum.setFromProjectionMatrix(
-      this.projectionView,
-      camera.coordinateSystem,
-      camera.reversedDepth,
-    );
-    return stage.waterScene.children.some(
-      (object) =>
-        object instanceof Mesh &&
-        object.visible &&
-        (!object.frustumCulled || this.frustum.intersectsObject(object)),
-    );
-  }
-
-  warmup() {
-    return this.passNode.compileAsync(renderDevice.renderer);
   }
 
   render() {
-    const camera = stage.currentCamera;
-    if (this.passNode.camera !== camera) {
-      this.passNode.camera = camera;
-      this.passNode.needsUpdate = true;
-    }
-    this.passNode.updateBefore(this.frame);
+    this.renderTarget.setSize(
+      renderDevice.sizeInPixels.x,
+      renderDevice.sizeInPixels.y,
+    );
+    renderDevice.renderer.setRenderTarget(this.renderTarget);
+    renderDevice.renderer.render(stage.waterScene, stage.currentCamera);
   }
 }

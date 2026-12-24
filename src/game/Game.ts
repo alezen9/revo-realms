@@ -1,35 +1,66 @@
-import { player } from "../world/player/Player";
-import type { Realm } from "../world/Realm";
-import { playerConfig } from "../world/player/playerConfig";
-import { guidingWind } from "../world/guidingWind/GuidingWind";
-import { weatherSystem } from "../world/weather/WeatherSystem";
+import { debugCamera } from "../engine/debug/DebugCameraControls";
+import { performanceMonitor } from "../engine/debug/monitoring/PerformanceMonitor";
+import { physicsDebug } from "../engine/debug/PhysicsDebug";
+import { timeOfDay } from "../engine/environment/TimeOfDay";
 import { eventBus } from "../engine/events/EventBus";
+import { fixedStep } from "../engine/loop/FixedStep";
+import { frameCadence } from "../engine/loop/FrameCadence";
+import { gameClock } from "../engine/loop/GameClock";
+import { physics } from "../engine/physics/Physics";
+import { framePipeline } from "../engine/render/FramePipeline";
+import { renderDevice } from "../engine/render/RenderDevice";
 import { stage } from "../engine/render/Stage";
-import { frameLoop } from "../engine/loop/FrameLoop";
+import { guidingWind } from "../world/guidingWind/GuidingWind";
+import { player } from "../world/player/Player";
+import { Realm } from "../world/Realm";
+import { weatherSystem } from "../world/weather/WeatherSystem";
 
 export class Game {
-  constructor(private readonly realm: Realm) {}
+  private readonly realm = new Realm();
 
-  beforePhysics(fixedDelta: number) {
-    player.beforePhysics(fixedDelta);
-    this.realm.beforePhysics(fixedDelta);
+  async start() {
+    this.update();
+    await framePipeline.compileShaders();
+    await frameCadence.measureRefreshRate();
+    performanceMonitor.setGrassProvider(this.realm.readGrassStats);
+    renderDevice.renderer.setAnimationLoop(this.runFrame);
+    eventBus.emit("engine-loading-core-progress", 100);
   }
 
-  afterPhysics(fixedDelta: number) {
-    player.afterPhysics(fixedDelta);
+  private runFrame = (timestamp: DOMHighResTimeStamp) => {
+    frameCadence.update();
+    if (!frameCadence.shouldRender) return;
+
+    gameClock.update(timestamp);
+    if (gameClock.isPaused) return;
+
+    fixedStep.update();
+    performanceMonitor.samplePhysics();
+    performanceMonitor.sampleRender(timestamp, framePipeline.shadowPass.stats);
+
+    for (let step = 0; step < fixedStep.pendingSteps; step++)
+      this.stepPhysics();
+    this.update();
+    framePipeline.render();
+  };
+
+  private stepPhysics() {
+    player.beforePhysics();
+    this.realm.beforePhysics();
+    physics.step();
+    player.afterPhysics();
     this.realm.afterPhysics();
-    if (!player.needsRespawn) return;
-    player.teleport(playerConfig.PLAYER_INITIAL_POSITION);
-    frameLoop.skipRemainingSteps();
   }
 
-  update(alpha: number) {
-    player.update(alpha);
+  private update() {
+    physics.applyPoses();
+    timeOfDay.advance();
+    player.update();
+    debugCamera?.update();
+    physicsDebug?.update();
     stage.syncCameraUniforms();
     guidingWind.update();
     weatherSystem.update();
-    this.realm.update(alpha);
-    const { x, z } = player.position;
-    eventBus.emit("game-player-pose", x, z, player.yaw);
+    this.realm.update();
   }
 }

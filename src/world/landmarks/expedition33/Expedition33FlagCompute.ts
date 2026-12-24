@@ -1,4 +1,3 @@
-import { ComputeTasks } from "../../../engine/render/compute/ComputeTask";
 import { Vector3 } from "three";
 import {
   exp,
@@ -84,7 +83,9 @@ const cellHeight = uniforms.uFlagHeight.div(SEGMENTS_Y);
 
 type ParticleBuffer = StorageBufferNode<"vec4">;
 
-export class Expedition33FlagCompute extends ComputeTasks {
+export class Expedition33FlagCompute {
+  readonly name = "Expedition33";
+  isActive = true;
   readonly initNodes;
   readonly updateNodes;
   // x -> position x
@@ -104,7 +105,6 @@ export class Expedition33FlagCompute extends ComputeTasks {
   private readonly data3 = instancedArray(COUNT, "vec4");
 
   constructor() {
-    super("Expedition33");
     const workgroup = [WORKGROUP_SIZE];
     this.initNodes = [this.initParticles().compute(COUNT, workgroup)];
     this.updateNodes = [

@@ -1,55 +1,33 @@
 import type { ComputeNode } from "three/webgpu";
-import type { ComputeTasks } from "./ComputeTask";
 import { renderDevice } from "../RenderDevice";
 
-type ComputeTaskSettings = {
-  shouldUpdate?: () => boolean;
-  beforeBatchDispatch?: VoidFunction;
-  afterBatchDispatch?: VoidFunction;
+type ComputeTask = {
+  name: string;
+  isActive: boolean;
+  initNodes: ComputeNode[];
+  updateNodes: ComputeNode[];
 };
 
 export class ComputePass {
-  private readonly tasks = new Map<ComputeTasks, ComputeTaskSettings>();
-  private readonly nodes: ComputeNode[] = [];
-  private readonly beforeBatchDispatchCallbacks: VoidFunction[] = [];
-  private readonly afterBatchDispatchCallbacks: VoidFunction[] = [];
+  private readonly tasks: ComputeTask[] = [];
+  private readonly activeNodes: ComputeNode[] = [];
 
-  add(task: ComputeTasks, options: ComputeTaskSettings = {}) {
-    this.tasks.set(task, options);
+  add(task: ComputeTask) {
+    for (const node of task.initNodes) node.name ||= `${task.name} init`;
+    for (const node of task.updateNodes) node.name ||= task.name;
+    this.tasks.push(task);
   }
 
-  async prepare() {
-    const initializations: Promise<void>[] = [];
-    for (const task of this.tasks.keys()) initializations.push(task.init());
-    await Promise.all(initializations);
+  init() {
+    const initNodes = this.tasks.flatMap((task) => task.initNodes);
+    return renderDevice.renderer.computeAsync(initNodes);
   }
 
   render() {
-    const { nodes, beforeBatchDispatchCallbacks, afterBatchDispatchCallbacks } =
-      this;
-    nodes.length = 0;
-    beforeBatchDispatchCallbacks.length = 0;
-    afterBatchDispatchCallbacks.length = 0;
-
-    for (const [
-      task,
-      { shouldUpdate, beforeBatchDispatch, afterBatchDispatch },
-    ] of this.tasks) {
-      if (!task.canUpdate || !task.updateNodes.length) continue;
-      if (shouldUpdate && !shouldUpdate()) continue;
-
-      nodes.push(...task.updateNodes);
-      if (beforeBatchDispatch)
-        beforeBatchDispatchCallbacks.push(beforeBatchDispatch);
-      if (afterBatchDispatch)
-        afterBatchDispatchCallbacks.push(afterBatchDispatch);
-    }
-
-    if (!nodes.length) return;
-
-    for (const callback of beforeBatchDispatchCallbacks) callback();
-    renderDevice.renderer.compute(nodes);
-    for (const callback of afterBatchDispatchCallbacks) callback();
+    this.activeNodes.length = 0;
+    for (const task of this.tasks)
+      if (task.isActive) this.activeNodes.push(...task.updateNodes);
+    renderDevice.renderer.compute(this.activeNodes);
   }
 }
 

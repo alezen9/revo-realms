@@ -40,6 +40,10 @@ export class Stage {
     this.mainScene.add(camera);
     this.mainCamera = camera;
     this.currentCamera = camera;
+    this.mainScene.name = "Main scene";
+    this.waterScene.name = "Water";
+    this.weatherScene.name = "Weather";
+    this.syncCameraUniforms();
     eventBus.on("engine-render-target-resize", this.onResize);
   }
 
@@ -50,7 +54,7 @@ export class Stage {
   };
 
   get scenes() {
-    return [this.mainScene, this.waterScene];
+    return [this.mainScene, this.waterScene, this.weatherScene];
   }
 
   syncCameraUniforms() {

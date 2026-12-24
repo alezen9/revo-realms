@@ -1,6 +1,6 @@
 import { MathUtils } from "three";
 import { weatherState } from "../../../engine/environment/weatherState";
-import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../../engine/loop/FixedStep";
 import { PIVOT_HEIGHT_FACTORS, tarsBody } from "../TarsBody";
 
 const { clamp, lerp, smoothstep } = MathUtils;
@@ -29,11 +29,13 @@ class WindmillIdle {
   }
 
   update() {
-    const change = (this.isOpening ? 1 : -1) * (FIXED_DELTA / SECONDS_TO_OPEN);
+    const change =
+      (this.isOpening ? 1 : -1) * (FIXED_DELTA_IN_SECONDS / SECONDS_TO_OPEN);
     this.openFactor = clamp(this.openFactor + change, 0, 1);
     this.isPlaying = this.openFactor > 0;
 
-    const metersOfWind = weatherState.windVelocityXZ.length() * FIXED_DELTA;
+    const metersOfWind =
+      weatherState.windVelocityXZ.length() * FIXED_DELTA_IN_SECONDS;
     const windTurns = metersOfWind / METERS_OF_WIND_PER_TURN;
     if (this.isOpening)
       this.turns += windTurns * this.openFactor * this.turnDirection;

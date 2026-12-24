@@ -29,7 +29,6 @@ import {
   Vector3,
 } from "three/webgpu";
 import { computePass } from "../../../engine/render/compute/ComputePass";
-import { ComputeTasks } from "../../../engine/render/compute/ComputeTask";
 import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
 import { assets } from "../../../engine/assets/Assets";
 import { stage } from "../../../engine/render/Stage";
@@ -49,6 +48,8 @@ export class CampfireFire extends InstancedMesh<
   PlaneGeometry,
   CampfireFireMaterial
 > {
+  private readonly compute;
+
   constructor() {
     const compute = new CampfireFireCompute();
     super(new PlaneGeometry(), new CampfireFireMaterial(compute), COUNT);
@@ -56,15 +57,18 @@ export class CampfireFire extends InstancedMesh<
       new Vector3(0, HEIGHT, 0),
       Math.hypot(HEIGHT, MAX_PARTICLE_RADIUS_METERS) + SCALE,
     );
-    computePass.add(compute, {
-      shouldUpdate: this.isVisibleInView,
-    });
+    this.compute = compute;
+    computePass.add(compute);
   }
 
-  private isVisibleInView = () => stage.isInMainCameraFrustum(this);
+  update() {
+    this.compute.isActive = stage.isInMainCameraFrustum(this);
+  }
 }
 
-class CampfireFireCompute extends ComputeTasks {
+class CampfireFireCompute {
+  readonly name = "Campfire particles";
+  isActive = true;
   readonly initNodes;
   readonly updateNodes;
   // x -> x
@@ -76,7 +80,6 @@ class CampfireFireCompute extends ComputeTasks {
   readonly data2 = instancedArray(COUNT, "float");
 
   constructor() {
-    super("Campfire particles");
     this.initNodes = [this.initSparks().compute(COUNT)];
     this.updateNodes = [this.updateParticles().compute(COUNT)];
   }

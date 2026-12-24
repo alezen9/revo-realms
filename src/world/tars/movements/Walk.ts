@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../../engine/loop/FixedStep";
 import { STEP_HEIGHT_IN_METERS, tarsBody } from "../TarsBody";
 import { tarsPath } from "../TarsPath";
 
@@ -93,13 +93,13 @@ class Walk {
     const stepsLeft = this.stepsUntilStop - this.steps;
     this.stepsPerSecond = Math.min(
       this.stepsPerSecond +
-        ACCELERATION_IN_STEPS_PER_SECOND_SQUARED * FIXED_DELTA,
+        ACCELERATION_IN_STEPS_PER_SECOND_SQUARED * FIXED_DELTA_IN_SECONDS,
       Math.sqrt(2 * ACCELERATION_IN_STEPS_PER_SECOND_SQUARED * stepsLeft),
       this.gait.stepsPerSecond,
     );
     const paceFactor =
       1 - SLOWDOWN_AT_TOP_FACTOR * Math.cos(this.steps * 2 * Math.PI);
-    const progress = this.stepsPerSecond * paceFactor * FIXED_DELTA;
+    const progress = this.stepsPerSecond * paceFactor * FIXED_DELTA_IN_SECONDS;
     const stepsDone = Math.floor(this.steps);
     tarsBody.turnBy(this.turnPerStepInRadians * progress);
     this.steps = Math.min(this.steps + progress, this.stepsUntilStop);

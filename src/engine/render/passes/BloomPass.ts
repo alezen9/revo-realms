@@ -235,18 +235,22 @@ export class BloomPass {
       this.threshold,
       this.smoothWidth,
     );
-    this.prefilterPass = new TexturePass("Bloom prefilter", highlights, {
-      scale: PREFILTER_SCALE,
-    });
+    this.prefilterPass = new TexturePass(
+      "Bloom prefilter",
+      highlights,
+      PREFILTER_SCALE,
+    );
     const prefiltered = this.prefilterPass.output;
 
     const downsampleTexelSize = getSourceTexelSize(
       DOWNSAMPLE_SCALE / PREFILTER_SCALE,
     );
     const blurred = downsample(prefiltered, screenUV, downsampleTexelSize);
-    this.downsamplePass = new TexturePass("Bloom downsample", blurred, {
-      scale: DOWNSAMPLE_SCALE,
-    });
+    this.downsamplePass = new TexturePass(
+      "Bloom downsample",
+      blurred,
+      DOWNSAMPLE_SCALE,
+    );
 
     const upsampleTexelSize = getSourceTexelSize(
       PREFILTER_SCALE / DOWNSAMPLE_SCALE,
@@ -259,9 +263,11 @@ export class BloomPass {
     );
     const tightGlow = prefiltered.sample(screenUV);
     const glow = tightGlow.add(wideGlow).mul(0.5).mul(this.strength);
-    this.upsamplePass = new TexturePass("Bloom upsample", glow, {
-      scale: PREFILTER_SCALE,
-    });
+    this.upsamplePass = new TexturePass(
+      "Bloom upsample",
+      glow,
+      PREFILTER_SCALE,
+    );
     this.output = this.upsamplePass.output;
   }
 

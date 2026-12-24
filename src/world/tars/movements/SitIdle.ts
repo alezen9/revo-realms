@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../../engine/loop/FixedStep";
 import { PIVOT_HEIGHT_FACTORS, tarsBody } from "../TarsBody";
 
 const { clamp, degToRad, randFloat, smoothstep } = MathUtils;
@@ -30,10 +30,11 @@ class SitIdle {
 
   update() {
     const change =
-      (this.isSittingDown ? 1 : -1) * (FIXED_DELTA / SECONDS_TO_SIT_DOWN);
+      (this.isSittingDown ? 1 : -1) *
+      (FIXED_DELTA_IN_SECONDS / SECONDS_TO_SIT_DOWN);
     this.seatedFactor = clamp(this.seatedFactor + change, 0, 1);
     this.isPlaying = this.seatedFactor > 0;
-    this.seconds += FIXED_DELTA;
+    this.seconds += FIXED_DELTA_IN_SECONDS;
 
     const breaths = this.seconds / this.secondsPerBreath;
     const breathFactor = Math.sin(breaths * 2 * Math.PI);

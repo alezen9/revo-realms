@@ -1,5 +1,6 @@
 import { RigidBody, type Collider } from "@dimforge/rapier3d";
 import { Quaternion, Vector3, type Object3D } from "three";
+import { fixedStep } from "../loop/FixedStep";
 
 export class BodyPose {
   readonly position = new Vector3();
@@ -30,15 +31,23 @@ export class BodyPose {
     this.previousRotation.copy(this.rotation);
   }
 
-  interpolate(alpha: number, position: Vector3, rotation?: Quaternion) {
-    position.lerpVectors(this.previousPosition, this.position, alpha);
+  interpolate(position: Vector3, rotation?: Quaternion) {
+    position.lerpVectors(
+      this.previousPosition,
+      this.position,
+      fixedStep.progressToNextStep,
+    );
     if (!rotation) return;
-    rotation.slerpQuaternions(this.previousRotation, this.rotation, alpha);
+    rotation.slerpQuaternions(
+      this.previousRotation,
+      this.rotation,
+      fixedStep.progressToNextStep,
+    );
   }
 
-  apply(alpha: number) {
+  apply() {
     if (!this.object) return;
     const { position, quaternion } = this.object;
-    this.interpolate(alpha, position, quaternion);
+    this.interpolate(position, quaternion);
   }
 }

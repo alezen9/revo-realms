@@ -242,9 +242,8 @@ class WaterMaterial extends MeshBasicNodeMaterial {
   }
 
   private shade = Fn(() => {
-    const { mainSceneDepthNode: mainSceneDepth } = framePipeline;
     const fragLinear = positionView.z.negate();
-    const zNdc = mainSceneDepth.sample(screenUV).r;
+    const zNdc = framePipeline.mainScenePass.depth.sample(screenUV).r;
     const zLinear = perspectiveDepthToViewZ(
       zNdc,
       cameraNear,
@@ -299,7 +298,8 @@ class WaterMaterial extends MeshBasicNodeMaterial {
       .mul(refractionScale)
       .mul(distortionStrength);
     const refractedScreenUv = screenUV.add(distortion).clamp();
-    const zNdcRefr = mainSceneDepth.sample(refractedScreenUv).r;
+    const zNdcRefr =
+      framePipeline.mainScenePass.depth.sample(refractedScreenUv).r;
     const zLinearRefr = perspectiveDepthToViewZ(
       zNdcRefr,
       cameraNear,
@@ -321,7 +321,7 @@ class WaterMaterial extends MeshBasicNodeMaterial {
       .clamp();
     const safeScreenUv = mix(screenUV, refractedScreenUv, refractionFactor);
     const screenColor =
-      framePipeline.mainSceneColorNode.sample(safeScreenUv).rgb;
+      framePipeline.sceneColorPass.output.sample(safeScreenUv).rgb;
 
     const viewDir = normalize(cameraPosition.sub(positionWorld));
     const reflectionNormal = surfaceSlopeWorld

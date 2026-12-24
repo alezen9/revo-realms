@@ -209,8 +209,4 @@ export class WeatherSystem {
   private refreshSliders = () => this.debugFolder.refresh();
 }
 
-export let weatherSystem: WeatherSystem;
-
-export const initWeather = () => {
-  weatherSystem = new WeatherSystem();
-};
+export const weatherSystem = new WeatherSystem();

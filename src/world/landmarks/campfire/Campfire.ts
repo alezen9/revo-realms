@@ -11,6 +11,8 @@ import { assets } from "../../../engine/assets/Assets";
 import { stage } from "../../../engine/render/Stage";
 
 export class Campfire {
+  private readonly fire = new CampfireFire();
+
   constructor() {
     const { campfireModel } = assets.resources;
     const campfire = assets.getMesh("campfire", campfireModel).clone(false);
@@ -34,10 +36,9 @@ export class Campfire {
     shadowCasters.add(campfire);
     surfaceHeight.add(campfire);
 
-    const fire = new CampfireFire();
-    fire.position.copy(campfire.position).setY(-0.15);
-    stage.mainScene.add(fire);
-    fire.updateWorldMatrix(true, false);
+    this.fire.position.copy(campfire.position).setY(-0.15);
+    stage.mainScene.add(this.fire);
+    this.fire.updateWorldMatrix(true, false);
 
     // physics
     const fireSize = getColliderSize(fireCollider);
@@ -48,6 +49,10 @@ export class Campfire {
     physics.addCollider(fireColliderDesc);
     createLogCollider(shortLogCollider);
     createLogCollider(longLogCollider);
+  }
+
+  update() {
+    this.fire.update();
   }
 }
 

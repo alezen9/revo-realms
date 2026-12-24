@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../../engine/loop/FixedStep";
 import { PIVOT_HEIGHT_FACTORS, tarsBody } from "../TarsBody";
 
 const { clamp, damp } = MathUtils;
@@ -38,10 +38,10 @@ class Roll {
       this.paceFactor,
       isStopping ? SLOWEST_PACE_FACTOR : 1,
       PACE_DAMPING_IN_INVERSE_SECONDS,
-      FIXED_DELTA,
+      FIXED_DELTA_IN_SECONDS,
     );
     const turnsPerSecond = TURNS_PER_SECOND * this.paceFactor;
-    this.turns += turnsPerSecond * FIXED_DELTA;
+    this.turns += turnsPerSecond * FIXED_DELTA_IN_SECONDS;
     this.isPlaying = this.turns < this.turnsUntilStop + LONGEST_DELAY_IN_TURNS;
 
     const hasLastColumnStarted = this.turns > LONGEST_DELAY_IN_TURNS;
@@ -52,11 +52,12 @@ class Roll {
       this.speedInMetersPerSecond,
       isWheel ? turnsPerSecond * metersPerTurn : 0,
       SPEED_DAMPING_IN_INVERSE_SECONDS,
-      FIXED_DELTA,
+      FIXED_DELTA_IN_SECONDS,
     );
-    tarsBody.moveForward(this.speedInMetersPerSecond * FIXED_DELTA);
+    tarsBody.moveForward(this.speedInMetersPerSecond * FIXED_DELTA_IN_SECONDS);
     if (tarsBody.isFacingTarget) {
-      const largestTurn = TURN_SPEED_IN_RADIANS_PER_SECOND * FIXED_DELTA;
+      const largestTurn =
+        TURN_SPEED_IN_RADIANS_PER_SECOND * FIXED_DELTA_IN_SECONDS;
       const { radiansToTarget } = tarsBody;
       tarsBody.turnBy(clamp(radiansToTarget, -largestTurn, largestTurn));
     }

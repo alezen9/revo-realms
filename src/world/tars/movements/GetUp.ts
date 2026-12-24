@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../../engine/loop/FixedStep";
 import { PIVOT_HEIGHT_FACTORS, tarsBody } from "../TarsBody";
 
 const { randFloat, smoothstep } = MathUtils;
@@ -18,7 +18,7 @@ class GetUp {
   }
 
   update() {
-    this.seconds += FIXED_DELTA;
+    this.seconds += FIXED_DELTA_IN_SECONDS;
     const openFactor = smoothstep(this.seconds, 0, this.secondsToOpen);
     const legSwingInRadians = 2 * (Math.PI - tarsBody.tiltInRadians);
 

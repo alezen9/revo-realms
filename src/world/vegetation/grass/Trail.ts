@@ -12,7 +12,6 @@ import {
 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
-import { ComputeTasks } from "../../../engine/render/compute/ComputeTask";
 import { player } from "../../player/Player";
 
 // about one blade per cell, blades that share a cell go down together
@@ -27,7 +26,10 @@ export const trailUniforms = {
 };
 
 // remembers when the ground was last pressed, wraps every 128 m, further than any grass
-class Trail extends ComputeTasks {
+class Trail {
+  readonly name = "Trail";
+  readonly isActive = true;
+  readonly initNodes = [];
   // x -> game time of the last press
   private readonly data1 = instancedArray(
     new Float32Array(CELLS_PER_SIDE ** 2).fill(-LONGEST_RECOVERY_IN_SECONDS),
@@ -36,7 +38,6 @@ class Trail extends ComputeTasks {
   readonly updateNodes;
 
   constructor() {
-    super("Trail");
     this.updateNodes = [this.pressGround().compute(STAMP_CELLS ** 2, [64])];
   }
 

@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../../engine/loop/FixedStep";
 import { PIVOT_HEIGHT_FACTORS, tarsBody, type TarsColumn } from "../TarsBody";
 
 const { degToRad, randFloat } = MathUtils;
@@ -21,7 +21,8 @@ class RollFlat {
   }
 
   update() {
-    const progress = this.progress + FIXED_DELTA / this.secondsToSwing;
+    const progress =
+      this.progress + FIXED_DELTA_IN_SECONDS / this.secondsToSwing;
     this.progress = Math.min(progress, 1);
     this.isPlaying = this.progress < 1 || !tarsBody.isStill;
     const swingFactor = Math.sin(this.progress * Math.PI);

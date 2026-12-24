@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../../engine/loop/FixedStep";
 import { STEP_HEIGHT_IN_METERS, tarsBody } from "../TarsBody";
 
 const { degToRad, smoothstep } = MathUtils;
@@ -24,7 +24,8 @@ class Turn {
 
   update() {
     const lastTurnFactor = smoothstep(this.stepProgress, 0, 1);
-    const nextProgress = this.stepProgress + FIXED_DELTA / SECONDS_PER_STEP;
+    const nextProgress =
+      this.stepProgress + FIXED_DELTA_IN_SECONDS / SECONDS_PER_STEP;
     this.stepProgress = Math.min(nextProgress, 1);
     this.isPlaying = this.stepProgress < 1;
 

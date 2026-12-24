@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../../engine/loop/FixedStep";
 import { tarsBody } from "../TarsBody";
 
 const { clamp, randFloat, randInt } = MathUtils;
@@ -34,7 +34,7 @@ class DrumIdle {
     const secondsToLastTap = lastIndex * this.secondsBetweenTaps;
     const secondsPerRoll =
       secondsToLastTap + this.secondsPerTap + SECONDS_BETWEEN_ROLLS;
-    this.seconds += FIXED_DELTA;
+    this.seconds += FIXED_DELTA_IN_SECONDS;
     if (this.seconds > this.rolls * secondsPerRoll) return this.stop();
 
     const secondsInRoll = this.seconds % secondsPerRoll;

@@ -5,7 +5,7 @@ import {
   type RigidBody,
 } from "@dimforge/rapier3d";
 import { MathUtils, Quaternion, Vector3 } from "three";
-import { FIXED_DELTA } from "../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../engine/loop/FixedStep";
 import { DOWN, FORWARD, RIGHT, UP } from "../axes";
 
 const { degToRad, lerp } = MathUtils;
@@ -180,7 +180,9 @@ class TarsBody {
     const { x, y, z } = this.rigidBody.linvel();
     const speed = Math.hypot(x, y, z);
     const isMoving = speed > FASTEST_STILL_SPEED_IN_METERS_PER_SECOND;
-    this.secondsStill = isMoving ? 0 : this.secondsStill + FIXED_DELTA;
+    this.secondsStill = isMoving
+      ? 0
+      : this.secondsStill + FIXED_DELTA_IN_SECONDS;
   }
 
   private copyPoseFromRapier() {
@@ -196,7 +198,7 @@ class TarsBody {
       FASTEST_RISE_IN_RADIANS_PER_SECOND,
       Math.abs(Math.sin(2 * this.tiltInRadians)),
     );
-    const largestRise = riseSpeedInRadiansPerSecond * FIXED_DELTA;
+    const largestRise = riseSpeedInRadiansPerSecond * FIXED_DELTA_IN_SECONDS;
     if (this.canRise)
       this.rotation.rotateTowards(this.uprightRotation, largestRise);
     this.rigidBody.setNextKinematicRotation(this.rotation);
@@ -275,7 +277,8 @@ const poseColumn = (column: TarsColumn) => {
   targetPosition.y +=
     pivotHeight + column.groundRiseInMeters + column.liftForPlayerInMeters;
 
-  const easing = 1 - Math.exp(-POSE_DAMPING_IN_INVERSE_SECONDS * FIXED_DELTA);
+  const easing =
+    1 - Math.exp(-POSE_DAMPING_IN_INVERSE_SECONDS * FIXED_DELTA_IN_SECONDS);
   column.position.lerp(targetPosition, easing);
   column.rotation.slerp(swingRotation.multiply(twistRotation), easing);
   column.collider.setTranslationWrtParent(column.position);

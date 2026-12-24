@@ -58,11 +58,6 @@ export class ShadowPass {
     this.samplePoint = this.sampler.samplePoint;
   }
 
-  warmup() {
-    shadowCasters.sync();
-    this.casterGroups.sync();
-  }
-
   apply = Fn<[sceneColor: TextureNode], Node<"vec4">>(([sceneColor]) => {
     const { sampler, mainScenePass } = this;
     const color = sceneColor.sample(screenUV).toVar();
@@ -86,7 +81,6 @@ export class ShadowPass {
     const { renderer } = renderDevice;
     const { requests, cache, casterGroups, computeNodes: nodes } = this;
     const hasTopologyChanged = shadowCasters.sync();
-    renderer.getDrawingBufferSize(shadowClipmap.drawingBufferSize);
     shadowClipmap.uCastersTop.value = shadowCasters.topInMeters;
     shadowClipmap.update();
     if (hasTopologyChanged) {

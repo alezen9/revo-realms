@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../../engine/loop/FixedStep";
 import { tarsBody } from "../TarsBody";
 
 const { clamp, degToRad, randFloat, randInt, smoothstep } = MathUtils;
@@ -46,10 +46,11 @@ class StretchIdle {
 
   update() {
     const change =
-      (this.isStretching ? 1 : -1) * (FIXED_DELTA / SECONDS_TO_STRETCH);
+      (this.isStretching ? 1 : -1) *
+      (FIXED_DELTA_IN_SECONDS / SECONDS_TO_STRETCH);
     this.stretchFactor = clamp(this.stretchFactor + change, 0, 1);
     this.isPlaying = this.stretchFactor > 0 || this.posesLeft > 0;
-    if (this.stretchFactor === 1) this.secondsHeld += FIXED_DELTA;
+    if (this.stretchFactor === 1) this.secondsHeld += FIXED_DELTA_IN_SECONDS;
     if (this.secondsHeld > this.secondsToHold) this.isStretching = false;
 
     const trembles = this.secondsHeld / SECONDS_PER_TREMBLE;

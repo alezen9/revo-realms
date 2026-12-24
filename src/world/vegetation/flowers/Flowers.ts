@@ -84,26 +84,20 @@ export class Flowers {
     this.mesh = mesh;
     stage.mainScene.add(this.mesh);
     this.compute = flowersCompute;
-    computePass.add(this.compute, {
-      afterBatchDispatch: this.finishUpdate,
-    });
+    computePass.add(this.compute);
 
     this.debug();
   }
 
   update() {
     this.petals.update();
-    if (!this.compute.canUpdate) return;
     const { position } = player;
     const dx = position.x - this.mesh.position.x;
     const dz = position.z - this.mesh.position.z;
     flowerUniforms.uPlayerDeltaXZ.value.set(dx, dz);
     flowerUniforms.uPlayerPosition.value.copy(position);
+    this.mesh.position.copy(position).setY(0);
   }
-
-  private finishUpdate = () => {
-    this.mesh.position.copy(flowerUniforms.uPlayerPosition.value).setY(0);
-  };
 
   private debug() {
     const folder = debugPanel.world.addFolder({

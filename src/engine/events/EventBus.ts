@@ -1,69 +1,58 @@
 import type { Vector3 } from "three";
-import { EventEmitter } from "tseep/lib/ee-safe";
 import type { MonitoringSnapshot } from "../debug/monitoring/monitoringTypes";
 import type { Sizes } from "../render/RenderDevice";
-
-type ResizeEvent = (sizes: Sizes) => void;
 
 export type LoadingFailure = {
   headline: string;
   hint: string;
 };
 
-type EngineEvents = {
-  "engine-render-target-resize": ResizeEvent;
-  "engine-device-lost": VoidFunction;
-  "engine-loading-resources-progress": (percentage: number) => void;
-  "engine-loading-core-progress": (percentage: number) => void;
-  "engine-loading-failed": (failure?: LoadingFailure) => void;
-  "engine-monitoring-update": (snapshot: MonitoringSnapshot) => void;
-  "engine-slowmo-change": (enabled: boolean) => void;
-  "engine-pause-change": (isPaused: boolean) => void;
+type Events = {
+  "engine-render-target-resize": [sizes: Sizes];
+  "engine-loading-resources-progress": [percentage: number];
+  "engine-loading-core-progress": [percentage: number];
+  "engine-loading-failed": [failure?: LoadingFailure];
+  "engine-monitoring-update": [snapshot: MonitoringSnapshot];
+  "engine-pause-change": [isPaused: boolean];
+  "swipe-up": [];
+  "landmark-select": [landmarkId: string];
+  "game-player-pose": [x: number, z: number, yaw: number];
+  "game-wind-start": [];
+  "game-wind-end": [];
+  "wind-target-change": [targetId: string | null];
+  "landmark-reach": [position: Vector3];
 };
 
-type InputEvents = {
-  "swipe-up": VoidFunction;
-  "landmark-select": (landmarkId: string) => void;
-};
-
-type GameEvents = {
-  "game-player-pose": (x: number, z: number, yaw: number) => void;
-  "game-wind-start": VoidFunction;
-  "game-wind-end": VoidFunction;
-  "wind-target-change": (targetId: string | null) => void;
-  "landmark-reach": (position: Vector3) => void;
-};
-
-type Events = EngineEvents & InputEvents & GameEvents;
+type Listener<Name extends keyof Events> = (...details: Events[Name]) => void;
+type Listeners = { [Name in keyof Events]: Set<Listener<Name>> };
 
 export class EventBus {
-  private emitter = new EventEmitter<Events>();
-  private dispatchDepth = 0;
-  private pendingMutations: VoidFunction[] = [];
+  private readonly listeners: Listeners = {
+    "engine-render-target-resize": new Set(),
+    "engine-loading-resources-progress": new Set(),
+    "engine-loading-core-progress": new Set(),
+    "engine-loading-failed": new Set(),
+    "engine-monitoring-update": new Set(),
+    "engine-pause-change": new Set(),
+    "swipe-up": new Set(),
+    "landmark-select": new Set(),
+    "game-player-pose": new Set(),
+    "game-wind-start": new Set(),
+    "game-wind-end": new Set(),
+    "wind-target-change": new Set(),
+    "landmark-reach": new Set(),
+  };
 
-  on<K extends keyof Events>(event: K, listener: Events[K]): () => void {
-    if (this.dispatchDepth === 0) this.emitter.on(event, listener);
-    else this.pendingMutations.push(() => this.emitter.on(event, listener));
+  on<Name extends keyof Events>(name: Name, listener: Listener<Name>) {
+    const listeners = this.listeners[name];
+    listeners.add(listener);
     return () => {
-      if (this.dispatchDepth === 0) this.emitter.off(event, listener);
-      else this.pendingMutations.push(() => this.emitter.off(event, listener));
+      listeners.delete(listener);
     };
   }
 
-  emit<K extends keyof Events>(event: K, ...args: Parameters<Events[K]>) {
-    this.dispatchDepth++;
-    try {
-      this.emitter.emit(event, ...args);
-    } finally {
-      this.dispatchDepth--;
-      if (this.dispatchDepth === 0) this.flushPendingMutations();
-    }
-  }
-
-  private flushPendingMutations() {
-    // tseep traverses its live listener array during emit.
-    for (const apply of this.pendingMutations) apply();
-    this.pendingMutations.length = 0;
+  emit<Name extends keyof Events>(name: Name, ...details: Events[Name]) {
+    for (const listener of this.listeners[name]) listener(...details);
   }
 }
 

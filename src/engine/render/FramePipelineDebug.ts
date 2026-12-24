@@ -7,20 +7,8 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import type { DebugBinding, DebugFolder } from "../debug/DebugPanel";
-import type { MainScenePass } from "./passes/MainScenePass";
-import type { ShadowPass } from "./shadows/ShadowPass";
-import type { VolumetricFogPass } from "./passes/VolumetricFogPass";
-import type { BloomPass } from "./passes/BloomPass";
-import type { OutputPass } from "./passes/OutputPass";
-
-type DebuggedPasses = {
-  mainScenePass: MainScenePass;
-  shadowPass: ShadowPass;
-  volumetricFogPass: VolumetricFogPass;
-  bloomPass: BloomPass;
-  outputPass: OutputPass;
-};
+import { debugPanel, type DebugBinding } from "../debug/DebugPanel";
+import type { FramePipeline } from "./FramePipeline";
 
 export class FramePipelineDebug {
   private readonly view = { target: "Scene" };
@@ -29,17 +17,14 @@ export class FramePipelineDebug {
   private readonly legends: Partial<Record<string, string>>;
   private readonly legendBinding: DebugBinding<string>;
 
-  constructor(
-    rendering: DebugFolder,
-    private readonly passes: DebuggedPasses,
-  ) {
+  constructor(private readonly framePipeline: FramePipeline) {
     const {
       mainScenePass,
       shadowPass,
       volumetricFogPass,
       bloomPass,
       outputPass,
-    } = passes;
+    } = framePipeline;
     const directSun = mainScenePass.directSun.sample(screenUV);
     const depth = mainScenePass.loadDepth(uvec2(screenCoordinate));
     const viewDistance = mainScenePass.getSurface(screenUV, depth).w;
@@ -58,7 +43,10 @@ export class FramePipelineDebug {
     const legends = shadowPass.createDebugLegends();
     this.legends = legends;
 
-    const output = rendering.addFolder({ title: "Output", expanded: false });
+    const output = debugPanel.rendering.addFolder({
+      title: "Output",
+      expanded: false,
+    });
     const viewOptions: Record<string, string> = {};
     for (const view of Object.keys(this.views)) viewOptions[view] = view;
     output
@@ -73,17 +61,17 @@ export class FramePipelineDebug {
       multiline: true,
       rows,
     });
-    const bloomFolder = rendering.addFolder({
+    const bloomFolder = debugPanel.rendering.addFolder({
       title: "Bloom",
       expanded: false,
     });
     bloomPass.addBindings(bloomFolder);
-    const fogFolder = rendering.addFolder({
+    const fogFolder = debugPanel.rendering.addFolder({
       title: "Volumetric fog",
       expanded: false,
     });
     volumetricFogPass.addBindings(fogFolder);
-    const shadowsFolder = rendering.addFolder({
+    const shadowsFolder = debugPanel.rendering.addFolder({
       title: "Shadows",
       expanded: false,
     });
@@ -93,9 +81,8 @@ export class FramePipelineDebug {
 
   private selectView = () => {
     const { target } = this.view;
-    const { outputPass } = this.passes;
     const view = this.views[target];
-    outputPass.show(view);
+    this.framePipeline.outputPass.show(view);
     const legend = this.legends[target];
     this.legend.text = legend ?? "";
     this.legendBinding.hidden = !legend;

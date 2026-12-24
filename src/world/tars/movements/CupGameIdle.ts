@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import { FIXED_DELTA } from "../../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../../engine/loop/FixedStep";
 import { tarsBody } from "../TarsBody";
 
 const { lerp, randFloat, randInt, smoothstep } = MathUtils;
@@ -28,7 +28,7 @@ class CupGameIdle {
   }
 
   update() {
-    this.seconds += FIXED_DELTA;
+    this.seconds += FIXED_DELTA_IN_SECONDS;
     const swapsDone = this.seconds / this.secondsPerSwap;
     const swapIndex = Math.floor(swapsDone);
     if (swapIndex === this.columnOrders.length - 1) return this.stop();

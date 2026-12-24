@@ -35,6 +35,7 @@ import {
 import type { Node } from "three/webgpu";
 import type { FrogSpots } from "./FrogSpots";
 import { ripples } from "../Ripples";
+import { FIXED_DELTA_IN_SECONDS } from "../../engine/loop/FixedStep";
 import type { BodyPose } from "../../engine/physics/BodyPoses";
 import { getCollisionGroups } from "../../engine/physics/colliderTypes";
 import {
@@ -158,7 +159,7 @@ export class WaterLilies {
     const stemMaterial = new WaterLilyStemsMaterial(lilyPosition);
     this.pads = this.createLilyMesh("lily-pad", padMaterial);
     this.stems = this.createLilyMesh("lily-stem", stemMaterial);
-    this.updateLilyMatrices(1);
+    this.updateLilyMatrices();
     stage.mainScene.add(this.pads);
     shadowCasters.add(this.pads, {
       positionNode: lilyPosition,
@@ -210,8 +211,8 @@ export class WaterLilies {
     return mesh;
   }
 
-  beforePhysics(fixedDelta: number) {
-    for (const lily of this.lilies) this.pushLily(lily, fixedDelta);
+  beforePhysics() {
+    for (const lily of this.lilies) this.pushLily(lily);
   }
 
   afterPhysics() {
@@ -221,7 +222,7 @@ export class WaterLilies {
     this.updateFrogSpots();
   }
 
-  update(alpha: number) {
+  update() {
     const followFactor =
       1 - Math.exp(-DIP_FOLLOW_RATE_PER_SECOND * uGameDeltaTimeInSeconds.value);
     for (const { position, nearestThingPoint, dipCenter } of this.lilies) {
@@ -230,11 +231,11 @@ export class WaterLilies {
       dipCenter.lerp(nearestThingPoint, isInReach ? followFactor : 1);
     }
     if (!this.hasMoved && !this.hasMovedLastStep) return;
-    this.updateLilyMatrices(alpha);
+    this.updateLilyMatrices();
     this.hasMoved = false;
   }
 
-  private pushLily(lily: Lily, fixedDelta: number) {
+  private pushLily(lily: Lily) {
     const { body, position, colliderRadius, nearestThingPoint } = lily;
     const thing = physics.findNearest(position, THINGS_THAT_PUSH);
     const thingBody = thing?.collider.parent();
@@ -254,8 +255,8 @@ export class WaterLilies {
     thingBody.linvel(this.thingVelocity);
 
     const pushFactor = 1 - metersToThing / PUSH_REACH_IN_METERS;
-    const pushSpeed = pushFactor * motion.pushStrength * fixedDelta;
-    const wakeRate = pushFactor * motion.wakeDrag * fixedDelta;
+    const pushSpeed = pushFactor * motion.pushStrength * FIXED_DELTA_IN_SECONDS;
+    const wakeRate = pushFactor * motion.wakeDrag * FIXED_DELTA_IN_SECONDS;
     this.impulse.subVectors(this.thingVelocity, this.pushPointVelocity);
     this.impulse.setY(0).multiplyScalar(wakeRate);
     this.impulse.addScaledVector(this.awayFromThing, pushSpeed);
@@ -278,9 +279,9 @@ export class WaterLilies {
     return hasMoved;
   }
 
-  private updateLilyMatrices(alpha: number) {
+  private updateLilyMatrices() {
     for (const { instanceId, pose, scale } of this.lilies) {
-      pose.interpolate(alpha, this.renderPosition, this.renderRotation);
+      pose.interpolate(this.renderPosition, this.renderRotation);
       this.lilyMatrix.compose(this.renderPosition, this.renderRotation, scale);
       this.pads.setMatrixAt(instanceId, this.lilyMatrix);
       this.stems.setMatrixAt(instanceId, this.lilyMatrix);
