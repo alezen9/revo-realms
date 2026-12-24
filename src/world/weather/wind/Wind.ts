@@ -270,11 +270,7 @@ class WindFlowFieldMaterial extends MeshBasicNodeMaterial {
       .add(forwardDirectionXZ.mul(forwardOffsetInMeters))
       .add(lateralDirectionXZ.mul(lateralOffsetInMeters));
 
-    const heightfield = texture(assets.resources.heightfield.texture);
-    const surfaceHeightInMeters = sampleTerrainHeight(
-      positionWorldXZ,
-      heightfield,
-    ).max(0);
+    const surfaceHeightInMeters = sampleTerrainHeight(positionWorldXZ).max(0);
     const worldHeightInMeters = surfaceHeightInMeters.add(
       DEBUG_ARROW_HEIGHT_IN_METERS,
     );

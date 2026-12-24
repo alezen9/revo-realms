@@ -1,6 +1,7 @@
 import { ColliderDesc } from "@dimforge/rapier3d";
 import { normalMap, texture, uniform, uv } from "three/tsl";
 import { placeAtAnchor } from "./placeAtAnchor";
+import { landmarks } from "../Landmarks";
 import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandardMaterial";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
 import { surfaceHeight } from "../../engine/render/SurfaceHeight";
@@ -27,6 +28,13 @@ export class GokuStatue {
     stage.mainScene.add(statue);
     shadowCasters.add(statue);
     surfaceHeight.add(statue);
+
+    landmarks.register({
+      name: "The Warden",
+      icon: "dragonball",
+      position: statue.position,
+      arrivalRadius: 20,
+    });
 
     // physics
     const colliderDesc = ColliderDesc.cuboid(

@@ -5,20 +5,16 @@ import {
   NoColorSpace,
   RedFormat,
 } from "three/webgpu";
-import { Fn, float, vec2 } from "three/tsl";
-import type { Node, TextureNode } from "three/webgpu";
+import { Fn, float, texture, vec2 } from "three/tsl";
+import type { Node } from "three/webgpu";
 import { realmConfig } from "../realmConfig";
+import { assets } from "../../engine/assets/Assets";
 
 const { HEIGHTMAP_GRID_SIZE } = realmConfig;
 
-export const decodeHeightfield = (data: Uint8Array) => {
-  const { buffer, byteOffset, byteLength } = data;
-  const heightCount = HEIGHTMAP_GRID_SIZE ** 2;
-  const sampleSize = Float32Array.BYTES_PER_ELEMENT;
-  if (byteLength !== heightCount * sampleSize || byteOffset % sampleSize !== 0)
-    return null;
-  const samples = new Float32Array(buffer, byteOffset, heightCount);
-  const texels = new Float32Array(heightCount);
+const createHeightfield = () => {
+  const samples = new Float32Array(assets.resources.heightmapData.buffer);
+  const texels = new Float32Array(samples.length);
   let minHeight = Infinity;
   let maxHeight = -Infinity;
   for (let z = 0; z < HEIGHTMAP_GRID_SIZE; z++) {
@@ -30,23 +26,24 @@ export const decodeHeightfield = (data: Uint8Array) => {
       maxHeight = Math.max(maxHeight, height);
     }
   }
-  if (!Number.isFinite(minHeight) || !Number.isFinite(maxHeight)) return null;
-  const texture = new DataTexture(
+  const heightmap = new DataTexture(
     texels,
     HEIGHTMAP_GRID_SIZE,
     HEIGHTMAP_GRID_SIZE,
     RedFormat,
     FloatType,
   );
-  texture.name = "terrain.heightmap";
-  texture.colorSpace = NoColorSpace;
-  texture.magFilter = LinearFilter;
-  texture.minFilter = LinearFilter;
-  texture.generateMipmaps = false;
-  texture.needsUpdate = true;
+  heightmap.name = "terrain.heightmap";
+  heightmap.colorSpace = NoColorSpace;
+  heightmap.magFilter = LinearFilter;
+  heightmap.minFilter = LinearFilter;
+  heightmap.generateMipmaps = false;
+  heightmap.needsUpdate = true;
 
-  return { samples, texture, minHeight, maxHeight };
+  return { samples, heightmap, minHeight, maxHeight };
 };
+
+export const heightfield = createHeightfield();
 
 export const computeMapUvByPosition = Fn<
   [positionWorldXZ: Node<"vec2">],
@@ -56,10 +53,10 @@ export const computeMapUvByPosition = Fn<
 );
 
 export const sampleTerrainHeight = Fn<
-  [positionWorldXZ: Node<"vec2">, heightfield: TextureNode],
+  [positionWorldXZ: Node<"vec2">],
   Node<"float">
->(([positionWorldXZ, heightfield]) => {
+>(([positionWorldXZ]) => {
   const mapUv = computeMapUvByPosition(positionWorldXZ);
   const heightUv = vec2(mapUv.x, float(1).sub(mapUv.y));
-  return heightfield.sample(heightUv).r;
+  return texture(heightfield.heightmap, heightUv).r;
 });

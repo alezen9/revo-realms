@@ -26,6 +26,7 @@ import {
 import { Expedition33Petals } from "./Expedition33Petals";
 import { petalUniforms } from "./Expedition33PetalsCompute";
 import { UP } from "../../axes";
+import { landmarks } from "../../Landmarks";
 import { player } from "../../player/Player";
 import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
 import { RevoLambertMaterial } from "../../../engine/render/materials/RevoLambertMaterial";
@@ -78,6 +79,13 @@ export class Expedition33Flag {
     });
     stage.mainScene.add(staff);
     shadowCasters.add(staff);
+
+    landmarks.register({
+      name: "Farwatch",
+      icon: "flag",
+      position: staff.position,
+      arrivalRadius: 15,
+    });
 
     // physics
     const staffHalfHeight = staffSize.y / 2;

@@ -188,10 +188,7 @@ export class GrassCompute {
 
     const scatter = vec2(scatterSeedX, scatterSeedZ).mul(uScatterInCells);
     const rootXZ = cell.add(scatter).mul(spacing).toVar();
-    const groundHeight = sampleTerrainHeight(
-      rootXZ,
-      texture(assets.resources.heightfield.texture),
-    );
+    const groundHeight = sampleTerrainHeight(rootXZ);
     const root = vec3(rootXZ.x, groundHeight, rootXZ.y).toVar();
     const halfHeight = uTallestBlade.mul(0.5);
     const isInView = computeSphereFrustumVisibility(

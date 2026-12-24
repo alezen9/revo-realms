@@ -9,14 +9,12 @@ import {
   PI2,
   sin,
   smoothstep,
-  texture,
   uv,
   varying,
   vec2,
   vec3,
 } from "three/tsl";
 import { Mesh, PlaneGeometry, SpriteNodeMaterial } from "three/webgpu";
-import { assets } from "../../../engine/assets/Assets";
 import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
 import { stage } from "../../../engine/render/Stage";
 import { sampleTerrainHeight } from "../../terrain/heightfield";
@@ -99,8 +97,7 @@ class WindParticleMaterial extends SpriteNodeMaterial {
       .add(forward.mul(startOffset.add(pathDistance)))
       .add(sideways.mul(laneOffset.add(sideWave)));
 
-    const heightfield = texture(assets.resources.heightfield.texture);
-    const groundHeight = max(sampleTerrainHeight(positionXZ, heightfield), 0);
+    const groundHeight = max(sampleTerrainHeight(positionXZ), 0);
     const cruiseHeight = mix(
       MIN_HEIGHT_IN_METERS,
       MAX_HEIGHT_IN_METERS,

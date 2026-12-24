@@ -3,6 +3,7 @@ import { Vector3, type Mesh } from "three";
 import { normalMap, texture, uv } from "three/tsl";
 import { placeAtAnchor } from "../placeAtAnchor";
 import { CampfireFire } from "./CampfireFire";
+import { landmarks } from "../../Landmarks";
 import { RevoStandardMaterial } from "../../../engine/render/materials/RevoStandardMaterial";
 import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
 import { surfaceHeight } from "../../../engine/render/SurfaceHeight";
@@ -35,6 +36,13 @@ export class Campfire {
     stage.mainScene.add(campfire);
     shadowCasters.add(campfire);
     surfaceHeight.add(campfire);
+
+    landmarks.register({
+      name: "Ember Nook",
+      icon: "fire",
+      position: campfire.position,
+      arrivalRadius: 15,
+    });
 
     this.fire.position.copy(campfire.position).setY(-0.15);
     stage.mainScene.add(this.fire);

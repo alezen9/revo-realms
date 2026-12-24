@@ -338,8 +338,7 @@ const sampleFlightSurfaceHeight = Fn<[positionXZ: Node<"vec2">], Node<"float">>(
       halfSize,
     );
     const clampedPosition = positionXZ.clamp(halfSize.negate(), halfSize);
-    const heightfield = texture(assets.resources.heightfield.texture);
-    const terrainHeight = sampleTerrainHeight(clampedPosition, heightfield);
+    const terrainHeight = sampleTerrainHeight(clampedPosition);
     return max(terrainHeight, 0).mul(insideHeightmap);
   },
 );

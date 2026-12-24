@@ -22,16 +22,8 @@ import {
   type ResourceName,
 } from "./manifest";
 import { eventBus } from "../events/EventBus";
-import { decodeHeightfield } from "../../world/terrain/heightfield";
 import { renderDevice } from "../render/RenderDevice";
 
-type Resources = ExternalResources & {
-  heightfield: NonNullable<ReturnType<typeof decodeHeightfield>>;
-  waterMaskResolution: number;
-  terrainTiles: TerrainTiles;
-};
-
-type TerrainTiles = { meshes: Mesh[]; vertexCount: number; indexCount: number };
 type LoadedResource = ResourceType[keyof ResourceType];
 
 const MAX_RETRIES = 3;
@@ -43,7 +35,7 @@ const hasResources = (
   manifest.every(({ name }) => name in resources);
 
 export class Assets {
-  constructor(readonly resources: Resources) {}
+  constructor(readonly resources: ExternalResources) {}
 
   getObject(name: string, model: GLTF) {
     const object = model.scene.getObjectByName(name);
@@ -97,21 +89,7 @@ class AssetLoader {
       return Promise.reject(
         new Error("Asset manifest did not load completely"),
       );
-    const heightfield = decodeHeightfield(resources.heightmapData);
-    if (!heightfield)
-      return Promise.reject(new Error("Heightmap has invalid float samples"));
-
-    const waterMaskResolution = Math.sqrt(resources.waterMask.byteLength * 8);
-    if (!waterMaskResolution || !Number.isInteger(waterMaskResolution))
-      return Promise.reject(new Error("Water mask must be a nonempty square"));
-
-    const terrainTiles = await loadTerrainTiles(resources.terrainModel);
-    return new Assets({
-      ...resources,
-      heightfield,
-      waterMaskResolution,
-      terrainTiles,
-    });
+    return new Assets(resources);
   }
 
   private loadResource = async (resource: ResourceRaw) => {
@@ -168,32 +146,6 @@ class AssetLoader {
     return this.loadResource(resource);
   }
 }
-
-const loadTerrainTiles = async (model: GLTF): Promise<TerrainTiles> => {
-  const terrain = model.scene.getObjectByName("terrain");
-  if (!terrain || terrain.children.length === 0)
-    return Promise.reject(new Error("Terrain model has no inner tiles"));
-
-  const meshes: Mesh[] = [];
-  let vertexCount = 0;
-  let indexCount = 0;
-  for (const tile of terrain.children) {
-    if (!(tile instanceof Mesh))
-      return Promise.reject(
-        new Error(`Terrain tile "${tile.name}" is not a mesh`),
-      );
-    const { index, attributes } = tile.geometry;
-    if (!index?.count || !tile.geometry.hasAttribute("position"))
-      return Promise.reject(
-        new Error(`Terrain tile "${tile.name}" needs indexed positions`),
-      );
-    meshes.push(tile);
-    vertexCount += attributes.position.count;
-    indexCount += index.count;
-  }
-  terrain.updateWorldMatrix(true, true);
-  return { meshes, vertexCount, indexCount };
-};
 
 const assetLoader = new AssetLoader();
 export const assets = await assetLoader.load();

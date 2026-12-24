@@ -11,7 +11,6 @@ import {
   PI2,
   sin,
   smoothstep,
-  texture,
   uniform,
   uv,
   vec2,
@@ -23,7 +22,6 @@ import {
   MeshBasicNodeMaterial,
   PlaneGeometry,
 } from "three/webgpu";
-import { assets } from "../../../engine/assets/Assets";
 import { debugPanel } from "../../../engine/debug/DebugPanel";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { stage } from "../../../engine/render/Stage";
@@ -160,8 +158,7 @@ class WindStreakMaterial extends MeshBasicNodeMaterial {
       .add(forward.mul(startOffset.add(pathDistance)))
       .add(sideways.mul(laneOffset.add(sideWave)));
 
-    const heightfield = texture(assets.resources.heightfield.texture);
-    const groundHeight = max(sampleTerrainHeight(positionXZ, heightfield), 0);
+    const groundHeight = max(sampleTerrainHeight(positionXZ), 0);
     const cruiseHeight = mix(
       MIN_HEIGHT_IN_METERS,
       MAX_HEIGHT_IN_METERS,

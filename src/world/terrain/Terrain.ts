@@ -7,6 +7,7 @@ import {
   type RigidBody,
   RigidBodyDesc,
 } from "@dimforge/rapier3d";
+import { heightfield } from "./heightfield";
 import { TerrainMaterial, terrainUniforms } from "./TerrainMaterial";
 import { player } from "../player/Player";
 import { realmConfig } from "../realmConfig";
@@ -41,7 +42,7 @@ export class Terrain {
     const heightfieldDesc = ColliderDesc.heightfield(
       cellCount,
       cellCount,
-      assets.resources.heightfield.samples,
+      heightfield.samples,
       { x: MAP_SIZE, y: 1, z: MAP_SIZE },
       HeightFieldFlags.FIX_INTERNAL_EDGES,
     )
@@ -228,12 +229,22 @@ export class Terrain {
 }
 
 const createInnerTerrainMesh = () => {
-  const { meshes, vertexCount, indexCount } = assets.resources.terrainTiles;
-  const innerTerrain = new BatchedMesh(meshes.length, vertexCount, indexCount);
+  const { terrainModel } = assets.resources;
+  const terrain = assets.getObject("terrain", terrainModel);
+  terrain.updateWorldMatrix(true, true);
+  const tiles = terrain.children.filter((tile) => tile instanceof Mesh);
+  let vertexCount = 0;
+  let indexCount = 0;
+  for (const tile of tiles) {
+    vertexCount += tile.geometry.attributes.position.count;
+    indexCount += tile.geometry.index?.count ?? 0;
+  }
+
+  const innerTerrain = new BatchedMesh(tiles.length, vertexCount, indexCount);
   innerTerrain.name = "terrain";
   innerTerrain.perObjectFrustumCulled = true;
   innerTerrain.sortObjects = false;
-  for (const tile of meshes) {
+  for (const tile of tiles) {
     const geometryId = innerTerrain.addGeometry(tile.geometry);
     const instanceId = innerTerrain.addInstance(geometryId);
     innerTerrain.setMatrixAt(instanceId, tile.matrixWorld);

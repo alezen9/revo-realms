@@ -21,7 +21,7 @@ import {
 import { normalMap, texture, uniform, uv } from "three/tsl";
 import type { FrogSpots } from "./FrogSpots";
 import type { Water } from "./Water";
-import { realmConfig } from "../realmConfig";
+import { isWaterAt } from "./waterMask";
 import { player } from "../player/Player";
 import { FIXED_DELTA_IN_SECONDS, fixedStep } from "../../engine/loop/FixedStep";
 import type { BodyPose } from "../../engine/physics/BodyPoses";
@@ -459,16 +459,3 @@ class FrogMaterial extends RevoStandardMaterial {
 
 const horizontalDistanceSquared = (from: Vector3, to: Vector3) =>
   (from.x - to.x) ** 2 + (from.z - to.z) ** 2;
-
-const isWaterAt = (x: number, z: number) => {
-  const { HALF_MAP_SIZE, MAP_SIZE } = realmConfig;
-  const { waterMaskResolution, waterMask } = assets.resources;
-  const column = Math.floor(
-    ((x + HALF_MAP_SIZE) / MAP_SIZE) * waterMaskResolution,
-  );
-  const row = Math.floor(
-    ((z + HALF_MAP_SIZE) / MAP_SIZE) * waterMaskResolution,
-  );
-  const index = row * waterMaskResolution + column;
-  return (waterMask[index >> 3] & (1 << (index & 7))) !== 0;
-};

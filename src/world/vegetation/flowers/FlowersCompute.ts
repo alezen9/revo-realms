@@ -34,6 +34,7 @@ import {
 } from "../../../engine/render/shaderLibrary/packing";
 import {
   computeMapUvByPosition,
+  heightfield,
   sampleTerrainHeight,
 } from "../../terrain/heightfield";
 import type { FlowersPetalsCompute } from "./FlowersPetalsCompute";
@@ -95,8 +96,8 @@ export class FlowersCompute {
     petalsCompute: FlowersPetalsCompute,
   ) {
     this.heightRange = vec2(
-      Math.floor(assets.resources.heightfield.minHeight),
-      Math.ceil(assets.resources.heightfield.maxHeight),
+      Math.floor(heightfield.minHeight),
+      Math.ceil(heightfield.maxHeight),
     );
 
     this.visibleCount = visibleCount;
@@ -154,10 +155,7 @@ export class FlowersCompute {
 
     const worldPos = wrappedOffset.add(flowerUniforms.uPlayerPosition);
     const mapUv = computeMapUvByPosition(worldPos.xz);
-    const yOffset = sampleTerrainHeight(
-      worldPos.xz,
-      texture(assets.resources.heightfield.texture),
-    );
+    const yOffset = sampleTerrainHeight(worldPos.xz);
     const masks = texture(assets.resources.terrainMasks, mapUv);
     const grassScale = masks.g
       .sub(0.5)

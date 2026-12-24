@@ -1,16 +1,14 @@
 import { Vector3 } from "three";
 import type { RigidBody } from "@dimforge/rapier3d";
+import { isWaterAt } from "../lake/waterMask";
 import { realmConfig } from "../realmConfig";
 import { playerConfig as config } from "./playerConfig";
 import { FIXED_DELTA_IN_SECONDS } from "../../engine/loop/FixedStep";
-import { assets } from "../../engine/assets/Assets";
 
 export class PlayerBuoyancy {
   isInWater = false;
 
   private rigidBody: RigidBody;
-  private maskBits = assets.resources.waterMask;
-  private maskResolution = assets.resources.waterMaskResolution;
   private impulse = new Vector3();
   private velocity = new Vector3();
   private bobTime = 0;
@@ -40,15 +38,7 @@ export class PlayerBuoyancy {
   private checkIfInWater(position: Vector3, bottomY: number) {
     if (bottomY > realmConfig.WATER_SURFACE_Y_IN_METERS) return false;
 
-    const { HALF_MAP_SIZE, MAP_SIZE } = realmConfig;
-    const mapU = (position.x + HALF_MAP_SIZE) / MAP_SIZE;
-    const mapV = (position.z + HALF_MAP_SIZE) / MAP_SIZE;
-    if (mapU < 0 || mapU >= 1 || mapV < 0 || mapV >= 1) return false;
-
-    const texelX = Math.floor(mapU * this.maskResolution);
-    const texelY = Math.floor(mapV * this.maskResolution);
-    const index = texelY * this.maskResolution + texelX;
-    return (this.maskBits[index >> 3] & (1 << (index & 7))) !== 0;
+    return isWaterAt(position.x, position.z);
   }
 
   private applyDamping() {

@@ -3,6 +3,7 @@ import { Vector3 } from "three";
 import { normalMap, texture, uniform, uv } from "three/tsl";
 import { placeAtAnchor } from "./placeAtAnchor";
 import { getSwordGraveyardFolder } from "./swordGraveyardDebug";
+import { landmarks } from "../Landmarks";
 import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandardMaterial";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
 import { surfaceHeight } from "../../engine/render/SurfaceHeight";
@@ -29,6 +30,13 @@ export class DragonSlayerSword {
     stage.mainScene.add(sword);
     shadowCasters.add(sword);
     surfaceHeight.add(sword);
+
+    landmarks.register({
+      name: "Iron Reach",
+      icon: "sword",
+      position: sword.position,
+      arrivalRadius: 20,
+    });
 
     // physics
     sword.geometry.computeBoundingBox();

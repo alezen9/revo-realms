@@ -20,8 +20,6 @@ import { Zangetsu } from "./landmarks/Zangetsu";
 import { GokuStatue } from "./landmarks/GokuStatue";
 import { Expedition33Flag } from "./landmarks/expedition33/Expedition33Flag";
 import { Campfire } from "./landmarks/campfire/Campfire";
-import { getAnchorPosition } from "./landmarks/placeAtAnchor";
-import { landmarks } from "./Landmarks";
 import { ripples } from "./Ripples";
 
 export class Realm {
@@ -55,41 +53,13 @@ export class Realm {
     this.tars = new Tars(this.terrain, this.dragonBalls);
     this.grass = new Grass();
     new FootballPitch();
-    const emberNook = getAnchorPosition("campfire");
-    const ironReach = getAnchorPosition("dragon-slayer");
-    const statue = getAnchorPosition("goku-statue");
-    const flag = getAnchorPosition("expedition-33-flag");
-    landmarks.register({
-      name: "Ember Nook",
-      icon: "fire",
-      position: emberNook,
-      arrivalRadius: 15,
-    });
-    landmarks.register({
-      name: "Iron Reach",
-      icon: "sword",
-      position: ironReach,
-      arrivalRadius: 20,
-    });
-    landmarks.register({
-      name: "The Warden",
-      icon: "dragonball",
-      position: statue,
-      arrivalRadius: 20,
-    });
-    landmarks.register({
-      name: "Farwatch",
-      icon: "flag",
-      position: flag,
-      arrivalRadius: 15,
-    });
-    this.flag = new Expedition33Flag();
     this.campfire = new Campfire();
     new LeviathanAxe();
     new DragonSlayerSword();
     new Yoru();
     new Zangetsu();
     new GokuStatue();
+    this.flag = new Expedition33Flag();
   }
 
   beforePhysics() {
