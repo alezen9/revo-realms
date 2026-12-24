@@ -1,455 +1,434 @@
 <script lang="ts">
 	import type { HTMLDialogAttributes } from "svelte/elements"
+	import AssetCredit from "./AssetCredit.svelte"
+	import Link from "./Link.svelte"
+	import Separator from "./Separator.svelte"
 
 	const { isShown, ...rest }: { isShown: boolean } & HTMLDialogAttributes =
 		$props()
-	let el: HTMLDialogElement
+	let dialog: HTMLDialogElement
+
+	const stopPropagation = (event: Event) => event.stopPropagation()
 
 	$effect(() => {
-		if (isShown) el.showModal()
-		else el.close()
+		if (isShown && !dialog.open) {
+			dialog.showModal()
+			dialog.scrollTop = 0
+		} else if (!isShown && dialog.open) dialog.close()
 	})
 </script>
 
-<dialog {...rest} bind:this={el}>
+<dialog
+	{...rest}
+	bind:this={dialog}
+	aria-labelledby="credits-title"
+	onclick={stopPropagation}
+	onkeydown={stopPropagation}
+	onwheel={stopPropagation}
+>
+	<form method="dialog" class="close">
+		<button type="submit" aria-label="Close credits" title="Close credits">
+			<svg
+				viewBox="0 0 24 24"
+				width="24"
+				height="24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.5"
+				stroke-linecap="round"
+				aria-hidden="true"
+			>
+				<path d="M6 6l12 12M18 6L6 18" />
+			</svg>
+		</button>
+	</form>
+
 	<div class="credits-content">
-		<h1>Acknowledgements</h1>
-		<p class="credits-status">
-			This list is currently being refreshed, so it may be slightly out of date,
-			sorry about that. Some credits may still reference resources no longer
-			used in the project, and a few active ones may still be missing for now.
-		</p>
+		<header>
+			<h1 id="credits-title">Revo Realms</h1>
+			<p>A project by Aleksandar Gjoreski</p>
+			<Link href="https://github.com/alezen9/revo-realms">GitHub</Link>
+		</header>
 
-		<div class="gratitude">
-			<p>
-				I'd like to express my sincere gratitude to all the artists and
-				platforms whose work made this project possible. Whether by filling the
-				gaps in my own skillset or helping me save precious development time,
-				these assets played a key role in shaping this imaginary world.
+		<section>
+			<Separator><h2>Special thanks</h2></Separator>
+			<div class="thanks">
+				<h3><Link href="https://www.youtube.com/@BrunoSimon">Bruno Simon</Link></h3>
+				<!-- TODO: Confirm the project start date against the Git history. -->
+				<p>
+					Three.js Journey is where it all started. I absolutely loved Bruno's
+					way of teaching, and his course gave me both the knowledge and the
+					push I needed to get started. My curiosity took over from there,
+					and after a few initial experiments, Revo Realms was born on
+					January 2nd, 2025.
+				</p>
+			</div>
+			<div class="thanks">
+				<h3><Link href="https://www.youtube.com/@Acerola_t">Acerola</Link></h3>
+				<p>
+					I love pretty much everything about his content, from the technical
+					deep dives into computer graphics to his sense of humour. His videos
+					played a fundamental role in the development of my grass system,
+					particularly when it came to GPU culling. I've lost count of how many
+					times I rewatched those videos back then!
+				</p>
+			</div>
+			<div class="thanks">
+				<h3><Link href="https://www.youtube.com/@simondev758">SimonDev</Link></h3>
+				<p>
+					His videos were invaluable in helping me figure out grass rendering.
+					I also love his course, particularly his calm way of explaining
+					things and the pace at which he teaches.
+				</p>
+				<p>
+					I'd previously struggled to convert textures to KTX2 on my own, but
+					his lesson made the whole process surprisingly easy to understand
+					and follow. Nowadays, almost all my textures are in KTX2, and I've
+					built my own asset pipeline around it!
+				</p>
+			</div>
+		</section>
+
+		<section>
+			<Separator><h2>Asset credits</h2></Separator>
+			<div class="thanks">
+				<p>
+					There are so many things I'd love to learn as part of this project,
+					from 3D modelling and texturing to sound design, especially the
+					latter. Unfortunately, there are only 24 hours in a day, and one
+					has to make a living too!
+				</p>
+				<p>
+					I'm incredibly grateful to all the artists who share their work
+					and allow me to focus on other aspects of this project. Not
+					because I find their craft any less interesting, but because
+					doing everything myself would take far more time than I have.
+					Revo wouldn't be what it is today without their generosity.
+				</p>
+				<p>
+					I try to give a little back by sharing what I learn while working
+					on this project, which has grown very dear to me. I write technical
+					deep dives on <Link href="https://aleksandargjoreski.dev/">my website</Link>,
+					freely available to anyone who's curious, just as so many people
+					have generously shared their knowledge and work with me.
+				</p>
+			</div>
+
+			<!-- TODO: Verify original source links and licenses against the art library.
+				Confirm the Dragon Slayer source against the original download.
+				Find the exact source URLs for CASE and Pine Tree.
+				Recheck Yoru's downloaded license, and whether the old axe tree trunk survives.
+				Water lily geometry, reeds, seaweed and Dragon Ball meshes were rebuilt in-house;
+				verify whether any third-party source material remains, including the flag artwork. -->
+			<div class="asset-group">
+				<h3>3D models</h3>
+				<ul>
+					<AssetCredit
+						name="Chibi Goku 3D Printable Figure"
+						href="https://sketchfab.com/3d-models/chibi-goku-3d-printable-figure-6702f4fb92f44708b442fc66abb18f2d"
+						author="layerables"
+						authorHref="https://sketchfab.com/layerables"
+						license="CC BY 4.0"
+						licenseHref="https://creativecommons.org/licenses/by/4.0/"
+						description="I only used the head and tail, heavily reworking and simplifying both for the statue. Beautiful work, hats off!"
+					/>
+					<AssetCredit
+						name="Kratos Axe 2 by b0neheart"
+						href="https://sketchfab.com/3d-models/kratos-axe-2-by-b0neheart-94c0fac21cf643908128aed69365e456"
+						author="Androzol"
+						authorHref="https://sketchfab.com/androzol"
+						license="CC BY 4.0"
+						licenseHref="https://creativecommons.org/licenses/by/4.0/"
+						description="Almost entirely remodelled with simpler geometry and details baked from the original. Absolutely mesmerizing work!"
+					/>
+					<AssetCredit
+						name="Dragon Slayer [Berserk]"
+						href="https://sketchfab.com/3d-models/dragon-slayer-berserk-8014e6c43ce64a58b2efd64ab307bb18"
+						author="G.Salmon"
+						authorHref="https://sketchfab.com/G_Salmon"
+						license="CC BY 4.0"
+						licenseHref="https://creativecommons.org/licenses/by/4.0/"
+						description="I rebuilt almost the entire model with simpler geometry and baked the details from the original onto the new mesh."
+					/>
+					<AssetCredit
+						name="Yoru (Mihawk's Sword)"
+						href="https://sketchfab.com/3d-models/yoru-mihawks-sword-2f96a16007354a5e8e7c2e1d0f4f2eff"
+						author="sergeilihandristov"
+						authorHref="https://sketchfab.com/sergeilihandristov"
+						license="CC BY-NC 4.0"
+						licenseHref="https://creativecommons.org/licenses/by-nc/4.0/"
+						description="The guard and handle were heavily simplified, and the original details were baked into new textures, bringing the model down from over 8,700 triangles to just over 700."
+					/>
+					<AssetCredit
+						name="Ichigo's sword"
+						href="https://sketchfab.com/3d-models/ichigos-sword-944914d7693e4f9783e6c40036769184"
+						author="pouwnnxx"
+						authorHref="https://sketchfab.com/pouwnnxx"
+						license="CC BY 4.0"
+						licenseHref="https://creativecommons.org/licenses/by/4.0/"
+						description="Already a lovely low-poly model. I simplified the grip a little further while preserving the original textures."
+					/>
+					<AssetCredit
+						name="CASE"
+						author="HardBread"
+						license="CC BY-NC-SA 4.0"
+						licenseHref="https://creativecommons.org/licenses/by-nc-sa/4.0/"
+						description="Used as the starting point for TARS, with four separate columns, a new brushed-metal finish and custom display textures."
+					/>
+					<AssetCredit
+						name="Pine Tree [Game-ready]"
+						author={'Oskar "K1TT3N" Adamczyk'}
+						license="CC BY 4.0"
+						licenseHref="https://creativecommons.org/licenses/by/4.0/"
+						description="The original canopy atlas was adapted for the spruce trees in Revo."
+					/>
+					<AssetCredit
+						name="Frog Jump"
+						href="https://sketchfab.com/3d-models/frog-jump-a3e1dfd0a6134060a0e23d5772edb42f"
+						author="Rukh3D"
+						authorHref="https://sketchfab.com/rukh3d"
+						license="CC BY 4.0"
+						licenseHref="https://creativecommons.org/licenses/by/4.0/"
+						description="Rebuilt as a 180-triangle mesh, replacing the original rig with shape-key animations for the crouch and jump."
+					/>
+					<AssetCredit
+						name="Koi Fish"
+						href="https://sketchfab.com/3d-models/koi-fish-236859b809984f52b70c94fd040b9c59"
+						author="7PLUS"
+						authorHref="https://sketchfab.com/7plus"
+						license="CC BY 4.0"
+						licenseHref="https://creativecommons.org/licenses/by/4.0/"
+						description="Adapted for the lake, with the original animations removed in favour of procedural swimming."
+					/>
+					<AssetCredit
+						name="Set of Modular Rocks"
+						href="https://sketchfab.com/3d-models/set-of-modular-rocks-f435208fadd24363ad285d8e505a794d"
+						author="Cleuza Costa"
+						authorHref="https://sketchfab.com/CleuzaCosta"
+						license="CC BY 4.0"
+						licenseHref="https://creativecommons.org/licenses/by/4.0/"
+						description="Simplified the geometry for the lake and used a separate texture for the rock surfaces."
+					/>
+					<AssetCredit
+						name="Campfire"
+						href="https://sketchfab.com/3d-models/campfire-c9d956a68c894a92bc5bedd5fed95831"
+						author="filthycent"
+						authorHref="https://sketchfab.com/filthycent"
+						license="CC BY 4.0"
+						licenseHref="https://creativecommons.org/licenses/by/4.0/"
+						description="Used as the base for the wood and rocks."
+					/>
+					<AssetCredit
+						name="Football ball"
+						href="https://sketchfab.com/3d-models/football-ball-5660a4969d7e4b6f94038ea2ad3cd722"
+						author="MechanicRU"
+						authorHref="https://sketchfab.com/OlegBochkarevRU"
+						license="CC BY 4.0"
+						licenseHref="https://creativecommons.org/licenses/by/4.0/"
+					/>
+				</ul>
+			</div>
+
+			<!-- TODO: Identify the remaining sources of the concrete, butterfly, edelweiss,
+				water lily, fire, water normal and noise textures.
+				Credit the Yale Bright Star Catalogue (BSC5) used to generate the star map. -->
+			<div class="asset-group">
+				<h3>Textures</h3>
+				<ul>
+					<AssetCredit
+						name="Poly Haven"
+						href="https://polyhaven.com/"
+						license="CC0"
+						licenseHref="https://creativecommons.org/publicdomain/zero/1.0/"
+						description="Used for the dirt, gravel, sand and mud materials on the terrain. An incredible library of textures, freely available to everyone. Thank you for making all of this accessible!"
+					/>
+					<AssetCredit
+						name="Rocks"
+						href="https://sketchfab.com/3d-models/rocks-3b2f2fefc2e143af8292689e9c4bb9ec"
+						author="AspectStudios"
+						authorHref="https://sketchfab.com/AspectStudio"
+						license="CC BY 4.0"
+						licenseHref="https://creativecommons.org/licenses/by/4.0/"
+						description="Used for the surface of the lake rocks."
+					/>
+				</ul>
+			</div>
+
+			<p class="credits-note">
+				I'm still updating this list, so some attributions may be missing.
+				Revo Realms is a personal, non-commercial project. Third-party
+				assets remain subject to their respective licenses.
 			</p>
-			<p>
-				In most cases, I adapted the original works — by trimming, simplifying,
-				or repurposing them — but I remain deeply thankful to each creator for
-				sharing their work.
-			</p>
-			<p>
-				This project is also open source (view on
-				<a target="_blank" href="https://github.com/alezen9/revo-realms"
-					>GitHub | revo-realms</a
-				>), and all the implementation is freely available to explore, learn
-				from, or build upon. Credit is appreciated but not required.
-			</p>
-			<p>
-				This project exists solely to showcase my personal growth and hobbies —
-				it's a learning space, not a commercial product.
-			</p>
-			<p>
-				If you are the rightful owner of any of the referenced IPs and wish to
-				have an asset removed, feel free to contact me at
-				<span id="email-placeholder"></span>. I will take action without
-				hesitation or dispute.
-			</p>
+		</section>
+
+		<Separator />
+
+		<div class="dedication">
+			<p>And to my niece, who unknowingly started it all.</p>
+			<p>Thank you, Anna!</p>
 		</div>
 
-		<div class="asset">
-			<h2>🪨 Rock <span>[3d model]</span></h2>
-			<p>
-				This work is based on
-				<a
-					target="_blank"
-					href="https://sketchfab.com/3d-models/glacial-erratic-the-cloughmore-stone-rostrover-9a74494d93024599ae1655d908f34c03"
-					>Glacial Erratic. The Cloughmore Stone Rostrover</a
-				>
-				by
-				<a target="_blank" href="https://sketchfab.com/mcg3d">MCG 3D</a>
-				licensed under
-				<a target="_blank" href="http://creativecommons.org/licenses/by/4.0/"
-					>CC-BY-4.0</a
-				>
-			</p>
-		</div>
-
-		<div class="asset">
-			<h2>🌳 Tree <span>[3d model]</span></h2>
-			<p>
-				This work is based on
-				<a
-					target="_blank"
-					href="https://sketchfab.com/3d-models/maple-trees-pack-lowpoly-game-ready-lods-b5d2833c258f4054a01ee2b4ef85adf0"
-					>Maple trees pack (lowpoly, game ready, LODs)</a
-				>
-				by
-				<a target="_blank" href="https://sketchfab.com/lolipop_1707">LOLIPOP</a>
-				licensed under
-				<a target="_blank" href="http://creativecommons.org/licenses/by/4.0/"
-					>CC-BY-4.0</a
-				>
-			</p>
-		</div>
-
-		<div class="asset">
-			<h2>🪨 Lake rocks <span>[3d model]</span></h2>
-			<p>
-				This work is based on
-				<a
-					target="_blank"
-					href="https://sketchfab.com/3d-models/set-of-modular-rocks-f435208fadd24363ad285d8e505a794d"
-					>Set of Modular Rocks</a
-				>
-				by
-				<a target="_blank" href="https://sketchfab.com/CleuzaCosta">Cleuza Costa</a>
-				licensed under
-				<a target="_blank" href="http://creativecommons.org/licenses/by/4.0/"
-					>CC-BY-4.0</a
-				>
-			</p>
-		</div>
-
-		<div class="asset">
-			<h2>🪨 Lake rock surface <span>[texture]</span></h2>
-			<p>
-				This work is based on
-				<a
-					target="_blank"
-					href="https://sketchfab.com/3d-models/rocks-3b2f2fefc2e143af8292689e9c4bb9ec"
-					>Rocks</a
-				>
-				by
-				<a target="_blank" href="https://sketchfab.com/AspectStudio">AspectStudios</a>
-				licensed under
-				<a target="_blank" href="http://creativecommons.org/licenses/by/4.0/"
-					>CC-BY-4.0</a
-				>
-			</p>
-		</div>
-
-		<div class="asset">
-			<h2>🐟 Koi <span>[3d model]</span></h2>
-			<p>
-				This work is based on
-				<a
-					target="_blank"
-					href="https://sketchfab.com/3d-models/koi-fish-236859b809984f52b70c94fd040b9c59"
-					>Koi Fish</a
-				>
-				by
-				<a target="_blank" href="https://sketchfab.com/7plus">7PLUS</a>
-				licensed under
-				<a target="_blank" href="http://creativecommons.org/licenses/by/4.0/"
-					>CC-BY-4.0</a
-				>
-			</p>
-		</div>
-
-		<div class="asset">
-			<h2>🐸 Frog <span>[3d model]</span></h2>
-			<p>
-				This work is based on
-				<a
-					target="_blank"
-					href="https://sketchfab.com/3d-models/frog-jump-a3e1dfd0a6134060a0e23d5772edb42f"
-					>Frog Jump</a
-				>
-				by
-				<a target="_blank" href="https://sketchfab.com/rukh3d">Rukh3D</a>
-				licensed under
-				<a target="_blank" href="https://creativecommons.org/licenses/by/4.0/"
-					>CC-BY-4.0</a
-				>.
-				The mesh, materials, and animations were adapted for Revo Realms.
-			</p>
-		</div>
-
-		<div class="asset">
-			<h2>🐉 Goku's hair <span>[3d model]</span></h2>
-			<p>
-				This work is based on
-				<a
-					target="_blank"
-					href="https://sketchfab.com/3d-models/chibi-goku-3d-printable-figure-6702f4fb92f44708b442fc66abb18f2d"
-					>Chibi Goku 3D Printable Figure</a
-				>
-				by
-				<a target="_blank" href="https://sketchfab.com/layerables">layerables</a
-				>
-				licensed under
-				<a target="_blank" href="http://creativecommons.org/licenses/by/4.0/"
-					>CC-BY-4.0</a
-				>
-			</p>
-		</div>
-
-		<div class="asset">
-			<h2>⚡️ Minato's kunai <span>[3d model]</span></h2>
-			<p>
-				This work is based on
-				<a
-					target="_blank"
-					href="https://sketchfab.com/3d-models/minatos-kunai-d5a4a7a897ec41b3a2788a1bd4092697"
-					>Minato's Kunai</a
-				>
-				by
-				<a target="_blank" href="https://sketchfab.com/mrkblckwd">mrkblckwd</a>
-				licensed under
-				<a target="_blank" href="http://creativecommons.org/licenses/by/4.0/"
-					>CC-BY-4.0</a
-				>
-			</p>
-		</div>
-
-		<div class="asset">
-			<h2>🪓 Leviathan Axe <span>[3d model]</span></h2>
-			<p>
-				This work is based on
-				<a
-					target="_blank"
-					href="https://sketchfab.com/3d-models/kratos-axe-2-by-b0neheart-94c0fac21cf643908128aed69365e456"
-					>Kratos Axe 2 by b0neheart</a
-				>
-				by
-				<a target="_blank" href="https://sketchfab.com/androzol">Androzol</a>
-				licensed under
-				<a target="_blank" href="http://creativecommons.org/licenses/by/4.0/"
-					>CC-BY-4.0</a
-				>
-			</p>
-		</div>
-
-		<div class="asset">
-			<h2>🪵 Tree trunk for Leviathan Axe <span>[3d model]</span></h2>
-			<p>
-				This work is based on
-				<a
-					target="_blank"
-					href="https://sketchfab.com/3d-models/low-poly-tree-trunk-variety-pack-767715600a334e76940c7e09f3f4cb7f"
-					>Low Poly Tree Trunk Variety Pack</a
-				>
-				by
-				<a target="_blank" href="https://sketchfab.com/ra3id">Glowbox 3D</a>
-				licensed under
-				<a target="_blank" href="http://creativecommons.org/licenses/by/4.0/"
-					>CC-BY-4.0</a
-				>
-			</p>
-		</div>
-
-		<div class="asset">
-			<h2>👺 JoJo mask <span>[3d model]</span></h2>
-			<p>
-				This work is based on
-				<a
-					target="_blank"
-					href="https://sketchfab.com/3d-models/jojo-ishikamen-stone-mask-b23b52dfca2545db92e5a57877df0118"
-					>JOJO Ishikamen stone mask</a
-				>
-				by
-				<a target="_blank" href="https://sketchfab.com/DopamineWarlock"
-					>DopamineWarlock</a
-				>
-				licensed under
-				<a target="_blank" href="http://creativecommons.org/licenses/by/4.0/"
-					>CC-BY-4.0</a
-				>
-			</p>
-		</div>
-
-		<div class="asset">
-			<h2>ゴ JoJo menacing symbol <span>[3d model]</span></h2>
-			<p>
-				This work is based on
-				<a
-					target="_blank"
-					href="https://sketchfab.com/3d-models/menacing-symbol-jojo-9b0d8b545cc14f1597199c11d8095015"
-					>Menacing ゴ Symbol - Jojo</a
-				>
-				by
-				<a target="_blank" href="https://sketchfab.com/adamw1806"
-					>09williamsad</a
-				>
-				licensed under
-				<a target="_blank" href="http://creativecommons.org/licenses/by/4.0/"
-					>CC-BY-4.0</a
-				>
-			</p>
-		</div>
-
-		<div class="asset">
-			<h2>🪵 Campfire base (wood & rocks) <span>[3d model]</span></h2>
-			<p>
-				This work is based on
-				<a
-					target="_blank"
-					href="https://sketchfab.com/3d-models/campfire-c9d956a68c894a92bc5bedd5fed95831"
-					>Campfire</a
-				>
-				by
-				<a target="_blank" href="https://sketchfab.com/filthycent">filthycent</a
-				>
-				licensed under
-				<a target="_blank" href="http://creativecommons.org/licenses/by/4.0/"
-					>CC-BY-4.0</a
-				>
-			</p>
-		</div>
-
-		<div class="asset">
-			<h2>⚽️ Football ball (player skin) <span>[3d model]</span></h2>
-			<p>
-				This work is based on
-				<a
-					target="_blank"
-					href="https://sketchfab.com/3d-models/football-ball-5660a4969d7e4b6f94038ea2ad3cd722"
-					>Football ball</a
-				>
-				by
-				<a target="_blank" href="https://sketchfab.com/OlegBochkarevRU"
-					>MechanicRU</a
-				>
-				licensed under
-				<a target="_blank" href="http://creativecommons.org/licenses/by/4.0/"
-					>CC-BY-4.0</a
-				>
-			</p>
-		</div>
-
-		<hr />
-		<!-- honorable mentions below -->
-
-		<div class="asset">
-			<h2>👤 Bruno Simon <span>[Honorable mention]</span></h2>
-			<p>
-				Bruno reignited my motivation to pursue side projects and introduced me
-				to the world of 3D with his amazing course. His approach gave me the
-				tools — and the push — to finally explore a field I had admired for so
-				long, up until then only as a consumer. This project is largely inspired
-				by his portfolio (both old and new), though it's filtered through my own
-				curiosity and skillset.
-			</p>
-			<a target="_blank" href="https://www.youtube.com/@BrunoSimon">YouTube</a>
-		</div>
-
-		<div class="asset">
-			<h2>👤 Simondev <span>[Honorable mention]</span></h2>
-			<p>
-				I discovered SimonDev while researching how to make grass — and ended up
-				watching nearly all his videos (some more than once). His calm, clear
-				explanations made even complex concepts feel accessible, and his content
-				helped me understand graphics from a new perspective.
-			</p>
-			<a target="_blank" href="https://www.youtube.com/@simondev758">YouTube</a>
-		</div>
-
-		<div class="asset">
-			<h2>👤 Acerola <span>[Honorable mention]</span></h2>
-			<p>
-				I stumbled upon Acerola by chance — maybe through a recommendation,
-				maybe during a deep dive into rendering topics — and got instantly
-				hooked. His mix of technical depth, sarcasm, and humor made his videos
-				both fun and enlightening. Like SimonDev, I ended up binge-watching
-				almost everything on his channel.
-			</p>
-			<a target="_blank" href="https://www.youtube.com/@Acerola_t">YouTube</a>
-		</div>
-
-		<div class="asset">
-			<h2>🌄 Poly Haven <span>[Honorable mention]</span></h2>
-			<p>
-				Huge thanks to Poly Haven for providing an incredible library of
-				high-quality textures, many of which I used throughout this project.
-				Their library of free textures is a blessing for curious developers
-				trying to make things look better than they probably should.
-			</p>
-			<a target="_blank" href="https://polyhaven.com/">Poly Heaven</a>
-		</div>
+		<footer>Thanks for wandering around :)</footer>
 	</div>
 </dialog>
 
 <style>
+	@import url("https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400&family=Inter:ital,wght@0,300..500;1,300&display=swap");
+
 	dialog {
-		margin: auto;
 		position: fixed;
 		inset: 0;
-		overflow: auto;
-		border-radius: 7px;
-		border: none;
-		color: #d4d3d3;
 		width: 100%;
-		max-width: 70%;
-		height: calc(100% - 6em);
-		background-color: rgba(0, 0, 0, 0.75);
-		backdrop-filter: blur(25px);
+		height: 100%;
+		max-width: none;
+		max-height: none;
+		margin: 0;
+		border: 0;
+		background: transparent;
+		color: #f3f0eb;
+		font-family: "Inter", sans-serif;
+		font-size: 0.9375rem;
+		line-height: 1.65;
+		overflow: auto;
+		overscroll-behavior: contain;
+		scroll-padding: 5rem 0 2rem;
+		pointer-events: auto;
 	}
 
-	dialog .credits-content {
-		--padding: 3rem;
+	dialog::backdrop {
+		background: rgb(0 0 0 / 72%);
+		backdrop-filter: blur(4px);
+	}
+
+	.close {
+		position: fixed;
+		top: 1rem;
+		right: 1rem;
+		z-index: 1;
+	}
+
+	button {
+		display: grid;
+		place-items: center;
+		width: 3rem;
+		height: 3rem;
+		border: 0;
+		background: transparent;
+		color: inherit;
+		cursor: pointer;
+	}
+
+	button:hover {
+		background: #ffffff10;
+	}
+
+	button:focus-visible {
+		outline: 2px solid currentColor;
+		outline-offset: 2px;
+	}
+
+	.credits-content {
 		display: flex;
 		flex-direction: column;
-		width: calc(100% - var(--padding) * 2);
-		padding: var(--padding);
-		gap: 1rem;
+		gap: 3.5rem;
+		width: calc(100% - 3rem);
+		max-width: 45rem;
+		margin: 0 auto;
+		padding: 4.5rem 0 5rem;
 	}
 
-	dialog .credits-content h1 {
-		margin-bottom: 1rem;
+	header,
+	.dedication,
+	footer {
+		text-align: center;
 	}
 
-	dialog .credits-content .credits-status {
-		margin-top: -0.5rem;
-		margin-bottom: 0.75rem;
-		padding: 0.75rem 1rem;
-		border-radius: 7px;
-		background-color: #ffffff14;
-		color: #d7c8a3;
-		line-height: 1.35rem;
+	header {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.75rem;
 	}
 
-	dialog .asset h2 span {
+	h1 {
+		font-family: "Cinzel Decorative", Georgia, serif;
+		font-size: clamp(1.75rem, 6vw, 3rem);
 		font-weight: 400;
+		line-height: 1.2;
+		text-transform: uppercase;
+	}
+
+	header p {
+		font-weight: 300;
+	}
+
+	section {
+		display: flex;
+		flex-direction: column;
+		gap: 1.75rem;
+	}
+
+	h2 {
+		font-size: 1.5rem;
+		font-weight: 400;
+	}
+
+	h3 {
 		font-size: 1rem;
-		margin-left: 0.25rem;
+		font-weight: 500;
 	}
 
-	dialog .credits-content p {
-		color: #ababab;
-	}
-
-	dialog .credits-content .gratitude {
-		margin-bottom: 1rem;
-		line-height: 1.35rem;
-	}
-
-	dialog .credits-content .asset {
-		border-radius: 7px;
-		padding: 1rem;
+	.thanks {
 		display: flex;
 		flex-direction: column;
 		gap: 0.5rem;
-		background-color: #ffffff11;
 	}
 
-	dialog a {
-		color: #bb7a01;
+	.thanks p {
+		color: #d7d3cd;
 	}
 
-	dialog a:visited {
-		color: #bb4b01;
+	.asset-group {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
 	}
 
-	@media screen and (max-width: 650px) {
-		dialog {
-			max-width: 85%;
+	.asset-group h3 {
+		color: #ccc8c2;
+		font-size: 0.875rem;
+	}
+
+	ul {
+		display: flex;
+		flex-direction: column;
+		gap: 1.25rem;
+		list-style: none;
+	}
+
+	.credits-note {
+		color: #ccc8c2;
+		font-size: 0.8125rem;
+	}
+
+	.dedication {
+		display: grid;
+		gap: 0.5rem;
+	}
+
+	footer {
+		font-size: 1.25rem;
+		font-weight: 300;
+		font-style: italic;
+	}
+
+	@media (max-width: 52rem) {
+		button {
+			background: rgb(0 0 0 / 65%);
 		}
 
-		dialog .credits-content {
-			--padding: 1rem;
-		}
-
-		dialog .credits-content h1 {
-			font-size: 1.5rem;
-		}
-
-		dialog .credits-content h2 {
-			font-size: 1.1rem;
+		button:hover {
+			background: rgb(0 0 0 / 85%);
 		}
 	}
 </style>

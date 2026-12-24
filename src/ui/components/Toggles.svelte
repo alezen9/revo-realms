@@ -17,12 +17,6 @@
 		setCreditsDialogOpen(!isCreditsDialogOpen)
 	}
 
-	const onDialogClick = (e: MouseEvent) => {
-		e.stopPropagation()
-		const shouldStayOpen = !(e.target instanceof HTMLDialogElement)
-		setCreditsDialogOpen(shouldStayOpen)
-	}
-
 	onMount(() => {
 		return () => {
 			if (isCreditsDialogOpen) gameClock.setSlowMotionEnabled(false)
@@ -31,7 +25,12 @@
 </script>
 
 <div class="toggles">
-	<Button title="Show credits" onclick={onCreditsClick}>
+	<Button
+		title="Show credits"
+		aria-label="Show credits"
+		aria-haspopup="dialog"
+		onclick={onCreditsClick}
+	>
 		<svg
 			viewBox="0 0 24 24"
 			height="1em"
@@ -51,7 +50,10 @@
 			/>
 		</svg>
 	</Button>
-	<CreditsDialog isShown={isCreditsDialogOpen} onclick={onDialogClick} />
+	<CreditsDialog
+		isShown={isCreditsDialogOpen}
+		onclose={() => setCreditsDialogOpen(false)}
+	/>
 </div>
 
 <style>
