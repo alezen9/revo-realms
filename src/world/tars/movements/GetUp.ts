@@ -2,7 +2,7 @@ import { MathUtils } from "three";
 import { FIXED_DELTA_IN_SECONDS } from "../../../engine/time/FixedStep";
 import { PIVOT_HEIGHT_FACTORS, tarsBody } from "../TarsBody";
 
-const { clamp, randFloat, smoothstep } = MathUtils;
+const { randFloat, smoothstep } = MathUtils;
 
 class GetUp {
   isPlaying = false;
@@ -20,21 +20,13 @@ class GetUp {
   update() {
     this.seconds += FIXED_DELTA_IN_SECONDS;
     const openFactor = smoothstep(this.seconds, 0, this.secondsToOpen);
-    const bodyTiltInRadians = tarsBody.tiltInRadians;
-    const lyingFactor = Math.sin(bodyTiltInRadians) ** 2;
 
     const [outerLeft, , , outerRight] = tarsBody.columns;
     for (const leg of [outerLeft, outerRight]) {
-      const shoulderHeight =
-        2 * leg.halfExtents.y * PIVOT_HEIGHT_FACTORS.shoulder;
-      const extraReachWhileLying = lyingFactor * tarsBody.findFootDrop(leg);
-      const shoulderToGround =
-        shoulderHeight * Math.cos(bodyTiltInRadians) + extraReachWhileLying;
-      const legTiltInRadians = Math.acos(
-        clamp(shoulderToGround / shoulderHeight, -1, 1),
-      );
+      const legLength = 2 * leg.halfExtents.y * PIVOT_HEIGHT_FACTORS.shoulder;
+      const footDrop = tarsBody.findFootDrop(leg);
       const legSwingInRadians =
-        2 * Math.PI - bodyTiltInRadians - legTiltInRadians;
+        2 * (Math.PI - tarsBody.tiltInRadians) + footDrop / legLength;
       leg.pivotHeightFactor = PIVOT_HEIGHT_FACTORS.shoulder;
       leg.swingInRadians = this.swingDirection * openFactor * legSwingInRadians;
     }
