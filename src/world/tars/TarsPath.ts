@@ -4,7 +4,7 @@ import { getCollisionGroups } from "../../engine/physics/colliderTypes";
 import { physics } from "../../engine/physics/Physics";
 
 const CELL_SIZE_IN_METERS = 2.5;
-const ARRIVAL_DISTANCE_IN_METERS = 4;
+const ARRIVAL_DISTANCE_IN_METERS = 14;
 const MOST_CELLS_TO_SEARCH = 1000;
 const DESTINATION_PULL_FACTOR = 1.2;
 const CLEARANCE_RADIUS_IN_METERS = 1.6;

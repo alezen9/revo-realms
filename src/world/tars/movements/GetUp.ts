@@ -18,7 +18,6 @@ class GetUp {
   }
 
   update() {
-    tarsBody.takeFromRapier();
     this.seconds += FIXED_DELTA;
     const openFactor = smoothstep(this.seconds, 0, this.secondsToOpen);
     const legSwingInRadians = 2 * (Math.PI - tarsBody.tiltInRadians);

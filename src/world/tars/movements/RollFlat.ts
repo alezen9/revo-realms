@@ -21,8 +21,9 @@ class RollFlat {
   }
 
   update() {
-    this.progress += FIXED_DELTA / this.secondsToSwing;
-    this.isPlaying = this.progress < 1;
+    const progress = this.progress + FIXED_DELTA / this.secondsToSwing;
+    this.progress = Math.min(progress, 1);
+    this.isPlaying = this.progress < 1 || !tarsBody.isStill;
     const swingFactor = Math.sin(this.progress * Math.PI);
     for (const column of this.lowerColumns) {
       column.pivotHeightFactor = PIVOT_HEIGHT_FACTORS.feet;

@@ -88,6 +88,8 @@ export class Tars {
       shift: new Vector3(),
       liftForPlayerInMeters: 0,
       groundRiseInMeters: 0,
+      isStanding: false,
+      lastFootPosition: new Vector3(),
     });
   }
 

@@ -8,7 +8,7 @@ import { MathUtils, Quaternion, Vector3 } from "three";
 import { FIXED_DELTA } from "../../engine/loop/FixedStep";
 import { DOWN, FORWARD, RIGHT, UP } from "../axes";
 
-const { clamp, damp, degToRad, lerp } = MathUtils;
+const { degToRad, lerp } = MathUtils;
 
 export const PIVOT_HEIGHT_FACTORS = {
   feet: 0,
@@ -18,13 +18,9 @@ export const PIVOT_HEIGHT_FACTORS = {
 };
 export const STEP_HEIGHT_IN_METERS = 0.25;
 
-const START_POSITION = Object.freeze(new Vector3(44, 0, 43.5));
+const START_POSITION = Object.freeze(new Vector3(39.5, 0, 41.3));
 const START_YAW_IN_RADIANS = 0.5;
-const SLOWEST_PACE_FACTOR = 0.3;
-const PACE_DAMPING_IN_INVERSE_SECONDS = 2;
-const SPEED_DAMPING_IN_INVERSE_SECONDS = 6;
 const POSE_DAMPING_IN_INVERSE_SECONDS = 30;
-const TURN_SPEED_IN_RADIANS_PER_SECOND = 2;
 const SLOWEST_RISE_IN_RADIANS_PER_SECOND = 0.35;
 const FASTEST_RISE_IN_RADIANS_PER_SECOND = 1.6;
 const LARGEST_FACING_ERROR_IN_RADIANS = 0.2;
@@ -47,6 +43,8 @@ export type TarsColumn = {
   shift: Vector3;
   liftForPlayerInMeters: number;
   groundRiseInMeters: number;
+  isStanding: boolean;
+  lastFootPosition: Vector3;
 };
 
 class TarsBody {
@@ -56,13 +54,9 @@ class TarsBody {
   readonly position = START_POSITION.clone();
   metersToTarget = 0;
   radiansToTarget = 0;
-  targetSpeedInMetersPerSecond = 0;
-  shouldSlowDown = true;
   canRise = true;
-  paceFactor = SLOWEST_PACE_FACTOR;
   isBackOnFeet = false;
 
-  private speedInMetersPerSecond = 0;
   private secondsStill = 0;
   private groundHeightInMeters = 0;
   private readonly uprightRotation = new Quaternion().setFromAxisAngle(
@@ -80,6 +74,10 @@ class TarsBody {
     { x: 0, y: GROUND_RAY_HEIGHT_IN_METERS, z: 0 },
     DOWN,
   );
+
+  get legLengthInMeters() {
+    return 2 * this.columns[0].halfExtents.y * PIVOT_HEIGHT_FACTORS.hip;
+  }
 
   get isFacingTarget() {
     return Math.abs(this.radiansToTarget) < LARGEST_FACING_ERROR_IN_RADIANS;
@@ -110,10 +108,6 @@ class TarsBody {
     return this.secondsStill > SECONDS_UNTIL_STILL;
   }
 
-  get isSwayingOrFalling() {
-    return this.isMovedByRapier && !this.isStill;
-  }
-
   private get isMovedByRapier() {
     return this.rigidBody.isDynamic();
   }
@@ -137,34 +131,26 @@ class TarsBody {
     this.radiansToTarget = Math.atan2(this.offset.x, this.offset.z);
   }
 
-  turnTowardsTarget() {
-    const largestTurn = TURN_SPEED_IN_RADIANS_PER_SECOND * FIXED_DELTA;
-    this.turnBy(clamp(this.radiansToTarget, -largestTurn, largestTurn));
+  moveForward(meters: number) {
+    this.offset.set(0, 0, meters).applyQuaternion(this.uprightRotation);
+    this.position.add(this.offset);
   }
 
-  turnAroundFoot(radians: number, footOffsetInMeters: number) {
-    this.offset.set(footOffsetInMeters, 0, 0);
-    this.position.add(this.offset.applyQuaternion(this.uprightRotation));
-    this.turnBy(radians);
-    this.offset.set(footOffsetInMeters, 0, 0);
-    this.position.sub(this.offset.applyQuaternion(this.uprightRotation));
-  }
-
-  private turnBy(radians: number) {
+  turnBy(radians: number) {
     this.turnRotation.setFromAxisAngle(UP, radians);
     this.uprightRotation.premultiply(this.turnRotation);
     this.rotation.premultiply(this.turnRotation);
   }
 
   resetToStanding() {
-    this.targetSpeedInMetersPerSecond = 0;
-    this.shouldSlowDown = true;
     this.canRise = true;
     for (const column of this.columns) {
       column.pivotHeightFactor = PIVOT_HEIGHT_FACTORS.hip;
       column.swingInRadians = 0;
       column.twistInRadians = 0;
       column.shift.set(0, 0, 0);
+      column.isStanding = false;
+      column.lastFootPosition.copy(this.findFootPosition(column));
     }
   }
 
@@ -178,7 +164,6 @@ class TarsBody {
     if (!this.isMovedByRapier) return;
     const right = this.getBodyDirection(RIGHT).setY(0).normalize();
     this.uprightRotation.setFromUnitVectors(RIGHT, right);
-    this.speedInMetersPerSecond = 0;
     this.rigidBody.setBodyType(RigidBodyType.KinematicPositionBased, true);
   }
 
@@ -204,20 +189,7 @@ class TarsBody {
   }
 
   private move() {
-    this.paceFactor = damp(
-      this.paceFactor,
-      this.shouldSlowDown ? SLOWEST_PACE_FACTOR : 1,
-      PACE_DAMPING_IN_INVERSE_SECONDS,
-      FIXED_DELTA,
-    );
-    this.speedInMetersPerSecond = damp(
-      this.speedInMetersPerSecond,
-      this.targetSpeedInMetersPerSecond,
-      SPEED_DAMPING_IN_INVERSE_SECONDS,
-      FIXED_DELTA,
-    );
-    this.offset.set(0, 0, this.speedInMetersPerSecond * FIXED_DELTA);
-    this.position.add(this.offset.applyQuaternion(this.uprightRotation));
+    this.keepStandingFeetInPlace();
 
     const riseSpeedInRadiansPerSecond = lerp(
       SLOWEST_RISE_IN_RADIANS_PER_SECOND,
@@ -229,6 +201,26 @@ class TarsBody {
       this.rotation.rotateTowards(this.uprightRotation, largestRise);
     this.rigidBody.setNextKinematicRotation(this.rotation);
     this.standOnGround();
+  }
+
+  // a foot that stands never moves, so the body moves instead
+  private keepStandingFeetInPlace() {
+    let standingFeet = 0;
+    this.offset.set(0, 0, 0);
+    for (const column of this.columns) {
+      if (!column.isStanding) continue;
+      this.offset.add(column.lastFootPosition);
+      this.offset.sub(this.findFootPosition(column));
+      standingFeet++;
+    }
+    if (standingFeet === 0) return;
+    this.position.addScaledVector(this.offset, 1 / standingFeet).setY(0);
+  }
+
+  private findFootPosition({ position, rotation, halfExtents }: TarsColumn) {
+    this.columnPosition.set(0, -halfExtents.y, 0).applyQuaternion(rotation);
+    this.columnPosition.add(position).applyQuaternion(this.rotation);
+    return this.columnPosition.add(this.position);
   }
 
   private standOnGround() {
@@ -280,7 +272,8 @@ const poseColumn = (column: TarsColumn) => {
   twistRotation.setFromAxisAngle(UP, column.twistInRadians);
   targetPosition.set(column.sideOffsetInMeters, halfHeight - pivotHeight, 0);
   targetPosition.applyQuaternion(swingRotation).add(column.shift);
-  targetPosition.y += pivotHeight + column.groundRiseInMeters;
+  targetPosition.y +=
+    pivotHeight + column.groundRiseInMeters + column.liftForPlayerInMeters;
 
   const easing = 1 - Math.exp(-POSE_DAMPING_IN_INVERSE_SECONDS * FIXED_DELTA);
   column.position.lerp(targetPosition, easing);

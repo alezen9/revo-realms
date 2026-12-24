@@ -26,22 +26,17 @@ class Turn {
     const lastTurnFactor = smoothstep(this.stepProgress, 0, 1);
     const nextProgress = this.stepProgress + FIXED_DELTA / SECONDS_PER_STEP;
     this.stepProgress = Math.min(nextProgress, 1);
-    this.isPlaying = this.stepProgress < 1 && !tarsBody.isSwayingOrFalling;
+    this.isPlaying = this.stepProgress < 1;
 
     const turnFactor = smoothstep(this.stepProgress, 0, 1);
     const turnInRadians = (turnFactor - lastTurnFactor) * this.radiansPerStep;
-    const [, , innerRight, outerRight] = tarsBody.columns;
-    const footOffsetInMeters =
-      (innerRight.sideOffsetInMeters + outerRight.sideOffsetInMeters) / 2;
-    tarsBody.turnAroundFoot(
-      turnInRadians,
-      footOffsetInMeters * this.standingSide,
-    );
+    tarsBody.turnBy(turnInRadians);
 
     const liftFactor = Math.sin(this.stepProgress * Math.PI);
     const swingDirection = -this.standingSide * Math.sign(this.radiansPerStep);
     for (const column of tarsBody.columns) {
       const isStanding = column.sideOffsetInMeters * this.standingSide > 0;
+      column.isStanding = isStanding;
       if (isStanding) continue;
       column.swingInRadians =
         swingDirection * LEG_SWING_IN_RADIANS * liftFactor ** 2;

@@ -32,7 +32,6 @@ class LetThrough {
         LIFT_DAMPING_IN_INVERSE_SECONDS,
         FIXED_DELTA,
       );
-      column.shift.y += column.liftForPlayerInMeters;
     }
   }
 }
