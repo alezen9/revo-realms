@@ -7,22 +7,20 @@ const { randFloat, smoothstep } = MathUtils;
 class GetUp {
   isPlaying = false;
   private seconds = 0;
-  private secondsToRest = 0;
   private secondsToOpen = 0;
   private swingDirection = 1;
 
   start() {
     this.isPlaying = true;
     this.seconds = 0;
-    this.secondsToRest = randFloat(0.3, 0.9);
     this.secondsToOpen = randFloat(1, 1.5);
     this.swingDirection = tarsBody.isFaceDown ? 1 : -1;
   }
 
   update() {
+    tarsBody.takeFromRapier();
     this.seconds += FIXED_DELTA;
-    const secondsOpening = this.seconds - this.secondsToRest;
-    const openFactor = smoothstep(secondsOpening, 0, this.secondsToOpen);
+    const openFactor = smoothstep(this.seconds, 0, this.secondsToOpen);
     const legSwingInRadians = 2 * (Math.PI - tarsBody.tiltInRadians);
 
     const [outerLeft, , , outerRight] = tarsBody.columns;
@@ -30,8 +28,7 @@ class GetUp {
       leg.pivotHeightFactor = PIVOT_HEIGHT_FACTORS.shoulder;
       leg.swingInRadians = this.swingDirection * openFactor * legSwingInRadians;
     }
-    if (openFactor < 1) return;
-    tarsBody.takeFromRapier();
+    tarsBody.canRise = openFactor === 1;
     this.isPlaying = tarsBody.tiltInRadians > 0;
   }
 }

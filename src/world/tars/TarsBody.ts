@@ -58,11 +58,13 @@ class TarsBody {
   radiansToTarget = 0;
   targetSpeedInMetersPerSecond = 0;
   shouldSlowDown = true;
+  canRise = true;
   paceFactor = SLOWEST_PACE_FACTOR;
   isBackOnFeet = false;
 
   private speedInMetersPerSecond = 0;
   private secondsStill = 0;
+  private groundHeightInMeters = 0;
   private readonly uprightRotation = new Quaternion().setFromAxisAngle(
     UP,
     START_YAW_IN_RADIANS,
@@ -157,6 +159,7 @@ class TarsBody {
   resetToStanding() {
     this.targetSpeedInMetersPerSecond = 0;
     this.shouldSlowDown = true;
+    this.canRise = true;
     for (const column of this.columns) {
       column.pivotHeightFactor = PIVOT_HEIGHT_FACTORS.hip;
       column.swingInRadians = 0;
@@ -222,7 +225,8 @@ class TarsBody {
       Math.abs(Math.sin(2 * this.tiltInRadians)),
     );
     const largestRise = riseSpeedInRadiansPerSecond * FIXED_DELTA;
-    this.rotation.rotateTowards(this.uprightRotation, largestRise);
+    if (this.canRise)
+      this.rotation.rotateTowards(this.uprightRotation, largestRise);
     this.rigidBody.setNextKinematicRotation(this.rotation);
     this.standOnGround();
   }
@@ -259,8 +263,9 @@ class TarsBody {
       true,
     );
     // rays can slip through the seams between terrain cells
-    if (metersToGround < 0) return this.rigidBody.translation().y;
-    return GROUND_RAY_HEIGHT_IN_METERS - metersToGround;
+    if (metersToGround >= 0)
+      this.groundHeightInMeters = GROUND_RAY_HEIGHT_IN_METERS - metersToGround;
+    return this.groundHeightInMeters;
   }
 }
 
