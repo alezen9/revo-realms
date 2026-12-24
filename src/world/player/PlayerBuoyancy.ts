@@ -37,7 +37,7 @@ export class PlayerBuoyancy {
   }
 
   private checkIfInWater(position: Vector3, bottomY: number) {
-    if (bottomY > config.WATER_SURFACE_Y_IN_METERS) return false;
+    if (bottomY > realmConfig.WATER_SURFACE_Y_IN_METERS) return false;
 
     const { HALF_MAP_SIZE, MAP_SIZE } = realmConfig;
     const mapU = (position.x + HALF_MAP_SIZE) / MAP_SIZE;
@@ -68,7 +68,7 @@ export class PlayerBuoyancy {
   }
 
   private applyBuoyancy(delta: number, bottomY: number) {
-    const submergedDepth = config.WATER_SURFACE_Y_IN_METERS - bottomY;
+    const submergedDepth = realmConfig.WATER_SURFACE_Y_IN_METERS - bottomY;
     if (submergedDepth <= 0) {
       this.bobTime = 0;
       return;

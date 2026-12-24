@@ -28,7 +28,7 @@ const PIXELS_PER_METER = MAP_PIXELS / SURFACE_MAP_METERS;
 const METERS_ALONG_VIEW = 63;
 const CAMERA_HEIGHT = 50;
 const CAMERA_REACH = 60;
-const SURFACE_LAYER = 1;
+export const SURFACE_LAYER = 1;
 
 export class SurfaceHeight {
   readonly uCenterXZ = uniform(new Vector2());

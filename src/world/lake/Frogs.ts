@@ -21,7 +21,6 @@ import {
 import { normalMap, texture, uniform, uv } from "three/tsl";
 import type { FrogSpots } from "./FrogSpots";
 import type { Water } from "./Water";
-import { ripples } from "../Ripples";
 import { realmConfig } from "../realmConfig";
 import { player } from "../player/Player";
 import type { BodyPose } from "../../engine/physics/BodyPoses";
@@ -421,14 +420,10 @@ class Frog {
   }
 
   private vanish() {
-    const { root, landing, jump, body } = this;
-    const { x, z } = landing;
-    const isDive = isWaterAt(x, z);
-    if (isDive) ripples.splash(landing);
     this.state = "hidden";
-    root.scale.setScalar(0);
-    jump.stop();
-    body.setEnabled(false);
+    this.root.scale.setScalar(0);
+    this.jump.stop();
+    this.body.setEnabled(false);
   }
 
   private findGroundHeight(x: number, z: number) {

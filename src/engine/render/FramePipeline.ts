@@ -99,7 +99,7 @@ export class FramePipeline {
       });
   }
 
-  private getIsLakeVisible = () => this.isLakeVisible;
+  getIsLakeVisible = () => this.isLakeVisible;
 
   private getIsLakeHidden = () => !this.isLakeVisible;
 

@@ -23,7 +23,6 @@ import {
   screenUV,
   screenSize,
   smoothstep,
-  step,
   texture,
   uniform,
   uv,
@@ -33,7 +32,6 @@ import {
 import { MeshBasicNodeMaterial } from "three/webgpu";
 import { ripples } from "../Ripples";
 import { landmarks } from "../Landmarks";
-import { player } from "../player/Player";
 import { uGameTimeInSeconds } from "../../engine/loop/gameTime";
 import { blendRNM } from "../../engine/render/shaderLibrary/normals";
 import { framePipeline } from "../../engine/render/FramePipeline";
@@ -45,11 +43,13 @@ import { stage } from "../../engine/render/Stage";
 import { surfaceHeight } from "../../engine/render/SurfaceHeight";
 import { debugPanel } from "../../engine/debug/DebugPanel";
 
+const FULL_REFRACTION_DEPTH_IN_METERS = 3;
+const RIPPLE_REFRACTION_START_DEPTH_IN_METERS = 0.05;
+const FULL_RIPPLE_REFRACTION_DEPTH_IN_METERS = 0.85;
+
 const uniforms = {
   uRippleShading: uniform(0.5),
   uRippleRefraction: uniform(0.16),
-  uPlayerRippleRefraction: uniform(0.03),
-  uPlayerRefractionReach: uniform(1.5),
   uUvScale: uniform(7),
   uNormalScale: uniform(0.05),
   uRefractionStrength: uniform(0.1),
@@ -136,18 +136,6 @@ export class Water {
       min: 0,
       max: 1,
       step: 0.01,
-    });
-    rippleFolder.addBinding(uniforms.uPlayerRippleRefraction, "value", {
-      label: "Under player",
-      min: 0,
-      max: 1,
-      step: 0.01,
-    });
-    rippleFolder.addBinding(uniforms.uPlayerRefractionReach, "value", {
-      label: "Player fade",
-      min: 0,
-      max: 5,
-      step: 0.1,
     });
 
     const waves = folder.addFolder({
@@ -311,21 +299,12 @@ class WaterMaterial extends MeshBasicNodeMaterial {
       uniforms.uRefractionStrength.mul(1.5),
       waterDepth,
     );
-    const playerDistance = positionWorld.xz.distance(player.uPosition.xz);
-    const playerFadeEnd = uniforms.uPlayerRefractionReach.add(player.radius);
-    const playerProximity = smoothstep(
-      playerFadeEnd,
-      player.radius,
-      playerDistance,
+    const rippleDepthFactor = smoothstep(
+      RIPPLE_REFRACTION_START_DEPTH_IN_METERS,
+      FULL_RIPPLE_REFRACTION_DEPTH_IN_METERS,
+      fragmentDepth,
     );
-    const rippleRefractionScale = mix(
-      uniforms.uRippleRefraction,
-      uniforms.uPlayerRippleRefraction,
-      playerProximity,
-    );
-    const rippleRefraction = smoothstep(0.05, 0.85, fragmentDepth).mul(
-      rippleRefractionScale,
-    );
+    const rippleRefraction = rippleDepthFactor.mul(uniforms.uRippleRefraction);
     const refractionSlope = ambientSlope.add(rippleSlope.mul(rippleRefraction));
     const refractionNormal = vec3(refractionSlope, blendedTsn.z);
     const refractionScale = dot(refractionNormal, refractionNormal)
@@ -347,11 +326,15 @@ class WaterMaterial extends MeshBasicNodeMaterial {
     );
     const refractedWaterDepth = offsetInverseDepth.max(0.000001).reciprocal();
     const fragmentDepthRefr = zLinearRefr.sub(refractedWaterDepth);
-    const isSafe = step(0, fragmentDepthRefr);
+    const refractionFactor = smoothstep(
+      0,
+      FULL_REFRACTION_DEPTH_IN_METERS,
+      fragmentDepthRefr,
+    );
     const waterDepthRefr = fragmentDepthRefr
       .div(uniforms.uDepthDistance)
       .clamp();
-    const safeScreenUv = mix(screenUV, refractedScreenUv, isSafe).clamp();
+    const safeScreenUv = mix(screenUV, refractedScreenUv, refractionFactor);
     const screenColor =
       framePipeline.mainSceneColorNode.sample(safeScreenUv).rgb;
 
@@ -379,7 +362,7 @@ class WaterMaterial extends MeshBasicNodeMaterial {
     const fresnelWeight = fresnelSchlick.mul(uniforms.uFresnelScale).clamp();
 
     const sigma = uniforms.uAbsorptionRGB.mul(uniforms.uAbsorptionScale);
-    const waterThickness = mix(waterDepth, waterDepthRefr, isSafe);
+    const waterThickness = mix(waterDepth, waterDepthRefr, refractionFactor);
     const transmittance = exp(sigma.negate().mul(waterThickness));
     const tintColor = uniforms.uInscatterTint.rgb
       .mul(uniforms.uInscatterStrength)
