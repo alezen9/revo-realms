@@ -5,7 +5,6 @@ const COLLISION_GROUP_IDS = [
   "tars",
   "tarsPath",
   "terrain",
-  "lake",
   "water",
 ] as const;
 
@@ -13,13 +12,12 @@ const IGNORED_COLLISION_GROUP_IDS: Record<
   CollisionGroupId,
   CollisionGroupId[]
 > = {
-  player: ["lily", "lake"],
-  lily: ["player", "frog", "tars", "tarsPath", "lake", "water"],
-  frog: ["lily", "lake", "water"],
-  tars: ["lily", "tarsPath", "lake"],
+  player: ["lily"],
+  lily: ["player", "frog", "tars", "tarsPath", "water"],
+  frog: ["lily", "water"],
+  tars: ["lily", "tarsPath"],
   tarsPath: ["lily", "tars", "terrain"],
   terrain: ["tarsPath"],
-  lake: ["player", "lily", "frog", "tars"],
   water: ["lily", "frog"],
 };
 
