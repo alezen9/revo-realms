@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import { uGameDeltaTimeInSeconds } from "../loop/gameTime";
+import { uGameDeltaTimeInSeconds } from "../time/gameTime";
 import { getSunHeight, HOURS_PER_DAY } from "./solarOrbit";
 
 export const SECONDS_PER_HOUR = 60;

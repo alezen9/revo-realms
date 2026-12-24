@@ -4,7 +4,7 @@ import { getCollisionGroups } from "../../engine/physics/colliderTypes";
 import { DOWN, UP } from "../axes";
 import type { PlayerBuoyancy } from "./PlayerBuoyancy";
 import { playerConfig as config } from "./playerConfig";
-import { FIXED_DELTA_IN_SECONDS } from "../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../engine/time/FixedStep";
 import { physics } from "../../engine/physics/Physics";
 import { input } from "../../engine/input/Input";
 

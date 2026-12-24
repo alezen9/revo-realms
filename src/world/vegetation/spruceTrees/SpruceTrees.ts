@@ -28,7 +28,7 @@ import { MeshBasicNodeMaterial, NodeMaterial } from "three/webgpu";
 import { SpruceTreesCompute } from "./SpruceTreesCompute";
 import { player } from "../../player/Player";
 import { weatherSystem } from "../../weather/WeatherSystem";
-import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
+import { uGameDeltaTimeInSeconds } from "../../../engine/time/gameTime";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
 import { surfaceHeight } from "../../../engine/render/SurfaceHeight";

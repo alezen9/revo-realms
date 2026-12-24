@@ -16,7 +16,7 @@ import {
   type Collider,
   type RigidBody,
 } from "@dimforge/rapier3d";
-import type { BodyPose } from "../../engine/physics/BodyPoses";
+import type { BodyPose } from "../../engine/physics/BodyPose";
 import { PlayerBuoyancy } from "./PlayerBuoyancy";
 import { PlayerCamera } from "./PlayerCamera";
 import { playerConfig as config, playerUniforms } from "./playerConfig";
@@ -28,7 +28,7 @@ import { surfaceHeight } from "../../engine/render/SurfaceHeight";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
 import { eventBus } from "../../engine/events/EventBus";
-import { fixedStep } from "../../engine/loop/FixedStep";
+import { fixedStep } from "../../engine/time/FixedStep";
 import { physics } from "../../engine/physics/Physics";
 import { getCollisionGroups } from "../../engine/physics/colliderTypes";
 import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";

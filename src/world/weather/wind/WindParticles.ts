@@ -15,7 +15,7 @@ import {
   vec3,
 } from "three/tsl";
 import { Mesh, PlaneGeometry, SpriteNodeMaterial } from "three/webgpu";
-import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
+import { uGameTimeInSeconds } from "../../../engine/time/gameTime";
 import { stage } from "../../../engine/render/Stage";
 import { sampleTerrainHeight } from "../../terrain/heightfield";
 import { wind } from "./Wind";

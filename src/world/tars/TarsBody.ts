@@ -5,7 +5,7 @@ import {
   type RigidBody,
 } from "@dimforge/rapier3d";
 import { MathUtils, Quaternion, Vector3 } from "three";
-import { FIXED_DELTA_IN_SECONDS } from "../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../engine/time/FixedStep";
 import { DOWN, FORWARD, RIGHT, UP } from "../axes";
 
 const { degToRad, lerp } = MathUtils;

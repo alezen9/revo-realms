@@ -24,7 +24,7 @@ import {
   GRASS_STARTS_AT_MASK,
 } from "../vegetation/grass/grassColor";
 
-import { uGameTimeInSeconds } from "../../engine/loop/gameTime";
+import { uGameTimeInSeconds } from "../../engine/time/gameTime";
 import { computeMapUvByPosition } from "./heightfield";
 import { assets } from "../../engine/assets/Assets";
 import { weatherSystem } from "../weather/WeatherSystem";

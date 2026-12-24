@@ -23,7 +23,7 @@ import { type Node, Vector3 } from "three/webgpu";
 import {
   uGameDeltaTimeInSeconds,
   uGameTimeInSeconds,
-} from "../../../engine/loop/gameTime";
+} from "../../../engine/time/gameTime";
 import { weatherSystem } from "../../weather/WeatherSystem";
 
 export const COUNT = 4096;

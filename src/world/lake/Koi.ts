@@ -18,7 +18,7 @@ import {
   uv,
 } from "three/tsl";
 import { player } from "../player/Player";
-import { uGameDeltaTimeInSeconds } from "../../engine/loop/gameTime";
+import { uGameDeltaTimeInSeconds } from "../../engine/time/gameTime";
 import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
 import { assets } from "../../engine/assets/Assets";

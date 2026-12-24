@@ -8,7 +8,7 @@ import {
   timeOfDay,
 } from "../../engine/environment/TimeOfDay";
 import { weatherState } from "../../engine/environment/weatherState";
-import { uGameDeltaTimeInSeconds } from "../../engine/loop/gameTime";
+import { uGameDeltaTimeInSeconds } from "../../engine/time/gameTime";
 import { Puddles } from "./rain/Puddles";
 import { Rain } from "./rain/Rain";
 import { wind } from "./wind/Wind";

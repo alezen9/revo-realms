@@ -15,8 +15,8 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { gameClock } from "../../loop/GameClock";
-import { uGameDeltaTimeInSeconds } from "../../loop/gameTime";
+import { gameClock } from "../../time/GameClock";
+import { uGameDeltaTimeInSeconds } from "../../time/gameTime";
 import type { BloomPass } from "./BloomPass";
 import type { CompositePass } from "./CompositePass";
 import { atmosphere } from "../atmosphere/Atmosphere";

@@ -3,9 +3,9 @@ import { performanceMonitor } from "../engine/debug/monitoring/PerformanceMonito
 import { physicsDebug } from "../engine/debug/PhysicsDebug";
 import { timeOfDay } from "../engine/environment/TimeOfDay";
 import { eventBus } from "../engine/events/EventBus";
-import { fixedStep } from "../engine/loop/FixedStep";
-import { frameCadence } from "../engine/loop/FrameCadence";
-import { gameClock } from "../engine/loop/GameClock";
+import { fixedStep } from "../engine/time/FixedStep";
+import { frameCadence } from "../engine/time/FrameCadence";
+import { gameClock } from "../engine/time/GameClock";
 import { physics } from "../engine/physics/Physics";
 import { framePipeline } from "../engine/render/FramePipeline";
 import { renderDevice } from "../engine/render/RenderDevice";

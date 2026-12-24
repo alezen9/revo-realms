@@ -17,7 +17,7 @@ import {
   submergedDepth,
   toLakeUv,
 } from "./lake/SubmergedDepth";
-import { uGameDeltaTimeInSeconds } from "../engine/loop/gameTime";
+import { uGameDeltaTimeInSeconds } from "../engine/time/gameTime";
 import { debugPanel } from "../engine/debug/DebugPanel";
 import { renderDevice } from "../engine/render/RenderDevice";
 

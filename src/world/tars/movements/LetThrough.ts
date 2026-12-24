@@ -1,6 +1,6 @@
 import { Capsule } from "@dimforge/rapier3d";
 import { MathUtils, Quaternion } from "three";
-import { FIXED_DELTA_IN_SECONDS } from "../../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../../engine/time/FixedStep";
 import { player } from "../../player/Player";
 import { tarsBody, type TarsColumn } from "../TarsBody";
 

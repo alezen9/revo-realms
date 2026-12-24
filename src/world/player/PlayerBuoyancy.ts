@@ -3,7 +3,7 @@ import type { RigidBody } from "@dimforge/rapier3d";
 import { isWaterAt } from "../lake/waterMask";
 import { realmConfig } from "../realmConfig";
 import { playerConfig as config } from "./playerConfig";
-import { FIXED_DELTA_IN_SECONDS } from "../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../engine/time/FixedStep";
 
 export class PlayerBuoyancy {
   isInWater = false;

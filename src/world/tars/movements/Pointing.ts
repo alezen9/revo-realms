@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import { FIXED_DELTA_IN_SECONDS } from "../../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../../engine/time/FixedStep";
 import { player } from "../../player/Player";
 import { tarsBody } from "../TarsBody";
 

@@ -35,13 +35,13 @@ import {
 import type { Node } from "three/webgpu";
 import type { FrogSpots } from "./FrogSpots";
 import { ripples } from "../Ripples";
-import { FIXED_DELTA_IN_SECONDS } from "../../engine/loop/FixedStep";
-import type { BodyPose } from "../../engine/physics/BodyPoses";
+import { FIXED_DELTA_IN_SECONDS } from "../../engine/time/FixedStep";
+import type { BodyPose } from "../../engine/physics/BodyPose";
 import { getCollisionGroups } from "../../engine/physics/colliderTypes";
 import {
   uGameDeltaTimeInSeconds,
   uGameTimeInSeconds,
-} from "../../engine/loop/gameTime";
+} from "../../engine/time/gameTime";
 import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import { RevoStandardMaterial } from "../../engine/render/materials/RevoStandardMaterial";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";

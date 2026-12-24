@@ -3,7 +3,7 @@ import type { DebugFolder } from "../../engine/debug/DebugPanel";
 import { timeOfDay } from "../../engine/environment/TimeOfDay";
 import { weatherState } from "../../engine/environment/weatherState";
 import { eventBus } from "../../engine/events/EventBus";
-import { FIXED_DELTA_IN_SECONDS } from "../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../engine/time/FixedStep";
 import { guidingWind } from "../guidingWind/GuidingWind";
 import type { DragonBalls } from "../landmarks/DragonBalls";
 import { player } from "../player/Player";

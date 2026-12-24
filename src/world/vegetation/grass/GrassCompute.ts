@@ -27,7 +27,7 @@ import {
 } from "three/tsl";
 import { IndirectStorageBufferAttribute, type Node } from "three/webgpu";
 import { assets } from "../../../engine/assets/Assets";
-import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
+import { uGameTimeInSeconds } from "../../../engine/time/gameTime";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { computeSphereFrustumVisibility } from "../../../engine/render/shaderLibrary/frustum";
 import { stage } from "../../../engine/render/Stage";

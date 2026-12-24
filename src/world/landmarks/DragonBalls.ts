@@ -27,7 +27,7 @@ import type { Node } from "three/webgpu";
 import { placeAtAnchor } from "../landmarks/placeAtAnchor";
 import { player } from "../player/Player";
 import { playerConfig } from "../player/playerConfig";
-import { uGameDeltaTimeInSeconds } from "../../engine/loop/gameTime";
+import { uGameDeltaTimeInSeconds } from "../../engine/time/gameTime";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";

@@ -29,7 +29,7 @@ import {
 } from "three/webgpu";
 import { assets } from "../../../engine/assets/Assets";
 import { debugPanel } from "../../../engine/debug/DebugPanel";
-import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
+import { uGameDeltaTimeInSeconds } from "../../../engine/time/gameTime";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { framePipeline } from "../../../engine/render/FramePipeline";
 import { stage } from "../../../engine/render/Stage";

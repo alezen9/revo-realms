@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte"
 	import Button from "./Button.svelte"
-	import { gameClock } from "../../engine/loop/GameClock"
+	import { gameClock } from "../../engine/time/GameClock"
 	import CreditsDialog from "./CreditsDialog.svelte"
 
 	let isCreditsDialogOpen = $state(false)

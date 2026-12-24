@@ -34,7 +34,7 @@ import {
   SPIN,
 } from "./FlowersPetalsCompute";
 import { player } from "../../player/Player";
-import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
+import { uGameDeltaTimeInSeconds } from "../../../engine/time/gameTime";
 import { getPetalMask } from "../../../engine/render/shaderLibrary/petals";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { computePass } from "../../../engine/render/compute/ComputePass";

@@ -29,7 +29,7 @@ import {
   Vector3,
 } from "three/webgpu";
 import { computePass } from "../../../engine/render/compute/ComputePass";
-import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
+import { uGameTimeInSeconds } from "../../../engine/time/gameTime";
 import { assets } from "../../../engine/assets/Assets";
 import { stage } from "../../../engine/render/Stage";
 

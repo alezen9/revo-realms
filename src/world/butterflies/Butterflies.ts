@@ -39,7 +39,7 @@ import { TOOLING_FLAGS } from "../../engine/debug/toolingFlags";
 import {
   uGameDeltaTimeInSeconds,
   uGameTimeInSeconds,
-} from "../../engine/loop/gameTime";
+} from "../../engine/time/gameTime";
 import { atmosphere } from "../../engine/render/atmosphere/Atmosphere";
 import { computePass } from "../../engine/render/compute/ComputePass";
 import { createShadowOutputs } from "../../engine/render/materials/shadowOutputs";

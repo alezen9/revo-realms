@@ -25,7 +25,7 @@ import {
 import { atmosphere } from "../atmosphere/Atmosphere";
 import { getMiePhase } from "../atmosphere/luts/atmosphereMedium";
 import { weatherState } from "../../environment/weatherState";
-import { uGameDeltaTimeInSeconds } from "../../loop/gameTime";
+import { uGameDeltaTimeInSeconds } from "../../time/gameTime";
 import { assets } from "../../assets/Assets";
 import { stage } from "../Stage";
 import type { MainScenePass } from "./MainScenePass";

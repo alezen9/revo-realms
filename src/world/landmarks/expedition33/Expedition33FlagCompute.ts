@@ -19,7 +19,7 @@ import {
   vec4,
 } from "three/tsl";
 import type { Node, StorageBufferNode } from "three/webgpu";
-import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
+import { uGameTimeInSeconds } from "../../../engine/time/gameTime";
 import { assets } from "../../../engine/assets/Assets";
 import { weatherSystem } from "../../weather/WeatherSystem";
 

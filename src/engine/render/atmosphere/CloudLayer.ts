@@ -16,7 +16,7 @@ import { assets } from "../../assets/Assets";
 import { HOURS_PER_DAY } from "../../environment/solarOrbit";
 import { timeOfDay } from "../../environment/TimeOfDay";
 import { weatherState } from "../../environment/weatherState";
-import { uGameDeltaTimeInSeconds } from "../../loop/gameTime";
+import { uGameDeltaTimeInSeconds } from "../../time/gameTime";
 import { getLightColor, uLightDirection, uLightIntensity } from "./sunAndMoon";
 
 const CLOUD_HEIGHT = 170;

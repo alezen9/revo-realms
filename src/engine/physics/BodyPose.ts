@@ -1,6 +1,6 @@
 import { RigidBody, type Collider } from "@dimforge/rapier3d";
 import { Quaternion, Vector3, type Object3D } from "three";
-import { fixedStep } from "../loop/FixedStep";
+import { fixedStep } from "../time/FixedStep";
 
 export class BodyPose {
   readonly position = new Vector3();

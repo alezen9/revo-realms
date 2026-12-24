@@ -22,7 +22,7 @@ import { assets } from "../../../engine/assets/Assets";
 import { debugPanel, type DebugFolder } from "../../../engine/debug/DebugPanel";
 import { TOOLING_FLAGS } from "../../../engine/debug/toolingFlags";
 import { eventBus } from "../../../engine/events/EventBus";
-import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
+import { uGameDeltaTimeInSeconds } from "../../../engine/time/gameTime";
 import { stage } from "../../../engine/render/Stage";
 import { player } from "../../player/Player";
 import { realmConfig } from "../../realmConfig";

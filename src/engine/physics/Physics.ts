@@ -9,8 +9,8 @@ import {
   type Shape,
 } from "@dimforge/rapier3d";
 import { Quaternion, type Object3D, type Vector3 } from "three";
-import { FIXED_DELTA_IN_SECONDS } from "../loop/FixedStep";
-import { BodyPose } from "./BodyPoses";
+import { FIXED_DELTA_IN_SECONDS } from "../time/FixedStep";
+import { BodyPose } from "./BodyPose";
 
 const NO_ROTATION = Object.freeze(new Quaternion());
 

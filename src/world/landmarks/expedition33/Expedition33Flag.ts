@@ -28,7 +28,7 @@ import { petalUniforms } from "./Expedition33PetalsCompute";
 import { UP } from "../../axes";
 import { landmarks } from "../../Landmarks";
 import { player } from "../../player/Player";
-import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
+import { uGameDeltaTimeInSeconds } from "../../../engine/time/gameTime";
 import { RevoLambertMaterial } from "../../../engine/render/materials/RevoLambertMaterial";
 import { RevoStandardMaterial } from "../../../engine/render/materials/RevoStandardMaterial";
 import { computePass } from "../../../engine/render/compute/ComputePass";

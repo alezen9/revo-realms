@@ -25,7 +25,7 @@ import {
   uniforms as flagUniforms,
 } from "./Expedition33FlagCompute";
 import { weatherSystem } from "../../weather/WeatherSystem";
-import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
+import { uGameDeltaTimeInSeconds } from "../../../engine/time/gameTime";
 
 export const COUNT = 256;
 export const MAX_LIFE_SECONDS = 9;

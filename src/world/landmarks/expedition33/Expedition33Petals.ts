@@ -28,7 +28,7 @@ import {
   petalUniforms,
   SEED_STREAMS,
 } from "./Expedition33PetalsCompute";
-import { uGameDeltaTimeInSeconds } from "../../../engine/loop/gameTime";
+import { uGameDeltaTimeInSeconds } from "../../../engine/time/gameTime";
 import { getPetalMask } from "../../../engine/render/shaderLibrary/petals";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { stage } from "../../../engine/render/Stage";

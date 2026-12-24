@@ -1,7 +1,7 @@
 import { PerspectiveCamera, Quaternion, Vector3 } from "three";
 import { UP } from "../axes";
 import { playerCameraConfig } from "./playerConfig";
-import { uGameDeltaTimeInSeconds } from "../../engine/loop/gameTime";
+import { uGameDeltaTimeInSeconds } from "../../engine/time/gameTime";
 
 export class PlayerCamera {
   private camera: PerspectiveCamera;

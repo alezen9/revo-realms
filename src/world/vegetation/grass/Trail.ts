@@ -11,7 +11,7 @@ import {
   vec2,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
+import { uGameTimeInSeconds } from "../../../engine/time/gameTime";
 import { player } from "../../player/Player";
 
 // about one blade per cell, blades that share a cell go down together

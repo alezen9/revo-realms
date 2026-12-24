@@ -1,6 +1,6 @@
 import { MathUtils } from "three";
 import { weatherState } from "../../../engine/environment/weatherState";
-import { FIXED_DELTA_IN_SECONDS } from "../../../engine/loop/FixedStep";
+import { FIXED_DELTA_IN_SECONDS } from "../../../engine/time/FixedStep";
 import { PIVOT_HEIGHT_FACTORS, tarsBody } from "../TarsBody";
 
 const { clamp, lerp, smoothstep } = MathUtils;

@@ -24,7 +24,7 @@ import {
   type Node,
 } from "three/webgpu";
 
-import { uGameTimeInSeconds } from "../../../engine/loop/gameTime";
+import { uGameTimeInSeconds } from "../../../engine/time/gameTime";
 import {
   COUNT,
   FlowersCompute,

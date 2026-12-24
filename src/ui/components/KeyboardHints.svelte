@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte"
 	import { eventBus } from "../../engine/events/EventBus"
-	import { gameClock } from "../../engine/loop/GameClock"
+	import { gameClock } from "../../engine/time/GameClock"
 	import Button from "./Button.svelte"
 
 	let { isLandmarksOpen = $bindable(false) }: { isLandmarksOpen: boolean } = $props()

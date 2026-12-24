@@ -1,6 +1,6 @@
 import type { Agrimensor, PassKind } from "agrimensor";
-import { FIXED_DELTA_IN_SECONDS, fixedStep } from "../../loop/FixedStep";
-import { frameCadence } from "../../loop/FrameCadence";
+import { FIXED_DELTA_IN_SECONDS, fixedStep } from "../../time/FixedStep";
+import { frameCadence } from "../../time/FrameCadence";
 import { eventBus } from "../../events/EventBus";
 import type {
   DeviceGpuPassMetrics,

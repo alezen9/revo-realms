@@ -2,8 +2,8 @@ import { MathUtils, Mesh, Object3D, Quaternion, Vector3 } from "three";
 import type { RigidBody } from "@dimforge/rapier3d";
 import { playerConfig as config } from "./playerConfig";
 import { FORWARD } from "../axes";
-import { FIXED_DELTA_IN_SECONDS } from "../../engine/loop/FixedStep";
-import { uGameDeltaTimeInSeconds } from "../../engine/loop/gameTime";
+import { FIXED_DELTA_IN_SECONDS } from "../../engine/time/FixedStep";
+import { uGameDeltaTimeInSeconds } from "../../engine/time/gameTime";
 
 export class PlayerDeformation {
   private visualRoot: Object3D;
