@@ -4,7 +4,6 @@ import {
   MeshBasicNodeMaterial,
   PlaneGeometry,
   Sphere,
-  type StorageBufferNode,
   type Vector3,
 } from "three/webgpu";
 import {
@@ -28,6 +27,7 @@ import {
   petalUniforms,
   SEED_STREAMS,
 } from "./Expedition33PetalsCompute";
+import type { ClothCompute } from "../../cloth/ClothCompute";
 import { uGameDeltaTimeInSeconds } from "../../../engine/time/gameTime";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { createShadowOutputs } from "../../../engine/render/materials/shadowOutputs";
@@ -45,8 +45,8 @@ export class Expedition33Petals {
   private readonly compute;
   private remainingLifeSeconds = 0;
 
-  constructor(origin: Vector3, flagPositions: StorageBufferNode<"vec4">) {
-    const compute = new Expedition33PetalsCompute(flagPositions);
+  constructor(origin: Vector3, flag: ClothCompute) {
+    const compute = new Expedition33PetalsCompute(flag);
     this.compute = compute;
     petalUniforms.uFlagOrigin.value.copy(origin);
     computePass.add(compute);

@@ -17,13 +17,8 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import type { Node, StorageBufferNode } from "three/webgpu";
-import {
-  COUNT as FLAG_COUNT,
-  POINTS_X,
-  SEGMENTS_X,
-  uniforms as flagUniforms,
-} from "./Expedition33FlagCompute";
+import type { Node } from "three/webgpu";
+import type { ClothCompute } from "../../cloth/ClothCompute";
 import { weatherSystem } from "../../weather/WeatherSystem";
 import { uGameDeltaTimeInSeconds } from "../../../engine/time/gameTime";
 
@@ -90,16 +85,14 @@ export class Expedition33PetalsCompute {
   private readonly data2 = instancedArray(COUNT, "vec4");
   // 0 -> shed petal count
   private readonly data3 = instancedArray(1, "uint").toAtomic();
-  private readonly flagPositions: StorageBufferNode<"vec4">;
 
-  constructor(flagPositions: StorageBufferNode<"vec4">) {
-    this.flagPositions = flagPositions;
+  constructor(private readonly flag: ClothCompute) {
     this.data1.value.name = "flagPetals.petals";
     this.data2.value.name = "flagPetals.motions";
     const workgroup = [WORKGROUP_SIZE];
     this.initNodes = [this.initPetals().compute(COUNT, workgroup)];
     this.updateNodes = [
-      this.shedPetals().compute(FLAG_COUNT, workgroup),
+      this.shedPetals().compute(flag.pointCount, workgroup),
       this.updatePetals().compute(COUNT, workgroup),
     ];
   }
@@ -115,8 +108,9 @@ export class Expedition33PetalsCompute {
       Return();
     });
 
-    const column = float(instanceIndex).mod(POINTS_X);
-    const isShedBand = step(MIN_SHED_WIDTH_RATIO, column.div(SEGMENTS_X));
+    const { getCell, lastCell } = this.flag;
+    const widthRatio = getCell(instanceIndex).x.div(lastCell.x);
+    const isShedBand = step(MIN_SHED_WIDTH_RATIO, widthRatio);
     const shedRate = weatherSystem.uStrongWindFactor
       .mul(petalUniforms.uWindShedRate)
       .add(petalUniforms.uCalmShedRate);
@@ -127,7 +121,7 @@ export class Expedition33PetalsCompute {
     If(shedRoll.lessThan(shedChance), () => {
       const shedCount = this.data3.element(0);
       const slot = atomicAdd(shedCount, 1).mod(uint(COUNT));
-      const clothPosition = this.flagPositions.element(instanceIndex).xyz;
+      const clothPosition = this.flag.data1.element(instanceIndex).xyz;
       const position = petalUniforms.uFlagOrigin.add(clothPosition);
       this.data1.element(slot).assign(vec4(position, 0));
       this.data2.element(slot).assign(vec4(0));
@@ -150,7 +144,7 @@ export class Expedition33PetalsCompute {
       );
       const windCatchSeed = getPetalSeed(instanceIndex, SEED_STREAMS.windCatch);
       const windCatch = mix(0.7, 1.3, windCatchSeed);
-      const windSpeed = flagUniforms.uWindStrength
+      const windSpeed = this.flag.uWindStrength
         .mul(weatherSystem.uLightWindFactor)
         .add(weatherSystem.uStrongWindFactor)
         .mul(petalUniforms.uWindSpeed)

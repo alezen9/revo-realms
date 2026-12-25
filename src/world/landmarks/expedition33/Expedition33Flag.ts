@@ -1,34 +1,31 @@
 import { ColliderDesc } from "@dimforge/rapier3d";
-import { Box3, DoubleSide, Mesh, PlaneGeometry, Sphere, Vector3 } from "three";
+import { Box3, DoubleSide, Mesh, PlaneGeometry, Vector3 } from "three";
 import {
   faceDirection,
   float,
+  positionGeometry,
   positionLocal,
   step,
   texture,
   transformNormalToView,
+  uniform,
   uv,
   varying,
   vec2,
-  vertexIndex,
+  vec3,
 } from "three/tsl";
 import { placeAtAnchor } from "../placeAtAnchor";
-import {
-  Expedition33FlagCompute,
-  getParticleNormal,
-  getParticlePositionAtPlanePosition,
-  SEGMENTS_X,
-  SEGMENTS_Y,
-  STEP_SECONDS,
-  TETHER_SLACK,
-  uniforms,
-} from "./Expedition33FlagCompute";
 import { Expedition33Petals } from "./Expedition33Petals";
 import { petalUniforms } from "./Expedition33PetalsCompute";
+import {
+  ClothCompute,
+  getPlaneCell,
+  TETHER_SLACK_FACTOR,
+} from "../../cloth/ClothCompute";
 import { UP } from "../../axes";
 import { landmarks } from "../../Landmarks";
 import { player } from "../../player/Player";
-import { uGameDeltaTimeInSeconds } from "../../../engine/time/gameTime";
+import { weatherSystem } from "../../weather/WeatherSystem";
 import { RevoLambertMaterial } from "../../../engine/render/materials/RevoLambertMaterial";
 import { RevoStandardMaterial } from "../../../engine/render/materials/RevoStandardMaterial";
 import { computePass } from "../../../engine/render/compute/ComputePass";
@@ -39,13 +36,18 @@ import { stage } from "../../../engine/render/Stage";
 import { debugPanel } from "../../../engine/debug/DebugPanel";
 
 const SIMULATION_DISTANCE_IN_METERS = 80;
-const MAX_CATCH_UP_SECONDS = 1 / 30;
+const COLUMNS = 24;
+const ROWS = 16;
+
+const flagUniforms = {
+  uDiffuseScale: uniform(5),
+  uEmissive: uniform(3),
+};
 
 export class Expedition33Flag {
-  private readonly compute = new Expedition33FlagCompute();
+  private readonly cloth: ClothCompute;
   private readonly petals: Expedition33Petals;
   private readonly origin = new Vector3();
-  private pendingSeconds = 0;
 
   constructor() {
     const { expedition33FlagModel } = assets.resources;
@@ -63,14 +65,10 @@ export class Expedition33Flag {
     const flagSize = flagBounds
       .getSize(new Vector3())
       .multiplyScalar(anchorScale);
-    uniforms.uFlagWidth.value = flagSize.x;
-    uniforms.uFlagHeight.value = flagSize.y;
-    uniforms.uAttachTop.value =
-      (flagBounds.max.y - staffBounds.min.y) * anchorScale;
+    const flagTop = (flagBounds.max.y - staffBounds.min.y) * anchorScale;
 
     this.origin.copy(staff.position);
     const staffAxis = UP.clone().applyQuaternion(staff.quaternion);
-    uniforms.uStaffAxis.value.copy(staffAxis);
 
     staff.material = new RevoStandardMaterial({
       color: 0x8a8f98,
@@ -102,57 +100,65 @@ export class Expedition33Flag {
     physics.addCollider(staffColliderDesc);
 
     // cloth
-    computePass.add(this.compute);
+    const { x: width, y: height } = flagSize;
+    const reach = width * TETHER_SLACK_FACTOR;
+    const uStaffAxis = uniform(staffAxis);
+    const cellSize = vec2(width / COLUMNS, height / ROWS);
+    this.cloth = new ClothCompute({
+      name: "Expedition33",
+      columns: COLUMNS,
+      rows: ROWS,
+      foldFactor: 0.35,
+      foldReachInCells: 2,
+      gravityInMetersPerSecondSquared: 9.81,
+      dragFactor: 3,
+      paddingInMeters: 0.05,
+      origin: this.origin,
+      reach: new Box3(
+        new Vector3(-reach, flagTop - height - reach, -reach),
+        new Vector3(reach, flagTop, reach),
+      ),
+      getFlatPosition: (cell) => cell.mul(cellSize),
+      getStartPosition: (cell) => {
+        const { uWindDirectionXZ } = weatherSystem;
+        const windDirection = vec3(uWindDirectionXZ.x, 0, uWindDirectionXZ.y);
+        const flatPosition = cell.mul(cellSize);
+        const fromStaff = windDirection.mul(flatPosition.x);
+        const alongStaff = float(flagTop).sub(flatPosition.y);
+        return uStaffAxis.mul(alongStaff).add(fromStaff);
+      },
+      getFreeAxes: (cell) => vec3(step(1, cell.x)),
+      getAnchorCell: (cell) => vec2(0, cell.y),
+      getLinkFactor: () => float(1),
+    });
+    computePass.add(this.cloth);
     this.createFlag();
-    this.petals = new Expedition33Petals(this.origin, this.compute.data1);
+    this.petals = new Expedition33Petals(this.origin, this.cloth);
 
     this.debug();
   }
 
   private createFlag() {
-    const geometry = new PlaneGeometry(1, 1, SEGMENTS_X, SEGMENTS_Y);
-    const attachTop = uniforms.uAttachTop.value;
-    const reach = uniforms.uFlagWidth.value * TETHER_SLACK;
-    const flagBottom = attachTop - uniforms.uFlagHeight.value;
-    const bounds = new Box3(
-      new Vector3(-reach, flagBottom - reach, -reach),
-      new Vector3(reach, attachTop, reach),
-    );
-    geometry.boundingBox = bounds;
-    geometry.boundingSphere = bounds.getBoundingSphere(new Sphere());
-    const material = new Expedition33FlagMaterial(this.compute);
+    const geometry = new PlaneGeometry(1, 1, COLUMNS, ROWS);
+    this.cloth.setBounds(geometry);
+    const material = new Expedition33FlagMaterial(this.cloth);
     const flag = new Mesh(geometry, material);
     flag.position.copy(this.origin);
     stage.mainScene.add(flag);
-
-    const particlePosition = getParticlePositionAtPlanePosition(
-      this.compute.data1,
-      positionLocal,
-    );
     shadowCasters.add(flag, {
-      positionNode: particlePosition,
+      positionNode: this.cloth.getPoint(
+        getPlaneCell(positionLocal, this.cloth.lastCell),
+      ),
     });
   }
 
   update() {
-    const { position, radius } = player;
     const isPlayerNear =
-      position.distanceToSquared(this.origin) <
+      player.position.distanceToSquared(this.origin) <
       SIMULATION_DISTANCE_IN_METERS ** 2;
     this.petals.update(isPlayerNear);
-    this.compute.isActive = isPlayerNear;
-    if (!isPlayerNear) return;
-
-    this.pendingSeconds = Math.min(
-      this.pendingSeconds + uGameDeltaTimeInSeconds.value,
-      MAX_CATCH_UP_SECONDS,
-    );
-    const stepCount = Math.floor(this.pendingSeconds / STEP_SECONDS);
-    this.pendingSeconds -= stepCount * STEP_SECONDS;
-    uniforms.uStepCount.value = stepCount;
-    this.compute.isActive = stepCount > 0;
-    uniforms.uPlayerLocalPosition.value.copy(position).sub(this.origin);
-    uniforms.uPlayerRadius.value = radius;
+    this.cloth.isActive = isPlayerNear;
+    if (isPlayerNear) this.cloth.update();
   }
 
   private debug() {
@@ -165,57 +171,52 @@ export class Expedition33Flag {
       expanded: false,
     });
     const material = folder.addFolder({ title: "Flag", expanded: false });
-    cloth.addBinding(uniforms.uWindStrength, "value", {
+    cloth.addBinding(this.cloth.uWindStrength, "value", {
       label: "Wind strength",
       min: 0,
       max: 2,
     });
-    cloth.addBinding(uniforms.uWindSpeed, "value", {
+    cloth.addBinding(this.cloth.uWindSpeed, "value", {
       label: "Wind speed",
       min: 0,
       max: 20,
     });
-    cloth.addBinding(uniforms.uDrag, "value", {
+    cloth.addBinding(this.cloth.uDrag, "value", {
       label: "Drag",
       min: 0,
       max: 10,
     });
-    cloth.addBinding(uniforms.uLift, "value", {
-      label: "Lift",
-      min: 0,
-      max: 10,
-    });
-    cloth.addBinding(uniforms.uGustStrength, "value", {
+    cloth.addBinding(this.cloth.uGustStrength, "value", {
       label: "Gust strength",
       min: 0,
       max: 1,
     });
-    cloth.addBinding(uniforms.uGustSpeed, "value", {
+    cloth.addBinding(this.cloth.uGustSpeed, "value", {
       label: "Gust speed",
       min: 0,
       max: 1,
     });
-    cloth.addBinding(uniforms.uGravity, "value", {
+    cloth.addBinding(this.cloth.uGravity, "value", {
       label: "Gravity",
       min: 0,
       max: 20,
     });
-    cloth.addBinding(uniforms.uDamping, "value", {
+    cloth.addBinding(this.cloth.uDamping, "value", {
       label: "Damping",
       min: 0,
       max: 8,
     });
-    cloth.addBinding(uniforms.uCollisionPadding, "value", {
+    cloth.addBinding(this.cloth.obstacles.uPaddingInMeters, "value", {
       label: "Collision padding",
       min: 0,
       max: 1,
     });
-    material.addBinding(uniforms.uDiffuseScale, "value", {
+    material.addBinding(flagUniforms.uDiffuseScale, "value", {
       label: "Diffuse scale",
       min: 0,
       max: 6,
     });
-    material.addBinding(uniforms.uEmissive, "value", {
+    material.addBinding(flagUniforms.uEmissive, "value", {
       label: "Emissive",
       min: 0,
       max: 40,
@@ -283,14 +284,14 @@ export class Expedition33Flag {
 }
 
 class Expedition33FlagMaterial extends RevoLambertMaterial {
-  constructor(compute: Expedition33FlagCompute) {
+  constructor(cloth: ClothCompute) {
     super();
     this.side = DoubleSide;
 
-    const positions = compute.data1;
-    this.positionNode = positions.element(vertexIndex).xyz;
+    const cell = getPlaneCell(positionGeometry, cloth.lastCell);
+    this.positionNode = cloth.getPoint(cell);
 
-    const normal = getParticleNormal(positions, vertexIndex);
+    const normal = cloth.getNormal(cell);
     const normalView = varying(transformNormalToView(normal));
     this.normalNode = normalView.normalize().mul(faceDirection);
 
@@ -300,9 +301,9 @@ class Expedition33FlagMaterial extends RevoLambertMaterial {
     const design = texture(assets.resources.expedition33FlagDiffuse, designUv);
     const brightestChannel = design.r.max(design.g).max(design.b);
     const isGold = step(0.25, brightestChannel);
-    this.colorNode = design.rgb.mul(uniforms.uDiffuseScale);
+    this.colorNode = design.rgb.mul(flagUniforms.uDiffuseScale);
 
-    this.emissiveNode = design.rgb.mul(isGold.mul(uniforms.uEmissive));
+    this.emissiveNode = design.rgb.mul(isGold.mul(flagUniforms.uEmissive));
   }
 }
 

@@ -6,6 +6,8 @@ const COLLISION_GROUP_IDS = [
   "tarsPath",
   "terrain",
   "water",
+  "cloth",
+  "clotheslinePost",
 ] as const;
 
 const IGNORED_COLLISION_GROUP_IDS: Record<
@@ -19,6 +21,8 @@ const IGNORED_COLLISION_GROUP_IDS: Record<
   tarsPath: ["lily", "tars", "terrain"],
   terrain: ["tarsPath"],
   water: ["lily", "frog"],
+  cloth: ["clotheslinePost"],
+  clotheslinePost: ["cloth"],
 };
 
 type CollisionGroupId = (typeof COLLISION_GROUP_IDS)[number];

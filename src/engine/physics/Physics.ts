@@ -54,6 +54,18 @@ export class Physics {
     this.poses.get(body)?.reset();
   }
 
+  interpolatePose(collider: Collider, position: Vector3, rotation: Quaternion) {
+    const body = collider.parent();
+    const bodyPose = body ? this.poses.get(body) : undefined;
+    const pose = this.poses.get(collider) ?? bodyPose;
+    if (pose) {
+      pose.interpolate(position, rotation);
+      return;
+    }
+    collider.translation(position);
+    collider.rotation(rotation);
+  }
+
   applyPoses() {
     for (const pose of this.poses.values()) pose.apply();
   }
@@ -102,6 +114,24 @@ export class Physics {
     return this.world.projectPoint(
       point,
       true,
+      flags,
+      groups,
+      undefined,
+      excludeBody,
+    );
+  }
+
+  visitTouching(
+    shape: Shape,
+    position: Vector3,
+    visit: (collider: Collider) => boolean,
+    { flags, groups, excludeBody }: QueryOptions = {},
+  ) {
+    this.world.intersectionsWithShape(
+      position,
+      NO_ROTATION,
+      shape,
+      visit,
       flags,
       groups,
       undefined,
