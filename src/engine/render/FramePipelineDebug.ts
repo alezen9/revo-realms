@@ -26,7 +26,7 @@ export class FramePipelineDebug {
       outputPass,
     } = framePipeline;
     const directSun = mainScenePass.directSun.sample(screenUV);
-    const depth = mainScenePass.loadDepth(uvec2(screenCoordinate));
+    const depth = mainScenePass.loadNearestDepth(uvec2(screenCoordinate));
     const viewDistance = mainScenePass.getSurface(screenUV, depth).w;
     const fog = volumetricFogPass.sampleFog(screenUV, viewDistance);
     const fogTransmittance = volumetricFogPass.sampleFog(

@@ -23,7 +23,7 @@ type QueryOptions = {
 export class Physics {
   private readonly world = new World({ x: 0, y: -9.81, z: 0 });
   private readonly poses = new Map<RigidBody | Collider, BodyPose>();
-  private colliderVersion = 0;
+  colliderRevision = 0;
 
   constructor() {
     this.world.timestep = FIXED_DELTA_IN_SECONDS;
@@ -38,7 +38,7 @@ export class Physics {
 
   addCollider(desc: ColliderDesc, body?: RigidBody) {
     const collider = this.world.createCollider(desc, body);
-    this.colliderVersion++;
+    this.colliderRevision++;
     return collider;
   }
 
@@ -111,10 +111,6 @@ export class Physics {
 
   debugVertices(flags: QueryFilterFlags) {
     return this.world.debugRender(flags).vertices;
-  }
-
-  get colliderRevision() {
-    return this.colliderVersion;
   }
 
   step() {

@@ -36,17 +36,16 @@ import { renderDevice } from "../RenderDevice";
 const GRID_WIDTH = 80;
 const GRID_HEIGHT = 45;
 const SLICE_COUNT = 32;
-const FAR_DISTANCE = 250;
+const FAR_DISTANCE_IN_METERS = 250;
 const VOLUME_REGION = new Box3(
   new Vector3(),
   new Vector3(GRID_WIDTH, GRID_HEIGHT, SLICE_COUNT),
 );
 const HISTORY_WEIGHT = 0.93;
-// spreads the points of consecutive frames evenly over a cell
 const CELL_OFFSET_STEP = new Vector3(0.8191725, 0.6710436, 0.5497005);
 const SHADOW_DISTANCE_SCALE = 6;
 const ANISOTROPY = 0.6;
-const HAZE_HEIGHT = 22;
+const HAZE_HEIGHT_IN_METERS = 22;
 const HUMID_HAZE_DENSITY = 0.0035;
 const MIST_TILE_METERS = 48;
 const MIST_WIND_SHARE = 0.08;
@@ -86,7 +85,7 @@ export class VolumetricFogPass {
   private getDensity = Fn<[position: Node<"vec3">], Node<"float">>(
     ([position]) => {
       const height = position.y.max(0);
-      const hazeFade = exp(height.div(-HAZE_HEIGHT));
+      const hazeFade = exp(height.div(-HAZE_HEIGHT_IN_METERS));
       const haze = this.uHazeDensity.mul(hazeFade);
 
       const mistOffset = vec3(this.uMistOffset.x, 0, this.uMistOffset.y);
@@ -137,7 +136,7 @@ export class VolumetricFogPass {
 
     Loop(SLICE_COUNT, ({ i }) => {
       const fraction = float(i).add(1).div(SLICE_COUNT);
-      const end = fraction.mul(fraction).mul(FAR_DISTANCE).toVar();
+      const end = fraction.mul(fraction).mul(FAR_DISTANCE_IN_METERS).toVar();
       const distance = mix(start, end, this.uCellOffset.z).toVar();
       const position = stage.uCurrentCameraPosition
         .add(rayDirection.mul(distance))
@@ -178,9 +177,11 @@ export class VolumetricFogPass {
   >(([color, uv, waterDistance]) => {
     const { mainScenePass } = this;
     const pixel = uvec2(uv.mul(screenSize));
-    const depth = mainScenePass.loadDepth(pixel).toVar();
+    const depth = mainScenePass.loadNearestDepth(pixel).toVar();
     const receiver = mainScenePass.getSurface(uv, depth).toVar();
-    const sceneDistance = depth.lessThan(1).select(receiver.w, FAR_DISTANCE);
+    const sceneDistance = depth
+      .lessThan(1)
+      .select(receiver.w, FAR_DISTANCE_IN_METERS);
     const viewDistance = waterDistance
       .greaterThan(0)
       .select(waterDistance, sceneDistance);
@@ -252,11 +253,10 @@ const createVolume = () => {
   return volume;
 };
 
-// undoes the squared spacing of the slices, a cell holds the fog up to its far end
 const getVolumeCoordinate = Fn<
   [uv: Node<"vec2">, distance: Node<"float">],
   Node<"vec3">
 >(([uv, distance]) => {
-  const slice = distance.div(FAR_DISTANCE).sqrt().mul(SLICE_COUNT);
+  const slice = distance.div(FAR_DISTANCE_IN_METERS).sqrt().mul(SLICE_COUNT);
   return vec3(uv, slice.sub(0.5).div(SLICE_COUNT));
 });

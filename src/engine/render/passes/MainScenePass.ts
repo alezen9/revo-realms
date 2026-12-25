@@ -51,8 +51,7 @@ export class MainScenePass {
     renderDevice.renderer.setMRT(null);
   }
 
-  // the nearest of the four samples of a pixel
-  loadDepth = Fn<[pixel: Node<"uvec2">], Node<"float">>(([pixel]) =>
+  loadNearestDepth = Fn<[pixel: Node<"uvec2">], Node<"float">>(([pixel]) =>
     min(
       this.depth.load(pixel).level(uint(0)).r,
       this.depth.load(pixel).level(uint(1)).r,

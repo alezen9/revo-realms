@@ -22,7 +22,8 @@ export class Stage {
   readonly uMainCameraFy = uniform(1);
   readonly uMainCameraViewProjection = uniform(new Matrix4());
   readonly uMainCameraPosition = uniform(new Vector3());
-  // xyz is the plane normal and w its constant, in world space
+  // xyz -> world space plane normal
+  // w -> plane constant
   private frustumPlanes = Array.from({ length: 6 }, () => new Vector4());
   readonly uMainCameraFrustumPlanes = uniformArray<"vec4">(
     this.frustumPlanes,

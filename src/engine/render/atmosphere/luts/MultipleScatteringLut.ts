@@ -14,14 +14,14 @@ import {
 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import {
-  AIR_HEIGHT,
+  AIR_HEIGHT_IN_KILOMETERS,
   getAltitudeAlongRay,
   getExtinction,
   getHorizon,
   getRayLength,
   getScattering,
   GROUND_ALBEDO,
-  GROUND_RADIUS,
+  GROUND_RADIUS_IN_KILOMETERS,
 } from "./atmosphereMedium";
 import { createLut } from "./createLut";
 import { sampleTransmittance } from "./TransmittanceLut";
@@ -37,7 +37,7 @@ const lut = createLut("Atmosphere multiple scattering", SIZE, SIZE);
 const fillTexel = Fn(() => {
   const texel = uvec2(instanceIndex.mod(SIZE), instanceIndex.div(SIZE));
   const uv = vec2(texel).add(0.5).div(SIZE);
-  const altitude = uv.y.mul(uv.y).mul(AIR_HEIGHT).toVar();
+  const altitude = uv.y.mul(uv.y).mul(AIR_HEIGHT_IN_KILOMETERS).toVar();
   const sunShare = uv.x.mul(2).sub(1);
   const sunY = sunShare.mul(sunShare.abs()).toVar();
   const sunX = float(1).sub(sunY.mul(sunY)).sqrt();
@@ -62,7 +62,9 @@ const fillTexel = Fn(() => {
         rayY,
         distance,
       ).toVar();
-      const stepSunY = sunY.add(towardSun.mul(distance).div(GROUND_RADIUS));
+      const stepSunY = sunY.add(
+        towardSun.mul(distance).div(GROUND_RADIUS_IN_KILOMETERS),
+      );
       const extinction = getExtinction(stepAltitude).toVar();
       const transmittance = exp(extinction.mul(stepLength).negate()).toVar();
       const visibleLength = throughput
@@ -77,7 +79,9 @@ const fillTexel = Fn(() => {
       throughput.mulAssign(transmittance);
     });
 
-    const groundTurn = towardSun.mul(rayLength).div(GROUND_RADIUS);
+    const groundTurn = towardSun
+      .mul(rayLength)
+      .div(GROUND_RADIUS_IN_KILOMETERS);
     const groundSunY = sunY.add(groundTurn).max(0).toVar();
     const sunAtGround = sampleTransmittance(float(0), groundSunY);
     const sunOnGround = sunAtGround.mul(groundSunY);
@@ -90,7 +94,6 @@ const fillTexel = Fn(() => {
     firstBounce.addAssign(groundLight);
   });
 
-  // every bounce passes on the same share, all of them add up to 1 / (1 - share)
   const lostShare = float(1).sub(nextBounceShare.div(RAYS));
   const light = firstBounce.div(RAYS).div(lostShare);
   textureStore(lut, texel, vec4(light, 1));
@@ -105,7 +108,7 @@ export const sampleMultipleScattering = Fn<
   Node<"vec3">
 >(([altitude, sunY]) => {
   const sunShare = sunY.abs().sqrt().mul(sunY.sign());
-  const altitudeShare = altitude.div(AIR_HEIGHT).sqrt();
+  const altitudeShare = altitude.div(AIR_HEIGHT_IN_KILOMETERS).sqrt();
   const uv = vec2(sunShare.add(1).div(2), altitudeShare);
   return texture(lut).sample(uv).level(float(0)).rgb;
 });

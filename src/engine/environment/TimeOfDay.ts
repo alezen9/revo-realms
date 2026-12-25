@@ -10,30 +10,22 @@ const START_HOUR = 6 + 20 / 60;
 export class TimeOfDay {
   isRunning = false;
   readonly speeds = { day: 1, twilight: 0.5, night: 4 };
-  private currentHour = START_HOUR;
-  private jumpCount = 0;
-
-  get hour() {
-    return this.currentHour;
-  }
+  hour = START_HOUR;
+  jumpRevision = 0;
 
   get isNight() {
-    return getSunHeight(this.currentHour) < 0;
-  }
-
-  get jumpRevision() {
-    return this.jumpCount;
+    return getSunHeight(this.hour) < 0;
   }
 
   setHour(hour: number) {
-    this.currentHour = MathUtils.euclideanModulo(hour, HOURS_PER_DAY);
-    this.jumpCount++;
+    this.hour = MathUtils.euclideanModulo(hour, HOURS_PER_DAY);
+    this.jumpRevision++;
   }
 
   advance() {
     if (!this.isRunning) return;
     const { day, twilight, night } = this.speeds;
-    const sunHeight = getSunHeight(this.currentHour);
+    const sunHeight = getSunHeight(this.hour);
     const dayShare = getDayShare(sunHeight);
     const nightShare = getDayShare(-sunHeight);
     const twilightShare = 1 - dayShare - nightShare;
@@ -41,7 +33,7 @@ export class TimeOfDay {
       day * dayShare + twilight * twilightShare + night * nightShare;
     const delta = uGameDeltaTimeInSeconds.value;
     const hours = (delta * speed) / SECONDS_PER_HOUR;
-    this.currentHour = (this.currentHour + hours) % HOURS_PER_DAY;
+    this.hour = (this.hour + hours) % HOURS_PER_DAY;
   }
 }
 

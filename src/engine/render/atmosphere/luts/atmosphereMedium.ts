@@ -1,18 +1,17 @@
 import { exp, float, Fn, PI, select, uniform, vec3, vec4 } from "three/tsl";
 import type { Node } from "three/webgpu";
 
-// distances are in kilometers
-export const GROUND_RADIUS = 6360;
-const GROUND_CURVE = 2 / GROUND_RADIUS;
-export const AIR_HEIGHT = 100;
-export const OBSERVER_ALTITUDE = 0.06;
+export const GROUND_RADIUS_IN_KILOMETERS = 6360;
+const GROUND_CURVE = 2 / GROUND_RADIUS_IN_KILOMETERS;
+export const AIR_HEIGHT_IN_KILOMETERS = 100;
+export const OBSERVER_ALTITUDE_IN_KILOMETERS = 0.06;
 export const GROUND_ALBEDO = vec3(0.22, 0.2, 0.15);
-const RAYLEIGH = vec3(0.005802, 0.013558, 0.0331);
-const RAYLEIGH_HEIGHT = 8;
-const MIE_HEIGHT = 1.2;
-const OZONE = vec3(0.00065, 0.001881, 0.000085);
-const OZONE_ALTITUDE = 25;
-const OZONE_THICKNESS = 15;
+const RAYLEIGH_PER_KILOMETER = vec3(0.005802, 0.013558, 0.0331);
+const RAYLEIGH_HEIGHT_IN_KILOMETERS = 8;
+const MIE_HEIGHT_IN_KILOMETERS = 1.2;
+const OZONE_PER_KILOMETER = vec3(0.00065, 0.001881, 0.000085);
+const OZONE_ALTITUDE_IN_KILOMETERS = 25;
+const OZONE_THICKNESS_IN_KILOMETERS = 15;
 
 export const uOzone = uniform(2);
 export const uMieScattering = uniform(0.019);
@@ -23,8 +22,12 @@ export const uMieAnisotropy = uniform(0.58);
 // a -> light the haze scatters
 export const getScattering = Fn<[altitude: Node<"float">], Node<"vec4">>(
   ([altitude]) => {
-    const air = RAYLEIGH.mul(exp(altitude.div(-RAYLEIGH_HEIGHT)));
-    const haze = uMieScattering.mul(exp(altitude.div(-MIE_HEIGHT)));
+    const air = RAYLEIGH_PER_KILOMETER.mul(
+      exp(altitude.div(-RAYLEIGH_HEIGHT_IN_KILOMETERS)),
+    );
+    const haze = uMieScattering.mul(
+      exp(altitude.div(-MIE_HEIGHT_IN_KILOMETERS)),
+    );
     return vec4(air, haze);
   },
 );
@@ -32,10 +35,14 @@ export const getScattering = Fn<[altitude: Node<"float">], Node<"vec4">>(
 export const getExtinction = Fn<[altitude: Node<"float">], Node<"vec3">>(
   ([altitude]) => {
     const scattering = getScattering(altitude).toVar();
-    const hazeAbsorption = uMieAbsorption.mul(exp(altitude.div(-MIE_HEIGHT)));
-    const fromOzone = altitude.sub(OZONE_ALTITUDE).abs();
-    const ozoneDensity = float(1).sub(fromOzone.div(OZONE_THICKNESS)).max(0);
-    const ozoneAbsorption = OZONE.mul(ozoneDensity).mul(uOzone);
+    const hazeAbsorption = uMieAbsorption.mul(
+      exp(altitude.div(-MIE_HEIGHT_IN_KILOMETERS)),
+    );
+    const fromOzone = altitude.sub(OZONE_ALTITUDE_IN_KILOMETERS).abs();
+    const ozoneDensity = float(1)
+      .sub(fromOzone.div(OZONE_THICKNESS_IN_KILOMETERS))
+      .max(0);
+    const ozoneAbsorption = OZONE_PER_KILOMETER.mul(ozoneDensity).mul(uOzone);
     return scattering.rgb
       .add(scattering.a)
       .add(hazeAbsorption)
@@ -53,7 +60,7 @@ export const getRayLength = Fn<
 >(([altitude, rayY]) => {
   const rayYSquared = rayY.mul(rayY).toVar();
   const curve = float(1).sub(rayYSquared).mul(GROUND_CURVE).toVar();
-  const airAbove = float(AIR_HEIGHT).sub(altitude).toVar();
+  const airAbove = float(AIR_HEIGHT_IN_KILOMETERS).sub(altitude).toVar();
   const spaceRoot = rayYSquared.add(curve.mul(airAbove)).sqrt();
   const groundRoot = rayYSquared.sub(curve.mul(altitude)).max(0).sqrt();
   const toSpace = airAbove.mul(2).div(spaceRoot.add(rayY));

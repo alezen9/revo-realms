@@ -124,7 +124,6 @@ class TimeDial {
     window.setInterval(this.refresh, DIAL_REFRESH_MILLISECONDS);
   }
 
-  // refreshing the panel also calls onChange
   private refresh = () => {
     const { hour } = timeOfDay;
     const angle = hour / HOURS_PER_RADIAN;

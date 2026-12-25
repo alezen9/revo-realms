@@ -20,7 +20,7 @@ import {
 import { NodeMaterial, type Node } from "three/webgpu";
 import { assets } from "../../assets/Assets";
 import { CELESTIAL_POLE } from "../../environment/solarOrbit";
-import { OBSERVER_ALTITUDE } from "./luts/atmosphereMedium";
+import { OBSERVER_ALTITUDE_IN_KILOMETERS } from "./luts/atmosphereMedium";
 import { sampleTransmittance } from "./luts/TransmittanceLut";
 import { getSky } from "./skyColor";
 import { skyLight } from "./SkyLight";
@@ -31,10 +31,10 @@ import {
   uSunDirection,
 } from "./sunAndMoon";
 
-const DISK_RADIUS = 0.00465;
+const DISK_RADIUS_IN_RADIANS = 0.00465;
 const DISK_EDGE_BRIGHTNESS = 0.55;
 const SUN_DISK_BRIGHTNESS = SUN_ENERGY * 4;
-const STAR_RADIUS = 0.0012;
+const STAR_RADIUS_IN_RADIANS = 0.0012;
 const STAR_RADIUS_IN_PIXELS = 1.5;
 const STAR_CLOUD_FADE = 4;
 
@@ -46,7 +46,6 @@ export class Sky extends Mesh<SphereGeometry, NodeMaterial> {
     const { material } = this;
     const view = cameraViewMatrix.mul(vec4(positionLocal, 0)).xyz;
     const clip = cameraProjectionMatrix.mul(vec4(view, 1)).toVar();
-    // on the far plane, behind everything
     material.vertexNode = vec4(clip.xy, clip.w, clip.w);
     material.colorNode = vec4(getBackground(positionLocal), 1);
     material.side = BackSide;
@@ -100,11 +99,18 @@ const getDisk = Fn<[ray: Node<"vec3">, center: Node<"vec3">], Node<"vec3">>(
   ([ray, center]) => {
     const fromCenter = ray.sub(center).length().toVar();
     const pixel = fwidth(fromCenter);
-    const outside = smoothstep(DISK_RADIUS, pixel.add(DISK_RADIUS), fromCenter);
-    const share = fromCenter.div(DISK_RADIUS).min(1).toVar();
+    const outside = smoothstep(
+      DISK_RADIUS_IN_RADIANS,
+      pixel.add(DISK_RADIUS_IN_RADIANS),
+      fromCenter,
+    );
+    const share = fromCenter.div(DISK_RADIUS_IN_RADIANS).min(1).toVar();
     const facingViewer = float(1).sub(share.mul(share)).sqrt();
     const brightness = mix(DISK_EDGE_BRIGHTNESS, 1, facingViewer);
-    const throughAir = sampleTransmittance(float(OBSERVER_ALTITUDE), center.y);
+    const throughAir = sampleTransmittance(
+      float(OBSERVER_ALTITUDE_IN_KILOMETERS),
+      center.y,
+    );
     return throughAir.mul(brightness).mul(float(1).sub(outside));
   },
 );
@@ -121,11 +127,13 @@ const getStars = Fn<
   const star = texture(assets.resources.stars, equirectUV(starRay)).toVar();
   const fromStar = starRay.sub(star.xyz).length();
   const pixel = dFdx(ray).length().max(dFdy(ray).length());
-  const radius = pixel.mul(STAR_RADIUS_IN_PIXELS).max(STAR_RADIUS).toVar();
+  const radius = pixel
+    .mul(STAR_RADIUS_IN_PIXELS)
+    .max(STAR_RADIUS_IN_RADIANS)
+    .toVar();
   const glow = float(1).sub(smoothstep(0, radius, fromStar));
-  // a star widened to fill its pixels gets dimmer, not brighter
-  const spread = float(STAR_RADIUS).div(radius).pow2();
+  const dimming = float(STAR_RADIUS_IN_RADIANS).div(radius).pow2();
   const throughClouds = clearShare.pow(STAR_CLOUD_FADE);
   const brightness = star.w.mul(uStarBrightness).mul(uMoonVisibility);
-  return brightness.mul(glow).mul(spread).mul(throughClouds);
+  return brightness.mul(glow).mul(dimming).mul(throughClouds);
 });

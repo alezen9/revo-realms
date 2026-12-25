@@ -26,8 +26,8 @@ const HALF_MAP_METERS = SURFACE_MAP_METERS / 2;
 const MAP_PIXELS = 512;
 const PIXELS_PER_METER = MAP_PIXELS / SURFACE_MAP_METERS;
 const METERS_ALONG_VIEW = 63;
-const CAMERA_HEIGHT = 50;
-const CAMERA_REACH = 60;
+const CAMERA_HEIGHT_IN_METERS = 50;
+const CAMERA_REACH_IN_METERS = 60;
 export const SURFACE_LAYER = 1;
 
 export class SurfaceHeight {
@@ -44,7 +44,7 @@ export class SurfaceHeight {
     HALF_MAP_METERS,
     -HALF_MAP_METERS,
     0,
-    CAMERA_REACH,
+    CAMERA_REACH_IN_METERS,
   );
   private readonly center = new Vector3();
 
@@ -73,13 +73,16 @@ export class SurfaceHeight {
       .multiplyScalar(METERS_ALONG_VIEW)
       .add(mainCamera.position);
 
-    // whole pixels keep the edges still while the map moves
     uCenterXZ.value
       .set(center.x, center.z)
       .multiplyScalar(PIXELS_PER_METER)
       .round()
       .divideScalar(PIXELS_PER_METER);
-    camera.position.set(uCenterXZ.value.x, CAMERA_HEIGHT, uCenterXZ.value.y);
+    camera.position.set(
+      uCenterXZ.value.x,
+      CAMERA_HEIGHT_IN_METERS,
+      uCenterXZ.value.y,
+    );
 
     renderer.setRenderTarget(this.map);
     renderer.autoClear = false;

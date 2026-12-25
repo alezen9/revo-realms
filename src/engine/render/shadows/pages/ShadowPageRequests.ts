@@ -71,7 +71,7 @@ export class ShadowPageRequests {
     const isInside = pixel.x
       .lessThan(uint(uSize.x))
       .and(pixel.y.lessThan(uint(uSize.y)));
-    const depth = mainScenePass.loadDepth(pixel).toVar();
+    const depth = mainScenePass.loadNearestDepth(pixel).toVar();
     If(isInside.and(depth.lessThan(1)), () => {
       const uv = vec2(pixel).add(0.5).div(uSize);
       const receiver = mainScenePass.getSurface(uv, depth).toVar();

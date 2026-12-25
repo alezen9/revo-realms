@@ -15,7 +15,7 @@ import {
 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import {
-  AIR_HEIGHT,
+  AIR_HEIGHT_IN_KILOMETERS,
   getAltitudeAlongRay,
   getExtinction,
   getHorizon,
@@ -33,7 +33,7 @@ const lut = createLut("Atmosphere transmittance", WIDTH, HEIGHT);
 const fillTexel = Fn(() => {
   const texel = uvec2(instanceIndex.mod(WIDTH), instanceIndex.div(WIDTH));
   const uv = vec2(texel).add(0.5).div(vec2(WIDTH, HEIGHT));
-  const altitude = uv.y.mul(uv.y).mul(AIR_HEIGHT).toVar();
+  const altitude = uv.y.mul(uv.y).mul(AIR_HEIGHT_IN_KILOMETERS).toVar();
   const rayY = mix(getHorizon(altitude), 1, uv.x.mul(uv.x)).toVar();
   const rayLength = getRayLength(altitude, rayY).toVar();
   const opticalDepth = vec3(0).toVar();
@@ -61,7 +61,7 @@ export const sampleTransmittance = Fn<
   const horizon = getHorizon(altitude).toVar();
   const aboveHorizon = sunY.sub(horizon).toVar();
   const sunShare = aboveHorizon.div(float(1).sub(horizon)).max(0).sqrt();
-  const altitudeShare = altitude.div(AIR_HEIGHT).sqrt();
+  const altitudeShare = altitude.div(AIR_HEIGHT_IN_KILOMETERS).sqrt();
   const uv = vec2(sunShare, altitudeShare);
   const transmittance = texture(lut).sample(uv).level(float(0)).rgb;
   const sunVisibility = smoothstep(-SUN_FADE, SUN_FADE, aboveHorizon);

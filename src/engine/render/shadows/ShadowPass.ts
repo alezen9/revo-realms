@@ -63,7 +63,9 @@ export class ShadowPass {
     const color = sceneColor.sample(screenUV).toVar();
     const directLight = mainScenePass.directSun.sample(screenUV).rgb.toVar();
     const hasDirectLight = directLight.dot(vec3(1)).greaterThan(0);
-    const depth = mainScenePass.loadDepth(uvec2(screenCoordinate)).toVar();
+    const depth = mainScenePass
+      .loadNearestDepth(uvec2(screenCoordinate))
+      .toVar();
     const receiver = mainScenePass.getSurface(screenUV, depth).toVar();
     const slope = getReceiverSlope(receiver.xyz).toVar();
     If(hasDirectLight.and(depth.lessThan(1)), () => {

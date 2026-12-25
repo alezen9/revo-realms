@@ -2,7 +2,7 @@ import { Color, MathUtils, Vector3 } from "three";
 import { float, Fn, uniform } from "three/tsl";
 import { getSunDirection } from "../../environment/solarOrbit";
 import { timeOfDay } from "../../environment/TimeOfDay";
-import { OBSERVER_ALTITUDE } from "./luts/atmosphereMedium";
+import { OBSERVER_ALTITUDE_IN_KILOMETERS } from "./luts/atmosphereMedium";
 import { sampleTransmittance } from "./luts/TransmittanceLut";
 
 export const SUN_ENERGY = 7.5;
@@ -18,7 +18,7 @@ export const uLightTint = uniform(new Color());
 export const uLightIntensity = uniform(0);
 
 export const getLightColor = Fn(() => {
-  const altitude = float(OBSERVER_ALTITUDE);
+  const altitude = float(OBSERVER_ALTITUDE_IN_KILOMETERS);
   const throughAir = sampleTransmittance(altitude, uLightDirection.y);
   return throughAir.mul(uLightTint);
 });

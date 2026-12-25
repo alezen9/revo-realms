@@ -19,9 +19,9 @@ import { weatherState } from "../../environment/weatherState";
 import { uGameDeltaTimeInSeconds } from "../../time/gameTime";
 import { getLightColor, uLightDirection, uLightIntensity } from "./sunAndMoon";
 
-const CLOUD_HEIGHT = 170;
-const CLOUD_DEPTH = 60;
-const CURVE_RADIUS = 10000;
+const CLOUD_HEIGHT_IN_METERS = 170;
+const CLOUD_DEPTH_IN_METERS = 60;
+const CURVE_RADIUS_IN_METERS = 10000;
 const REGION_METERS = 3600;
 const BILLOW_METERS = 520;
 const PUFF_METERS = 260;
@@ -43,7 +43,7 @@ const THICK_SKY_BRIGHTNESS = 0.4;
 const THIN_SKY_BRIGHTNESS = 0.72;
 const HORIZON_FADE_START = 0.015;
 const HORIZON_FADE_END = 0.085;
-const SHARPEST_DISTANCE = 850;
+const SHARPEST_DISTANCE_IN_METERS = 850;
 const SHADOW_LEVEL = 1.5;
 const CLOUD_SECONDS_PER_CLOCK_HOUR = 240;
 
@@ -61,9 +61,8 @@ export class CloudLayer {
     const { driftSpeed, changeSpeed } = this.settings;
     const { hour } = timeOfDay;
     const hoursMoved = hour - this.previousHour;
-    // the short way around midnight
-    const daysMoved = Math.round(hoursMoved / HOURS_PER_DAY);
-    const hoursPassed = hoursMoved - daysMoved * HOURS_PER_DAY;
+    const midnightsCrossed = Math.round(hoursMoved / HOURS_PER_DAY);
+    const hoursPassed = hoursMoved - midnightsCrossed * HOURS_PER_DAY;
     const seconds = delta + hoursPassed * CLOUD_SECONDS_PER_CLOCK_HOUR;
     const overcast = cloudCover ** 2.5;
     const fadeIn = MathUtils.smoothstep(cloudCover, 0, FADE_IN_COVER);
@@ -106,13 +105,17 @@ export class CloudLayer {
   >(([origin, ray, air]) => {
     const distance = getLayerDistance(origin, ray).toVar();
     const point = origin.xz.add(ray.xz.mul(distance)).toVar();
-    const stretch = distance.div(SHARPEST_DISTANCE).div(ray.y.max(0.01));
+    const stretch = distance
+      .div(SHARPEST_DISTANCE_IN_METERS)
+      .div(ray.y.max(0.01));
     const level = stretch.max(1).log2().toVar();
     const thickness = this.getThickness(point, level).toVar();
     const transparency = exp(thickness.negate()).toVar();
 
     const lightHeight = uLightDirection.y.max(LOWEST_LIGHT);
-    const towardLight = uLightDirection.xz.mul(CLOUD_DEPTH).div(lightHeight);
+    const towardLight = uLightDirection.xz
+      .mul(CLOUD_DEPTH_IN_METERS)
+      .div(lightHeight);
     const sunward = this.getThickness(point.add(towardLight), level);
     const selfShade = thickness.mul(SELF_SHADE);
     const shade = selfShade.add(sunward.mul(SUNWARD_SHADE));
@@ -149,8 +152,8 @@ const getLayerDistance = Fn<
   [origin: Node<"vec3">, ray: Node<"vec3">],
   Node<"float">
 >(([origin, ray]) => {
-  const height = float(CLOUD_HEIGHT).sub(origin.y).max(0);
-  const slope = ray.y.mul(CURVE_RADIUS).toVar();
-  const reach = slope.mul(slope).add(height.mul(2 * CURVE_RADIUS));
+  const height = float(CLOUD_HEIGHT_IN_METERS).sub(origin.y).max(0);
+  const slope = ray.y.mul(CURVE_RADIUS_IN_METERS).toVar();
+  const reach = slope.mul(slope).add(height.mul(2 * CURVE_RADIUS_IN_METERS));
   return reach.sqrt().sub(slope);
 });

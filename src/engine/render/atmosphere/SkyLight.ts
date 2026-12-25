@@ -21,7 +21,7 @@ const RAYS = 64;
 const RAY_SOLID_ANGLE = (2 * Math.PI) / RAYS;
 const HORIZON_RAYS = 8;
 const HORIZON_HEIGHT = 0.05;
-const CLOUD_SHADOW_RADIUS = 150;
+const CLOUD_SHADOW_RADIUS_IN_METERS = 150;
 const LUMINANCE_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);
 const DAY_BRIGHTNESS = 0.52;
 const DAY_CONTRAST = 0.545;
@@ -31,7 +31,6 @@ export class SkyLight {
   readonly uNightBrightness = uniform(0.15);
   readonly uExposureCompensation = uniform(0);
 
-  // light that reaches a surface facing one side of the world
   // 0 -> right
   // 1 -> left
   // 2 -> up
@@ -77,7 +76,7 @@ export class SkyLight {
       front.addAssign(skylight.mul(positive.z));
       back.addAssign(skylight.mul(negative.z));
 
-      const offset = ray.mul(vec3(1, 0, 1)).mul(CLOUD_SHADOW_RADIUS);
+      const offset = ray.mul(vec3(1, 0, 1)).mul(CLOUD_SHADOW_RADIUS_IN_METERS);
       const sunShare = cloudLayer.sunlightThroughClouds(origin.add(offset));
       sunThroughClouds.addAssign(sunShare);
     });

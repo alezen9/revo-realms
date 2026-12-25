@@ -30,7 +30,7 @@ const pagesDebug = Fn<
   [mainScenePass: MainScenePass, cache: ShadowPageCache],
   Node<"vec4">
 >(([mainScenePass, cache]) => {
-  const depth = mainScenePass.loadDepth(uvec2(screenCoordinate)).toVar();
+  const depth = mainScenePass.loadNearestDepth(uvec2(screenCoordinate)).toVar();
   const receiver = mainScenePass.getSurface(screenUV, depth).toVar();
   const level = uint(getFinestLevel(receiver.w)).toVar();
   const pagePosition = getReadPosition(receiver.xyz, level).toVar();
@@ -55,7 +55,7 @@ const shadowDebug = Fn<
   [mainScenePass: MainScenePass, sampler: ShadowSampler],
   Node<"float">
 >(([mainScenePass, sampler]) => {
-  const depth = mainScenePass.loadDepth(uvec2(screenCoordinate)).toVar();
+  const depth = mainScenePass.loadNearestDepth(uvec2(screenCoordinate)).toVar();
   const receiver = mainScenePass.getSurface(screenUV, depth).toVar();
   const slope = getReceiverSlope(receiver.xyz).toVar();
   const shadow = float(1).toVar();
