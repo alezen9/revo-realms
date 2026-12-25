@@ -20,8 +20,8 @@ import {
 } from "three";
 import { normalMap, texture, uniform, uv } from "three/tsl";
 import type { FrogSpots } from "./FrogSpots";
-import type { Water } from "./Water";
 import { isWaterAt } from "./waterMask";
+import { realmConfig } from "../realmConfig";
 import { player } from "../player/Player";
 import { FIXED_DELTA_IN_SECONDS, fixedStep } from "../../engine/time/FixedStep";
 import type { BodyPose } from "../../engine/physics/BodyPose";
@@ -64,14 +64,14 @@ export class Frogs {
 
   private readonly frogSpots: FrogSpots;
 
-  constructor(frogSpots: FrogSpots, water: Water) {
+  constructor(frogSpots: FrogSpots) {
     this.frogSpots = frogSpots;
 
     const frogMesh = assets.getMesh("Frog", assets.resources.frogModel);
     frogMesh.material = new FrogMaterial();
     frogMesh.frustumCulled = false;
-    const bigFrog = new Frog(frogSpots, BIG_FROG, water);
-    const smallFrog = new Frog(frogSpots, SMALL_FROG, water);
+    const bigFrog = new Frog(frogSpots, BIG_FROG);
+    const smallFrog = new Frog(frogSpots, SMALL_FROG);
     this.frogs = [bigFrog, smallFrog];
 
     this.debug();
@@ -224,19 +224,17 @@ class Frog {
   private mixer: AnimationMixer;
   private idle: AnimationAction;
   private jump: AnimationAction;
-  private surfaceHeight: number;
   private kick = new Vector3();
   private downwardRay = new Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
 
   private readonly frogSpots: FrogSpots;
 
-  constructor(frogSpots: FrogSpots, traits: FrogTraits, water: Water) {
+  constructor(frogSpots: FrogSpots, traits: FrogTraits) {
     this.frogSpots = frogSpots;
 
     const { size, maxLeap } = traits;
     this.size = size;
     this.maxLeap = maxLeap;
-    this.surfaceHeight = water.surfaceHeight;
 
     const { frogModel } = assets.resources;
     const model = frogModel.scene.clone();
@@ -306,7 +304,7 @@ class Frog {
     landing.multiplyScalar(this.maxLeap).add(position);
     const { x, z } = landing;
     const isOverWater = isWaterAt(x, z);
-    const diveHeight = this.surfaceHeight - DIVE_DEPTH;
+    const diveHeight = realmConfig.WATER_SURFACE_Y_IN_METERS - DIVE_DEPTH;
     const landingHeight = isOverWater
       ? diveHeight
       : this.findGroundHeight(x, z);

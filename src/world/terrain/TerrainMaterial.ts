@@ -68,13 +68,11 @@ const computeCausticsColor = Fn<CausticsArgs, Node<"vec3">>(
       const causticsTime = uGameTimeInSeconds.mul(0.15);
       const causticsUv1 = mapUv
         .mul(terrainUniforms.uCausticsUv1Scale)
-        .add(vec2(causticsTime, 0))
-        .fract();
+        .add(vec2(causticsTime, 0));
       const noiseA = noise.sample(causticsUv1).level(float(1)).a;
       const causticsUv2 = mapUv
         .mul(terrainUniforms.uCausticsUv2Scale)
-        .add(vec2(0, causticsTime.negate()))
-        .fract();
+        .add(vec2(0, causticsTime.negate()));
       const noiseB = noise.sample(causticsUv2).level(float(3)).a;
       const caustics = noiseA.add(noiseB);
       const causticsCubed = caustics.mul(caustics).mul(caustics);

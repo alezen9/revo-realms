@@ -40,12 +40,12 @@ export class Realm {
     new Butterflies();
     this.dragonBalls = new DragonBalls();
     this.spruce = new SpruceTrees();
-    const water = new Water();
+    new Water();
     const frogSpots = new FrogSpots();
     new LakeRocks(frogSpots);
     this.koi = new Koi();
     this.lilies = new WaterLilies(frogSpots);
-    this.frogs = new Frogs(frogSpots, water);
+    this.frogs = new Frogs(frogSpots);
     new LakePlants();
 
     this.terrain = new Terrain();

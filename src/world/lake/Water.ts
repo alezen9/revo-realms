@@ -1,4 +1,4 @@
-import { Box3, Color, Matrix4, NoBlending, Vector2, Vector3 } from "three";
+import { Color, Matrix4, NoBlending, Vector2, Vector3 } from "three";
 import {
   cameraFar,
   cameraNear,
@@ -55,8 +55,6 @@ const uniforms = {
   uSpeed: uniform(0.03),
   uNoiseScrollDir: uniform(new Vector2(0.1, 0)),
   uShininess: uniform(180),
-  uMinDist: uniform(0),
-  uMaxDist: uniform(0),
   uHighlightTint: uniform(new Color(1, 1, 1)),
   uTworld: uniform(new Vector3()),
   uBworld: uniform(new Vector3()),
@@ -68,23 +66,19 @@ const uniforms = {
   uInscatterTint: uniform(new Color(0.025, 0.075, 0.075)),
   uInscatterStrength: uniform(0.25),
   uAbsorptionScale: uniform(15),
-  uMinOpacity: uniform(0.5),
   uHighlightsSpread: uniform(0.23),
   uDepthOpacityScale: uniform(0.1),
   uHighlightsDepthOpacityScale: uniform(0.05),
 };
 
 export class Water {
-  readonly surfaceHeight: number;
-
   constructor() {
     const lakeSurface = assets.getMesh(
       "lake-surface",
       assets.resources.terrainModel,
     );
 
-    const lakeBounds = new Box3().setFromObject(lakeSurface, true);
-    this.surfaceHeight = lakeBounds.min.y;
+    lakeSurface.updateMatrixWorld();
     lakeSurface.material = new WaterMaterial(lakeSurface.matrixWorld);
 
     const { boundingSphere } = lakeSurface.geometry;
@@ -209,15 +203,6 @@ export class Water {
       title: "General",
       expanded: true,
     });
-    general.addBinding(uniforms.uMinOpacity, "value", {
-      label: "Min opacity",
-    });
-    general.addBinding(uniforms.uMinDist, "value", {
-      label: "Min distance",
-    });
-    general.addBinding(uniforms.uMaxDist, "value", {
-      label: "Max distance",
-    });
     general.addBinding(uniforms.uDepthDistance, "value", {
       label: "Depth distance",
     });
@@ -260,9 +245,9 @@ class WaterMaterial extends MeshBasicNodeMaterial {
 
     const speed = uGameTimeInSeconds.mul(uniforms.uSpeed);
     const frequency = uniforms.uNoiseScrollDir.mul(speed);
-    const nUV1 = uv().add(frequency).mul(uniforms.uUvScale.mul(1.37)).fract();
+    const nUV1 = uv().add(frequency).mul(uniforms.uUvScale.mul(1.37));
     const tex1 = texture(assets.resources.normVeinWater, nUV1);
-    const nUV2 = uv().sub(frequency).mul(uniforms.uUvScale.mul(0.73)).fract();
+    const nUV2 = uv().sub(frequency).mul(uniforms.uUvScale.mul(0.73));
     const tex2 = texture(assets.resources.normVeinWater, nUV2);
     // the blend normalizes its result and is homogeneous in both inputs
     const blendedTsn = blendRNM(tex1.rgb.mul(2).sub(1), tex2.rgb.mul(2).sub(1));
@@ -384,26 +369,7 @@ class WaterMaterial extends MeshBasicNodeMaterial {
       .mul(fresnelSpecBoost)
       .mul(highlightsDepthOpacity);
 
-    const distanceXZSquared = dot(
-      positionWorld.xz.sub(cameraPosition.xz),
-      positionWorld.xz.sub(cameraPosition.xz),
-    );
-
-    const min2 = uniforms.uMinDist.mul(uniforms.uMinDist);
-    const max2 = uniforms.uMaxDist.mul(uniforms.uMaxDist);
-
-    const distOpacity = smoothstep(min2, max2, distanceXZSquared)
-      .add(uniforms.uMinOpacity)
-      .clamp();
-
-    const depthOpacity = smoothstep(
-      0,
-      uniforms.uDepthOpacityScale,
-      waterThickness,
-    );
-
-    const opacity = distOpacity.mul(depthOpacity).clamp();
-
+    const opacity = smoothstep(0, uniforms.uDepthOpacityScale, waterThickness);
     const shadedWater = mix(throughWater, reflectedColor, fresnelWeight);
     const color = mix(screenColor, shadedWater, opacity);
     const highlights = vec3(0).toVar();
