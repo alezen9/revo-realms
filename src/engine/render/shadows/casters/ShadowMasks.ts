@@ -9,8 +9,7 @@ import {
 import { context, float, Fn, screenUV, step, texture, vec4 } from "three/tsl";
 
 export const SHADOW_MASK_SIZE = 1024;
-// an array texture needs two layers to bind as one
-const MIN_LAYER_COUNT = 2;
+const MIN_ARRAY_LAYER_COUNT = 2;
 
 type ShadowMask = {
   opacityNode: Node;
@@ -18,7 +17,6 @@ type ShadowMask = {
   quad: QuadMesh;
 };
 
-// one layer per opacity
 // 1 -> solid, 0 -> hole, and in the smaller mips how much of a texel is solid
 export class ShadowMasks {
   private readonly masks: ShadowMask[] = [];
@@ -26,7 +24,7 @@ export class ShadowMasks {
     SHADOW_MASK_SIZE,
     SHADOW_MASK_SIZE,
     {
-      depth: MIN_LAYER_COUNT,
+      depth: MIN_ARRAY_LAYER_COUNT,
       format: RedFormat,
       minFilter: LinearMipmapLinearFilter,
       generateMipmaps: true,
@@ -58,7 +56,7 @@ export class ShadowMasks {
     const { masks, target } = this;
     if (this.bakedCount === masks.length) return;
     this.bakedCount = masks.length;
-    const layerCount = Math.max(masks.length, MIN_LAYER_COUNT);
+    const layerCount = Math.max(masks.length, MIN_ARRAY_LAYER_COUNT);
     target.setSize(SHADOW_MASK_SIZE, SHADOW_MASK_SIZE, layerCount);
     for (let layer = 0; layer < masks.length; layer++) {
       renderer.setRenderTarget(target, layer);

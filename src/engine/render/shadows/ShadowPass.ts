@@ -81,7 +81,7 @@ export class ShadowPass {
     const { renderer } = renderDevice;
     const { requests, cache, casterGroups, computeNodes: nodes } = this;
     const hasTopologyChanged = shadowCasters.sync();
-    shadowClipmap.uCastersTop.value = shadowCasters.topInMeters;
+    shadowClipmap.uCastersTopInMeters.value = shadowCasters.topInMeters;
     shadowClipmap.update();
     if (hasTopologyChanged) {
       casterGroups.sync();

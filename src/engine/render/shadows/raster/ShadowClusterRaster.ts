@@ -25,7 +25,7 @@ import {
 } from "three/tsl";
 import { getTexelIndex, POINTS_PER_TEXEL } from "../pages/ShadowPageCache";
 import {
-  SHADOW_PAGE_APRON,
+  SHADOW_PAGE_OVERLAP_TEXELS,
   SHADOW_PAGE_TEXELS,
   SHADOW_STORED_PAGE_TEXELS,
 } from "../shadowConfig";
@@ -44,13 +44,10 @@ const TRIANGLE_MASK_COUNT = Math.ceil(
   SHADOW_CLUSTER_TRIANGLES / TRIANGLES_PER_MASK,
 );
 const COOPERATIVE_TEXEL_COUNT = 16;
-// how far the outermost places of a texel sit from its center along each axis
-const OUTER_PLACE = 3 / 8;
-// a texel's points share four places, bit n sits at place n % 4
+const OUTER_PLACE_IN_TEXELS = 3 / 8;
 const PLACES_TO_POINTS = 0x1111;
 const REPEATED_POINTS = 2 ** POINTS_PER_TEXEL + 1;
-// 2^32 divided by the golden ratio, spreads neighbouring numbers evenly
-const GOLDEN_RATIO = 2654435769;
+const GOLDEN_RATIO_HASH = 2654435769;
 const BITS_PER_TURN = Math.log2(POINTS_PER_TEXEL);
 
 export class ShadowClusterRaster {
@@ -193,11 +190,11 @@ export class ShadowClusterRaster {
     const minimum = first.xy
       .min(second.xy)
       .min(third.xy)
-      .sub(0.5 + OUTER_PLACE);
+      .sub(0.5 + OUTER_PLACE_IN_TEXELS);
     const maximum = first.xy
       .max(second.xy)
       .max(third.xy)
-      .sub(0.5 - OUTER_PLACE);
+      .sub(0.5 - OUTER_PLACE_IN_TEXELS);
     const isPastPageStart = maximum.x.min(maximum.y).greaterThanEqual(0);
     const isBeforePageEnd = minimum.x
       .max(minimum.y)
@@ -235,7 +232,6 @@ export class ShadowClusterRaster {
     });
     const rasterCount = isDeferred.select(uint(0), texelCount).toVar();
 
-    // change of the three corner weights over one texel
     const columnSteps = vec3(
       second.y.sub(third.y),
       third.y.sub(first.y),
@@ -261,11 +257,9 @@ export class ShadowClusterRaster {
     const maskTexelsPerTexel = uvArea
       .mul(SHADOW_MASK_SIZE ** 2)
       .div(area.abs());
-    // a mip texel covers four times the area of the one before
     const mip = log2(maskTexelsPerTexel.max(1)).div(2).toVar();
-    // casters over each other fill different points
     const pointTurn = triangleIndex
-      .mul(GOLDEN_RATIO)
+      .mul(GOLDEN_RATIO_HASH)
       .shiftRight(32 - BITS_PER_TURN)
       .toVar();
     Loop(
@@ -314,7 +308,9 @@ export class ShadowClusterRaster {
 
 const getStoredPosition = Fn<[position: Node<"vec3">], Node<"vec3">>(
   ([position]) => {
-    const texel = position.xy.mul(SHADOW_PAGE_TEXELS).add(SHADOW_PAGE_APRON);
+    const texel = position.xy
+      .mul(SHADOW_PAGE_TEXELS)
+      .add(SHADOW_PAGE_OVERLAP_TEXELS);
     return vec3(texel, position.z);
   },
 );
@@ -328,8 +324,6 @@ const getEdgeValue = Fn<
   return edge.x.mul(toPoint.y).sub(edge.y.mul(toPoint.x));
 });
 
-// from the center of a texel to its four places
-// no two share a row or a column, so edges fade evenly
 const getPlaceOffsets = Fn<
   [columnStep: Node<"float">, rowStep: Node<"float">],
   Node<"vec4">
@@ -339,7 +333,6 @@ const getPlaceOffsets = Fn<
   return columns.mul(columnStep).add(rows.mul(rowStep));
 });
 
-// as many points in a row as the mask is solid, starting at the turn
 const getSolidPoints = Fn<
   [solidity: Node<"float">, turn: Node<"uint">],
   Node<"uint">

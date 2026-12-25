@@ -21,7 +21,7 @@ import {
   getPageCoordinate,
   getPageKey,
   getReadPosition,
-  getSmallestBlur,
+  getSmallestBlurInTexels,
   shadowClipmap,
 } from "../pages/ShadowClipmap";
 import {
@@ -33,21 +33,18 @@ import {
 } from "../pages/ShadowPageCache";
 import type { ShadowPageRequests } from "../pages/ShadowPageRequests";
 import {
-  SHADOW_PAGE_APRON,
+  SHADOW_PAGE_OVERLAP_TEXELS,
   SHADOW_PAGE_TEXELS,
   SHADOW_STORED_PAGE_TEXELS,
 } from "../shadowConfig";
 
 const TEXELS_PER_PAGE = vec3(SHADOW_PAGE_TEXELS, SHADOW_PAGE_TEXELS, 1);
-// a level shows nothing blurred less than this many of its texels
-const MIN_VISIBLE_BLUR = 0.5;
-// farthest blur tap from the surface, in texels
-const TAP_REACH = 1.5;
+const MIN_VISIBLE_BLUR_IN_TEXELS = 0.5;
+const TAP_REACH_IN_TEXELS = 1.5;
 const MAX_RECEIVER_SLOPE = 16;
 const MIN_DETERMINANT = 1e-7;
 const TEXEL_BIAS = 3;
 
-// depth along the light is measured in texels of blur at each level
 export class ShadowSampler {
   constructor(
     private readonly cache: ShadowPageCache,
@@ -61,7 +58,7 @@ export class ShadowSampler {
     Node<"float">
   >(([receiver, slope]) => {
     const finestLevel = getFinestLevel(receiver.w).toVar();
-    const smallestBlur = getSmallestBlur(finestLevel).toVar();
+    const smallestBlur = getSmallestBlurInTexels(finestLevel).toVar();
     const steepness = slope.abs().dot(vec2(1)).toVar();
     const bias = steepness
       .add(shadowClipmap.uLightRadius.mul(TEXEL_BIAS))
@@ -91,13 +88,12 @@ export class ShadowSampler {
     return float(1).sub(shadow).max(0);
   });
 
-  // for points in the air, the pages they read are asked for one frame ahead
   samplePoint = Fn<
     [position: Node<"vec3">, viewDistance: Node<"float">],
     Node<"float">
   >(([position, viewDistance]) => {
     const finestLevel = getFinestLevel(viewDistance).toVar();
-    const smallestBlur = getSmallestBlur(finestLevel).toVar();
+    const smallestBlur = getSmallestBlurInTexels(finestLevel).toVar();
     const lastLevel = getLastLevel(position.y, smallestBlur).toVar();
     const shadow = float(0).toVar();
     Loop(
@@ -114,7 +110,7 @@ export class ShadowSampler {
         this.requests.requestPages(column, slice);
         const slots = this.getSliceSlots(column, slice).toVar();
         const local = uvec2(point.xy.mul(SHADOW_PAGE_TEXELS));
-        const texel = local.add(SHADOW_PAGE_APRON).toVar();
+        const texel = local.add(SHADOW_PAGE_OVERLAP_TEXELS).toVar();
         const current = getTexelIndex(slots.x, texel);
         const first = getTexelIndex(slots.y, texel);
         const second = getTexelIndex(slots.z, texel);
@@ -158,7 +154,7 @@ export class ShadowSampler {
     const steepness = slope.abs().dot(vec2(1));
     const largestBlur = surface.z
       .sub(nearestCaster)
-      .add(steepness.mul(TAP_REACH))
+      .add(steepness.mul(TAP_REACH_IN_TEXELS))
       .toVar();
     const hasCasters = nearestCaster.lessThan(1);
     const depthBias = biasAndBlur.x;
@@ -166,7 +162,7 @@ export class ShadowSampler {
     const isInFront = largestBlur.greaterThan(depthBias);
     const isBlurred = largestBlur
       .max(minimumBlur)
-      .greaterThan(MIN_VISIBLE_BLUR);
+      .greaterThan(MIN_VISIBLE_BLUR_IN_TEXELS);
     const shadow = float(0).toVar();
     If(hasCasters.and(isInFront).and(isBlurred), () => {
       shadow.assign(this.filterPage(slot, surface, slope, biasAndBlur));
@@ -189,13 +185,12 @@ export class ShadowSampler {
     const weightsX = getBlurWeights(fraction.x).toVar();
     const weightsY = getBlurWeights(fraction.y).toVar();
 
-    // the surface continues as a plane under the neighbouring texels
     const centerOffset = vec2(0.5).sub(fraction);
     const middle = surface.z.add(slope.dot(centerOffset)).toVar();
     const top = middle.sub(slope.y);
     const bottom = middle.add(slope.y);
 
-    const storedCenter = uvec2(center).add(SHADOW_PAGE_APRON);
+    const storedCenter = uvec2(center).add(SHADOW_PAGE_OVERLAP_TEXELS);
     const index = getTexelIndex(slot, storedCenter).toVar();
     const topIndex = index.sub(SHADOW_STORED_PAGE_TEXELS);
     const bottomIndex = index.add(SHADOW_STORED_PAGE_TEXELS);
@@ -239,21 +234,18 @@ export class ShadowSampler {
     const depthBias = biasAndBlur.x;
     const minimumBlur = biasAndBlur.y;
     const isBlocked = step(depthBias, blur);
-    const levelWeight = getLevelWeight(blur.max(minimumBlur));
+    const levelFade = getLevelFade(blur.max(minimumBlur));
     const coverage = getCoverage(getCoveredPoints(texel));
-    return coverage.mul(levelWeight).mul(isBlocked);
+    return coverage.mul(levelFade).mul(isBlocked);
   });
 }
 
-// 1 where the blur is one texel wide, 0 at half and at twice that,
-// where the next level is at 1
-const getLevelWeight = Fn<[blur: Node<"float">], Node<"float">>(([blur]) => {
+const getLevelFade = Fn<[blur: Node<"float">], Node<"float">>(([blur]) => {
   const fadeIn = blur.mul(2).sub(1);
   const fadeOut = float(2).sub(blur);
   return fadeIn.min(fadeOut).max(0);
 });
 
-// quadratic b-spline over three texels
 const getBlurWeights = Fn<[fraction: Node<"float">], Node<"vec3">>(
   ([fraction]) => {
     const rest = float(1).sub(fraction).toVar();
@@ -263,8 +255,6 @@ const getBlurWeights = Fn<[fraction: Node<"float">], Node<"vec3">>(
   },
 );
 
-// how much a surface's distance from the sun changes per texel across the rays
-// the levels face the sun within a fraction of a degree, so one slope serves all
 export const getReceiverSlope = Fn<[world: Node<"vec3">], Node<"vec2">>(
   ([world]) => {
     const lightPosition = getReadPosition(world, uint(0))

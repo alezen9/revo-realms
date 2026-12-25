@@ -6,7 +6,6 @@ import { ShadowCasterGroup } from "./ShadowCasterGroup";
 import { shadowCasters, type CasterEntry } from "./ShadowCasters";
 import { packGroupContent } from "./shadowClusters";
 
-// casters drawn with the same shader share one group
 export class ShadowCasterGroups {
   readonly culling;
   readonly queue = new ShadowRasterQueue();

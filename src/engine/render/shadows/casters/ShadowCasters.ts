@@ -25,7 +25,6 @@ export class ShadowCasters {
   private hasTopologyChanged = false;
   private readonly instanceMatrix = new Matrix4();
   private readonly instanceBounds = new Box3();
-  // world height of the highest one
   topInMeters = 0;
 
   get casters() {
@@ -53,7 +52,6 @@ export class ShadowCasters {
     this.hasTopologyChanged = true;
   }
 
-  // true -> a caster came, went or changed its instance count
   sync() {
     this.topInMeters = 0;
     for (const caster of this.casters) {

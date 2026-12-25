@@ -29,8 +29,7 @@ import type { ShadowCasterGroups } from "./ShadowCasterGroups";
 import type { CasterEntry } from "./ShadowCasters";
 import { SHADOW_UV_STEPS, type ShadowGroupContent } from "./shadowClusters";
 
-// farther than any caster, in meters
-const FARTHEST_POINT = 1e8;
+const FARTHEST_POINT_IN_METERS = 1e8;
 const BOX_VALUES = 4;
 
 export class ShadowCasterGroup {
@@ -106,7 +105,6 @@ export class ShadowCasterGroup {
       // xyz -> rest position
       // w -> packed uv
       vertices: this.createReadBuffer(vertices, "vec4", "vertices"),
-      // vertex indices followed by triangles packed a | b << 8 | c << 16
       clusterData: this.createReadBuffer(clusterData, "uint", "cluster data"),
       // x -> instance
       // y -> cluster data offset
@@ -144,7 +142,6 @@ export class ShadowCasterGroup {
 
   collectBounds(nodes: ComputeNode[]) {
     if (!this.clusterCount) return;
-    // a position node can move its vertices on any frame
     const hasNewMatrices = this.syncMatrices();
     if (hasNewMatrices || this.hasPositionNode)
       nodes.push(this.boundsNode, this.changeNode);
@@ -300,7 +297,6 @@ export class ShadowCasterGroup {
     ([instance]) => uint(this.readMatrices.element(instance.mul(4)).w),
   );
 
-  // instance matrix, position node, object matrix: the order three draws them in
   private deform = Fn<
     [instance: Node<"uint">, local: Node<"vec3">],
     Node<"vec3">
@@ -317,12 +313,11 @@ export class ShadowCasterGroup {
     return this.uObjectMatrix.mul(vec4(deformed, 1)).xyz;
   });
 
-  // three builds a position node once per shader, so one loop reads every vertex
   private projectVertices = Fn(() => {
     const layout = this.getCluster(instanceIndex).toVar();
     const vertexCount = layout.w.shiftRight(8).bitAnd(255);
-    const minimum = vec3(FARTHEST_POINT).toVar();
-    const maximum = vec3(-FARTHEST_POINT).toVar();
+    const minimum = vec3(FARTHEST_POINT_IN_METERS).toVar();
+    const maximum = vec3(-FARTHEST_POINT_IN_METERS).toVar();
     Loop({ start: 0, end: vertexCount, type: "uint" }, ({ i }) => {
       const vertexIndex = this.getVertexIndex(layout.y, i);
       const world = this.getVertex(layout.x, vertexIndex).toVar();

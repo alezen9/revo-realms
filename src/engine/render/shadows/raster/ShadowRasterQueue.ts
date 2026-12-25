@@ -11,7 +11,6 @@ import {
 import { createReadView } from "../pages/ShadowPageCache";
 import { SHADOW_POOL_CAPACITY } from "../shadowConfig";
 
-// clusters culled at once
 export const CLUSTERS_PER_BATCH = 2048;
 const PAIR_CAPACITY = 2 ** 16;
 const MAX_WORKGROUPS = 512;
@@ -19,7 +18,6 @@ const WORKGROUP_COUNT = 0;
 const PAIR_COUNT = 3;
 const FIRST_PAIR = 4;
 
-// the clusters to draw and the page each one goes to, refilled for every batch
 export class ShadowRasterQueue {
   // 0 -> workgroups
   // 1, 2 -> single row and layer

@@ -15,7 +15,7 @@ import {
   vec3,
 } from "three/tsl";
 import {
-  getBoxReach,
+  getBoxReachInPages,
   getColumn,
   getFirstPage,
   getLastPage,
@@ -27,7 +27,7 @@ import type { ShadowPageCache } from "../pages/ShadowPageCache";
 import {
   SHADOW_LEVEL_COUNT,
   SHADOW_PAGE_TEXELS,
-  SHADOW_PAGES_ACROSS,
+  SHADOW_PAGES_ACROSS_LEVEL,
 } from "../shadowConfig";
 import type { ShadowRasterQueue } from "./ShadowRasterQueue";
 
@@ -41,14 +41,12 @@ const POINTS_PER_PAGE = vec3(
 );
 export const CULL_WORKGROUP_SIZE = SHADOW_LEVEL_COUNT * LANES_PER_LEVEL;
 
-// finds the pages a cluster's box touches, a few threads per level
 export class ShadowClusterCulling {
   constructor(
     private readonly queue: ShadowRasterQueue,
     private readonly cache: ShadowPageCache,
   ) {}
 
-  // a level's pages are outdated once a caster moved by one of their points
   markMoved = Fn<
     [
       center: Node<"vec3">,
@@ -60,9 +58,9 @@ export class ShadowClusterCulling {
   >(([center, halfSize, oldCenter, oldHalfSize]) => {
     const level = localId.x.div(LANES_PER_LEVEL).toVar();
     const boxCenter = getPagePosition(center, level).toVar();
-    const boxReach = getBoxReach(halfSize, level).toVar();
+    const boxReach = getBoxReachInPages(halfSize, level).toVar();
     const oldBoxCenter = getPagePosition(oldCenter, level).toVar();
-    const oldBoxReach = getBoxReach(oldHalfSize, level).toVar();
+    const oldBoxReach = getBoxReachInPages(oldHalfSize, level).toVar();
     const start = boxCenter.sub(boxReach).toVar();
     const end = boxCenter.add(boxReach).toVar();
     const oldStart = oldBoxCenter.sub(oldBoxReach).toVar();
@@ -97,7 +95,6 @@ export class ShadowClusterCulling {
     );
   }, "void");
 
-  // the cluster has something to draw in these missing pages
   markDrawn = Fn<[center: Node<"vec3">, halfSize: Node<"vec3">], void>(
     ([center, halfSize]) => {
       const level = localId.x.div(LANES_PER_LEVEL).toVar();
@@ -119,7 +116,6 @@ export class ShadowClusterCulling {
     "void",
   );
 
-  // queues the cluster for every page drawn this frame that it touches
   cull = Fn<
     [center: Node<"vec3">, halfSize: Node<"vec3">, cluster: Node<"uint">],
     void
@@ -155,7 +151,6 @@ export class ShadowClusterCulling {
   }, "void");
 }
 
-// 4 by 4 points per texel, and as fine along the sun
 const getPoint = Fn<[pagePosition: Node<"vec3">], Node<"vec3">>(
   ([pagePosition]) => pagePosition.mul(POINTS_PER_PAGE).floor(),
 );
@@ -165,7 +160,7 @@ const getClusterRange = Fn<
   Node<"uvec4">
 >(([center, halfSize, level]) => {
   const boxCenter = getPagePosition(center, level).toVar();
-  const boxReach = getBoxReach(halfSize, level).toVar();
+  const boxReach = getBoxReachInPages(halfSize, level).toVar();
   return getPageRange(boxCenter.sub(boxReach), boxCenter.add(boxReach), level);
 });
 
@@ -196,6 +191,6 @@ const getGridColumn = Fn<
   const firstColumn = range.x;
   const width = range.y;
   const x = firstColumn.add(index.mod(width));
-  const y = firstColumn.div(SHADOW_PAGES_ACROSS).add(index.div(width));
+  const y = firstColumn.div(SHADOW_PAGES_ACROSS_LEVEL).add(index.div(width));
   return getColumn(uvec3(x, y, 0), level);
 });

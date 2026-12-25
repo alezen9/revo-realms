@@ -32,7 +32,7 @@ import {
   SHADOW_COLUMN_COUNT,
   SHADOW_COLUMNS_PER_LEVEL,
   SHADOW_LEVEL_COUNT,
-  SHADOW_PAGE_APRON,
+  SHADOW_PAGE_OVERLAP_TEXELS,
   SHADOW_PAGE_COUNT,
   SHADOW_PAGE_TEXELS,
   SHADOW_POOL_CAPACITY,
@@ -49,12 +49,10 @@ import {
 import type { ShadowPageRequests } from "./ShadowPageRequests";
 
 const TEXELS_PER_PAGE = SHADOW_STORED_PAGE_TEXELS ** 2;
-// after its texels a page keeps where the caster nearest the sun is for each tile
-const TILES_ACROSS = 8;
-const TILE_TEXELS = SHADOW_PAGE_TEXELS / TILES_ACROSS;
-// a surface also reads the texels around its own
-const TILE_REACH = SHADOW_PAGE_APRON + 1;
-const VALUES_PER_PAGE = TEXELS_PER_PAGE + TILES_ACROSS ** 2;
+const TILES_ACROSS_PAGE = 8;
+const TILE_TEXELS = SHADOW_PAGE_TEXELS / TILES_ACROSS_PAGE;
+const TILE_REACH_IN_TEXELS = SHADOW_PAGE_OVERLAP_TEXELS + 1;
+const VALUES_PER_PAGE = TEXELS_PER_PAGE + TILES_ACROSS_PAGE ** 2;
 export const POINTS_PER_TEXEL = 16;
 const ALL_POINTS = 2 ** POINTS_PER_TEXEL - 1;
 const LAST_DISTANCE_STEP = 2 ** (32 - POINTS_PER_TEXEL) - 1;
@@ -67,7 +65,7 @@ const EMPTY_COUNT = 0;
 const REUSABLE_COUNT = 1;
 const NEEDED_COUNT = 2;
 const NEW_COUNT = 3;
-// per level, counts become cursors after reserving slots
+const EMPTY_PAGE_SLOT = 0;
 const RESIDENT_START = 4;
 const NEW_START = RESIDENT_START + SHADOW_LEVEL_COUNT;
 const COUNTER_COUNT = NEW_START + SHADOW_LEVEL_COUNT;
@@ -81,19 +79,15 @@ export class ShadowPageCache {
   // xyz -> page coordinate
   // w -> level
   readonly readRecords;
-  // the pages of a column that hold casters, one bit per slice
   private readonly casterPages = createStorage(
     SHADOW_COLUMN_COUNT,
     "casters",
   ).toAtomic();
-  // pages a caster that moved touches, before or after
   readonly changedPages = createStorage(
     SHADOW_COLUMN_COUNT,
     "changed",
   ).toAtomic();
-  // pages surfaces read this frame that nothing was drawn into yet
   private readonly missingPages = createStorage(SHADOW_COLUMN_COUNT, "missing");
-  // the ones among them with casters, then the ones that got a slot
   readonly drawnPages = createStorage(SHADOW_COLUMN_COUNT, "drawn").toAtomic();
   private readonly readTexels;
   private readonly readTable;
@@ -165,7 +159,7 @@ export class ShadowPageCache {
     [slot: Node<"uint">, positionInPage: Node<"vec2">],
     Node<"float">
   >(([slot, positionInPage]) => {
-    const tile = uvec2(positionInPage.mul(TILES_ACROSS));
+    const tile = uvec2(positionInPage.mul(TILES_ACROSS_PAGE));
     const nearest = this.readTexels.element(getTileIndex(slot, tile));
     return getSlicePosition(nearest);
   });
@@ -181,7 +175,7 @@ export class ShadowPageCache {
   >(([slot, firstTexel, lastTexel, slicePosition]) => {
     const steps = uint(slicePosition.mul(LAST_DISTANCE_STEP));
     const nearest = steps.shiftLeft(POINTS_PER_TEXEL).toVar();
-    const firstReached = vec2(firstTexel).sub(TILE_REACH).max(0);
+    const firstReached = vec2(firstTexel).sub(TILE_REACH_IN_TEXELS).max(0);
     const lastReached = vec2(lastTexel).min(SHADOW_PAGE_TEXELS - 1);
     const firstTile = uvec2(firstReached).div(TILE_TEXELS).toVar();
     const lastTile = uvec2(lastReached).div(TILE_TEXELS);
@@ -206,7 +200,6 @@ export class ShadowPageCache {
     const steps = uint(slicePosition.mul(LAST_DISTANCE_STEP));
     const emptyTexel = steps.shiftLeft(POINTS_PER_TEXEL);
     const replacedTexel = uint(atomicMin(texel, emptyTexel)).toVar();
-    // a nearer caster replaces the texel, the points it had still count
     const replacedPoints = replacedTexel.bitAnd(ALL_POINTS);
     atomicOr(texel, replacedPoints.bitOr(points));
   }, "void");
@@ -226,7 +219,6 @@ export class ShadowPageCache {
     return this.freeSlots.element(isEmpty.select(job, reusableIndex));
   });
 
-  // outside the window, drawn for an older sun, or touched by a caster that moved
   private removeOutdatedPages = Fn(() => {
     const record = this.records.element(instanceIndex);
     const page = record.toVar();
@@ -235,7 +227,7 @@ export class ShadowPageCache {
     });
 
     const column = getColumn(page.xyz, page.w).toVar();
-    const turned = shadowClipmap.uTurnedLevels.shiftRight(page.w);
+    const turned = shadowClipmap.uRedrawnLevelBits.shiftRight(page.w);
     const slice = page.z.mod(SHADOW_SLICE_COUNT).toVar();
     const changed = atomicLoad(this.changedPages.element(column)).shiftRight(
       slice,
@@ -293,7 +285,6 @@ export class ShadowPageCache {
     "void",
   );
 
-  // coarser levels first, cached pages first within each level
   private reserveLevels = Fn(() => {
     const needed = uint(0).toVar();
     const newPages = uint(0).toVar();
@@ -316,8 +307,7 @@ export class ShadowPageCache {
 
   private collectFreeSlots = Fn(() => {
     const slot = instanceIndex;
-    // slot 0 stays the page without casters
-    If(slot.equal(0), () => {
+    If(slot.equal(EMPTY_PAGE_SLOT), () => {
       Return();
     });
 
@@ -394,7 +384,6 @@ export class ShadowPageCache {
   }, "void");
 
   private clearPages = Fn(() => {
-    // pages past the free slots never got one
     const newCount = atomicLoad(this.counters.element(NEW_COUNT)).toVar();
     const freeCount = this.getFreeSlotCount().toVar();
     const hasRoom = newCount.lessThan(freeCount);
@@ -424,7 +413,6 @@ export class ShadowPageCache {
   });
 }
 
-// texel counts from the apron
 export const getTexelIndex = Fn<
   [slot: Node<"uint">, texel: Node<"uvec2">],
   Node<"uint">
@@ -438,7 +426,7 @@ const getTileIndex = Fn<
   Node<"uint">
 >(([slot, tile]) => {
   const firstTile = slot.mul(VALUES_PER_PAGE).add(TEXELS_PER_PAGE);
-  return firstTile.add(tile.y.mul(TILES_ACROSS)).add(tile.x);
+  return firstTile.add(tile.y.mul(TILES_ACROSS_PAGE)).add(tile.x);
 });
 
 // 0 -> the end of the slice toward the sun, 1 -> the other end
@@ -451,7 +439,6 @@ export const getCoveredPoints = Fn<[texel: Node<"uint">], Node<"uint">>(
   ([texel]) => texel.bitAnd(ALL_POINTS),
 );
 
-// how much of a texel the points cover
 export const getCoverage = Fn<[points: Node<"uint">], Node<"float">>(
   ([points]) => {
     const count = uint(0).toVar();
@@ -483,7 +470,6 @@ const createAttribute = (count: number, itemSize: number, name: string) => {
 const createTexelAttribute = () => {
   const count = SHADOW_POOL_CAPACITY * VALUES_PER_PAGE;
   const attribute = createAttribute(count, 1, "texels");
-  // slot 0 is the page without casters
   attribute.array.fill(EMPTY_TEXEL, 0, VALUES_PER_PAGE);
   return attribute;
 };

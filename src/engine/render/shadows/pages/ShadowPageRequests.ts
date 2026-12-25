@@ -14,7 +14,7 @@ import {
 } from "three/tsl";
 import { renderDevice } from "../../RenderDevice";
 import type { MainScenePass } from "../../passes/MainScenePass";
-import { SHADOW_SLICES_IN_FRONT, SHADOW_COLUMN_COUNT } from "../shadowConfig";
+import { SHADOW_SLICES_TOWARD_SUN, SHADOW_COLUMN_COUNT } from "../shadowConfig";
 import {
   getColumn,
   getFinestLevel,
@@ -22,17 +22,15 @@ import {
   getPageCoordinate,
   getReadPosition,
   getSliceBits,
-  getSmallestBlur,
+  getSmallestBlurInTexels,
 } from "./ShadowClipmap";
 import { createStorage } from "./ShadowPageCache";
 
 const WORKGROUP_SIZE = 8;
-// a page is dozens of pixels wide, so asking at every second one still finds it
-const PIXEL_SPACING = 2;
-const WORKGROUP_PIXELS = WORKGROUP_SIZE * PIXEL_SPACING;
+const PIXELS_BETWEEN_REQUESTS = 2;
+const WORKGROUP_PIXELS = WORKGROUP_SIZE * PIXELS_BETWEEN_REQUESTS;
 
 export class ShadowPageRequests {
-  // one bit per page, cleared by the page cache once read
   readonly bits = createStorage(SHADOW_COLUMN_COUNT, "requests").toAtomic();
   readonly node;
   private readonly uSize = uniform(new Vector2(1, 1));
@@ -55,11 +53,10 @@ export class ShadowPageRequests {
     );
   }
 
-  // the slices holding casters that a surface in this one can see blurred
   requestPages = Fn<[column: Node<"uint">, slice: Node<"uint">], void>(
     ([column, slice]) => {
       const requestedSlices = this.bits.element(column);
-      const firstSlice = slice.sub(SHADOW_SLICES_IN_FRONT);
+      const firstSlice = slice.sub(SHADOW_SLICES_TOWARD_SUN);
       const pages = getSliceBits(firstSlice, slice).toVar();
       If(atomicLoad(requestedSlices).bitAnd(pages).notEqual(pages), () => {
         atomicOr(requestedSlices, pages);
@@ -70,7 +67,7 @@ export class ShadowPageRequests {
 
   private requestSurfacePages = Fn(() => {
     const { uSize, mainScenePass } = this;
-    const pixel = uvec2(globalId.xy).mul(PIXEL_SPACING).toVar();
+    const pixel = uvec2(globalId.xy).mul(PIXELS_BETWEEN_REQUESTS).toVar();
     const isInside = pixel.x
       .lessThan(uint(uSize.x))
       .and(pixel.y.lessThan(uint(uSize.y)));
@@ -79,7 +76,7 @@ export class ShadowPageRequests {
       const uv = vec2(pixel).add(0.5).div(uSize);
       const receiver = mainScenePass.getSurface(uv, depth).toVar();
       const finestLevel = getFinestLevel(receiver.w).toVar();
-      const smallestBlur = getSmallestBlur(finestLevel);
+      const smallestBlur = getSmallestBlurInTexels(finestLevel);
       const lastLevel = getLastLevel(receiver.y, smallestBlur).toVar();
       Loop(
         { start: uint(finestLevel), end: lastLevel.add(1), type: "uint" },
