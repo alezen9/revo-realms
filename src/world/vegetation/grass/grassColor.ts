@@ -23,7 +23,6 @@ export const grassColors = {
   uRustAmount: uniform(0.21),
 };
 
-// one soft noise drifts the meadow from green through rust to warm
 export const computeGrassColor = Fn<[noise: Node<"float">], Node<"vec3">>(
   ([noise]) => {
     const green = mix(
@@ -31,7 +30,6 @@ export const computeGrassColor = Fn<[noise: Node<"float">], Node<"vec3">>(
       grassColors.uGreen,
       mix(1, noise, grassColors.uGreenVariation),
     );
-    // peaks halfway between green and warm
     const rustShare = noise
       .mul(float(1).sub(noise))
       .mul(4)

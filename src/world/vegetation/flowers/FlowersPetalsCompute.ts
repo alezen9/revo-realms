@@ -31,30 +31,30 @@ export const COUNT = 4096;
 const WORKGROUP_SIZE = 64;
 const MIN_LIFE_SECONDS = 2.5;
 const MAX_LIFE_SECONDS = 4;
-export const GROW_END = 0.08;
-export const SHRINK_START = 0.6;
-const MIN_SWAY_FREQUENCY = 1.2;
-const MAX_SWAY_FREQUENCY = 2.2;
-const SHED_HEIGHT = 0.6;
-const SHED_RADIUS = 1.2;
-const KICK_SPEED_LIMIT = 12;
+export const GROW_END_LIFE_SHARE = 0.08;
+export const SHRINK_START_LIFE_SHARE = 0.6;
+const MIN_SWAY_RATE_IN_RADIANS_PER_SECOND = 1.2;
+const MAX_SWAY_RATE_IN_RADIANS_PER_SECOND = 2.2;
+const SHED_HEIGHT_PER_GRASS_SCALE = 0.6;
+const SHED_RADIUS_IN_METERS = 1.2;
+const KICK_SPEED_LIMIT_IN_METERS_PER_SECOND = 12;
 const CARRIED_PER_KICK_SPEED = 0.5;
 const PUSH_ASIDE_PER_KICK_SPEED = 0.3;
 const LIFT_PER_KICK_SPEED = 0.12;
-const GUST_LIFT = 0.8;
-const GUST_SCATTER = 1;
-const CALM_SHED_RATE = 0.002;
-const CALM_WIND = 0.3;
-const WIND_SPEED = 2.5;
-const FALL_SPEED = 1.8;
-const SWAY = 0.5;
-export const SPIN = 3;
-const AIR_DRAG = 1.6;
+const GUST_LIFT_IN_METERS_PER_SECOND = 0.8;
+const GUST_SCATTER_IN_METERS_PER_SECOND = 1;
+const CALM_SHEDS_PER_SECOND = 0.002;
+const CALM_WIND_SHARE = 0.3;
+const WIND_SPEED_IN_METERS_PER_SECOND = 2.5;
+const FALL_SPEED_IN_METERS_PER_SECOND = 1.8;
+const SWAY_SPEED_IN_METERS_PER_SECOND = 0.5;
+export const MAX_SPIN_IN_RADIANS_PER_SECOND = 3;
+const AIR_DRAG_PER_SECOND = 1.6;
 export const GLINT_SHARPNESS = 6;
-const MAX_PLAYER_HEIGHT = 0.9;
-export const MAX_STEP_DISTANCE = 5;
-const GUST_WAVES_PER_METER = 0.16;
-const GUST_WAVE_SPEED = 2;
+const MAX_PLAYER_HEIGHT_IN_METERS = 0.9;
+export const MAX_STEP_DISTANCE_IN_METERS = 5;
+const GUST_WAVE_IN_RADIANS_PER_METER = 0.16;
+const GUST_WAVE_SPEED_IN_RADIANS_PER_SECOND = 2;
 
 export const petalUniforms = {
   uPlayerVelocity: uniform(new Vector3()),
@@ -130,15 +130,20 @@ export class FlowersPetalsCompute {
     const playerHeight = player.uPosition.y.sub(terrainHeight);
     const isTouched = step(
       playerDistanceSquared,
-      SHED_RADIUS * SHED_RADIUS,
-    ).mul(step(playerHeight, MAX_PLAYER_HEIGHT));
+      SHED_RADIUS_IN_METERS * SHED_RADIUS_IN_METERS,
+    ).mul(step(playerHeight, MAX_PLAYER_HEIGHT_IN_METERS));
     const playerVelocity = petalUniforms.uPlayerVelocity;
     const playerSpeed = playerVelocity.xz.length().max(0.001);
-    const kickSpeedDecay = playerSpeed.div(KICK_SPEED_LIMIT).negate().exp();
-    const kickSpeed = float(1).sub(kickSpeedDecay).mul(KICK_SPEED_LIMIT);
+    const kickSpeedDecay = playerSpeed
+      .div(KICK_SPEED_LIMIT_IN_METERS_PER_SECOND)
+      .negate()
+      .exp();
+    const kickSpeed = float(1)
+      .sub(kickSpeedDecay)
+      .mul(KICK_SPEED_LIMIT_IN_METERS_PER_SECOND);
     const kickShare = kickSpeed.div(playerSpeed);
     const crossingShare = petalUniforms.uPlayerStepDistance.div(
-      SHED_RADIUS * 2,
+      SHED_RADIUS_IN_METERS * 2,
     );
     const touchChance = isTouched
       .mul(crossingShare)
@@ -147,12 +152,12 @@ export class FlowersPetalsCompute {
 
     const downwind = playerOffset.xz.dot(weatherSystem.uWindDirectionXZ);
     const gustPhase = downwind
-      .mul(GUST_WAVES_PER_METER)
-      .sub(uGameTimeInSeconds.mul(GUST_WAVE_SPEED));
+      .mul(GUST_WAVE_IN_RADIANS_PER_METER)
+      .sub(uGameTimeInSeconds.mul(GUST_WAVE_SPEED_IN_RADIANS_PER_SECOND));
     const gustWave = smoothstep(0.3, 0.9, sin(gustPhase).mul(0.5).add(0.5));
     const gustRate = weatherSystem.uStrongWindFactor
       .mul(petalUniforms.uGustShedRate)
-      .add(CALM_SHED_RATE);
+      .add(CALM_SHEDS_PER_SECOND);
     const gustChance = gustWave.mul(gustRate).mul(uGameDeltaTimeInSeconds);
 
     const shedRoll = getPetalSeed(shedIndex, SEED_STREAMS.shedRoll);
@@ -183,13 +188,15 @@ export class FlowersPetalsCompute {
         TWO_PI,
       );
       const gustScatter = vec2(shedAngle.cos(), shedAngle.sin()).mul(
-        GUST_SCATTER,
+        GUST_SCATTER_IN_METERS_PER_SECOND,
       );
-      const gustLift = liftVariation.mul(GUST_LIFT);
+      const gustLift = liftVariation.mul(GUST_LIFT_IN_METERS_PER_SECOND);
       const gustKick = vec3(gustScatter.x, gustLift, gustScatter.y);
       const kick = mix(gustKick, touchKick, isTouched);
 
-      const shedHeight = terrainHeight.add(source.grassScale.mul(SHED_HEIGHT));
+      const shedHeight = terrainHeight.add(
+        source.grassScale.mul(SHED_HEIGHT_PER_GRASS_SCALE),
+      );
       const position = vec3(
         playerOffset.x.add(player.uPosition.x),
         shedHeight,
@@ -223,19 +230,21 @@ export class FlowersPetalsCompute {
       );
       const windCatchSeed = getPetalSeed(instanceIndex, SEED_STREAMS.windCatch);
       const windSpeed = weatherSystem.uStrongWindFactor
-        .add(weatherSystem.uLightWindFactor.mul(CALM_WIND))
-        .mul(WIND_SPEED)
+        .add(weatherSystem.uLightWindFactor.mul(CALM_WIND_SHARE))
+        .mul(WIND_SPEED_IN_METERS_PER_SECOND)
         .mul(mix(0.7, 1.3, windCatchSeed));
       const fallSeed = getPetalSeed(instanceIndex, SEED_STREAMS.fall);
-      const fallSpeed = mix(0.6, 1.4, fallSeed).mul(FALL_SPEED);
+      const fallSpeed = mix(0.6, 1.4, fallSeed).mul(
+        FALL_SPEED_IN_METERS_PER_SECOND,
+      );
 
       const swayAngle = getPetalSeed(instanceIndex, SEED_STREAMS.swayAngle).mul(
         TWO_PI,
       );
       const swayDirection = vec3(swayAngle.cos(), 0, swayAngle.sin());
       const swayFrequency = mix(
-        MIN_SWAY_FREQUENCY,
-        MAX_SWAY_FREQUENCY,
+        MIN_SWAY_RATE_IN_RADIANS_PER_SECOND,
+        MAX_SWAY_RATE_IN_RADIANS_PER_SECOND,
         getPetalSeed(instanceIndex, SEED_STREAMS.swayFrequency),
       );
       const swayOffset = getPetalSeed(
@@ -247,14 +256,16 @@ export class FlowersPetalsCompute {
         instanceIndex,
         SEED_STREAMS.swayAmount,
       );
-      const swayAmount = mix(0.3, 1.5, swayAmountSeed).mul(SWAY);
+      const swayAmount = mix(0.3, 1.5, swayAmountSeed).mul(
+        SWAY_SPEED_IN_METERS_PER_SECOND,
+      );
       const sway = swayDirection.mul(cos(swayPhase).mul(swayAmount));
 
       const targetVelocity = windDirection
         .mul(windSpeed)
         .add(sway)
         .add(vec3(0, fallSpeed.negate(), 0));
-      const airDragDecay = delta.mul(-AIR_DRAG).exp();
+      const airDragDecay = delta.mul(-AIR_DRAG_PER_SECOND).exp();
       const airBlend = float(1).sub(airDragDecay);
       const velocity = mix(motion.xyz, targetVelocity, airBlend);
       const position = petal.xyz.add(velocity.mul(delta));

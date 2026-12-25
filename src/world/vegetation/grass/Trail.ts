@@ -14,7 +14,6 @@ import type { Node } from "three/webgpu";
 import { uGameTimeInSeconds } from "../../../engine/time/gameTime";
 import { player } from "../../player/Player";
 
-// about one blade per cell, blades that share a cell go down together
 const CELL_SIZE_IN_METERS = 0.125;
 const CELLS_PER_SIDE = 1024;
 const STAMP_CELLS = 24;
@@ -25,7 +24,6 @@ export const trailUniforms = {
   uRecoverySeconds: uniform(3),
 };
 
-// remembers when the ground was last pressed, wraps every 128 m, further than any grass
 class Trail {
   readonly name = "Trail";
   readonly isActive = true;
@@ -69,7 +67,6 @@ class Trail {
     lastPress.assign(max(lastPress, pressTime));
   });
 
-  // 1 right after a press, back to 0 once the ground has recovered
   samplePressure = Fn<[xz: Node<"vec2">], Node<"float">>(([xz]) => {
     const lastPress = this.data1.element(
       this.computeIndex(floor(xz.div(CELL_SIZE_IN_METERS))),

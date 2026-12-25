@@ -23,14 +23,14 @@ import {
   COUNT,
   FlowersPetalsCompute,
   GLINT_SHARPNESS,
-  GROW_END,
+  GROW_END_LIFE_SHARE,
   getLifetime,
   getPetalSeed,
-  MAX_STEP_DISTANCE,
+  MAX_STEP_DISTANCE_IN_METERS,
   petalUniforms,
   SEED_STREAMS,
-  SHRINK_START,
-  SPIN,
+  SHRINK_START_LIFE_SHARE,
+  MAX_SPIN_IN_RADIANS_PER_SECOND,
 } from "./FlowersPetalsCompute";
 import { player } from "../../player/Player";
 import { uGameDeltaTimeInSeconds } from "../../../engine/time/gameTime";
@@ -74,7 +74,7 @@ export class FlowersPetals {
     this.playerStep.subVectors(position, this.previousPlayerPosition);
     this.previousPlayerPosition.copy(position);
     const stepDistance = Math.hypot(this.playerStep.x, this.playerStep.z);
-    const isContinuousStep = stepDistance < MAX_STEP_DISTANCE;
+    const isContinuousStep = stepDistance < MAX_STEP_DISTANCE_IN_METERS;
 
     petalUniforms.uPlayerVelocity.value
       .copy(this.playerStep)
@@ -98,8 +98,8 @@ class FlowersPetalsMaterial extends MeshBasicNodeMaterial {
     const petal = compute.data1.element(instanceIndex);
     const age = petal.w;
     const lifeRatio = age.div(getLifetime(instanceIndex));
-    const grow = smoothstep(0, GROW_END, lifeRatio);
-    const shrinkRamp = smoothstep(SHRINK_START, 1, lifeRatio);
+    const grow = smoothstep(0, GROW_END_LIFE_SHARE, lifeRatio);
+    const shrinkRamp = smoothstep(SHRINK_START_LIFE_SHARE, 1, lifeRatio);
     const shrink = float(1).sub(shrinkRamp);
 
     const sizeSeed = getPetalSeed(instanceIndex, SEED_STREAMS.size);
@@ -118,7 +118,7 @@ class FlowersPetalsMaterial extends MeshBasicNodeMaterial {
     )
       .mul(2)
       .sub(1)
-      .mul(SPIN);
+      .mul(MAX_SPIN_IN_RADIANS_PER_SECOND);
     const rotation = tilt.add(spinRates.mul(age));
     this.positionNode = rotate(positionLocal.mul(size), rotation).add(
       petal.xyz,

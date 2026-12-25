@@ -43,23 +43,20 @@ import {
 } from "./grassColor";
 import { trail } from "./Trail";
 
-// a base carpet that grows everywhere, and extra blades that fill it up near the camera
 const BASE_BLADES_PER_SIDE = 512;
 const BASE_SPACING_IN_METERS = 0.27;
 const BASE_FADE_IN_METERS = [80, 115] as const;
 const EXTRA_BLADES_PER_SIDE = 576;
 const EXTRA_SPACING_IN_METERS = 0.13;
 const EXTRA_FADE_IN_METERS = [28, 60] as const;
-// the grid reaches further ahead of the camera than behind it
 const GRID_AHEAD_SHARE = 0.4;
 
 const HILL_STEP_IN_METERS = 1;
 const HILL_NOISE_LEVEL = 3;
-const SWAY_RATES = [1.35, 2.15] as const;
+const SWAY_RATES_IN_RADIANS_PER_SECOND = [1.35, 2.15] as const;
 const SWAY_RATE_SPREAD = [0.8, 1.2] as const;
 const WIDENING_IN_METERS = [35, 75] as const;
-// below the first a blade is gone, above the second it is fully there
-const VISIBLE_PIXELS = [4, 18] as const;
+const VISIBLE_HEIGHT_IN_PIXELS = [4, 18] as const;
 const THIN_OUT_SPEED = 6;
 
 export const LOD_SEGMENTS = [7, 4, 2];
@@ -167,7 +164,6 @@ export class GrassCompute {
     const { uCalmSway, uWindySway, uSwaySpeed } = grassUniforms;
     const { uSevenSegmentsFromPixels, uFourSegmentsFromPixels } = grassUniforms;
 
-    // the grid slides with the camera in whole cells, a cell always grows the same blade
     const sideLength = float(bladesPerSide).mul(spacing);
     const gridCenterXZ = stage.uMainCameraPosition.xz.add(
       this.uViewDirectionXZ.mul(sideLength).mul(GRID_AHEAD_SHARE),
@@ -224,7 +220,10 @@ export class GrassCompute {
       .div(cameraDistance)
       .mul(this.uPixelsPerRadian)
       .toVar();
-    const sizePresence = smoothstep(...VISIBLE_PIXELS, heightInPixels);
+    const sizePresence = smoothstep(
+      ...VISIBLE_HEIGHT_IN_PIXELS,
+      heightInPixels,
+    );
     const distancePresence = smoothstep(
       fadeDistances.y,
       fadeDistances.x,
@@ -242,7 +241,7 @@ export class GrassCompute {
     });
 
     const windVelocityXZ = weatherSystem.sampleWind(rootXZ).toVar();
-    const swayRate = vec2(...SWAY_RATES)
+    const swayRate = vec2(...SWAY_RATES_IN_RADIANS_PER_SECOND)
       .mul(mix(...SWAY_RATE_SPREAD, densitySeed))
       .mul(uSwaySpeed);
     const swayPhase = vec2(scatterSeedX, fadeSeed)
@@ -259,7 +258,6 @@ export class GrassCompute {
     const leanShare = lean.div(bladeLength.mul(uStrongestLean));
     const leanLimit = inverseSqrt(leanShare.dot(leanShare).add(1));
 
-    // smoothed heights rise and fall like soft hills, their slope gives tufts a lit side
     const hill = sampleHill(rootXZ);
     const hillX = sampleHill(rootXZ.add(vec2(HILL_STEP_IN_METERS, 0)));
     const hillZ = sampleHill(rootXZ.add(vec2(0, HILL_STEP_IN_METERS)));

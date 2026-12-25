@@ -43,11 +43,11 @@ import { stage } from "../../../engine/render/Stage";
 import { weatherSystem } from "../../weather/WeatherSystem";
 import { computeSphereFrustumVisibility } from "../../../engine/render/shaderLibrary/frustum";
 
-const TILE_SIZE = 150;
-const TILE_HALF_SIZE = TILE_SIZE / 2;
+const TILE_SIZE_IN_METERS = 150;
+const TILE_HALF_SIZE_IN_METERS = TILE_SIZE_IN_METERS / 2;
 const FLOWERS_PER_SIDE = 256;
 export const COUNT = FLOWERS_PER_SIDE * FLOWERS_PER_SIDE;
-const SPACING = TILE_SIZE / FLOWERS_PER_SIDE;
+const SPACING_IN_METERS = TILE_SIZE_IN_METERS / FLOWERS_PER_SIDE;
 const WORKGROUP_SIZE = 64;
 const CULL_CENTER_HEIGHT_IN_METERS = 0.8;
 const CULL_RADIUS_IN_METERS = 1.6;
@@ -120,17 +120,17 @@ export class FlowersCompute {
     const randX = hash(instanceIndex.add(4321));
     const randZ = hash(instanceIndex.add(1234));
     const offsetX = col
-      .mul(SPACING)
-      .sub(TILE_HALF_SIZE)
-      .add(randX.mul(SPACING * 0.5));
+      .mul(SPACING_IN_METERS)
+      .sub(TILE_HALF_SIZE_IN_METERS)
+      .add(randX.mul(SPACING_IN_METERS * 0.5));
     const offsetZ = row
-      .mul(SPACING)
-      .sub(TILE_HALF_SIZE)
-      .add(randZ.mul(SPACING * 0.5));
+      .mul(SPACING_IN_METERS)
+      .sub(TILE_HALF_SIZE_IN_METERS)
+      .add(randZ.mul(SPACING_IN_METERS * 0.5));
 
     const tileUv = vec3(offsetX, 0, offsetZ)
-      .xz.add(TILE_HALF_SIZE)
-      .div(TILE_SIZE)
+      .xz.add(TILE_HALF_SIZE_IN_METERS)
+      .div(TILE_SIZE_IN_METERS)
       .abs();
 
     const noise = this.noise.sample(tileUv);
@@ -147,7 +147,7 @@ export class FlowersCompute {
     const offset = wrapOffset(
       vec2(data.x, data.y),
       flowerUniforms.uPlayerDeltaXZ,
-      float(TILE_SIZE),
+      float(TILE_SIZE_IN_METERS),
     );
     const wrappedOffset = vec3(offset.x, 0, offset.y);
 

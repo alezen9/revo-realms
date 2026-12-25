@@ -63,7 +63,6 @@ export class GrassMaterial extends SpriteNodeMaterial {
 
     this.rotationNode = tilt.add(curve.mul(alongSquared));
 
-    // the tip comes down as it leans, so a blade keeps its length
     const sink = lean
       .dot(lean)
       .div(bladeLength)
@@ -117,7 +116,6 @@ export class GrassMaterial extends SpriteNodeMaterial {
       .mul(skyReach)
       .mul(uSkyBrightness);
 
-    // centroid keeps the color of a blade thinner than a pixel from overshooting
     const { PERSPECTIVE } = InterpolationSamplingType;
     const { CENTROID } = InterpolationSamplingMode;
     this.colorNode = varying(skylit.add(sunlit)).setInterpolation(
