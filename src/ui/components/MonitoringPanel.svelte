@@ -165,15 +165,15 @@
 			<section>
 				<span class="category">Shadows</span>
 				<div class="metrics">
-					<span class="cell">
+					<span class="cell wide">
 						<span class="label">Pages</span>
 						<span class={["value", headroomClass(shadowPages.needed, shadowPages.capacity)]}>
 							{integerFormat.format(shadowPages.needed)}
 							<span class="aside">/{integerFormat.format(shadowPages.capacity)}</span>
 						</span>
 					</span>
-					<span class="cell">
-						<span class="label">Drawn</span>
+					<span class="cell wide">
+						<span class="label">Rasterized</span>
 						<span class="value">{integerFormat.format(shadowPages.drawn)}</span>
 					</span>
 				</div>
@@ -331,17 +331,22 @@
 
 	.category {
 		align-self: start;
-		padding-top: 0.1rem;
+		line-height: 1;
 		color: rgba(177, 190, 169, 0.62);
 		font-weight: 700;
 		letter-spacing: 0.02em;
 	}
 
-	.metrics {
+	.metrics,
+	.row {
 		display: grid;
 		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 0.35rem 0.4rem;
+		column-gap: 0.4rem;
 		min-width: 0;
+	}
+
+	.metrics {
+		row-gap: 0.35rem;
 	}
 
 	.cell {
@@ -377,13 +382,12 @@
 	}
 
 	.row {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		gap: 0.5rem;
 		align-items: baseline;
 	}
 
 	.name {
+		grid-column: span 3;
+		line-height: 1;
 		color: rgba(177, 190, 169, 0.62);
 		overflow: hidden;
 		text-overflow: ellipsis;

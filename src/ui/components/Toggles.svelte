@@ -1,41 +1,13 @@
 <script lang="ts">
-	import { onMount } from "svelte"
 	import Button from "./Button.svelte"
-	import { gameClock } from "../../engine/time/GameClock"
 	import CreditsDialog from "./CreditsDialog.svelte"
-
-	let isCreditsDialogOpen = $state(false)
-
-	const setCreditsDialogOpen = (isOpen: boolean) => {
-		if (isCreditsDialogOpen === isOpen) return
-		isCreditsDialogOpen = isOpen
-		gameClock.setSlowMotionEnabled(isOpen)
-	}
-
-	const onCreditsClick = (e: MouseEvent) => {
-		e.stopPropagation()
-		setCreditsDialogOpen(!isCreditsDialogOpen)
-	}
-
-	onMount(() => {
-		return () => {
-			if (isCreditsDialogOpen) gameClock.setSlowMotionEnabled(false)
-		}
-	})
 </script>
 
 <div class="toggles">
-	<Button
-		aria-haspopup="dialog"
-		aria-expanded={isCreditsDialogOpen}
-		onclick={onCreditsClick}
-	>
+	<Button id="credits-trigger" type="button" aria-haspopup="dialog" commandfor="credits" command="show-modal">
 		Credits
 	</Button>
-	<CreditsDialog
-		isShown={isCreditsDialogOpen}
-		onclose={() => setCreditsDialogOpen(false)}
-	/>
+	<CreditsDialog />
 </div>
 
 <style>

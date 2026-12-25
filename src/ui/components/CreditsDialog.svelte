@@ -1,35 +1,27 @@
 <script lang="ts">
-	import type { HTMLDialogAttributes } from "svelte/elements"
+	import { gameClock } from "../../engine/time/GameClock"
 	import AssetCredit from "./AssetCredit.svelte"
 	import Button from "./Button.svelte"
 	import Link from "./Link.svelte"
 	import Separator from "./Separator.svelte"
-
-	const { isShown, ...rest }: { isShown: boolean } & HTMLDialogAttributes =
-		$props()
-	let dialog: HTMLDialogElement
-
-	const stopPropagation = (event: Event) => event.stopPropagation()
-
-	$effect(() => {
-		if (isShown && !dialog.open) {
-			dialog.showModal()
-			dialog.scrollTop = 0
-		} else if (!isShown && dialog.open) dialog.close()
-	})
 </script>
 
 <dialog
-	{...rest}
-	bind:this={dialog}
+	id="credits"
 	aria-labelledby="credits-title"
-	onclick={stopPropagation}
-	onkeydown={stopPropagation}
-	onwheel={stopPropagation}
+	onkeydown={event => event.stopPropagation()}
+	onwheel={event => event.stopPropagation()}
+	ontoggle={event => {
+		const isSlowMotionEnabled = event.newState === "open"
+		gameClock.setSlowMotionEnabled(isSlowMotionEnabled)
+
+		if (isSlowMotionEnabled) event.currentTarget.scrollTop = 0
+		else document.querySelector<HTMLButtonElement>("#credits-trigger:focus")?.blur()
+	}}
 >
-	<form method="dialog" class="close">
-		<Button type="submit">Close</Button>
-	</form>
+	<div class="close">
+		<Button type="button" commandfor="credits" command="close">Close</Button>
+	</div>
 
 	<div class="credits-content">
 		<header>

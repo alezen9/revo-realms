@@ -4,7 +4,6 @@
 	import { gameClock } from "../../engine/time/GameClock"
 	import Button from "./Button.svelte"
 
-	let { isLandmarksOpen = $bindable(false) }: { isLandmarksOpen: boolean } = $props()
 	let isPaused = $state(gameClock.isPaused)
 
 	onMount(() => {
@@ -18,11 +17,9 @@
 <div class="keys" aria-label="Game controls">
 	<Button
 		id="landmarks-trigger"
-		aria-expanded={isLandmarksOpen}
-		aria-controls={isLandmarksOpen ? "landmarks-menu" : undefined}
+		type="button"
+		popovertarget="landmarks-menu"
 		aria-keyshortcuts="L"
-		onpointerdown={event => event.stopPropagation()}
-		onclick={() => (isLandmarksOpen = !isLandmarksOpen)}
 	>
 		Landmarks <span aria-hidden="true">[L]</span>
 	</Button>
@@ -40,6 +37,10 @@
 		gap: 1.25rem;
 		pointer-events: auto;
 		user-select: none;
+	}
+
+	:global(body:has(#landmarks-menu:popover-open) #landmarks-trigger) {
+		color: white;
 	}
 
 	span {
