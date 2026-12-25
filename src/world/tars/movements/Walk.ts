@@ -3,26 +3,28 @@ import { FIXED_DELTA_IN_SECONDS } from "../../../engine/time/FixedStep";
 import { STEP_HEIGHT_IN_METERS, tarsBody } from "../TarsBody";
 import { tarsPath } from "../TarsPath";
 
-const { clamp, degToRad, lerp, randFloat, smootherstep } = MathUtils;
+const { clamp, degToRad, lerp, randFloat, smoothstep } = MathUtils;
 
-const HALVES_GAIT = { swingDirections: [1, 1, -1, -1], stepsPerSecond: 1 };
+const HALVES_GAIT = {
+  swingDirections: [1, 1, -1, -1],
+  stepsPerSecond: 1.15,
+};
 const CRUTCHES_GAIT = {
   swingDirections: [1, -1, -1, 1],
-  stepsPerSecond: 1.25,
+  stepsPerSecond: 1.4,
 };
 const SHORTEST_CRUTCHES_TRIP_IN_METERS = 12;
-const SHORTEST_STEP_IN_METERS = 3;
-const LONGEST_STEP_IN_METERS = 3.4;
+const SHORTEST_FULL_STEP_IN_METERS = 3;
+const LONGEST_FULL_STEP_IN_METERS = 3.4;
 const LARGEST_TURN_PER_STEP_IN_RADIANS = degToRad(65);
-const ACCELERATION_IN_STEPS_PER_SECOND_SQUARED = 1;
-const SLOWDOWN_AT_TOP_FACTOR = 0.2;
+const ACCELERATION_IN_STEPS_PER_SECOND_SQUARED = 3;
 
 class Walk {
   isPlaying = false;
   private gait = HALVES_GAIT;
   private leadingDirection = 1;
   private steps = 0;
-  private stepsUntilStop = Infinity;
+  private stepsUntilStop = 0;
   private stepsPerSecond = 0;
   private stepLengthInMeters = 0;
   private turnPerStepInRadians = 0;
@@ -32,7 +34,6 @@ class Walk {
     this.gait = isTripLong ? CRUTCHES_GAIT : HALVES_GAIT;
     this.isPlaying = true;
     this.steps = 0;
-    this.stepsUntilStop = Infinity;
     this.stepsPerSecond = 0;
     this.startStep();
   }
@@ -51,14 +52,10 @@ class Walk {
     const bodyFactor = swingProgress - 0.5;
     const standingFootFactor = -bodyFactor;
     const liftedFootFactor =
-      lerp(-1, 1, smootherstep(swingProgress, 0, 1)) - bodyFactor;
-    const liftFactor = Math.sin(swingProgress * Math.PI) ** 2;
+      lerp(-1, 1, smoothstep(swingProgress, 0, 1)) - bodyFactor;
+    const liftFactor = Math.sin(swingProgress * Math.PI);
     const liftInMeters =
       liftFactor * this.stepsPerSecond * STEP_HEIGHT_IN_METERS;
-    const landingSwing = Math.asin(
-      this.stepLengthInMeters / 2 / tarsBody.legLengthInMeters,
-    );
-    const bodyDropInMeters = (1 - liftFactor) * findFootRise(landingSwing);
 
     const isLeadingLifted = this.steps % 1 < 0.5;
     const liftedDirection = this.leadingDirection * (isLeadingLifted ? 1 : -1);
@@ -71,19 +68,22 @@ class Walk {
       column.swingInRadians = -Math.asin(
         footInMeters / tarsBody.legLengthInMeters,
       );
-      column.shift.y = bodyDropInMeters - findFootRise(column.swingInRadians);
-      if (isLifted) column.shift.y += liftInMeters;
+      if (isLifted) column.shift.y = liftInMeters;
     }
   }
 
   private startStep() {
     this.leadingDirection *= -1;
-    this.stepLengthInMeters = randFloat(
-      SHORTEST_STEP_IN_METERS,
-      LONGEST_STEP_IN_METERS,
+    const { metersToTarget, radiansToTarget } = tarsBody;
+    const fullStepInMeters = randFloat(
+      SHORTEST_FULL_STEP_IN_METERS,
+      LONGEST_FULL_STEP_IN_METERS,
     );
+    const stepsLeft = Math.ceil(metersToTarget / fullStepInMeters);
+    this.stepLengthInMeters = metersToTarget / stepsLeft;
+    this.stepsUntilStop = Math.floor(this.steps) + stepsLeft;
     this.turnPerStepInRadians = clamp(
-      tarsBody.radiansToTarget,
+      radiansToTarget,
       -LARGEST_TURN_PER_STEP_IN_RADIANS,
       LARGEST_TURN_PER_STEP_IN_RADIANS,
     );
@@ -97,9 +97,7 @@ class Walk {
       Math.sqrt(2 * ACCELERATION_IN_STEPS_PER_SECOND_SQUARED * stepsLeft),
       this.gait.stepsPerSecond,
     );
-    const paceFactor =
-      1 - SLOWDOWN_AT_TOP_FACTOR * Math.cos(this.steps * 2 * Math.PI);
-    const progress = this.stepsPerSecond * paceFactor * FIXED_DELTA_IN_SECONDS;
+    const progress = this.stepsPerSecond * FIXED_DELTA_IN_SECONDS;
     const stepsDone = Math.floor(this.steps);
     tarsBody.turnBy(this.turnPerStepInRadians * progress);
     this.steps = Math.min(this.steps + progress, this.stepsUntilStop);
@@ -107,11 +105,5 @@ class Walk {
     if (this.isPlaying && Math.floor(this.steps) > stepsDone) this.startStep();
   }
 }
-
-const findFootRise = (swingInRadians: number) => {
-  const pivotDrop = tarsBody.legLengthInMeters * (1 - Math.cos(swingInRadians));
-  const halfDepth = tarsBody.columns[0].halfExtents.z;
-  return pivotDrop - halfDepth * Math.abs(Math.sin(swingInRadians));
-};
 
 export const walk = new Walk();

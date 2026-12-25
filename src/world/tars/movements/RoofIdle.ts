@@ -2,9 +2,9 @@ import { MathUtils } from "three";
 import { FIXED_DELTA_IN_SECONDS } from "../../../engine/time/FixedStep";
 import { PIVOT_HEIGHT_FACTORS, tarsBody } from "../TarsBody";
 
-const { clamp, degToRad, randFloat, smoothstep } = MathUtils;
+const { clamp, degToRad, lerp, randFloat, smoothstep } = MathUtils;
 
-const LIFT_IN_METERS = 1.5;
+const LIFT_IN_METERS = 2;
 
 class RoofIdle {
   isPlaying = false;
@@ -32,11 +32,18 @@ class RoofIdle {
     const swingFactor = smoothstep(this.openFactor, 0.25, 1);
     const liftFactor = Math.sin(this.openFactor * Math.PI);
 
-    const [, innerLeft, innerRight] = tarsBody.columns;
-    for (const column of [innerLeft, innerRight]) {
-      column.pivotHeightFactor = PIVOT_HEIGHT_FACTORS.shoulder;
-      column.swingInRadians = swingFactor * this.openSwingInRadians;
-      column.shift.y = liftFactor * LIFT_IN_METERS;
+    const [leftPillar, leftArm, rightArm, rightPillar] = tarsBody.columns;
+    const roofRiseInMeters =
+      (leftPillar.groundRiseInMeters + rightPillar.groundRiseInMeters) / 2;
+    for (const arm of [leftArm, rightArm]) {
+      arm.pivotHeightFactor = PIVOT_HEIGHT_FACTORS.shoulder;
+      arm.swingInRadians = swingFactor * this.openSwingInRadians;
+      arm.shift.y = liftFactor * LIFT_IN_METERS;
+      arm.groundRiseInMeters = lerp(
+        arm.groundRiseInMeters,
+        roofRiseInMeters,
+        this.openFactor,
+      );
     }
   }
 }

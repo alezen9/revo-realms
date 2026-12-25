@@ -18,9 +18,8 @@ export const PIVOT_HEIGHT_FACTORS = {
 };
 export const STEP_HEIGHT_IN_METERS = 0.25;
 
-const START_POSITION = Object.freeze(new Vector3(39.7, 0, 40.9));
+const START_POSITION = Object.freeze(new Vector3(39.9, 0, 41));
 const START_YAW_IN_RADIANS = degToRad(60);
-const POSE_DAMPING_IN_INVERSE_SECONDS = 30;
 const SLOWEST_RISE_IN_RADIANS_PER_SECOND = 0.35;
 const FASTEST_RISE_IN_RADIANS_PER_SECOND = 1.6;
 const LARGEST_FACING_ERROR_IN_RADIANS = 0.2;
@@ -300,10 +299,8 @@ const poseColumn = (column: TarsColumn) => {
   targetPosition.y +=
     pivotHeight + column.groundRiseInMeters + column.liftForPlayerInMeters;
 
-  const easing =
-    1 - Math.exp(-POSE_DAMPING_IN_INVERSE_SECONDS * FIXED_DELTA_IN_SECONDS);
-  column.position.lerp(targetPosition, easing);
-  column.rotation.slerp(swingRotation.multiply(twistRotation), easing);
+  column.position.copy(targetPosition);
+  column.rotation.multiplyQuaternions(swingRotation, twistRotation);
   column.collider.setTranslationWrtParent(column.position);
   column.collider.setRotationWrtParent(column.rotation);
 };

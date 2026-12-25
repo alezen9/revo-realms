@@ -43,10 +43,12 @@ const MOVEMENTS_THAT_CAN_LOSE_BALANCE: Movement[] = [
   ...PASTIMES,
 ];
 const MOVEMENTS_OF_RAPIER: Movement[] = [loseBalance, rollFlat];
+const ARRIVAL_DISTANCE_IN_METERS = 11;
+const ROOF_ARRIVAL_DISTANCE_IN_METERS = 3;
 const SECONDS_BETWEEN_PATH_SEARCHES = 0.5;
 const FASTEST_STILL_PLAYER_SPEED_IN_METERS_PER_SECOND = 1;
 const STRONG_WIND_IN_METERS_PER_SECOND = 6;
-const SHORTEST_REMAINING_ROLL_IN_METERS = 30;
+const SHORTEST_REMAINING_ROLL_IN_METERS = 33;
 
 const config = {
   shortestTripInMeters: 5,
@@ -150,7 +152,8 @@ export class TarsOrchestrator {
   }
 
   private countSecondsPlayerStill() {
-    const canPlayerMoveAround = this.isIdle && this.chosenIdle !== stand;
+    const canPlayerMoveAround =
+      this.isIdle && this.chosenIdle !== stand && this.chosenIdle !== roofIdle;
     if (canPlayerMoveAround) return;
     const playerSpeed = player.physicsVelocity.length();
     const isPlayerStill =
@@ -170,7 +173,8 @@ export class TarsOrchestrator {
 
   private updateTarget() {
     this.secondsToPathSearch -= FIXED_DELTA_IN_SECONDS;
-    if (this.secondsToPathSearch <= 0) this.searchPath();
+    const isMovementOver = !this.currentMovement.isPlaying;
+    if (isMovementOver || this.secondsToPathSearch <= 0) this.searchPath();
     if (this.isGoingToPlayer) tarsBody.setTarget(tarsPath.nextPoint);
     else tarsBody.setTarget(this.placeToPointAt ?? player.physicsPosition);
   }
@@ -178,7 +182,15 @@ export class TarsOrchestrator {
   private searchPath() {
     this.secondsToPathSearch = SECONDS_BETWEEN_PATH_SEARCHES;
     this.destination.copy(player.physicsPosition).setY(0);
-    tarsPath.findPath(tarsBody.position, this.destination);
+    const arrivalDistanceInMeters =
+      this.chosenIdle === roofIdle
+        ? ROOF_ARRIVAL_DISTANCE_IN_METERS
+        : ARRIVAL_DISTANCE_IN_METERS;
+    tarsPath.findPath(
+      tarsBody.position,
+      this.destination,
+      arrivalDistanceInMeters,
+    );
 
     if (tarsPath.metersToWalk > config.shortestTripInMeters)
       this.isGoingToPlayer = true;

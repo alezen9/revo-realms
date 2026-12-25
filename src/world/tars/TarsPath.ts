@@ -4,9 +4,9 @@ import { getCollisionGroups } from "../../engine/physics/colliderTypes";
 import { physics } from "../../engine/physics/Physics";
 
 const CELL_SIZE_IN_METERS = 2.5;
-const ARRIVAL_DISTANCE_IN_METERS = 14;
 const MOST_CELLS_TO_SEARCH = 1000;
 const DESTINATION_PULL_FACTOR = 1.2;
+const LARGEST_ARRIVAL_ERROR_IN_METERS = 0.5;
 const CLEARANCE_RADIUS_IN_METERS = 1.6;
 const TALLEST_OBSTACLE_IN_METERS = 20;
 const CLEARANCE_SHAPE = new Capsule(
@@ -46,18 +46,35 @@ class TarsPath {
   private readonly startToEnd = new Vector3();
 
   get hasArrived() {
-    return this.metersToWalk === 0;
+    return this.metersToWalk < LARGEST_ARRIVAL_ERROR_IN_METERS;
   }
 
-  findPath(start: Vector3, destination: Vector3) {
-    let cell = this.findClosestCell(start, destination);
+  findPath(
+    start: Vector3,
+    destination: Vector3,
+    arrivalDistanceInMeters: number,
+  ) {
+    this.metersToWalk = start.distanceTo(destination) - arrivalDistanceInMeters;
+    this.nextPoint.subVectors(start, destination);
+    this.nextPoint.setLength(arrivalDistanceInMeters).add(destination);
+    if (this.canWalkStraight(start, this.nextPoint)) return;
+
+    let cell = this.findClosestCell(
+      start,
+      destination,
+      arrivalDistanceInMeters,
+    );
     this.metersToWalk = cell.metersWalked;
     while (cell.previous && !this.canWalkStraight(start, cell.position))
       cell = cell.previous;
     this.nextPoint.copy(cell.position);
   }
 
-  private findClosestCell(start: Vector3, destination: Vector3) {
+  private findClosestCell(
+    start: Vector3,
+    destination: Vector3,
+    arrivalDistanceInMeters: number,
+  ) {
     const startCell: Cell = {
       gridX: Math.round(start.x / CELL_SIZE_IN_METERS),
       gridZ: Math.round(start.z / CELL_SIZE_IN_METERS),
@@ -78,7 +95,7 @@ class TarsPath {
     ) {
       const cell = takeMostPromisingCell(this.openCells);
       if (cell.metersLeft < closestCell.metersLeft) closestCell = cell;
-      if (cell.metersLeft < ARRIVAL_DISTANCE_IN_METERS) break;
+      if (cell.metersLeft < arrivalDistanceInMeters) break;
       this.openNeighbors(cell, destination);
     }
     return closestCell;
