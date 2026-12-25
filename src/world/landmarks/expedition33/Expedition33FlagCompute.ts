@@ -1,5 +1,6 @@
 import { Vector3 } from "three";
 import {
+  array,
   exp,
   float,
   floor,
@@ -37,20 +38,22 @@ const EPSILON = 1e-5;
 const GUST_TRAVEL_ACROSS_WIDTH = 0.3;
 const GUST_BAND_HEIGHT = 0.21;
 const GUST_BAND_OFFSET = 0.37;
-const NEIGHBORS = [
-  [1, 0, 1],
-  [-1, 0, 1],
-  [0, 1, 1],
-  [0, -1, 1],
-  [1, 1, 1],
-  [-1, 1, 1],
-  [1, -1, 1],
-  [-1, -1, 1],
-  [2, 0, BEND_WEIGHT],
-  [-2, 0, BEND_WEIGHT],
-  [0, 2, BEND_WEIGHT],
-  [0, -2, BEND_WEIGHT],
-];
+// xy -> offset in cells
+// z -> weight
+const neighbors = array([
+  vec3(1, 0, 1),
+  vec3(-1, 0, 1),
+  vec3(0, 1, 1),
+  vec3(0, -1, 1),
+  vec3(1, 1, 1),
+  vec3(-1, 1, 1),
+  vec3(1, -1, 1),
+  vec3(-1, -1, 1),
+  vec3(2, 0, BEND_WEIGHT),
+  vec3(-2, 0, BEND_WEIGHT),
+  vec3(0, 2, BEND_WEIGHT),
+  vec3(0, -2, BEND_WEIGHT),
+]);
 const OWNED_SLOTS = {
   start: 0,
   end: PARTICLES_PER_INVOCATION,
@@ -309,44 +312,33 @@ const pullTowardRest = Fn<
     predictedPositions: ParticleBuffer,
     predicted: Node<"vec3">,
     coordinates: Node<"vec4">,
-    offsetX: Node<"float">,
-    offsetY: Node<"float">,
-    restLength: Node<"float">,
+    neighborOffset: Node<"vec2">,
     weight: Node<"float">,
   ],
   Node<"vec4">
->(
-  ([
-    predictedPositions,
-    predicted,
-    coordinates,
-    offsetX,
-    offsetY,
-    restLength,
-    weight,
-  ]) => {
-    const neighborColumn = coordinates.x.add(offsetX);
-    const neighborRow = coordinates.y.add(offsetY);
-    const isInsideLeftEdge = step(-0.5, neighborColumn);
-    const isInsideRightEdge = step(neighborColumn, SEGMENTS_X + 0.5);
-    const isInsideTopEdge = step(-0.5, neighborRow);
-    const isInsideBottomEdge = step(neighborRow, SEGMENTS_Y + 0.5);
-    const isInsideColumns = isInsideLeftEdge.mul(isInsideRightEdge);
-    const isInsideRows = isInsideTopEdge.mul(isInsideBottomEdge);
-    const appliedWeight = isInsideColumns.mul(isInsideRows).mul(weight);
+>(([predictedPositions, predicted, coordinates, neighborOffset, weight]) => {
+  const neighborColumn = coordinates.x.add(neighborOffset.x);
+  const neighborRow = coordinates.y.add(neighborOffset.y);
+  const isInsideLeftEdge = step(-0.5, neighborColumn);
+  const isInsideRightEdge = step(neighborColumn, SEGMENTS_X + 0.5);
+  const isInsideTopEdge = step(-0.5, neighborRow);
+  const isInsideBottomEdge = step(neighborRow, SEGMENTS_Y + 0.5);
+  const isInsideColumns = isInsideLeftEdge.mul(isInsideRightEdge);
+  const isInsideRows = isInsideTopEdge.mul(isInsideBottomEdge);
+  const appliedWeight = isInsideColumns.mul(isInsideRows).mul(weight);
 
-    const isNeighborPinned = step(neighborColumn, 0.5);
-    const correctionShare = isNeighborPinned.mul(0.5).add(0.5);
+  const isNeighborPinned = step(neighborColumn, 0.5);
+  const correctionShare = isNeighborPinned.mul(0.5).add(0.5);
 
-    const neighborIndex = getParticleIndex(neighborColumn, neighborRow);
-    const neighbor = predictedPositions.element(neighborIndex).xyz;
-    const toNeighbor = predicted.sub(neighbor);
-    const distance = toNeighbor.length().max(EPSILON);
-    const stretchRatio = restLength.sub(distance).div(distance);
-    const pull = toNeighbor.mul(stretchRatio.mul(correctionShare));
-    return vec4(pull.mul(appliedWeight), appliedWeight);
-  },
-);
+  const neighborIndex = getParticleIndex(neighborColumn, neighborRow);
+  const neighbor = predictedPositions.element(neighborIndex).xyz;
+  const toNeighbor = predicted.sub(neighbor);
+  const distance = toNeighbor.length().max(EPSILON);
+  const restLength = vec2(cellWidth, cellHeight).mul(neighborOffset).length();
+  const stretchRatio = restLength.sub(distance).div(distance);
+  const pull = toNeighbor.mul(stretchRatio.mul(correctionShare));
+  return vec4(pull.mul(appliedWeight), appliedWeight);
+});
 
 const solveConstraintsJacobi = Fn<
   [
@@ -356,23 +348,21 @@ const solveConstraintsJacobi = Fn<
   ],
   void
 >(([predictedPositions, positions, index]) => {
-  const coordinates = getGridCoordinates(index);
-  const predicted = predictedPositions.element(index).xyz;
+  const coordinates = getGridCoordinates(index).toVar();
+  const predicted = predictedPositions.element(index).xyz.toVar();
 
   const total = vec4(0).toVar();
-  for (const [offsetX, offsetY, weight] of NEIGHBORS) {
-    const restOffset = vec2(cellWidth.mul(offsetX), cellHeight.mul(offsetY));
+  Loop(neighbors.count, ({ i }) => {
+    const neighbor = neighbors.element(i).toVar();
     const pull = pullTowardRest(
       predictedPositions,
       predicted,
       coordinates,
-      offsetX,
-      offsetY,
-      restOffset.length(),
-      weight,
+      neighbor.xy,
+      neighbor.z,
     );
     total.addAssign(pull);
-  }
+  });
   const corrected = predicted.add(total.xyz.div(total.w.max(1)));
 
   const anchor = getStaffAnchor(coordinates.w);
