@@ -35,8 +35,7 @@ const uniforms = {
 
 type Post = { foot: Vector3; top: Vector3; radiusInMeters: number };
 
-const POSTS: Post[] = [
-  // west goal
+export const WEST_GOAL: [Post, Post] = [
   {
     foot: new Vector3(-50, 0, -174),
     top: new Vector3(-50.35, 4.1, -174.25),
@@ -47,7 +46,8 @@ const POSTS: Post[] = [
     top: new Vector3(-49.9, 3.8, -165.6),
     radiusInMeters: 0.16,
   },
-  // east goal
+];
+export const EAST_GOAL: [Post, Post] = [
   {
     foot: new Vector3(30, 0, -175),
     top: new Vector3(30.25, 4.6, -174.6),
@@ -58,7 +58,8 @@ const POSTS: Post[] = [
     top: new Vector3(30.4, 4.3, -165.2),
     radiusInMeters: 0.17,
   },
-  // clothesline
+];
+const CLOTHESLINE_POSTS: [Post, Post] = [
   {
     foot: new Vector3(0.13, 0, -196),
     top: LINE_START,
@@ -70,6 +71,8 @@ const POSTS: Post[] = [
     radiusInMeters: 0.08,
   },
 ];
+
+const POSTS = [...WEST_GOAL, ...EAST_GOAL, ...CLOTHESLINE_POSTS];
 
 export class FootballPosts {
   constructor() {

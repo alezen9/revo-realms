@@ -16,6 +16,7 @@ import {
   type Collider,
   type RigidBody,
 } from "@dimforge/rapier3d";
+import { UP } from "../axes";
 import type { BodyPose } from "../../engine/physics/BodyPose";
 import { PlayerBuoyancy } from "./PlayerBuoyancy";
 import { PlayerCamera } from "./PlayerCamera";
@@ -154,6 +155,13 @@ export class Player {
       blurStart,
       blurFull,
     );
+  }
+
+  kick(velocity: Vector3) {
+    this.angularVelocity.crossVectors(UP, velocity);
+    this.angularVelocity.divideScalar(config.RADIUS_IN_METERS);
+    this.rigidBody.setLinvel(velocity, true);
+    this.rigidBody.setAngvel(this.angularVelocity, true);
   }
 
   teleport(position: Vector3) {

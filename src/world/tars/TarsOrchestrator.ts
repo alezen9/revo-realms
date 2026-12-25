@@ -6,11 +6,13 @@ import { eventBus } from "../../engine/events/EventBus";
 import { FIXED_DELTA_IN_SECONDS } from "../../engine/time/FixedStep";
 import { guidingWind } from "../guidingWind/GuidingWind";
 import type { DragonBalls } from "../landmarks/DragonBalls";
+import { isOnPitch } from "../landmarks/footballPitch/FootballPitch";
 import { player } from "../player/Player";
 import { weatherSystem } from "../weather/WeatherSystem";
 import { cupGameIdle } from "./movements/CupGameIdle";
 import { drumIdle } from "./movements/DrumIdle";
 import { getUp } from "./movements/GetUp";
+import { kick } from "./movements/Kick";
 import { letThrough } from "./movements/LetThrough";
 import { loseBalance } from "./movements/LoseBalance";
 import { periscopeIdle } from "./movements/PeriscopeIdle";
@@ -23,7 +25,7 @@ import { smallMovesIdle } from "./movements/SmallMovesIdle";
 import { stand } from "./movements/Stand";
 import { stretchIdle } from "./movements/StretchIdle";
 import { turn } from "./movements/Turn";
-import { walk } from "./movements/Walk";
+import { run, walk } from "./movements/Walk";
 import { windmillIdle } from "./movements/WindmillIdle";
 import { tarsBody } from "./TarsBody";
 import { tarsPath } from "./TarsPath";
@@ -40,12 +42,15 @@ const MOVEMENTS_THAT_CAN_LOSE_BALANCE: Movement[] = [
   stand,
   turn,
   walk,
+  run,
   ...PASTIMES,
 ];
+const IDLES_WITH_PLAYER_IN_PLACE: Movement[] = [stand, roofIdle, kick];
 const MOVEMENTS_OF_RAPIER: Movement[] = [loseBalance, rollFlat];
 const ARRIVAL_DISTANCE_IN_METERS = 11;
 const ROOF_ARRIVAL_DISTANCE_IN_METERS = 3;
 const SECONDS_BETWEEN_PATH_SEARCHES = 0.5;
+const SECONDS_BEFORE_KICK = 1;
 const FASTEST_STILL_PLAYER_SPEED_IN_METERS_PER_SECOND = 1;
 const STRONG_WIND_IN_METERS_PER_SECOND = 6;
 const SHORTEST_REMAINING_ROLL_IN_METERS = 33;
@@ -68,6 +73,7 @@ export class TarsOrchestrator {
   private chosenIdle: Movement = stand;
   private pastimesPlayed = 0;
   private placeToPointAt?: Vector3;
+  private hasGoalToCelebrate = false;
   private isGoingToPlayer = true;
   private secondsPlayerStill = 0;
   private secondsToPathSearch = 0;
@@ -76,6 +82,7 @@ export class TarsOrchestrator {
   constructor(private readonly dragonBalls: DragonBalls) {
     eventBus.on("game-wind-start", this.onWindStart);
     eventBus.on("landmark-reach", this.onLandmarkReach);
+    eventBus.on("football-goal", this.onFootballGoal);
   }
 
   private onWindStart = () => {
@@ -84,6 +91,10 @@ export class TarsOrchestrator {
 
   private onLandmarkReach = (position: Vector3) => {
     this.placeToPointAt = position;
+  };
+
+  private onFootballGoal = () => {
+    this.hasGoalToCelebrate = true;
   };
 
   private get pastime() {
@@ -121,12 +132,14 @@ export class TarsOrchestrator {
         : config.shortestRollInMeters;
     const isTargetFar = tarsBody.metersToTarget > shortestRollInMeters;
     const canRoll = isTargetFar && tarsBody.isFacingTarget;
+    const isPlayingFootball = isOnPitch(player.physicsPosition);
 
     if (canLoseBalance && letThrough.isPlayerAboutToHit) return loseBalance;
     if (tarsBody.isOnSide) return rollFlat;
     if (!tarsBody.isUpright) return getUp;
     if (this.isGoingToPlayer && !tarsBody.canTurnWhileWalking) return turn;
     if (this.isGoingToPlayer && canRoll) return roll;
+    if (this.isGoingToPlayer && isPlayingFootball) return run;
     if (this.isGoingToPlayer) return walk;
     if (!this.isIdle && !tarsBody.isFacingTarget) return turn;
     return this.chosenIdle;
@@ -134,6 +147,9 @@ export class TarsOrchestrator {
 
   private pickIdle() {
     const isPlayerStill = this.secondsPlayerStill > 0;
+    const isReadyForKick =
+      isOnPitch(player.physicsPosition) &&
+      this.secondsPlayerStill > SECONDS_BEFORE_KICK;
     const isPlayerResting = this.secondsPlayerStill > config.secondsBeforeIdle;
     const isWakingUp =
       this.chosenIdle === sitIdle || this.chosenIdle === stretchIdle;
@@ -143,6 +159,8 @@ export class TarsOrchestrator {
 
     if (this.currentMovement === pointing) return pointing;
     if (this.placeToPointAt && isPlayerStill) return pointing;
+    if (this.hasGoalToCelebrate && isPlayerStill) return drumIdle;
+    if (isReadyForKick) return kick;
     if (!isPlayerResting) return stand;
     if (isRaining) return roofIdle;
     if (timeOfDay.isNight) return sitIdle;
@@ -153,7 +171,7 @@ export class TarsOrchestrator {
 
   private countSecondsPlayerStill() {
     const canPlayerMoveAround =
-      this.isIdle && this.chosenIdle !== stand && this.chosenIdle !== roofIdle;
+      this.isIdle && !IDLES_WITH_PLAYER_IN_PLACE.includes(this.chosenIdle);
     if (canPlayerMoveAround) return;
     const playerSpeed = player.physicsVelocity.length();
     const isPlayerStill =
@@ -182,10 +200,13 @@ export class TarsOrchestrator {
   private searchPath() {
     this.secondsToPathSearch = SECONDS_BETWEEN_PATH_SEARCHES;
     this.destination.copy(player.physicsPosition).setY(0);
-    const arrivalDistanceInMeters =
-      this.chosenIdle === roofIdle
-        ? ROOF_ARRIVAL_DISTANCE_IN_METERS
-        : ARRIVAL_DISTANCE_IN_METERS;
+    let arrivalDistanceInMeters = ARRIVAL_DISTANCE_IN_METERS;
+    if (this.chosenIdle === roofIdle)
+      arrivalDistanceInMeters = ROOF_ARRIVAL_DISTANCE_IN_METERS;
+    if (this.chosenIdle === kick) {
+      this.destination.copy(kick.findStartPosition());
+      arrivalDistanceInMeters = 0;
+    }
     tarsPath.findPath(
       tarsBody.position,
       this.destination,
@@ -208,6 +229,7 @@ export class TarsOrchestrator {
   private finishIdle() {
     if (this.chosenIdle === this.pastime) this.pastimesPlayed++;
     if (this.chosenIdle === periscopeIdle) this.pointAtDragonBall();
+    if (this.chosenIdle === drumIdle) this.hasGoalToCelebrate = false;
     this.currentMovement = stand;
     this.chosenIdle = stand;
     this.secondsPlayerStill = 0;

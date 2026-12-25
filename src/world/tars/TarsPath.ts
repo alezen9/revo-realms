@@ -75,6 +75,10 @@ class TarsPath {
     destination: Vector3,
     arrivalDistanceInMeters: number,
   ) {
+    const closeEnoughInMeters = Math.max(
+      arrivalDistanceInMeters,
+      CELL_SIZE_IN_METERS,
+    );
     const startCell: Cell = {
       gridX: Math.round(start.x / CELL_SIZE_IN_METERS),
       gridZ: Math.round(start.z / CELL_SIZE_IN_METERS),
@@ -95,7 +99,7 @@ class TarsPath {
     ) {
       const cell = takeMostPromisingCell(this.openCells);
       if (cell.metersLeft < closestCell.metersLeft) closestCell = cell;
-      if (cell.metersLeft < arrivalDistanceInMeters) break;
+      if (cell.metersLeft < closeEnoughInMeters) break;
       this.openNeighbors(cell, destination);
     }
     return closestCell;

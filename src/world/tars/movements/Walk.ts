@@ -29,6 +29,8 @@ class Walk {
   private stepLengthInMeters = 0;
   private turnPerStepInRadians = 0;
 
+  constructor(private readonly paceFactor: number) {}
+
   start() {
     const isTripLong = tarsPath.metersToWalk > SHORTEST_CRUTCHES_TRIP_IN_METERS;
     this.gait = isTripLong ? CRUTCHES_GAIT : HALVES_GAIT;
@@ -95,7 +97,7 @@ class Walk {
       this.stepsPerSecond +
         ACCELERATION_IN_STEPS_PER_SECOND_SQUARED * FIXED_DELTA_IN_SECONDS,
       Math.sqrt(2 * ACCELERATION_IN_STEPS_PER_SECOND_SQUARED * stepsLeft),
-      this.gait.stepsPerSecond,
+      this.gait.stepsPerSecond * this.paceFactor,
     );
     const progress = this.stepsPerSecond * FIXED_DELTA_IN_SECONDS;
     const stepsDone = Math.floor(this.steps);
@@ -106,4 +108,5 @@ class Walk {
   }
 }
 
-export const walk = new Walk();
+export const walk = new Walk(1);
+export const run = new Walk(1.6);

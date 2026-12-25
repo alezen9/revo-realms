@@ -21,6 +21,7 @@ type Events = {
   "game-wind-end": [];
   "wind-target-change": [targetId: string | null];
   "landmark-reach": [position: Vector3];
+  "football-goal": [];
 };
 
 type Listener<Name extends keyof Events> = (...details: Events[Name]) => void;
@@ -41,6 +42,7 @@ export class EventBus {
     "game-wind-end": new Set(),
     "wind-target-change": new Set(),
     "landmark-reach": new Set(),
+    "football-goal": new Set(),
   };
 
   on<Name extends keyof Events>(name: Name, listener: Listener<Name>) {
