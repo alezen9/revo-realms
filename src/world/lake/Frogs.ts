@@ -19,7 +19,6 @@ import {
   Vector3,
 } from "three";
 import { normalMap, texture, uniform, uv } from "three/tsl";
-import type { FrogSpots } from "./FrogSpots";
 import { isWaterAt } from "./waterMask";
 import { realmConfig } from "../realmConfig";
 import { player } from "../player/Player";
@@ -62,17 +61,15 @@ export class Frogs {
   private frogs: Frog[];
   private respawnBounds = new Sphere();
 
-  private readonly frogSpots: FrogSpots;
+  private readonly frogSpots: Vector3[];
 
-  constructor(frogSpots: FrogSpots) {
+  constructor(frogSpots: Vector3[]) {
     this.frogSpots = frogSpots;
 
     const frogMesh = assets.getMesh("Frog", assets.resources.frogModel);
     frogMesh.material = new FrogMaterial();
     frogMesh.frustumCulled = false;
-    const bigFrog = new Frog(frogSpots, BIG_FROG);
-    const smallFrog = new Frog(frogSpots, SMALL_FROG);
-    this.frogs = [bigFrog, smallFrog];
+    this.frogs = [new Frog(BIG_FROG), new Frog(SMALL_FROG)];
 
     this.debug();
   }
@@ -98,24 +95,22 @@ export class Frogs {
     const isStartled = playerDistanceSquared < ALERT_RADIUS ** 2;
     if (!isStartled) return;
 
-    const safeSpotId = this.findSafeSpot(frog);
-    if (safeSpotId === null) {
+    const safeSpot = this.findSafeSpot(frog);
+    if (!safeSpot) {
       frog.escape();
       return;
     }
-    frog.leapTo(safeSpotId);
+    frog.leapTo(safeSpot);
   }
 
   private findSafeSpot(frog: Frog) {
     const { position } = frog.root;
-    const { positions } = this.frogSpots;
-    let safestSpotId: number | null = null;
+    let safestSpot: Vector3 | null = null;
     let safestPlayerDistanceSquared = ALERT_RADIUS ** 2;
-    for (let spotId = 0; spotId < positions.length; spotId++) {
-      const spot = positions[spotId];
+    for (const spot of this.frogSpots) {
       const leapSquared = horizontalDistanceSquared(position, spot);
       const isReachable = leapSquared < frog.maxLeap ** 2;
-      if (!isReachable || this.isSpotTaken(spotId)) continue;
+      if (!isReachable || this.isSpotTaken(spot)) continue;
 
       const playerDistanceSquared = horizontalDistanceSquared(
         spot,
@@ -123,41 +118,34 @@ export class Frogs {
       );
       const isSafer = playerDistanceSquared > safestPlayerDistanceSquared;
       if (!isSafer) continue;
-      safestSpotId = spotId;
+      safestSpot = spot;
       safestPlayerDistanceSquared = playerDistanceSquared;
     }
-    return safestSpotId;
+    return safestSpot;
   }
 
   private respawn(frog: Frog) {
     this.respawnBounds.radius = frog.size;
 
-    const { positions } = this.frogSpots;
-    let respawnSpotId: number | null = null;
-    let hiddenSpotCount = 0;
-    for (let spotId = 0; spotId < positions.length; spotId++) {
-      const spot = positions[spotId];
+    const hiddenSpots: Vector3[] = [];
+    for (const spot of this.frogSpots) {
       const playerDistanceSquared = horizontalDistanceSquared(
         spot,
         player.physicsPosition,
       );
       const isOutsideAlert = playerDistanceSquared > ALERT_RADIUS ** 2;
-      if (!isOutsideAlert || this.isSpotTaken(spotId)) continue;
+      if (!isOutsideAlert || this.isSpotTaken(spot)) continue;
       this.respawnBounds.center.copy(spot);
       const isInView = stage.isInMainCameraFrustum(this.respawnBounds);
-      if (isInView) continue;
-
-      hiddenSpotCount++;
-      const pick = Math.random() * hiddenSpotCount;
-      const isPicked = pick < 1;
-      if (isPicked) respawnSpotId = spotId;
+      if (!isInView) hiddenSpots.push(spot);
     }
-    if (respawnSpotId === null) return;
-    frog.appear(respawnSpotId);
+    if (hiddenSpots.length === 0) return;
+    const pick = MathUtils.randInt(0, hiddenSpots.length - 1);
+    frog.appear(hiddenSpots[pick]);
   }
 
-  private isSpotTaken(spotId: number) {
-    return this.frogs.some((frog) => frog.claimedSpotId === spotId);
+  private isSpotTaken(spot: Vector3) {
+    return this.frogs.some((frog) => frog.spot === spot);
   }
 
   private debug() {
@@ -211,8 +199,8 @@ class Frog {
   readonly root = new Group();
   readonly size: number;
   readonly maxLeap: number;
+  spot: Vector3 | null = null;
   private state: FrogState = "hidden";
-  private spotId: number | null = null;
   private readonly pose: BodyPose;
   private previousYaw = 0;
   private physicsYaw = 0;
@@ -227,11 +215,7 @@ class Frog {
   private kick = new Vector3();
   private downwardRay = new Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
 
-  private readonly frogSpots: FrogSpots;
-
-  constructor(frogSpots: FrogSpots, traits: FrogTraits) {
-    this.frogSpots = frogSpots;
-
+  constructor(traits: FrogTraits) {
     const { size, maxLeap } = traits;
     this.size = size;
     this.maxLeap = maxLeap;
@@ -271,15 +255,10 @@ class Frog {
     return this.state === "sitting";
   }
 
-  get claimedSpotId() {
-    return this.spotId;
-  }
-
-  appear(spotId: number) {
+  appear(spot: Vector3) {
     const { root, body, idle } = this;
-    const spot = this.frogSpots.positions[spotId];
     this.state = "sitting";
-    this.spotId = spotId;
+    this.spot = spot;
     root.position.copy(spot);
     root.rotation.y = Math.random() * Math.PI * 2;
     this.previousYaw = root.rotation.y;
@@ -291,10 +270,9 @@ class Frog {
     idle.play();
   }
 
-  leapTo(spotId: number) {
-    const spot = this.frogSpots.positions[spotId];
+  leapTo(spot: Vector3) {
     this.landing.copy(spot);
-    this.startLeap(spotId);
+    this.startLeap(spot);
   }
 
   escape() {
@@ -314,15 +292,14 @@ class Frog {
   }
 
   beforePhysics() {
-    const { state, spotId, root } = this;
+    const { state, spot, root } = this;
     if (state === "hidden") return;
     this.previousYaw = this.physicsYaw;
     root.position.copy(this.pose.position);
     root.rotation.y = this.physicsYaw;
     this.mixer.update(FIXED_DELTA_IN_SECONDS);
     if (state === "leaping") this.updateLeap();
-    else if (spotId !== null)
-      root.position.copy(this.frogSpots.positions[spotId]);
+    else if (spot) root.position.copy(spot);
     if (this.isHidden) return;
     this.physicsYaw = root.rotation.y;
     this.body.setNextKinematicTranslation(root.position);
@@ -350,7 +327,7 @@ class Frog {
     return body;
   }
 
-  private startLeap(landingSpotId: number | null) {
+  private startLeap(landingSpot: Vector3 | null) {
     const { root, landing, idle, jump } = this;
     const { position } = root;
     this.kickTakeoffBody();
@@ -361,7 +338,7 @@ class Frog {
       landing.z - position.z,
     );
     this.arcHeight = leapLength * ARC_HEIGHT_PER_METER;
-    this.spotId = landingSpotId;
+    this.spot = landingSpot;
     this.state = "leaping";
     idle.stop();
     jump.timeScale = motion.jumpSpeed;
@@ -386,9 +363,8 @@ class Frog {
   }
 
   private updateLeap() {
-    const { root, jump, takeoff, landing, spotId, takeoffYaw, arcHeight } =
-      this;
-    if (spotId !== null) landing.copy(this.frogSpots.positions[spotId]);
+    const { root, jump, takeoff, landing, spot, takeoffYaw, arcHeight } = this;
+    if (spot) landing.copy(spot);
 
     const { time } = jump;
     const heading = Math.atan2(landing.x - takeoff.x, landing.z - takeoff.z);
@@ -406,7 +382,7 @@ class Frog {
     root.position.y += arcHeight * arc;
 
     const hasLanded = time >= JUMP_CLIP.landing;
-    const isEscaping = spotId === null;
+    const isEscaping = !spot;
     if (hasLanded && isEscaping) {
       this.vanish();
       return;

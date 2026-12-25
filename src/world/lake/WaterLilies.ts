@@ -33,7 +33,6 @@ import {
   vec3,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import type { FrogSpots } from "./FrogSpots";
 import { ripples } from "../Ripples";
 import { FIXED_DELTA_IN_SECONDS } from "../../engine/time/FixedStep";
 import type { BodyPose } from "../../engine/physics/BodyPose";
@@ -100,17 +99,12 @@ export class WaterLilies {
   private velocity = new Vector3();
   private spin = new Vector3();
   private impulse = new Vector3();
-  private frogSpot = new Vector3();
   private lilyMatrix = new Matrix4();
   private renderPosition = new Vector3();
   private renderRotation = new Quaternion();
   private hasMovedLastStep = false;
 
-  private readonly frogSpots: FrogSpots;
-
-  constructor(frogSpots: FrogSpots) {
-    this.frogSpots = frogSpots;
-
+  constructor(frogSpots: Vector3[]) {
     const markers = assets.getObject(
       "water-lilies",
       assets.resources.terrainModel,
@@ -125,7 +119,8 @@ export class WaterLilies {
       const colliderRadius = size * COLLIDER_RADIUS;
       const body = this.createLilyBody(position, rotation, colliderRadius);
       const pose = physics.bindPose(body);
-      const frogSpotId = frogSpots.register(position);
+      const frogSpot = new Vector3();
+      frogSpots.push(frogSpot);
       const frogSpotOffset = new Vector3(0, 0, FROG_SPOT_Z * size);
       const instanceId = this.lilies.length;
       this.lilies.push({
@@ -138,7 +133,7 @@ export class WaterLilies {
         colliderRadius,
         nearestThingPoint: new Vector3(),
         dipCenter: new Vector3(),
-        frogSpotId,
+        frogSpot,
         frogSpotOffset,
       });
     }
@@ -294,19 +289,17 @@ export class WaterLilies {
     const swellTime = uGameTimeInSeconds.value * SWELL_SPEED;
     for (const lily of this.lilies) {
       const { position, rotation, dipCenter } = lily;
-      const { frogSpotId, frogSpotOffset } = lily;
-      this.frogSpot.copy(frogSpotOffset).applyQuaternion(rotation);
-      this.frogSpot.add(position);
-      const { x, z } = this.frogSpot;
-      const metersToDip = this.frogSpot.distanceTo(dipCenter);
+      const { frogSpot, frogSpotOffset } = lily;
+      frogSpot.copy(frogSpotOffset).applyQuaternion(rotation).add(position);
+      const { x, z } = frogSpot;
+      const metersToDip = frogSpot.distanceTo(dipCenter);
       const dipFactor =
         1 - MathUtils.smoothstep(metersToDip, 0, DIP_REACH_IN_METERS);
       const dip = dipFactor * uniforms.uDipDepth.value;
       const swellAlongX = Math.sin(x * SWELL_FREQUENCY + swellTime);
       const swellAlongZ = Math.sin(z * SWELL_FREQUENCY - swellTime);
       const swell = (swellAlongX + swellAlongZ) * uniforms.uSwell.value;
-      this.frogSpot.y += swell - dip;
-      this.frogSpots.updatePosition(frogSpotId, this.frogSpot);
+      frogSpot.y += swell - dip;
     }
   }
 
@@ -405,7 +398,7 @@ type Lily = {
   colliderRadius: number;
   nearestThingPoint: Vector3;
   dipCenter: Vector3;
-  frogSpotId: number;
+  frogSpot: Vector3;
   frogSpotOffset: Vector3;
 };
 

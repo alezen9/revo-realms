@@ -25,8 +25,13 @@ import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
 import { debugPanel } from "../../engine/debug/DebugPanel";
 
-const FISH_COUNT = 5;
-const SIZES = [2.3, 2.65, 3, 1.6, 1.95];
+const KOI = [
+  { size: 2.3, startX: 26.4, startZ: 1.6 },
+  { size: 2.65, startX: 2.4, startZ: -16.4 },
+  { size: 3, startX: 5.4, startZ: 14.6 },
+  { size: 1.6, startX: -4.6, startZ: -9.4 },
+  { size: 1.95, startX: 15.4, startZ: -9.4 },
+];
 const COLORING_COUNT = 3;
 const HEADER_LENGTH = 6;
 const DISTANCE_CHANNEL = 0;
@@ -54,13 +59,8 @@ const AVOID_DISTANCE_PER_SPEED = 0.5;
 const AVOID_STRENGTH = 3;
 const DEPTH_RESPONSE = 2;
 const DEPTH_LOOK_AHEAD = 0.6;
-
-// spawn
 const MIN_CALM_HEIGHT_RATIO = 0.3;
 const MAX_CALM_HEIGHT_RATIO = 0.8;
-const SPAWN_CLEARANCE = 3;
-const SPAWN_SPACING = 8;
-const SPAWN_SEED = 7;
 
 // body wave
 const CRUISE_BEAT_RATE = 2.5;
@@ -108,11 +108,11 @@ export class Koi {
     };
 
     const material = new KoiMaterial(bounds.max.z, bodyLength);
-    const mesh = new InstancedMesh(geometry, material, FISH_COUNT);
+    const mesh = new InstancedMesh(geometry, material, KOI.length);
     mesh.name = "koi";
     const fieldWidth = (columns - 1) * cellSize;
     const fieldDepth = (rows - 1) * cellSize;
-    const largestSize = Math.max(...SIZES);
+    const largestSize = Math.max(...KOI.map(({ size }) => size));
     const lakeCenter = new Vector3(
       originX + fieldWidth / 2,
       swimCeiling,
@@ -126,27 +126,19 @@ export class Koi {
     this.mesh = mesh;
     this.material = material;
 
-    MathUtils.seededRandom(SPAWN_SEED);
-    const spawnCells = findSpawnCells(field);
     const fishes: Fish[] = [];
-    for (const [index, cell] of spawnCells.entries()) {
+    for (const { size, startX, startZ } of KOI) {
       const body = new Object3D();
-      body.scale.setScalar(SIZES[index % SIZES.length]);
-
-      const calmHeightRatio = MathUtils.lerp(
+      const { position } = body;
+      body.scale.setScalar(size);
+      position.set(startX, swimCeiling, startZ);
+      const swimFloor = sampleLakeField(field, position, FLOOR_CHANNEL);
+      const calmHeightRatio = MathUtils.randFloat(
         MIN_CALM_HEIGHT_RATIO,
         MAX_CALM_HEIGHT_RATIO,
-        MathUtils.seededRandom(),
       );
-      const column = cell % columns;
-      const row = Math.floor(cell / columns);
-      const swimFloor = field.values[cell * 2 + 1];
-      body.position.set(
-        originX + column * cellSize,
-        MathUtils.lerp(swimFloor, swimCeiling, calmHeightRatio),
-        originZ + row * cellSize,
-      );
-      const yaw = MathUtils.seededRandom() * Math.PI * 2;
+      position.y = MathUtils.lerp(swimFloor, swimCeiling, calmHeightRatio);
+      const yaw = Math.random() * Math.PI * 2;
       body.rotation.y = yaw;
 
       fishes.push({
@@ -156,11 +148,10 @@ export class Koi {
         turnRate: 0,
         fleeTime: 0,
         wanderTime: 0,
-        wanderPhase: MathUtils.seededRandom() * Math.PI * 2,
+        wanderPhase: Math.random() * Math.PI * 2,
         calmHeightRatio,
       });
     }
-    mesh.count = fishes.length;
     this.lake = { fishes, field };
     this.layFishes();
 
@@ -243,14 +234,14 @@ type KoiLake = {
 };
 
 class KoiMaterial extends RevoLambertMaterial {
-  readonly swimPhases: number[] = new Array(FISH_COUNT).fill(0);
-  readonly swings: number[] = new Array(FISH_COUNT).fill(CRUISE_SWING);
-  readonly curvatures: number[] = new Array(FISH_COUNT).fill(0);
+  readonly swimPhases: number[] = new Array(KOI.length).fill(0);
+  readonly swings: number[] = new Array(KOI.length).fill(CRUISE_SWING);
+  readonly curvatures: number[] = new Array(KOI.length).fill(0);
   readonly sides: Vector3[] = [];
 
   constructor(headZ: number, bodyLength: number) {
     super();
-    for (let index = 0; index < FISH_COUNT; index++)
+    for (let index = 0; index < KOI.length; index++)
       this.sides.push(new Vector3());
     const coloringLayer = instanceIndex.mod(COLORING_COUNT);
     const coloring = texture(assets.resources.koiDiffuse, uv());
@@ -282,34 +273,6 @@ class KoiMaterial extends RevoLambertMaterial {
     this.positionNode = positionLocal.add(sideOffset);
   }
 }
-
-const findSpawnCells = (field: KoiLakeField) => {
-  const { columns, rows, values } = field;
-  const cellCount = columns * rows;
-  const spawnCells: number[] = [];
-  for (let attempt = 0; attempt < cellCount; attempt++) {
-    const cell = Math.floor(MathUtils.seededRandom() * cellCount);
-    const isOpenWater = values[cell * 2] >= SPAWN_CLEARANCE;
-    if (!isOpenWater) continue;
-    if (isCrowded(field, cell, spawnCells)) continue;
-    spawnCells.push(cell);
-    if (spawnCells.length === FISH_COUNT) return spawnCells;
-  }
-  return spawnCells;
-};
-
-const isCrowded = (field: KoiLakeField, cell: number, spawnCells: number[]) => {
-  const { columns, cellSize } = field;
-  const column = cell % columns;
-  const row = Math.floor(cell / columns);
-  for (const other of spawnCells) {
-    const otherColumn = other % columns;
-    const otherRow = Math.floor(other / columns);
-    const distance = Math.hypot(column - otherColumn, row - otherRow);
-    if (distance * cellSize < SPAWN_SPACING) return true;
-  }
-  return false;
-};
 
 const steerFish = (fish: Fish, lake: KoiLake) => {
   const delta = uGameDeltaTimeInSeconds.value;

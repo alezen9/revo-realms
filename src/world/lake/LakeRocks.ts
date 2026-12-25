@@ -1,7 +1,6 @@
 import { ColliderDesc } from "@dimforge/rapier3d";
-import { Matrix4, Mesh, Quaternion, Vector3 } from "three";
+import { Matrix4, Mesh, Vector3 } from "three";
 import { texture, uniform, uv } from "three/tsl";
-import type { FrogSpots } from "./FrogSpots";
 import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
 import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
 import { surfaceHeight } from "../../engine/render/SurfaceHeight";
@@ -16,7 +15,7 @@ const uniforms = {
 };
 
 export class LakeRocks {
-  constructor(frogSpots: FrogSpots) {
+  constructor(frogSpots: Vector3[]) {
     const { lakeRocksModel, terrainModel } = assets.resources;
 
     const { geometry } = assets.getMesh("lake-rocks", lakeRocksModel);
@@ -30,10 +29,8 @@ export class LakeRocks {
     // frog spots
     const markers = assets.getObject("frog-rock-spots", terrainModel);
     markers.updateWorldMatrix(true, true);
-    const frogSpot = new Vector3();
     for (const marker of markers.children) {
-      marker.getWorldPosition(frogSpot);
-      frogSpots.register(frogSpot);
+      frogSpots.push(marker.getWorldPosition(new Vector3()));
     }
 
     this.debug();
@@ -68,17 +65,11 @@ const addSurfacingRockCollider = () => {
       16,
     ),
   );
-  const position = new Vector3();
-  const quaternion = new Quaternion();
-  const scale = new Vector3();
-  placement.decompose(position, quaternion, scale);
-
-  const hullGeometry = rock.geometry.clone().scale(scale.x, scale.x, scale.x);
+  const hullGeometry = rock.geometry.clone().applyMatrix4(placement);
   const colliderDesc = ColliderDesc.convexHull(
     Float32Array.from(hullGeometry.attributes.position.array),
   );
   if (!colliderDesc) return;
-  colliderDesc.setTranslation(...position.toArray()).setRotation(quaternion);
   physics.addCollider(colliderDesc);
 };
 

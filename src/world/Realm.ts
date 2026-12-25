@@ -1,3 +1,4 @@
+import type { Vector3 } from "three";
 import { Terrain } from "./terrain/Terrain";
 import { Tars } from "./tars/Tars";
 import { Grass } from "./vegetation/grass/Grass";
@@ -5,7 +6,6 @@ import { Flowers } from "./vegetation/flowers/Flowers";
 import { Butterflies } from "./butterflies/Butterflies";
 import { SpruceTrees } from "./vegetation/spruceTrees/SpruceTrees";
 import { Water } from "./lake/Water";
-import { FrogSpots } from "./lake/FrogSpots";
 import { LakeRocks } from "./lake/LakeRocks";
 import { LakePlants } from "./lake/LakePlants";
 import { Koi } from "./lake/Koi";
@@ -41,7 +41,7 @@ export class Realm {
     this.dragonBalls = new DragonBalls();
     this.spruce = new SpruceTrees();
     new Water();
-    const frogSpots = new FrogSpots();
+    const frogSpots: Vector3[] = [];
     new LakeRocks(frogSpots);
     this.koi = new Koi();
     this.lilies = new WaterLilies(frogSpots);
