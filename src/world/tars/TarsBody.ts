@@ -18,8 +18,8 @@ export const PIVOT_HEIGHT_FACTORS = {
 };
 export const STEP_HEIGHT_IN_METERS = 0.25;
 
-const START_POSITION = Object.freeze(new Vector3(39.5, 0, 41.3));
-const START_YAW_IN_RADIANS = 0.5;
+const START_POSITION = Object.freeze(new Vector3(39.7, 0, 40.9));
+const START_YAW_IN_RADIANS = degToRad(60);
 const POSE_DAMPING_IN_INVERSE_SECONDS = 30;
 const SLOWEST_RISE_IN_RADIANS_PER_SECOND = 0.35;
 const FASTEST_RISE_IN_RADIANS_PER_SECOND = 1.6;
