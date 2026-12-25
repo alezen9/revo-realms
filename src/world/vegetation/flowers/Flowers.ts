@@ -8,7 +8,6 @@ import {
   PI2,
   positionLocal,
   sin,
-  step,
   texture,
   uv,
   vec2,
@@ -29,6 +28,7 @@ import {
   COUNT,
   FlowersCompute,
   flowerUniforms,
+  speciesColors,
   getGrassScale,
   getNoise,
   getSpecies,
@@ -96,7 +96,6 @@ export class Flowers {
     const dx = position.x - this.mesh.position.x;
     const dz = position.z - this.mesh.position.z;
     flowerUniforms.uPlayerDeltaXZ.value.set(dx, dz);
-    flowerUniforms.uPlayerPosition.value.copy(position);
     this.mesh.position.copy(position).setY(0);
   }
 
@@ -109,26 +108,13 @@ export class Flowers {
     const wind = folder.addFolder({ title: "Wind", expanded: false });
     const scale = folder.addFolder({ title: "Scale", expanded: false });
 
-    color.addBinding(srgbColorTarget(flowerUniforms.uColor1.value), "value", {
-      label: "Color 1",
-      view: "color",
-      color: { type: "float" },
-    });
-    color.addBinding(srgbColorTarget(flowerUniforms.uColor2.value), "value", {
-      label: "Color 2",
-      view: "color",
-      color: { type: "float" },
-    });
-    color.addBinding(srgbColorTarget(flowerUniforms.uColor3.value), "value", {
-      label: "Color 3",
-      view: "color",
-      color: { type: "float" },
-    });
-    color.addBinding(srgbColorTarget(flowerUniforms.uColor4.value), "value", {
-      label: "Color 4",
-      view: "color",
-      color: { type: "float" },
-    });
+    for (const [index, speciesColor] of speciesColors.entries()) {
+      color.addBinding(srgbColorTarget(speciesColor), "value", {
+        label: `Color ${index + 1}`,
+        view: "color",
+        color: { type: "float" },
+      });
+    }
     color.addBinding(flowerUniforms.uBrightness, "value", {
       label: "Brightness",
       min: 0,
@@ -224,15 +210,7 @@ class FlowersMaterial extends MeshBasicNodeMaterial {
 
     const flower = texture(assets.resources.edelweiss, uv());
     const species = getSpecies(data);
-    const speciesColor = mix(
-      mix(
-        mix(flowerUniforms.uColor1, flowerUniforms.uColor2, step(0.5, species)),
-        flowerUniforms.uColor3,
-        step(1.5, species),
-      ),
-      flowerUniforms.uColor4,
-      step(2.5, species),
-    );
+    const speciesColor = flowerUniforms.uSpeciesColors.element(species).rgb;
     const tint = speciesColor.mul(mix(0.85, 1.05, rand2));
     const flowerColor = tint.mul(flower.rgb).mul(flowerUniforms.uBrightness);
     const sunlight = flowerColor

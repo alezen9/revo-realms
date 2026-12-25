@@ -8,12 +8,12 @@ import {
   If,
   instancedArray,
   instanceIndex,
-  mix,
   mod,
   Return,
   step,
   texture,
   uniform,
+  uniformArray,
   vec2,
   vec3,
   vec4,
@@ -23,7 +23,6 @@ import {
   type Node,
   type StorageArrayElementNode,
   Vector2,
-  Vector3,
 } from "three/webgpu";
 
 import {
@@ -38,6 +37,7 @@ import {
   sampleTerrainHeight,
 } from "../../terrain/heightfield";
 import type { FlowersPetalsCompute } from "./FlowersPetalsCompute";
+import { player } from "../../player/Player";
 import { assets } from "../../../engine/assets/Assets";
 import { stage } from "../../../engine/render/Stage";
 import { weatherSystem } from "../../weather/WeatherSystem";
@@ -49,22 +49,21 @@ const FLOWERS_PER_SIDE = 256;
 export const COUNT = FLOWERS_PER_SIDE * FLOWERS_PER_SIDE;
 const SPACING = TILE_SIZE / FLOWERS_PER_SIDE;
 const WORKGROUP_SIZE = 64;
-const SPECIES_COUNT = 4;
-const CULL_PADDING = 0.5;
-
-const MAX_FLOWER_RADIUS = 0.8;
-const MAX_AMBIENT_SWAY_FACTOR = 1.42;
-const MAX_DIRECTIONAL_SWAY_FACTOR = 1.21;
+const CULL_CENTER_HEIGHT_IN_METERS = 0.8;
+const CULL_RADIUS_IN_METERS = 1.6;
 
 export const SUNLIGHT_FACTOR = 0.65;
 
+export const speciesColors = [
+  new Color(0.92, 0.9, 0.84).convertSRGBToLinear(),
+  new Color(0.96, 0.7, 0.06).convertSRGBToLinear(),
+  new Color(0.58, 0.36, 0.86).convertSRGBToLinear(),
+  new Color(0.35, 0.05, 0.07).convertSRGBToLinear(),
+];
+
 export const flowerUniforms = {
   uPlayerDeltaXZ: uniform(new Vector2(0, 0)),
-  uPlayerPosition: uniform(new Vector3(0, 0, 0)),
-  uColor1: uniform(new Color(0.92, 0.9, 0.84).convertSRGBToLinear()),
-  uColor2: uniform(new Color(0.96, 0.7, 0.06).convertSRGBToLinear()),
-  uColor3: uniform(new Color(0.58, 0.36, 0.86).convertSRGBToLinear()),
-  uColor4: uniform(new Color(0.35, 0.05, 0.07).convertSRGBToLinear()),
+  uSpeciesColors: uniformArray(speciesColors, "color" as const),
   uBrightness: uniform(1.75),
   uWindAmbientStrength: uniform(0.2),
   uWindDirectionalStrength: uniform(0.45),
@@ -155,53 +154,21 @@ export class FlowersCompute {
     data.x = wrappedOffset.x;
     data.y = wrappedOffset.z;
 
-    const worldPos = wrappedOffset.add(flowerUniforms.uPlayerPosition);
-    const mapUv = computeMapUvByPosition(worldPos.xz);
+    const worldPos = wrappedOffset.add(player.uPosition);
     const yOffset = sampleTerrainHeight(worldPos.xz);
-    const masks = texture(assets.resources.terrainMasks, mapUv);
-    const grassScale = masks.g
-      .sub(0.5)
-      .div(1 - 0.5)
-      .clamp();
-    const heightRoll = hash(instanceIndex.add(9234));
-    const bobRoll = hash(instanceIndex.add(33.87));
-    const growthBound = grassScale.add(1 / 126).min(1);
-    const flowerRadius = mix(
-      flowerUniforms.uMinScale,
-      flowerUniforms.uMaxScale,
-      heightRoll,
-    )
-      .mul(growthBound)
-      .mul(MAX_FLOWER_RADIUS);
-    const baseHeight = heightRoll
-      .add(bobRoll)
-      .add(0.25)
-      .clamp()
-      .mul(growthBound);
-    const maxBob = bobRoll
-      .mul(0.28)
-      .add(flowerUniforms.uWindVerticalBobStrength.mul(growthBound));
-    const halfHeight = baseHeight.add(maxBob).add(flowerRadius).mul(0.5);
-    const center = vec3(worldPos.x, yOffset.add(halfHeight), worldPos.z);
-    const maxSway = flowerUniforms.uWindAmbientStrength
-      .mul(MAX_AMBIENT_SWAY_FACTOR)
-      .add(
-        flowerUniforms.uWindDirectionalStrength
-          .mul(weatherSystem.uStrongWindFactor)
-          .mul(MAX_DIRECTIONAL_SWAY_FACTOR),
-      )
-      .mul(growthBound);
-    const boundsRadius = halfHeight.add(flowerRadius).add(maxSway);
+    const cullCenterY = yOffset.add(CULL_CENTER_HEIGHT_IN_METERS);
     const isVisible = computeSphereFrustumVisibility(
-      center,
-      boundsRadius.add(CULL_PADDING),
+      vec3(worldPos.x, cullCenterY, worldPos.z),
+      float(CULL_RADIUS_IN_METERS),
       stage.uMainCameraFrustumPlanes,
     );
-
     If(isVisible.equal(0), () => {
       Return();
     });
 
+    const mapUv = computeMapUvByPosition(worldPos.xz);
+    const masks = texture(assets.resources.terrainMasks, mapUv);
+    const grassScale = masks.g.sub(0.5).mul(2).clamp();
     data.assign(setYOffset(data, yOffset, this.heightRange));
 
     const grassVisibility = step(0.05, grassScale);
@@ -231,7 +198,6 @@ export class FlowersCompute {
     this.petalsCompute.shedFromFlower({
       flowerIndex: instanceIndex,
       playerOffset: wrappedOffset,
-      playerPosition: flowerUniforms.uPlayerPosition,
       terrainHeight: yOffset,
       grassScale,
       species: speciesIndex,
@@ -254,8 +220,10 @@ export const getGrassScale = Fn<[data: FlowerData], Node<"float">>(([data]) =>
   unpackUnit(data.z, 13, 6),
 );
 
-export const getSpecies = Fn<[data: FlowerData], Node<"float">>(([data]) =>
-  unpackUnits(data.z, 19, 2, 0, SPECIES_COUNT - 1),
+export const getSpecies = Fn<[data: FlowerData], Node<"uint">>(([data]) =>
+  unpackUnits(data.z, 19, 2, 0, speciesColors.length - 1)
+    .round()
+    .toUint(),
 );
 
 export const getNoise = Fn<[data: FlowerData], Node<"vec4">>(([data]) =>
@@ -284,7 +252,7 @@ const setGrassScale = Fn<[data: FlowerData, value: Node<"float">], FlowerData>(
 
 const setSpecies = Fn<[data: FlowerData, value: Node<"float">], FlowerData>(
   ([data, value]) => {
-    data.z = packUnits(data.z, 19, 2, value, 0, SPECIES_COUNT - 1);
+    data.z = packUnits(data.z, 19, 2, value, 0, speciesColors.length - 1);
     return data;
   },
 );

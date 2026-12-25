@@ -13,7 +13,6 @@ import {
   positionLocal,
   rotate,
   smoothstep,
-  step,
   uv,
   varying,
   vec3,
@@ -125,16 +124,8 @@ class FlowersPetalsMaterial extends MeshBasicNodeMaterial {
       petal.xyz,
     );
 
-    const species = compute.data2.element(instanceIndex).w;
-    const speciesColor = mix(
-      mix(
-        mix(flowerUniforms.uColor1, flowerUniforms.uColor2, step(0.5, species)),
-        flowerUniforms.uColor3,
-        step(1.5, species),
-      ),
-      flowerUniforms.uColor4,
-      step(2.5, species),
-    );
+    const species = compute.data2.element(instanceIndex).w.toUint();
+    const speciesColor = flowerUniforms.uSpeciesColors.element(species).rgb;
     const shadeSeed = getPetalSeed(instanceIndex, SEED_STREAMS.shade);
     const shade = mix(0.8, 1, shadeSeed);
     const towardTipShade = mix(0.85, 1, uv().y);

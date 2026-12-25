@@ -24,6 +24,7 @@ import {
   uGameDeltaTimeInSeconds,
   uGameTimeInSeconds,
 } from "../../../engine/time/gameTime";
+import { player } from "../../player/Player";
 import { weatherSystem } from "../../weather/WeatherSystem";
 
 export const COUNT = 4096;
@@ -68,7 +69,6 @@ export const petalUniforms = {
 type ShedSource = {
   flowerIndex: Node<"uint">;
   playerOffset: Node<"vec3">;
-  playerPosition: Node<"vec3">;
   terrainHeight: Node<"float">;
   grassScale: Node<"float">;
   species: Node<"float">;
@@ -123,11 +123,11 @@ export class FlowersPetalsCompute {
   }
 
   shedFromFlower = Fn<ShedSource, void>((source) => {
-    const { flowerIndex, playerOffset, playerPosition, terrainHeight } = source;
+    const { flowerIndex, playerOffset, terrainHeight } = source;
     const shedIndex = flowerIndex.add(petalUniforms.uShedSeed);
 
     const playerDistanceSquared = playerOffset.xz.dot(playerOffset.xz);
-    const playerHeight = playerPosition.y.sub(terrainHeight);
+    const playerHeight = player.uPosition.y.sub(terrainHeight);
     const isTouched = step(
       playerDistanceSquared,
       SHED_RADIUS * SHED_RADIUS,
@@ -191,9 +191,9 @@ export class FlowersPetalsCompute {
 
       const shedHeight = terrainHeight.add(source.grassScale.mul(SHED_HEIGHT));
       const position = vec3(
-        playerOffset.x.add(playerPosition.x),
+        playerOffset.x.add(player.uPosition.x),
         shedHeight,
-        playerOffset.z.add(playerPosition.z),
+        playerOffset.z.add(player.uPosition.z),
       );
       this.data1.element(slot).assign(vec4(position, 0));
       this.data2.element(slot).assign(vec4(kick, source.species));

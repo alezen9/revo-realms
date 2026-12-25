@@ -1,4 +1,4 @@
-import { BatchedMesh, Mesh, Vector3 } from "three/webgpu";
+import { BatchedMesh, MathUtils, Mesh, Vector3 } from "three/webgpu";
 import {
   CoefficientCombineRule,
   type Collider,
@@ -97,17 +97,10 @@ export class Terrain {
   }
 
   update() {
-    const absPlayerX = Math.abs(player.position.x);
-    const directionX = Math.sign(player.position.x);
-    const absPlayerZ = Math.abs(player.position.z);
-    const directionZ = Math.sign(player.position.z);
-    const offsetX = Math.max(0, absPlayerX - MAP_SIZE);
-    const offsetZ = Math.max(0, absPlayerZ - MAP_SIZE);
-    const nextX = offsetX * directionX;
-    const nextZ = offsetZ * directionZ;
-    const { position } = this.outerTerrain;
-    if (position.x === nextX && position.z === nextZ) return;
-    position.set(nextX, 0, nextZ);
+    const { x, z } = player.position;
+    const edgeX = MathUtils.clamp(x, -MAP_SIZE, MAP_SIZE);
+    const edgeZ = MathUtils.clamp(z, -MAP_SIZE, MAP_SIZE);
+    this.outerTerrain.position.set(x - edgeX, 0, z - edgeZ);
   }
 
   private debug() {
