@@ -253,7 +253,7 @@
 </dialog>
 
 <style>
-	@import url("https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400&family=Inter:ital,wght@0,300..500;1,300&display=swap");
+	@import url("https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400&display=swap");
 
 	dialog {
 		position: fixed;

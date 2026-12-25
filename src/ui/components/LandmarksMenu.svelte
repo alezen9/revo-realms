@@ -33,7 +33,6 @@
 	}}
 	ontoggle={event => {
 		const isSlowMotionEnabled = event.newState === "open"
-		// Opening a modal can dismiss the popover after the dialog's toggle event.
 		if (!isSlowMotionEnabled && document.querySelector("dialog:modal")) return
 		gameClock.setSlowMotionEnabled(isSlowMotionEnabled)
 
@@ -42,7 +41,6 @@
 				menu.querySelector<HTMLButtonElement>("button")
 			item?.focus()
 		} else {
-			// Space should jump rather than reopen the menu after returning to the game.
 			document.querySelector<HTMLButtonElement>("#landmarks-trigger:focus")?.blur()
 		}
 	}}

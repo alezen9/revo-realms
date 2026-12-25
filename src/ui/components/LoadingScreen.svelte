@@ -4,42 +4,24 @@
 	import { eventBus } from "../../engine/events/EventBus"
 	import type { LoadingFailure } from "../../engine/events/EventBus"
 
-	let progress = $state(0)
+	let coreProgress = $state(0)
+	let resourcesProgress = $state(0)
 	let failure = $state<LoadingFailure | null>(null)
 
-	let coreProgress = 0
-	let resourcesProgress = 0
+	onMount(() => eventBus.on("engine-loading-core-progress", percentage => {
+		coreProgress = percentage
+	}))
 
-	let unsubscribes: VoidFunction[] = []
+	onMount(() => eventBus.on("engine-loading-resources-progress", percentage => {
+		resourcesProgress = percentage
+	}))
 
-	const stopLoadingSubscriptions = () => {
-		for (const unsubscribe of unsubscribes) unsubscribe()
-		unsubscribes = []
-	}
-
-	onMount(() => {
-		unsubscribes = [
-			eventBus.on("engine-loading-core-progress", p => {
-				coreProgress = Math.min(Math.ceil(p / 2), 50)
-				progress = coreProgress + resourcesProgress
-				if (progress === 100) stopLoadingSubscriptions()
-			}),
-			eventBus.on("engine-loading-resources-progress", p => {
-				resourcesProgress = Math.min(Math.ceil(p / 2), 50)
-				progress = coreProgress + resourcesProgress
-				if (progress === 100) stopLoadingSubscriptions()
-			}),
-			eventBus.on("engine-loading-failed", loadingFailure => {
-				failure = loadingFailure ?? {
-					headline: "Something went wrong",
-					hint: "Please reload the page to try again",
-				}
-				stopLoadingSubscriptions()
-			}),
-		]
-
-		return stopLoadingSubscriptions
-	})
+	onMount(() => eventBus.on("engine-loading-failed", loadingFailure => {
+		failure ??= loadingFailure ?? {
+			headline: "Something went wrong",
+			hint: "Please reload the page to try again",
+		}
+	}))
 </script>
 
 {#if failure}
@@ -47,8 +29,10 @@
 		<span class="headline">{failure.headline}</span>
 		<span class="hint">{failure.hint}</span>
 	</div>
-{:else if progress < 100}
-	<div class="screen" out:fade={{ delay: 80, duration: 1000 }}>{progress}%</div>
+{:else}
+	<div class={["screen progress", { loaded: coreProgress === 100 }]}>
+		{Math.floor((coreProgress + resourcesProgress) / 2)}%
+	</div>
 {/if}
 
 <style>
@@ -66,13 +50,25 @@
 		justify-items: center;
 		gap: 0.4em;
 		font-size: 5em;
-		font-family:
-			"Gill Sans", "Gill Sans MT", Calibri, "Trebuchet MS", sans-serif;
 		-webkit-font-smoothing: antialiased;
 		-moz-osx-font-smoothing: grayscale;
 	}
 
+	.progress {
+		font-family: "Inter", sans-serif;
+		font-variant-numeric: tabular-nums;
+		transition: 1s linear 80ms;
+		transition-property: opacity, visibility;
+	}
+
+	.loaded {
+		opacity: 0;
+		visibility: hidden;
+	}
+
 	.failed {
+		font-family:
+			"Gill Sans", "Gill Sans MT", Calibri, "Trebuchet MS", sans-serif;
 		background:
 			radial-gradient(125% 100% at 12% 16%, rgba(120, 42, 42, 0.5), transparent 58%),
 			radial-gradient(110% 90% at 85% 82%, rgba(88, 46, 46, 0.28), transparent 62%),
