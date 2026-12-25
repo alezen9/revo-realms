@@ -33,6 +33,7 @@ import {
   getNoise,
   getSpecies,
   getYOffset,
+  SUNLIGHT_FACTOR,
 } from "./FlowersCompute";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { assets } from "../../../engine/assets/Assets";
@@ -217,8 +218,8 @@ class FlowersMaterial extends MeshBasicNodeMaterial {
       positionLocal,
       gust,
       flowersCompute.heightRange,
-      weatherSystem.uWindDirection,
-      weatherSystem.uWindStrength,
+      weatherSystem.uWindDirectionXZ,
+      weatherSystem.uStrongWindFactor,
     );
 
     const flower = texture(assets.resources.edelweiss, uv());
@@ -234,7 +235,9 @@ class FlowersMaterial extends MeshBasicNodeMaterial {
     );
     const tint = speciesColor.mul(mix(0.85, 1.05, rand2));
     const flowerColor = tint.mul(flower.rgb).mul(flowerUniforms.uBrightness);
-    const sunlight = flowerColor.mul(atmosphere.sunRadiance.rgb).mul(0.65);
+    const sunlight = flowerColor
+      .mul(atmosphere.sunRadiance.rgb)
+      .mul(SUNLIGHT_FACTOR);
     this.colorNode = flowerColor
       .mul(atmosphere.skyLightAverage.rgb)
       .add(sunlight);
@@ -253,8 +256,8 @@ const getFlowerLocalPosition = Fn<
     sourcePosition: Node<"vec3">,
     gust: Node<"float">,
     heightRange: Node<"vec2">,
-    windDirection: Node<"vec2">,
-    windStrength: Node<"float">,
+    windDirectionXZ: Node<"vec2">,
+    strongWindFactor: Node<"float">,
   ],
   Node<"vec3">
 >(
@@ -264,8 +267,8 @@ const getFlowerLocalPosition = Fn<
     sourcePosition,
     gust,
     heightRange,
-    windDirection,
-    windStrength,
+    windDirectionXZ,
+    strongWindFactor,
   ]) => {
     const grassScale = getGrassScale(data);
     const noise = getNoise(data);
@@ -286,22 +289,22 @@ const getFlowerLocalPosition = Fn<
     const ambientPhase = timer.add(rand1.mul(100)).add(noise.b.mul(12));
     const ambientVariation = mix(0.45, 1, noise.a);
     const ambientSway = flowerUniforms.uWindAmbientStrength
-      .mul(weatherSystem.uBreeze)
+      .mul(weatherSystem.uLightWindFactor)
       .mul(ambientVariation)
       .mul(grassScale);
     const directionalSway = flowerUniforms.uWindDirectionalStrength
-      .mul(windStrength)
+      .mul(strongWindFactor)
       .mul(directionalWave)
       .mul(responseVariation)
       .mul(grassScale);
-    const sideDirection = vec2(windDirection.y.negate(), windDirection.x);
+    const sideDirection = vec2(windDirectionXZ.y.negate(), windDirectionXZ.x);
     const sideVariation = mix(0.12, 0.42, rand2);
     const sideSway = sin(ambientPhase.mul(1.35))
       .mul(ambientSway)
       .mul(sideVariation);
-    const windLean = windDirection.mul(directionalSway);
+    const windLean = windDirectionXZ.mul(directionalSway);
     const forwardSway = sin(ambientPhase).mul(ambientSway);
-    const ambientLean = windDirection
+    const ambientLean = windDirectionXZ
       .mul(forwardSway)
       .add(sideDirection.mul(sideSway));
     const bobPhase = ambientPhase.mul(1.7).add(rand3.mul(PI2));

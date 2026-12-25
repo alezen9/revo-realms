@@ -8,7 +8,6 @@ export type DeviceGpuMetrics = {
   computeAverageMs: number;
   grassComputeAverageMs: number | null;
   gapAverageMs: number;
-  uninstrumentedPassMax: number;
   slowestPasses: DeviceGpuPassMetrics[];
 };
 
@@ -22,12 +21,6 @@ export type DeviceMetrics = {
   drawCallCount: number;
   renderPassCount: number;
   computePassCount: number;
-  computeDispatchCount: number;
-  gpuSubmissionCount: number;
-  queueWriteMaxBytes: number;
-  commandCopyMaxBytes: number;
-  pipelineCreationCount: number;
-  pipelineBlockingMaxMs: number;
   liveBytes: number;
   peakBytes: number;
   textureBytes: number;
@@ -47,8 +40,6 @@ export type MonitoringSnapshot = {
     rate: number;
     maxSteps: number;
     catchUpSteps: number;
-    discardedMs: number;
-    remainderMs: number;
   };
   output: {
     width: number;
@@ -56,8 +47,6 @@ export type MonitoringSnapshot = {
     pixelRatio: number;
   };
   frameBudgetMs: number;
-  sampleRateMs: number;
-  sceneTriangles: number;
   grass: GrassMonitoringStats | null;
   shadowPages: ShadowPageStats | null;
   device: DeviceMetrics | null;
@@ -72,7 +61,5 @@ export type ShadowPageStats = {
 export type GrassMonitoringStats = {
   rendered: number;
   renderedPerLod: number[];
-  segmentsPerLod: number[];
   total: number;
-  renderedTriangles: number;
 };

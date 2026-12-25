@@ -14,7 +14,6 @@ const uniforms = {
   uDiffuseScale: uniform(4),
   uNormalScale: uniform(1.25),
   uAoScale: uniform(0.75),
-  uMetalnessScale: uniform(1),
   uRoughnessScale: uniform(1.5),
   uEmissionScale: uniform(20),
 };
@@ -85,10 +84,6 @@ export class LeviathanAxe {
       label: "AO scale",
       min: 0,
     });
-    folder.addBinding(uniforms.uMetalnessScale, "value", {
-      label: "Metalness scale",
-      min: 0,
-    });
     folder.addBinding(uniforms.uRoughnessScale, "value", {
       label: "Roughness scale",
       min: 0,
@@ -115,7 +110,7 @@ class LeviathanAxeMaterial extends RevoStandardMaterial {
 
     const orm = texture(leviathanAxeORM, uv());
     this.aoNode = orm.r.mul(uniforms.uAoScale);
-    this.metalnessNode = orm.b.mul(uniforms.uMetalnessScale);
+    this.metalnessNode = orm.b;
     this.roughnessNode = orm.g.mul(uniforms.uRoughnessScale);
   }
 }

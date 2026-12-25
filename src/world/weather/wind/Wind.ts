@@ -33,8 +33,8 @@ const DEBUG_GRID_SIZE = realmConfig.MAP_SIZE / DEBUG_GRID_SPACING_IN_METERS;
 const DEBUG_ARROW_HEIGHT_IN_METERS = 3;
 const DEBUG_ARROW_LENGTH_SCALE = 0.6;
 
-const LIGHT_BREEZE_IN_METERS_PER_SECOND = 3;
-const BLOW_IN_METERS_PER_SECOND = 18;
+const LIGHT_WIND_IN_METERS_PER_SECOND = 3;
+const STRONG_WIND_IN_METERS_PER_SECOND = 18;
 const GUST_TILE_IN_METERS = 96;
 const TURBULENCE_TILE_IN_METERS = 48;
 const BLOW_RISE_SECONDS = 0.67;
@@ -43,11 +43,9 @@ const BLOW_END_SECONDS = 4.85;
 
 export class Wind {
   readonly uVelocityXZ = uniform(new Vector2());
-  readonly uDirection = uniform(new Vector2(0, -1));
-  // 0 in a light breeze, 1 at blow speed
-  readonly uStrength = uniform(0);
-  // 0 in still air, 1 from a light breeze up
-  readonly uBreeze = uniform(1);
+  readonly uDirectionXZ = uniform(new Vector2(0, -1));
+  readonly uLightWindFactor = uniform(1);
+  readonly uStrongWindFactor = uniform(0);
   readonly breezeVelocityXZ = new Vector2();
 
   readonly uBlowStrength = uniform(0);
@@ -105,7 +103,7 @@ export class Wind {
     const blowStrength = rise * (1 - fall);
     const blowInMetersPerSecond = Math.max(
       breezeInMetersPerSecond,
-      BLOW_IN_METERS_PER_SECOND,
+      STRONG_WIND_IN_METERS_PER_SECOND,
     );
     this.blowVelocityXZ
       .copy(this.uBlowDirection.value)
@@ -124,11 +122,14 @@ export class Wind {
     this.uTravelOffsetXZ.value.addScaledVector(velocityXZ, delta);
 
     const speed = velocityXZ.length();
-    if (speed > 0) this.uDirection.value.copy(velocityXZ).divideScalar(speed);
-    this.uBreeze.value = Math.min(speed / LIGHT_BREEZE_IN_METERS_PER_SECOND, 1);
-    this.uStrength.value =
-      Math.max(speed - LIGHT_BREEZE_IN_METERS_PER_SECOND, 0) /
-      (BLOW_IN_METERS_PER_SECOND - LIGHT_BREEZE_IN_METERS_PER_SECOND);
+    if (speed > 0) this.uDirectionXZ.value.copy(velocityXZ).divideScalar(speed);
+    this.uLightWindFactor.value = Math.min(
+      speed / LIGHT_WIND_IN_METERS_PER_SECOND,
+      1,
+    );
+    this.uStrongWindFactor.value =
+      Math.max(speed - LIGHT_WIND_IN_METERS_PER_SECOND, 0) /
+      (STRONG_WIND_IN_METERS_PER_SECOND - LIGHT_WIND_IN_METERS_PER_SECOND);
   }
 
   // 0 between gusts, 1 at a gust's core

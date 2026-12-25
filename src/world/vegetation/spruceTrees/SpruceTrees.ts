@@ -1,8 +1,5 @@
-import { ColliderDesc, type Collider } from "@dimforge/rapier3d";
+import { ColliderDesc } from "@dimforge/rapier3d";
 import {
-  type BufferGeometry,
-  DoubleSide,
-  Group,
   InstancedMesh,
   MathUtils,
   Matrix4,
@@ -24,9 +21,8 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
-import { MeshBasicNodeMaterial, NodeMaterial } from "three/webgpu";
+import { NodeMaterial } from "three/webgpu";
 import { SpruceTreesCompute } from "./SpruceTreesCompute";
-import { player } from "../../player/Player";
 import { weatherSystem } from "../../weather/WeatherSystem";
 import { uGameDeltaTimeInSeconds } from "../../../engine/time/gameTime";
 import { computePass } from "../../../engine/render/compute/ComputePass";
@@ -39,8 +35,6 @@ import { stage } from "../../../engine/render/Stage";
 import { debugPanel } from "../../../engine/debug/DebugPanel";
 
 const WIND_RESPONSE = 8;
-const COLLIDER_TILE_METERS = 128;
-const COLLIDER_RETAIN_METERS = 32;
 
 const canopySway = {
   speed: 1.35,
@@ -59,7 +53,6 @@ const spruceUniforms = {
 };
 
 export class SpruceTrees {
-  readonly colliders: SpruceTreeColliders;
   private compute: SpruceTreesCompute;
 
   constructor() {
@@ -104,60 +97,23 @@ export class SpruceTrees {
       positionNode,
     });
 
-    this.colliders = new SpruceTreeColliders(collider.matrix, matrices);
+    // physics
+    const treeMatrix = new Matrix4();
+    const position = new Vector3();
+    const rotation = new Quaternion();
+    const size = new Vector3();
+    for (let treeIndex = 0; treeIndex < barkMesh.count; treeIndex++) {
+      barkMesh.getMatrixAt(treeIndex, treeMatrix);
+      treeMatrix.multiply(collider.matrix).decompose(position, rotation, size);
+      const radius = size.x / 2;
+      const colliderDesc = ColliderDesc.capsule(size.y / 2 - radius, radius)
+        .setTranslation(...position.toArray())
+        .setRotation(rotation)
+        .setRestitution(0.5);
+      physics.addCollider(colliderDesc);
+    }
 
-    const casterView = this.createShadowCasterView(
-      barkShadowMesh,
-      canopyShadowMesh,
-    );
-    this.debug(casterView);
-  }
-
-  // draws the light facing proxies exactly as the shadow rasterizer places them
-  private createShadowCasterView(
-    barkShadowMesh: InstancedMesh,
-    canopyShadowMesh: InstancedMesh<BufferGeometry, NodeMaterial>,
-  ) {
-    const { material: canopyShadowMaterial } = canopyShadowMesh;
-    // the fill sits behind its own edges
-    const fill = {
-      side: DoubleSide,
-      polygonOffset: true,
-      polygonOffsetFactor: 1,
-      polygonOffsetUnits: 1,
-    };
-    const edges = { side: DoubleSide, wireframe: true };
-    const barkFill = new MeshBasicNodeMaterial({ ...fill, color: 0xff8800 });
-    const canopyFill = new MeshBasicNodeMaterial({ ...fill, color: 0xff00ff });
-    canopyFill.opacityNode = canopyShadowMaterial.opacityNode;
-    canopyFill.alphaTest = canopyShadowMaterial.alphaTest;
-    const barkEdges = new MeshBasicNodeMaterial(edges);
-    const canopyEdges = new MeshBasicNodeMaterial(edges);
-    const { geometry: barkGeometry } = barkShadowMesh;
-    const { geometry: canopyGeometry } = canopyShadowMesh;
-    const view = new Group();
-    view.add(
-      this.createShadowCasterMesh(barkGeometry, barkFill),
-      this.createShadowCasterMesh(barkGeometry, barkEdges),
-      this.createShadowCasterMesh(canopyGeometry, canopyFill),
-      this.createShadowCasterMesh(canopyGeometry, canopyEdges),
-    );
-    view.visible = false;
-    stage.mainScene.add(view);
-    return view;
-  }
-
-  private createShadowCasterMesh(
-    geometry: BufferGeometry,
-    material: MeshBasicNodeMaterial,
-  ) {
-    const { placements } = this.compute;
-    material.positionNode = this.compute.shadowPosition();
-    const mesh = new InstancedMesh(geometry, material, 0);
-    mesh.instanceMatrix = placements;
-    mesh.count = placements.count;
-    mesh.frustumCulled = false;
-    return mesh;
+    this.debug();
   }
 
   private createCanopyShadowMesh(proxy: Mesh) {
@@ -190,26 +146,23 @@ export class SpruceTrees {
   update = () => {
     const delta = uGameDeltaTimeInSeconds.value;
     const { value: canopyWind } = spruceUniforms.uCanopyWind;
-    const { value: direction } = weatherSystem.uWindDirection;
-    const { value: intensity } = weatherSystem.uWindStrength;
-    const targetX = direction.x * intensity;
-    const targetZ = direction.y * intensity;
+    const windDirectionXZ = weatherSystem.uWindDirectionXZ.value;
+    const strongWindFactor = weatherSystem.uStrongWindFactor.value;
+    const targetX = windDirectionXZ.x * strongWindFactor;
+    const targetZ = windDirectionXZ.y * strongWindFactor;
     const windX = MathUtils.damp(canopyWind.x, targetX, WIND_RESPONSE, delta);
     const windZ = MathUtils.damp(canopyWind.y, targetZ, WIND_RESPONSE, delta);
     canopyWind.set(windX, windZ);
 
-    const windSpeedup = 1 + intensity * canopySway.windSpeedup;
+    const windSpeedup = 1 + strongWindFactor * canopySway.windSpeedup;
     spruceUniforms.uCanopySwayPhase.value +=
       canopySway.speed * windSpeedup * delta;
   };
 
-  private debug(casterView: Group) {
+  private debug() {
     const folder = debugPanel.world.addFolder({
       title: "Spruce trees",
       expanded: false,
-    });
-    folder.addBinding(casterView, "visible", {
-      label: "Show shadow casters",
     });
     const canopy = folder.addFolder({
       title: "Canopy",
@@ -253,77 +206,6 @@ export class SpruceTrees {
   }
 }
 
-type ColliderTile = {
-  minX: number;
-  minZ: number;
-  descriptors: ColliderDesc[];
-  colliders: Collider[];
-};
-
-class SpruceTreeColliders {
-  private readonly tiles = new Map<string, ColliderTile>();
-
-  constructor(colliderMatrix: Matrix4, matrices: Float32Array) {
-    const position = new Vector3();
-    const quaternion = new Quaternion();
-    const size = new Vector3();
-    const matrix = new Matrix4();
-    for (let offset = 0; offset < matrices.length; offset += 16) {
-      matrix
-        .fromArray(matrices, offset)
-        .multiply(colliderMatrix)
-        .decompose(position, quaternion, size);
-      const { x, y, z } = position;
-      const tileX = Math.floor(x / COLLIDER_TILE_METERS);
-      const tileZ = Math.floor(z / COLLIDER_TILE_METERS);
-      const key = `${tileX},${tileZ}`;
-      let tile = this.tiles.get(key);
-      if (!tile) {
-        tile = {
-          minX: tileX * COLLIDER_TILE_METERS,
-          minZ: tileZ * COLLIDER_TILE_METERS,
-          descriptors: [],
-          colliders: [],
-        };
-        this.tiles.set(key, tile);
-      }
-      const radius = size.x / 2;
-      tile.descriptors.push(
-        ColliderDesc.capsule(size.y / 2 - radius, radius)
-          .setTranslation(x, y, z)
-          .setRotation(quaternion)
-          .setRestitution(0.5),
-      );
-    }
-  }
-
-  update() {
-    const { x, z } = player.physicsPosition;
-    for (const tile of this.tiles.values()) {
-      const { minX, minZ, colliders, descriptors } = tile;
-      const isActive = colliders.length > 0;
-      const reach =
-        COLLIDER_TILE_METERS + (isActive ? COLLIDER_RETAIN_METERS : 0);
-      const isNear =
-        x >= minX - reach &&
-        x <= minX + COLLIDER_TILE_METERS + reach &&
-        z >= minZ - reach &&
-        z <= minZ + COLLIDER_TILE_METERS + reach;
-      if (isActive && !isNear) this.remove(tile);
-      if (isActive || !isNear) continue;
-      for (const descriptor of descriptors) {
-        const collider = physics.addCollider(descriptor);
-        colliders.push(collider);
-      }
-    }
-  }
-
-  private remove({ colliders }: ColliderTile) {
-    for (const collider of colliders) physics.removeCollider(collider);
-    colliders.length = 0;
-  }
-}
-
 class SpruceTreesCanopyMaterial extends RevoLambertMaterial {
   constructor() {
     super();
@@ -349,7 +231,7 @@ class SpruceTreesCanopyMaterial extends RevoLambertMaterial {
     const swing = sin(swingPhases).mul(vec3(1, 0.48, 1));
     const ambientStrength = gustShare
       .mul(spruceUniforms.uCanopyAmbientAmount)
-      .mul(weatherSystem.uBreeze);
+      .mul(weatherSystem.uLightWindFactor);
     const ambientSway = swing.mul(ambientStrength);
 
     const { uCanopyWind } = spruceUniforms;

@@ -56,6 +56,8 @@ const MAX_FLOWER_RADIUS = 0.8;
 const MAX_AMBIENT_SWAY_FACTOR = 1.42;
 const MAX_DIRECTIONAL_SWAY_FACTOR = 1.21;
 
+export const SUNLIGHT_FACTOR = 0.65;
+
 export const flowerUniforms = {
   uPlayerDeltaXZ: uniform(new Vector2(0, 0)),
   uPlayerPosition: uniform(new Vector3(0, 0, 0)),
@@ -68,8 +70,8 @@ export const flowerUniforms = {
   uWindDirectionalStrength: uniform(0.45),
   uWindSwaySpeed: uniform(0.9),
   uWindVerticalBobStrength: uniform(0.02),
-  uMinScale: uniform(0.2),
-  uMaxScale: uniform(0.325),
+  uMinScale: uniform(0.15),
+  uMaxScale: uniform(0.42),
 };
 
 export class FlowersCompute {
@@ -185,7 +187,7 @@ export class FlowersCompute {
       .mul(MAX_AMBIENT_SWAY_FACTOR)
       .add(
         flowerUniforms.uWindDirectionalStrength
-          .mul(weatherSystem.uWindStrength)
+          .mul(weatherSystem.uStrongWindFactor)
           .mul(MAX_DIRECTIONAL_SWAY_FACTOR),
       )
       .mul(growthBound);

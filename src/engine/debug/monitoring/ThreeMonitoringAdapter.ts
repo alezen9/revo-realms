@@ -51,34 +51,13 @@ class PassLabelInspector extends InspectorBase {
 }
 
 export class ThreeMonitoringAdapter {
-  private renderer: WebGPURenderer;
   private passLabels = new Map<string, string>();
-  private inspector = new PassLabelInspector(this.passLabels);
-  private previousInspector: InspectorBase;
-  private previousInfoAutoReset: boolean;
 
   constructor(renderer: WebGPURenderer) {
-    this.renderer = renderer;
-    this.previousInspector = renderer.inspector;
-    this.previousInfoAutoReset = renderer.info.autoReset;
-    renderer.inspector = this.inspector;
-    renderer.info.autoReset = false;
-  }
-
-  consumePreviousFrameTriangles() {
-    const { info } = this.renderer;
-    const triangles = info.render.triangles;
-    info.reset();
-    return triangles;
+    renderer.inspector = new PassLabelInspector(this.passLabels);
   }
 
   resolvePassLabel = (pass: PassLabelContext) => {
     return this.passLabels.get(pass.label) ?? pass.label;
   };
-
-  dispose() {
-    if (this.renderer.inspector === this.inspector)
-      this.renderer.inspector = this.previousInspector;
-    this.renderer.info.autoReset = this.previousInfoAutoReset;
-  }
 }

@@ -1,5 +1,5 @@
 import type { Agrimensor, PassKind } from "agrimensor";
-import { FIXED_DELTA_IN_SECONDS, fixedStep } from "../../time/FixedStep";
+import { fixedStep } from "../../time/FixedStep";
 import { frameCadence } from "../../time/FrameCadence";
 import { eventBus } from "../../events/EventBus";
 import type {
@@ -29,18 +29,11 @@ type PassDurationAccumulator = {
 type DeviceAccumulator = {
   renderPassCount: number;
   computePassCount: number;
-  computeDispatchCount: number;
-  gpuSubmissionCount: number;
-  queueWriteMaxBytes: number;
-  commandCopyMaxBytes: number;
-  pipelineCreationCount: number;
-  pipelineBlockingMaxMs: number;
   gpuExecutionSum: number;
   gpuRenderSum: number;
   gpuComputeSum: number;
   gpuGapSum: number;
   gpuExecutionCount: number;
-  gpuUninstrumentedPassMax: number;
   drawCallCount: number;
   passDurations: Map<string, PassDurationAccumulator>;
 };
@@ -48,18 +41,11 @@ type DeviceAccumulator = {
 const createAccumulator = (): DeviceAccumulator => ({
   renderPassCount: 0,
   computePassCount: 0,
-  computeDispatchCount: 0,
-  gpuSubmissionCount: 0,
-  queueWriteMaxBytes: 0,
-  commandCopyMaxBytes: 0,
-  pipelineCreationCount: 0,
-  pipelineBlockingMaxMs: 0,
   gpuExecutionSum: 0,
   gpuRenderSum: 0,
   gpuComputeSum: 0,
   gpuGapSum: 0,
   gpuExecutionCount: 0,
-  gpuUninstrumentedPassMax: 0,
   drawCallCount: 0,
   passDurations: new Map(),
 });
@@ -73,19 +59,13 @@ export class PerformanceMonitor {
   private physicsStepCount = 0;
   private physicsMaxSteps = 0;
   private physicsCatchUpSteps = 0;
-  private physicsDiscardedMs = 0;
-  private physicsRemainderMs = 0;
   private device = createAccumulator();
   private lastDeviceFrameNumber = 0;
   private lastGpuFrameNumber = 0;
-  private lastSceneTriangles = 0;
   private grassProvider?: GrassProvider;
   private grassStats: GrassMonitoringStats | null = null;
   private shadowPages: ShadowPageStats | null = null;
   private isGrassPending = false;
-  private threeAdapter?: ThreeMonitoringAdapter;
-  private snapshotInterval?: ReturnType<typeof window.setInterval>;
-  private isDisposed = false;
   readonly isEnabled = TOOLING_FLAGS.monitoring;
 
   setGrassProvider(provider: GrassProvider) {
@@ -96,12 +76,9 @@ export class PerformanceMonitor {
     if (!this.isEnabled) return;
 
     const steps = fixedStep.pendingSteps;
-    const remainderInSeconds =
-      fixedStep.progressToNextStep * FIXED_DELTA_IN_SECONDS;
     this.physicsStepCount += steps;
     this.physicsMaxSteps = Math.max(this.physicsMaxSteps, steps);
     this.physicsCatchUpSteps += Math.max(0, steps - 1);
-    this.physicsRemainderMs = remainderInSeconds * 1_000;
   }
 
   async initAsync() {
@@ -118,29 +95,23 @@ export class PerformanceMonitor {
     }
 
     const { attach } = await import("agrimensor");
-    if (this.isDisposed) return;
     const threeAdapter = new ThreeMonitoringAdapter(renderer);
     const options = {
       trackPassTimings: true,
       resolvePassLabel: threeAdapter.resolvePassLabel,
     };
 
-    this.threeAdapter = threeAdapter;
     this.agrimensor = attach(device, options);
-    this.snapshotInterval = window.setInterval(
-      this.onSnapshotInterval,
-      SNAPSHOT_INTERVAL_MS,
-    );
+    window.setInterval(this.onSnapshotInterval, SNAPSHOT_INTERVAL_MS);
   }
 
   sampleRender(
     renderTimestamp: DOMHighResTimeStamp,
     shadowPages: ShadowPageStats,
   ) {
-    const { threeAdapter, agrimensor } = this;
-    if (!threeAdapter || !agrimensor) return;
+    const { agrimensor } = this;
+    if (!agrimensor) return;
 
-    this.lastSceneTriangles = threeAdapter.consumePreviousFrameTriangles();
     this.shadowPages = shadowPages;
     agrimensor.beginRenderFrame();
     this.frameCount++;
@@ -174,27 +145,6 @@ export class PerformanceMonitor {
         device.computePassCount,
         frame.computePassCount,
       );
-      device.computeDispatchCount = Math.max(
-        device.computeDispatchCount,
-        frame.computeDispatchCount,
-      );
-      device.gpuSubmissionCount = Math.max(
-        device.gpuSubmissionCount,
-        frame.gpuSubmissionCount,
-      );
-      device.queueWriteMaxBytes = Math.max(
-        device.queueWriteMaxBytes,
-        frame.queueWriteSumInBytes,
-      );
-      device.commandCopyMaxBytes = Math.max(
-        device.commandCopyMaxBytes,
-        frame.commandCopySumInBytes,
-      );
-      device.pipelineCreationCount += frame.pipelineCreationCount;
-      device.pipelineBlockingMaxMs = Math.max(
-        device.pipelineBlockingMaxMs,
-        frame.pipelineCreationBlockingDurationSumInMs,
-      );
       device.drawCallCount = frame.drawCallCount;
     }
 
@@ -210,10 +160,6 @@ export class PerformanceMonitor {
     device.gpuComputeSum += gpu.submittedComputePassDurationSumInMs;
     device.gpuGapSum += gpu.submittedRenderAndComputePassGapSumInMs;
     device.gpuExecutionCount++;
-    device.gpuUninstrumentedPassMax = Math.max(
-      device.gpuUninstrumentedPassMax,
-      gpu.uninstrumentedPassCount,
-    );
 
     const { passTimings } = gpu;
     if (!passTimings) return;
@@ -285,7 +231,6 @@ export class PerformanceMonitor {
           accumulator.gpuComputeSum / accumulator.gpuExecutionCount,
         grassComputeAverageMs,
         gapAverageMs: accumulator.gpuGapSum / accumulator.gpuExecutionCount,
-        uninstrumentedPassMax: accumulator.gpuUninstrumentedPassMax,
         slowestPasses: this.buildSlowestPasses(accumulator),
       };
     }
@@ -294,12 +239,6 @@ export class PerformanceMonitor {
       drawCallCount: accumulator.drawCallCount,
       renderPassCount: accumulator.renderPassCount,
       computePassCount: accumulator.computePassCount,
-      computeDispatchCount: accumulator.computeDispatchCount,
-      gpuSubmissionCount: accumulator.gpuSubmissionCount,
-      queueWriteMaxBytes: accumulator.queueWriteMaxBytes,
-      commandCopyMaxBytes: accumulator.commandCopyMaxBytes,
-      pipelineCreationCount: accumulator.pipelineCreationCount,
-      pipelineBlockingMaxMs: accumulator.pipelineBlockingMaxMs,
       liveBytes: resources.liveResourceAllocationSumInBytes,
       peakBytes: resources.liveResourceAllocationPeakInBytes,
       textureBytes: resources.liveTextureAllocationSumInBytes,
@@ -317,10 +256,7 @@ export class PerformanceMonitor {
       return;
     }
 
-    const grass = this.grassStats;
     const { canvas, renderer } = renderDevice;
-    let sceneTriangles = this.lastSceneTriangles;
-    if (grass) sceneTriangles += grass.renderedTriangles;
     const shadowPages = this.shadowPages && { ...this.shadowPages };
 
     const snapshot: MonitoringSnapshot = {
@@ -334,8 +270,6 @@ export class PerformanceMonitor {
         rate: this.physicsStepCount / (elapsedMs / 1_000),
         maxSteps: this.physicsMaxSteps,
         catchUpSteps: this.physicsCatchUpSteps,
-        discardedMs: this.physicsDiscardedMs,
-        remainderMs: this.physicsRemainderMs,
       },
       output: {
         width: canvas.width,
@@ -343,9 +277,7 @@ export class PerformanceMonitor {
         pixelRatio: renderer.getPixelRatio(),
       },
       frameBudgetMs: 1000 / frameCadence.effectiveFps,
-      sampleRateMs: SNAPSHOT_INTERVAL_MS,
-      sceneTriangles,
-      grass,
+      grass: this.grassStats,
       shadowPages,
       device: this.buildDeviceMetrics(),
     };
@@ -357,19 +289,8 @@ export class PerformanceMonitor {
     this.physicsStepCount = 0;
     this.physicsMaxSteps = 0;
     this.physicsCatchUpSteps = 0;
-    this.physicsDiscardedMs = 0;
     this.device = createAccumulator();
   }
-
-  dispose = () => {
-    if (this.isDisposed) return;
-    this.isDisposed = true;
-    window.clearInterval(this.snapshotInterval);
-    const { threeAdapter, agrimensor } = this;
-    if (threeAdapter) threeAdapter.dispose();
-    this.agrimensor = undefined;
-    if (agrimensor) agrimensor.destroy();
-  };
 }
 
 export const performanceMonitor = new PerformanceMonitor();

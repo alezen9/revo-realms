@@ -46,17 +46,6 @@ export class Physics {
     return collider;
   }
 
-  removeCollider = (collider: Collider) => {
-    this.world.removeCollider(collider, false);
-    this.colliderVersion++;
-  };
-
-  removeBody(body: RigidBody) {
-    this.poses.delete(body);
-    this.world.removeRigidBody(body);
-    this.colliderVersion++;
-  }
-
   bindPose(source: RigidBody | Collider, object?: Object3D) {
     const pose = new BodyPose(source, object);
     this.poses.set(source, pose);

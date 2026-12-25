@@ -40,7 +40,6 @@ export class Realm {
     new Butterflies();
     this.dragonBalls = new DragonBalls();
     this.spruce = new SpruceTrees();
-    this.spruce.colliders.update();
     const water = new Water();
     const frogSpots = new FrogSpots();
     new LakeRocks(frogSpots);
@@ -64,7 +63,6 @@ export class Realm {
 
   beforePhysics() {
     this.terrain.beforePhysics();
-    this.spruce.colliders.update();
     this.lilies.beforePhysics();
     this.frogs.beforePhysics();
     this.tars.beforePhysics();
@@ -78,7 +76,6 @@ export class Realm {
     this.terrain.update();
     this.grass.update();
     this.flowers.update();
-    this.dragonBalls.update();
     this.koi.update();
     this.lilies.update();
     this.frogs.update();

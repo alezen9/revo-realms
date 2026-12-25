@@ -145,12 +145,12 @@ export class FlowersPetalsCompute {
       .mul(kickShare)
       .mul(petalUniforms.uPetalsPerFlower);
 
-    const downwind = playerOffset.xz.dot(weatherSystem.uWindDirection);
+    const downwind = playerOffset.xz.dot(weatherSystem.uWindDirectionXZ);
     const gustPhase = downwind
       .mul(GUST_WAVES_PER_METER)
       .sub(uGameTimeInSeconds.mul(GUST_WAVE_SPEED));
     const gustWave = smoothstep(0.3, 0.9, sin(gustPhase).mul(0.5).add(0.5));
-    const gustRate = weatherSystem.uWindStrength
+    const gustRate = weatherSystem.uStrongWindFactor
       .mul(petalUniforms.uGustShedRate)
       .add(CALM_SHED_RATE);
     const gustChance = gustWave.mul(gustRate).mul(uGameDeltaTimeInSeconds);
@@ -217,13 +217,13 @@ export class FlowersPetalsCompute {
 
     If(isFlying, () => {
       const windDirection = vec3(
-        weatherSystem.uWindDirection.x,
+        weatherSystem.uWindDirectionXZ.x,
         0,
-        weatherSystem.uWindDirection.y,
+        weatherSystem.uWindDirectionXZ.y,
       );
       const windCatchSeed = getPetalSeed(instanceIndex, SEED_STREAMS.windCatch);
-      const windSpeed = weatherSystem.uWindStrength
-        .add(weatherSystem.uBreeze.mul(CALM_WIND))
+      const windSpeed = weatherSystem.uStrongWindFactor
+        .add(weatherSystem.uLightWindFactor.mul(CALM_WIND))
         .mul(WIND_SPEED)
         .mul(mix(0.7, 1.3, windCatchSeed));
       const fallSeed = getPetalSeed(instanceIndex, SEED_STREAMS.fall);

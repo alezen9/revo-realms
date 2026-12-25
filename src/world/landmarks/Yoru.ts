@@ -14,8 +14,6 @@ const GUARD = { width: 4.02, thickness: 0.2, height: 0.52, base: 5.27 };
 const uniforms = {
   uDiffuseScale: uniform(3.4),
   uNormalScale: uniform(2.3),
-  uAoScale: uniform(1),
-  uMetalnessScale: uniform(1),
   uRoughnessScale: uniform(1.35),
 };
 
@@ -46,14 +44,6 @@ export class Yoru {
       label: "Normal scale",
       min: 0,
     });
-    folder.addBinding(uniforms.uAoScale, "value", {
-      label: "AO scale",
-      min: 0,
-    });
-    folder.addBinding(uniforms.uMetalnessScale, "value", {
-      label: "Metalness scale",
-      min: 0,
-    });
     folder.addBinding(uniforms.uRoughnessScale, "value", {
       label: "Roughness scale",
       min: 0,
@@ -73,8 +63,8 @@ class YoruMaterial extends RevoStandardMaterial {
     this.normalNode = normalMap(normal.rgb, uniforms.uNormalScale);
 
     const arm = texture(yoruARM, uv());
-    this.aoNode = arm.r.mul(uniforms.uAoScale);
-    this.metalnessNode = arm.b.mul(uniforms.uMetalnessScale);
+    this.aoNode = arm.r;
+    this.metalnessNode = arm.b;
     this.roughnessNode = arm.g.mul(uniforms.uRoughnessScale);
   }
 }

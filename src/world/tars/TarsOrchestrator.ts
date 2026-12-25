@@ -202,9 +202,7 @@ export class TarsOrchestrator {
   }
 
   private pointAtDragonBall() {
-    this.placeToPointAt ??= this.dragonBalls.findClosestUncollected(
-      player.position,
-    );
+    this.placeToPointAt ??= this.dragonBalls.findClosest(player.position);
   }
 
   debug(parent: DebugFolder) {

@@ -52,20 +52,16 @@ export class Grass {
     const drawArguments = new Uint32Array(buffer);
     const renderedPerLod: number[] = [];
     let rendered = 0;
-    let renderedTriangles = 0;
-    for (const [lod, segments] of LOD_SEGMENTS.entries()) {
+    for (let lod = 0; lod < LOD_SEGMENTS.length; lod++) {
       const drawOffset = lod * DRAW_ARGUMENTS_PER_LOD;
       const bladeCount = drawArguments[drawOffset + INSTANCE_COUNT_INDEX];
       renderedPerLod.push(bladeCount);
       rendered += bladeCount;
-      renderedTriangles += bladeCount * (segments * 2 - 1);
     }
     return {
       rendered,
       renderedPerLod,
-      segmentsPerLod: LOD_SEGMENTS,
       total: LOD_SEGMENTS.length * BLADES_PER_LOD,
-      renderedTriangles,
     };
   };
 }

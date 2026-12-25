@@ -11,11 +11,11 @@ import { physics } from "../../engine/physics/Physics";
 import { assets } from "../../engine/assets/Assets";
 import { stage } from "../../engine/render/Stage";
 
+const BLADE = { width: 1.13, thickness: 0.64, height: 10.86, centerZ: -0.165 };
+
 const uniforms = {
   uDiffuseScale: uniform(3.75),
   uNormalScale: uniform(1.5),
-  uAoScale: uniform(1),
-  uMetalnessScale: uniform(1),
   uRoughnessScale: uniform(1.5),
 };
 
@@ -39,24 +39,15 @@ export class DragonSlayerSword {
     });
 
     // physics
-    sword.geometry.computeBoundingBox();
-    const { boundingBox } = sword.geometry;
-    if (!boundingBox) return;
-    const colliderSize = boundingBox
-      .getSize(new Vector3())
-      .multiply(sword.scale);
-    colliderSize.x *= 0.7;
-    const colliderCenter = boundingBox
-      .getCenter(new Vector3())
-      .multiply(sword.scale)
+    const center = new Vector3(0, BLADE.height / 2, BLADE.centerZ)
       .applyQuaternion(sword.quaternion)
       .add(sword.position);
     const colliderDesc = ColliderDesc.cuboid(
-      colliderSize.x / 2,
-      colliderSize.y / 2,
-      colliderSize.z / 2,
+      BLADE.width / 2,
+      BLADE.height / 2,
+      BLADE.thickness / 2,
     )
-      .setTranslation(...colliderCenter.toArray())
+      .setTranslation(...center.toArray())
       .setRotation(sword.quaternion)
       .setRestitution(0.4);
     physics.addCollider(colliderDesc);
@@ -75,14 +66,6 @@ export class DragonSlayerSword {
     });
     folder.addBinding(uniforms.uNormalScale, "value", {
       label: "Normal scale",
-      min: 0,
-    });
-    folder.addBinding(uniforms.uAoScale, "value", {
-      label: "AO scale",
-      min: 0,
-    });
-    folder.addBinding(uniforms.uMetalnessScale, "value", {
-      label: "Metalness scale",
       min: 0,
     });
     folder.addBinding(uniforms.uRoughnessScale, "value", {
@@ -108,8 +91,8 @@ class DragonSlayerSwordMaterial extends RevoStandardMaterial {
     this.normalNode = normalMap(normal.rgb, uniforms.uNormalScale);
 
     const arm = texture(dragonSlayerSwordARM, uv());
-    this.aoNode = arm.r.mul(uniforms.uAoScale);
-    this.metalnessNode = arm.b.mul(uniforms.uMetalnessScale);
+    this.aoNode = arm.r;
+    this.metalnessNode = arm.b;
     this.roughnessNode = arm.g.mul(uniforms.uRoughnessScale);
   }
 }

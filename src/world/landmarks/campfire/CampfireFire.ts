@@ -121,7 +121,7 @@ class CampfireFireCompute {
     const effectiveRadius = squishedRadius.mul(coneFalloff).mul(breathing);
 
     const particleRadius = randomRadius.mul(effectiveRadius);
-    const swirlSign = step(0.5, randomAngle).mul(2).sub(1);
+    const swirlSign = step(0.5, randomSeed).mul(2).sub(1);
     const swirlTurn = progress.mul(PI2).mul(0.05).mul(swirlSign);
     const swirlAngle = randomAngle.add(swirlTurn);
 

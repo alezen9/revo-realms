@@ -115,9 +115,9 @@ export class Expedition33FlagCompute {
   private initParticles = Fn(() => {
     const coordinates = getGridCoordinates(instanceIndex);
     const windDirection = vec3(
-      weatherSystem.uWindDirection.x,
+      weatherSystem.uWindDirectionXZ.x,
       0,
-      weatherSystem.uWindDirection.y,
+      weatherSystem.uWindDirectionXZ.y,
     );
     const distanceFromStaff = coordinates.z.mul(uniforms.uFlagWidth);
     const restOffset = windDirection.mul(distanceFromStaff);
@@ -246,9 +246,9 @@ const getWindAcceleration = Fn<
   const widthRatio = coordinates.z;
   const heightRatio = coordinates.w;
   const windDirection = vec3(
-    weatherSystem.uWindDirection.x,
+    weatherSystem.uWindDirectionXZ.x,
     0,
-    weatherSystem.uWindDirection.y,
+    weatherSystem.uWindDirectionXZ.y,
   );
 
   const gustTime = uGameTimeInSeconds.mul(uniforms.uGustSpeed);
@@ -259,8 +259,8 @@ const getWindAcceleration = Fn<
   const strongGust = float(1).add(uniforms.uGustStrength);
   const gustFactor = mix(calmGust, strongGust, gustNoise);
   const baseWind = uniforms.uWindStrength
-    .mul(weatherSystem.uBreeze)
-    .add(weatherSystem.uWindStrength);
+    .mul(weatherSystem.uLightWindFactor)
+    .add(weatherSystem.uStrongWindFactor);
   const windSpeed = baseWind.mul(gustFactor).mul(uniforms.uWindSpeed).max(0);
 
   const relativeWind = windDirection.mul(windSpeed).sub(velocity);

@@ -160,11 +160,7 @@ export class TerrainMaterial extends RevoLambertMaterial {
     const sandSlope = sand.rg.mul(shares.z);
     const mudSlope = mud.rg.mul(shares.w);
     const packedSlope = dirtSlope.add(gravelSlope).add(sandSlope).add(mudSlope);
-    const slope = packedSlope.mul(2).sub(1);
-    const slopeLengthSquared = slope.dot(slope);
-    const normalZ = float(1).sub(slopeLengthSquared).max(0).sqrt();
-    const packedNormalZ = normalZ.mul(0.5).add(0.5);
-    const groundNormal = vec3(packedSlope, packedNormalZ);
+    const groundNormal = vec3(packedSlope, 1);
 
     const waterBaseColor = mix(groundAlbedo, waterTint, waterDepthBlend).add(
       sandHighlight,

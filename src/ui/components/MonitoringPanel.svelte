@@ -200,12 +200,6 @@
 						{integerFormat.format(physics.catchUpSteps)}
 					</span>
 				</span>
-				<span class="cell">
-					<span class="label">Dropped</span>
-					<span class={["value", physics.discardedMs > 0 && "warn"]}>
-						{msFormat.format(physics.discardedMs)}
-					</span>
-				</span>
 			</div>
 		</section>
 

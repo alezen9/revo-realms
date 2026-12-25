@@ -30,13 +30,8 @@ const COLUMN_NAMES = ["outer-left", "inner-left", "inner-right", "outer-right"];
 const COLUMN_MASS_IN_KILOGRAMS = 8;
 const GRAVITY_FACTOR = 3;
 const MODEL_SCALE = 2.5;
-const config = { hasReflections: true };
 const uniforms = {
   uDiffuseScale: uniform(1.5),
-  uNormalScale: uniform(1),
-  uAoScale: uniform(1),
-  uRoughnessScale: uniform(1),
-  uMetalnessScale: uniform(1),
   uReflectionStrength: uniform(1.5),
   uReflectionSoftness: uniform(2),
   uEmissionScale: uniform(1.5),
@@ -106,9 +101,6 @@ export class Tars {
     });
     this.orchestrator.debug(folder);
     folder.addBinding(material, "wireframe", { label: "Wireframe" });
-    folder
-      .addBinding(config, "hasReflections", { label: "Reflections" })
-      .on("change", material.updateReflections);
     folder.addBinding(uniforms.uReflectionStrength, "value", {
       label: "Reflection strength",
       min: 0,
@@ -123,26 +115,6 @@ export class Tars {
       label: "Diffuse scale",
       min: 0,
       max: 4,
-    });
-    folder.addBinding(uniforms.uNormalScale, "value", {
-      label: "Normal scale",
-      min: 0,
-      max: 3,
-    });
-    folder.addBinding(uniforms.uAoScale, "value", {
-      label: "AO scale",
-      min: 0,
-      max: 1,
-    });
-    folder.addBinding(uniforms.uRoughnessScale, "value", {
-      label: "Roughness scale",
-      min: 0,
-      max: 3,
-    });
-    folder.addBinding(uniforms.uMetalnessScale, "value", {
-      label: "Metalness scale",
-      min: 0,
-      max: 1,
     });
     folder.addBinding(uniforms.uEmissionScale, "value", {
       label: "Emission scale",
@@ -168,24 +140,19 @@ class TarsMaterial extends RevoStandardMaterial {
     this.colorNode = diffuse.rgb.mul(uniforms.uDiffuseScale);
 
     const normal = texture(tarsNormal, uv());
-    this.normalNode = normalMap(normal.rgb, uniforms.uNormalScale);
+    this.normalNode = normalMap(normal.rgb);
 
     // r -> ambient occlusion
     // g -> roughness
     // b -> metalness
     const arm = texture(tarsARM, uv());
-    this.aoNode = mix(1, arm.r, uniforms.uAoScale);
-    this.roughnessNode = arm.g.mul(uniforms.uRoughnessScale).min(1);
-    this.metalnessNode = arm.b.mul(uniforms.uMetalnessScale);
+    this.aoNode = arm.r;
+    this.roughnessNode = arm.g;
+    this.metalnessNode = arm.b;
 
     const emission = texture(tarsEmissive, uv());
     this.emissiveNode = emission.rgb.mul(uniforms.uEmissionScale);
 
-    this.updateReflections();
+    this.reflectionNode = reflection;
   }
-
-  updateReflections = () => {
-    this.reflectionNode = config.hasReflections ? reflection : undefined;
-    this.needsUpdate = true;
-  };
 }

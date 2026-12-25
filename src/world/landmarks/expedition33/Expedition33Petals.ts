@@ -29,6 +29,8 @@ import {
   SEED_STREAMS,
 } from "./Expedition33PetalsCompute";
 import { uGameDeltaTimeInSeconds } from "../../../engine/time/gameTime";
+import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
+import { createShadowOutputs } from "../../../engine/render/materials/shadowOutputs";
 import { getPetalMask } from "../../../engine/render/shaderLibrary/petals";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { stage } from "../../../engine/render/Stage";
@@ -36,6 +38,7 @@ import { stage } from "../../../engine/render/Stage";
 const REACH = 30;
 const FADE_IN_END = 0.05;
 const FADE_OUT_START = 0.6;
+const SUNLIGHT_FACTOR = 0.65;
 const SHED_SEED_STEP = 0x9e3779b1;
 
 export class Expedition33Petals {
@@ -110,6 +113,12 @@ class Expedition33PetalsMaterial extends MeshBasicNodeMaterial {
     const whiteSeed = getPetalSeed(instanceIndex, SEED_STREAMS.white);
     const isWhite = step(float(1).sub(petalUniforms.uWhiteShare), whiteSeed);
     const { uBordeaux, uWhite } = petalUniforms;
-    this.colorNode = mix(uBordeaux, uWhite, isWhite);
+    const petalColor = mix(uBordeaux, uWhite, isWhite);
+    const skylight = petalColor.mul(atmosphere.skyLightAverage.rgb);
+    const sunlight = petalColor
+      .mul(atmosphere.sunRadiance.rgb)
+      .mul(SUNLIGHT_FACTOR);
+    this.colorNode = skylight.add(sunlight);
+    this.mrtNode = createShadowOutputs(sunlight);
   }
 }

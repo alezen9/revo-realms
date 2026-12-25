@@ -19,7 +19,7 @@ import {
   vec3,
 } from "three/tsl";
 
-import { flowerUniforms } from "./FlowersCompute";
+import { flowerUniforms, SUNLIGHT_FACTOR } from "./FlowersCompute";
 import {
   COUNT,
   FlowersPetalsCompute,
@@ -35,6 +35,7 @@ import {
 } from "./FlowersPetalsCompute";
 import { player } from "../../player/Player";
 import { uGameDeltaTimeInSeconds } from "../../../engine/time/gameTime";
+import { createShadowOutputs } from "../../../engine/render/materials/shadowOutputs";
 import { getPetalMask } from "../../../engine/render/shaderLibrary/petals";
 import { atmosphere } from "../../../engine/render/atmosphere/Atmosphere";
 import { computePass } from "../../../engine/render/compute/ComputePass";
@@ -138,13 +139,18 @@ class FlowersPetalsMaterial extends MeshBasicNodeMaterial {
     const shade = mix(0.8, 1, shadeSeed);
     const towardTipShade = mix(0.85, 1, uv().y);
     const facing = varying(rotate(vec3(0, 0, 1), rotation));
-    const { uLightDirection } = atmosphere;
-    const sunFacing = facing.dot(uLightDirection).abs();
+    const sunFacing = facing.dot(atmosphere.uLightDirection).abs();
     const glint = sunFacing.pow(GLINT_SHARPNESS).mul(petalUniforms.uGlint);
-    this.colorNode = speciesColor
+    const petalColor = speciesColor
       .mul(shade)
       .mul(towardTipShade)
-      .mul(flowerUniforms.uBrightness)
+      .mul(flowerUniforms.uBrightness);
+    const skylight = petalColor.mul(atmosphere.skyLightAverage.rgb);
+    const sunlight = petalColor
+      .mul(atmosphere.sunRadiance.rgb)
+      .mul(SUNLIGHT_FACTOR)
       .mul(glint.add(1));
+    this.colorNode = skylight.add(sunlight);
+    this.mrtNode = createShadowOutputs(sunlight);
   }
 }

@@ -13,9 +13,6 @@ const BLADE = { width: 1.4, thickness: 0.4, height: 6.5 };
 const uniforms = {
   uDiffuseScale: uniform(3),
   uNormalScale: uniform(2),
-  uAoScale: uniform(1),
-  uMetalnessScale: uniform(1),
-  uRoughnessScale: uniform(1),
 };
 
 export class Zangetsu {
@@ -44,18 +41,6 @@ export class Zangetsu {
       label: "Normal scale",
       min: 0,
     });
-    folder.addBinding(uniforms.uAoScale, "value", {
-      label: "AO scale",
-      min: 0,
-    });
-    folder.addBinding(uniforms.uMetalnessScale, "value", {
-      label: "Metalness scale",
-      min: 0,
-    });
-    folder.addBinding(uniforms.uRoughnessScale, "value", {
-      label: "Roughness scale",
-      min: 0,
-    });
   }
 }
 
@@ -71,8 +56,8 @@ class ZangetsuMaterial extends RevoStandardMaterial {
     this.normalNode = normalMap(normal.rgb, uniforms.uNormalScale);
 
     const arm = texture(zangetsuARM, uv());
-    this.aoNode = arm.r.mul(uniforms.uAoScale);
-    this.metalnessNode = arm.b.mul(uniforms.uMetalnessScale);
-    this.roughnessNode = arm.g.mul(uniforms.uRoughnessScale);
+    this.aoNode = arm.r;
+    this.metalnessNode = arm.b;
+    this.roughnessNode = arm.g;
   }
 }

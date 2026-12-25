@@ -43,9 +43,9 @@ export class WeatherSystem {
 
   readonly sampleWind = wind.sample;
   readonly sampleGust = wind.sampleGust;
-  readonly uWindDirection = wind.uDirection;
-  readonly uWindStrength = wind.uStrength;
-  readonly uBreeze = wind.uBreeze;
+  readonly uWindDirectionXZ = wind.uDirectionXZ;
+  readonly uLightWindFactor = wind.uLightWindFactor;
+  readonly uStrongWindFactor = wind.uStrongWindFactor;
   readonly uWetness = uniform(0);
   readonly getPuddleDepth = this.puddles.getDepth;
   readonly getPuddleWater = this.puddles.getWater;

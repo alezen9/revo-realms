@@ -100,7 +100,7 @@ class AssetLoader {
           resource.type === "ktx2" ? this.ktx2Loader : this.textureLoader;
         const texture = await loader.loadAsync(resource.url);
         texture.name = resource.name;
-        texture.flipY = resource.flipY ?? true;
+        texture.flipY = resource.flipY ?? false;
         texture.colorSpace = resource.colorSpace ?? NoColorSpace;
         texture.anisotropy = resource.anisotropy ?? Texture.DEFAULT_ANISOTROPY;
         texture.minFilter = resource.minFilter ?? texture.minFilter;
