@@ -17,12 +17,9 @@ import {
   submergedDepth,
   toLakeUv,
 } from "./lake/SubmergedDepth";
-import { uGameDeltaTimeInSeconds } from "../engine/time/gameTime";
+import { FIXED_DELTA_IN_SECONDS, fixedStep } from "../engine/time/FixedStep";
 import { debugPanel } from "../engine/debug/DebugPanel";
 import { renderDevice } from "../engine/render/RenderDevice";
-
-const STEP_SECONDS = 1 / 60;
-const MAX_STEPS_PER_FRAME = 4;
 
 const settings = {
   strength: 0.12,
@@ -48,7 +45,6 @@ export class Ripples {
   ];
   private readonly latestMap = texture(this.maps[0]);
   private latestIndex = 0;
-  private unsteppedSeconds = 0;
 
   constructor() {
     this.debug();
@@ -65,16 +61,14 @@ export class Ripples {
   });
 
   update() {
-    this.unsteppedSeconds += uGameDeltaTimeInSeconds.value;
-    const dueSteps = Math.floor(this.unsteppedSeconds / STEP_SECONDS);
-    if (dueSteps === 0) return;
-    this.unsteppedSeconds -= dueSteps * STEP_SECONDS;
-    const stepCount = Math.min(dueSteps, MAX_STEPS_PER_FRAME);
+    const stepCount = fixedStep.pendingSteps;
+    if (stepCount === 0) return;
 
     const { strength, speed, lifetime } = settings;
-    const cellsPerStep = (speed * STEP_SECONDS) / LAKE_METERS_PER_CELL;
+    const cellsPerStep =
+      (speed * FIXED_DELTA_IN_SECONDS) / LAKE_METERS_PER_CELL;
     uniforms.uStiffness.value = cellsPerStep ** 2;
-    uniforms.uDamping.value = Math.exp(-STEP_SECONDS / lifetime);
+    uniforms.uDamping.value = Math.exp(-FIXED_DELTA_IN_SECONDS / lifetime);
     uniforms.uStrength.value = strength / stepCount;
 
     submergedDepth.render();

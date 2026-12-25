@@ -60,11 +60,6 @@ export class PlayerBuoyancy {
 
   private applyBuoyancy(bottomY: number) {
     const submergedDepth = realmConfig.WATER_SURFACE_Y_IN_METERS - bottomY;
-    if (submergedDepth <= 0) {
-      this.bobTime = 0;
-      return;
-    }
-
     this.bobTime += FIXED_DELTA_IN_SECONDS;
 
     const {

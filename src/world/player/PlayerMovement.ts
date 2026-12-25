@@ -88,6 +88,7 @@ export class PlayerMovement {
     if (!this.buoyancy.isInWater) {
       this.updateVerticalVelocity(isJumpKeyPressed, didReleaseJump);
     }
+    this.updateGravityScale();
     this.wasJumpHeld = isJumpKeyPressed;
   }
 
@@ -100,9 +101,6 @@ export class PlayerMovement {
     const initialVelocityY = linearVelocity.y;
 
     this.applyJumpCut(didReleaseJump, linearVelocity);
-    if (!this.isOnGround) {
-      this.applyAirGravity(linearVelocity, physics.gravityY);
-    }
 
     const isSlowBounce =
       Math.abs(linearVelocity.y) <
@@ -120,13 +118,11 @@ export class PlayerMovement {
     this.rayOrigin.y -=
       config.RADIUS_IN_METERS - config.GROUND_RAY_START_ABOVE_BOTTOM_IN_METERS;
     const collisionGroups = getCollisionGroups("player");
-    const hit = physics.raycast(
-      this.ray,
-      config.GROUND_RAY_MAX_DISTANCE_IN_METERS,
-      { groups: collisionGroups, excludeBody: this.rigidBody },
-    );
-    if (!hit) return false;
-    return hit.timeOfImpact <= config.GROUND_CONTACT_THRESHOLD_IN_METERS;
+    const hit = physics.raycast(this.ray, config.GROUND_RAY_LENGTH_IN_METERS, {
+      groups: collisionGroups,
+      excludeBody: this.rigidBody,
+    });
+    return hit !== null;
   }
 
   private canJump() {
@@ -155,11 +151,12 @@ export class PlayerMovement {
     velocity.y *= config.JUMP_CUT_MULTIPLIER;
   }
 
-  private applyAirGravity(velocity: Vector, gravityY: number) {
-    let gravityMultiplier = config.RISE_GRAVITY_MULTIPLIER;
-    if (velocity.y < 0) gravityMultiplier = config.FALL_GRAVITY_MULTIPLIER;
-    velocity.y -=
-      (gravityMultiplier - 1) * Math.abs(gravityY) * FIXED_DELTA_IN_SECONDS;
+  private updateGravityScale() {
+    const isFalling = this.rigidBody.linvel(this.linearVelocity).y < 0;
+    let gravityScale = config.RISE_GRAVITY_SCALE;
+    if (isFalling) gravityScale = config.FALL_GRAVITY_SCALE;
+    if (this.isOnGround || this.buoyancy.isInWater) gravityScale = 1;
+    this.rigidBody.setGravityScale(gravityScale, false);
   }
 
   private applyHorizontalDamping() {

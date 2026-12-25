@@ -39,13 +39,13 @@ export const debugPlayer = (collider: Collider) => {
       max: 1,
     })
     .on("change", ({ value }) => collider.setRestitution(value));
-  physics.addBinding(config, "RISE_GRAVITY_MULTIPLIER", {
-    label: "Rise gravity multiplier",
+  physics.addBinding(config, "RISE_GRAVITY_SCALE", {
+    label: "Rise gravity scale",
     min: 1,
     max: 6,
   });
-  physics.addBinding(config, "FALL_GRAVITY_MULTIPLIER", {
-    label: "Fall gravity multiplier",
+  physics.addBinding(config, "FALL_GRAVITY_SCALE", {
+    label: "Fall gravity scale",
     min: 1,
     max: 6,
   });

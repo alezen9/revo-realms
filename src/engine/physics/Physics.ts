@@ -29,10 +29,6 @@ export class Physics {
     this.world.timestep = FIXED_DELTA_IN_SECONDS;
   }
 
-  get gravityY() {
-    return this.world.gravity.y;
-  }
-
   addBody(desc: RigidBodyDesc, colliderDescs: readonly ColliderDesc[] = []) {
     const body = this.world.createRigidBody(desc);
     for (const colliderDesc of colliderDescs)
