@@ -23,7 +23,7 @@ export class PlayerDeformation {
   private jumpStretchImpulse = 0;
   private landingSquashImpulse = 0;
   private impactSquashImpulse = 0;
-  private wasOnGround = false;
+  private wasGrounded = false;
 
   constructor(visualRoot: Object3D, mesh: Mesh, rigidBody: RigidBody) {
     this.visualRoot = visualRoot;
@@ -35,19 +35,19 @@ export class PlayerDeformation {
     this.jumpStretchImpulse = 1;
   }
 
-  update(isOnGround: boolean, isInWater: boolean, forwardDirection: Vector3) {
+  update(isGrounded: boolean, isInWater: boolean, forwardDirection: Vector3) {
     const { velocity } = this;
     this.rigidBody.linvel(velocity);
     this.velocityDelta.subVectors(velocity, this.previousVelocity);
     this.horizontalVelocity.set(velocity.x, 0, velocity.z);
 
-    const didLand = !this.wasOnGround && isOnGround;
+    const didLand = !this.wasGrounded && isGrounded;
     if (didLand) this.accumulateLanding();
-    if (isOnGround) this.accumulateImpact();
+    if (isGrounded) this.accumulateImpact();
 
-    this.updateDeformationTarget(isOnGround, isInWater, forwardDirection);
+    this.updateDeformationTarget(isGrounded, isInWater, forwardDirection);
     this.previousVelocity.copy(velocity);
-    this.wasOnGround = isOnGround;
+    this.wasGrounded = isGrounded;
   }
 
   apply(bodyQuaternion: Quaternion) {
@@ -79,7 +79,7 @@ export class PlayerDeformation {
     this.jumpStretchImpulse = 0;
     this.landingSquashImpulse = 0;
     this.impactSquashImpulse = 0;
-    this.wasOnGround = false;
+    this.wasGrounded = false;
   }
 
   private accumulateLanding() {
@@ -112,7 +112,7 @@ export class PlayerDeformation {
   }
 
   private updateDeformationTarget(
-    isOnGround: boolean,
+    isGrounded: boolean,
     isInWater: boolean,
     forwardDirection: Vector3,
   ) {
@@ -128,7 +128,7 @@ export class PlayerDeformation {
     if (isInWater) squashMultiplier = config.WATER_SQUASH_MULTIPLIER;
 
     const horizontalSpeed = this.horizontalVelocity.length();
-    const groundSpeed = Number(isOnGround) * horizontalSpeed;
+    const groundSpeed = Number(isGrounded) * horizontalSpeed;
     const horizontalAcceleration = Math.hypot(
       this.velocityDelta.x,
       this.velocityDelta.z,

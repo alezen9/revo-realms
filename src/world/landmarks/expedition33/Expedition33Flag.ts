@@ -38,7 +38,7 @@ import { assets } from "../../../engine/assets/Assets";
 import { stage } from "../../../engine/render/Stage";
 import { debugPanel } from "../../../engine/debug/DebugPanel";
 
-const SIM_DISTANCE_SQUARED = 80 * 80;
+const SIMULATION_DISTANCE_IN_METERS = 80;
 const MAX_CATCH_UP_SECONDS = 1 / 30;
 
 export class Expedition33Flag {
@@ -137,7 +137,8 @@ export class Expedition33Flag {
   update() {
     const { position, radius } = player;
     const isPlayerNear =
-      position.distanceToSquared(this.origin) < SIM_DISTANCE_SQUARED;
+      position.distanceToSquared(this.origin) <
+      SIMULATION_DISTANCE_IN_METERS ** 2;
     this.petals.update(isPlayerNear);
     this.compute.isActive = isPlayerNear;
     if (!isPlayerNear) return;

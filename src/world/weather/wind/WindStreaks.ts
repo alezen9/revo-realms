@@ -123,7 +123,7 @@ class WindStreakMaterial extends MeshBasicNodeMaterial {
       LONGEST_START_DELAY_IN_METERS,
     );
 
-    // where the streak is on its path
+    // progress
     const lengthInMeters = streakUniforms.uLengthInMeters.mul(size);
     const headDistance = wind.uBlowTravelInMeters
       .mul(speedScale)
@@ -135,7 +135,7 @@ class WindStreakMaterial extends MeshBasicNodeMaterial {
     const growth = headDistance.sub(tailDistance).div(lengthInMeters);
     const pathDistance = mix(headDistance, tailDistance, headToTailProgress);
 
-    // the path, it never moves
+    // path
     const forward = wind.uBlowDirection;
     const sideways = vec2(forward.y.negate(), forward.x);
     const startOffset = mix(
@@ -167,13 +167,12 @@ class WindStreakMaterial extends MeshBasicNodeMaterial {
     const height = groundHeight.add(cruiseHeight).add(heightWave);
     const position = vec3(positionXZ.x, height, positionXZ.y);
 
-    // the ribbon around the path
+    // ribbon
     const sideSlope = cos(wavePhase).mul(waveFrequency).mul(waveWidthInMeters);
     const headingXZ = forward.add(sideways.mul(sideSlope)).normalize();
     const heading = vec3(headingXZ.x, 0, headingXZ.y);
     const toCamera = cameraPosition.sub(position).normalize();
     const cameraSide = heading.cross(toCamera);
-    // a streak that points at the camera gets thinner, so it never flips over
     const side = cameraSide.div(cameraSide.length().max(0.2));
     const headTaper = smoothstep(0, 0.18, headToTailProgress);
     const tailTaper = float(1).sub(headToTailProgress);

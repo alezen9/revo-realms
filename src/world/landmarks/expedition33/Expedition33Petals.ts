@@ -35,7 +35,7 @@ import { getPetalMask } from "../../../engine/render/shaderLibrary/petals";
 import { computePass } from "../../../engine/render/compute/ComputePass";
 import { stage } from "../../../engine/render/Stage";
 
-const REACH = 30;
+const REACH_IN_METERS = 30;
 const FADE_IN_END = 0.05;
 const FADE_OUT_START = 0.6;
 const SUNLIGHT_FACTOR = 0.65;
@@ -52,7 +52,7 @@ export class Expedition33Petals {
     computePass.add(compute);
 
     const geometry = new PlaneGeometry(1, 1);
-    geometry.boundingSphere = new Sphere(origin.clone(), REACH);
+    geometry.boundingSphere = new Sphere(origin.clone(), REACH_IN_METERS);
     const material = new Expedition33PetalsMaterial(compute);
     const mesh = new InstancedMesh(geometry, material, COUNT);
     mesh.name = "expedition-33-petals";

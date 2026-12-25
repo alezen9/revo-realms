@@ -49,8 +49,8 @@ import { realmConfig } from "../realmConfig";
 import { sampleTerrainHeight } from "../terrain/heightfield";
 
 const COUNT = 50;
-const AREA_SIZE = 128;
-const HALF_AREA_SIZE = AREA_SIZE / 2;
+const AREA_SIZE_IN_METERS = 128;
+const HALF_AREA_SIZE_IN_METERS = AREA_SIZE_IN_METERS / 2;
 
 const butterflyUniforms = {
   uSpeed: uniform(3.13),
@@ -190,7 +190,7 @@ class ButterfliesCompute {
       const { uMinHeight, uMaxHeight } = butterflyUniforms;
       const offsetX = hash(instanceIndex);
       const offsetZ = hash(instanceIndex.add(640));
-      const offset = vec2(offsetX, offsetZ).sub(0.5).mul(AREA_SIZE);
+      const offset = vec2(offsetX, offsetZ).sub(0.5).mul(AREA_SIZE_IN_METERS);
       const positionXZ = player.uPosition.xz.add(offset).toVar();
       const cruiseHeight = mix(
         uMinHeight,
@@ -272,8 +272,10 @@ class ButterfliesCompute {
       );
 
       const relativePosition = nextPositionXZ.sub(player.uPosition.xz).toVar();
-      const tile = floor(relativePosition.add(HALF_AREA_SIZE).div(AREA_SIZE));
-      const wrappedOffset = relativePosition.sub(tile.mul(AREA_SIZE));
+      const tile = floor(
+        relativePosition.add(HALF_AREA_SIZE_IN_METERS).div(AREA_SIZE_IN_METERS),
+      );
+      const wrappedOffset = relativePosition.sub(tile.mul(AREA_SIZE_IN_METERS));
       const worldPositionXZ = player.uPosition.xz.add(wrappedOffset).toVar();
 
       const surfaceHeight = sampleFlightSurfaceHeight(worldPositionXZ).toVar();

@@ -15,9 +15,9 @@ import { wind } from "./wind/Wind";
 import { WindParticles } from "./wind/WindParticles";
 import { WindStreaks } from "./wind/WindStreaks";
 
-const TEMPERATURE_RANGE = { min: 5, max: 30 };
+const TEMPERATURE_RANGE_IN_CELSIUS = { min: 5, max: 30 };
 const HUMIDITY_RANGE = { min: 0.2, max: 1 };
-const WIND_SPEED_RANGE = { min: 1, max: 8 };
+const WIND_SPEED_RANGE_IN_METERS_PER_SECOND = { min: 1, max: 8 };
 const SHORTEST_CHANGE_HOURS = 2;
 const LONGEST_CHANGE_HOURS = 6;
 const CLEAR_SKY_HUMIDITY = 0.3;
@@ -25,8 +25,8 @@ const CLOSED_SKY_HUMIDITY = 0.85;
 const CLOUD_WIND_SHARE = 0.4;
 const DAWN_HOUR = 5.5;
 const MIST_HUMIDITY = 0.5;
-const HOT_TEMPERATURE = 30;
-const STRONG_WIND_SPEED = 10;
+const HOT_TEMPERATURE_IN_CELSIUS = 30;
+const DRYING_WIND_IN_METERS_PER_SECOND = 10;
 const RAIN_SOAKING_PER_HOUR = 2;
 const DEW_SOAKING_PER_HOUR = 0.45;
 const DRYING_PER_HOUR = 0.3;
@@ -105,8 +105,12 @@ export class WeatherSystem {
     const moisture = Math.min(humidity / MIST_HUMIDITY, 1);
     const mist = dawn * calm * moisture;
 
-    const warmth = MathUtils.clamp(temperature / HOT_TEMPERATURE, 0, 1);
-    const airing = warmth + windSpeed / STRONG_WIND_SPEED;
+    const warmth = MathUtils.clamp(
+      temperature / HOT_TEMPERATURE_IN_CELSIUS,
+      0,
+      1,
+    );
+    const airing = warmth + windSpeed / DRYING_WIND_IN_METERS_PER_SECOND;
     const drying = (1 - humidity) * airing * DRYING_PER_HOUR;
     const raining = rainAmount * RAIN_SOAKING_PER_HOUR;
     const dewing = mist * DEW_SOAKING_PER_HOUR;
@@ -141,8 +145,8 @@ export class WeatherSystem {
 
     inputs.temperature = MathUtils.clamp(
       inputs.temperature + changePerHour.temperature * hoursPassed,
-      TEMPERATURE_RANGE.min,
-      TEMPERATURE_RANGE.max,
+      TEMPERATURE_RANGE_IN_CELSIUS.min,
+      TEMPERATURE_RANGE_IN_CELSIUS.max,
     );
     inputs.humidity = MathUtils.clamp(
       inputs.humidity + changePerHour.humidity * hoursPassed,
@@ -151,8 +155,8 @@ export class WeatherSystem {
     );
     inputs.windSpeed = MathUtils.clamp(
       inputs.windSpeed + changePerHour.windSpeed * hoursPassed,
-      WIND_SPEED_RANGE.min,
-      WIND_SPEED_RANGE.max,
+      WIND_SPEED_RANGE_IN_METERS_PER_SECOND.min,
+      WIND_SPEED_RANGE_IN_METERS_PER_SECOND.max,
     );
   }
 
@@ -163,16 +167,16 @@ export class WeatherSystem {
       LONGEST_CHANGE_HOURS,
     );
     const nextTemperature = MathUtils.randFloat(
-      TEMPERATURE_RANGE.min,
-      TEMPERATURE_RANGE.max,
+      TEMPERATURE_RANGE_IN_CELSIUS.min,
+      TEMPERATURE_RANGE_IN_CELSIUS.max,
     );
     const nextHumidity = MathUtils.randFloat(
       HUMIDITY_RANGE.min,
       HUMIDITY_RANGE.max,
     );
     const nextWindSpeed = MathUtils.randFloat(
-      WIND_SPEED_RANGE.min,
-      WIND_SPEED_RANGE.max,
+      WIND_SPEED_RANGE_IN_METERS_PER_SECOND.min,
+      WIND_SPEED_RANGE_IN_METERS_PER_SECOND.max,
     );
     changePerHour.temperature = (nextTemperature - inputs.temperature) / hours;
     changePerHour.humidity = (nextHumidity - inputs.humidity) / hours;
@@ -183,7 +187,7 @@ export class WeatherSystem {
   private debug() {
     const { inputs, debugFolder } = this;
     debugFolder.addBinding(inputs, "temperature", {
-      ...TEMPERATURE_RANGE,
+      ...TEMPERATURE_RANGE_IN_CELSIUS,
       label: "Temperature (°C)",
       step: 0.5,
     });
@@ -193,7 +197,7 @@ export class WeatherSystem {
       step: 0.01,
     });
     debugFolder.addBinding(inputs, "windSpeed", {
-      ...WIND_SPEED_RANGE,
+      ...WIND_SPEED_RANGE_IN_METERS_PER_SECOND,
       label: "Wind speed (m/s)",
       step: 0.1,
     });

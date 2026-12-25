@@ -112,7 +112,6 @@ export class Wind {
     this.uBlowTravelInMeters.value +=
       blowInMetersPerSecond * blowStrength * delta;
 
-    // the rise starts from the old breeze velocity, so a new direction never rotates the wind
     const isRising = age < BLOW_RISE_SECONDS;
     const calmVelocityXZ = isRising
       ? this.velocityBeforeBlowXZ
@@ -132,7 +131,8 @@ export class Wind {
       (STRONG_WIND_IN_METERS_PER_SECOND - LIGHT_WIND_IN_METERS_PER_SECOND);
   }
 
-  // 0 between gusts, 1 at a gust's core
+  // 0 -> between gusts
+  // 1 -> at a gust's core
   readonly sampleGust = Fn<[positionWorldXZ: Node<"vec2">], Node<"float">>(
     ([positionWorldXZ]) => {
       const flowPositionXZ = positionWorldXZ.sub(this.uTravelOffsetXZ);

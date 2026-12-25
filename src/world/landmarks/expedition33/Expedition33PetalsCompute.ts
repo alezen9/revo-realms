@@ -32,8 +32,8 @@ export const MAX_LIFE_SECONDS = 9;
 const MIN_LIFE_SECONDS = 6;
 const WORKGROUP_SIZE = 64;
 const MIN_SHED_WIDTH_RATIO = 0.55;
-const MIN_SWAY_FREQUENCY = 1.2;
-const MAX_SWAY_FREQUENCY = 2.2;
+const MIN_SWAY_RATE_IN_RADIANS_PER_SECOND = 1.2;
+const MAX_SWAY_RATE_IN_RADIANS_PER_SECOND = 2.2;
 
 export const SEED_STREAMS = {
   shedRoll: 0,
@@ -198,7 +198,11 @@ const getSwayPhase = Fn<
   Node<"float">
 >(([index, age]) => {
   const frequencySeed = getPetalSeed(index, SEED_STREAMS.swayFrequency);
-  const frequency = mix(MIN_SWAY_FREQUENCY, MAX_SWAY_FREQUENCY, frequencySeed);
+  const frequency = mix(
+    MIN_SWAY_RATE_IN_RADIANS_PER_SECOND,
+    MAX_SWAY_RATE_IN_RADIANS_PER_SECOND,
+    frequencySeed,
+  );
   const offset = getPetalSeed(index, SEED_STREAMS.swayPhase).mul(TWO_PI);
   return age.mul(frequency).add(offset);
 });

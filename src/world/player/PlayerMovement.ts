@@ -9,16 +9,16 @@ import { physics } from "../../engine/physics/Physics";
 import { input } from "../../engine/input/Input";
 
 export class PlayerMovement {
-  private yawInRadians = 0;
-  private previousYawInRadians = 0;
+  yawInRadians = 0;
+  previousYawInRadians = 0;
   private linearVelocity = new Vector3();
   private angularVelocity = new Vector3();
-  private forwardDirection = new Vector3();
+  readonly forwardDirection = new Vector3();
   private jumpImpulse = new Vector3();
   private rayOrigin = new Vector3();
   private ray = new Ray(this.rayOrigin, DOWN);
 
-  private isOnGround = false;
+  isGrounded = false;
   private hasGroundContact = false;
   private jumpsRemaining = 0;
   private wasJumpHeld = false;
@@ -42,11 +42,11 @@ export class PlayerMovement {
 
   updateGrounding() {
     this.hasGroundContact = this.checkIfGrounded();
-    this.isOnGround = this.groundingLockTimer === 0 && this.hasGroundContact;
+    this.isGrounded = this.groundingLockTimer === 0 && this.hasGroundContact;
   }
 
   reset() {
-    this.isOnGround = false;
+    this.isGrounded = false;
     this.hasGroundContact = false;
     this.jumpsRemaining = 0;
     this.jumpBufferTimer = 0;
@@ -67,9 +67,9 @@ export class PlayerMovement {
       0,
       this.groundingLockTimer - FIXED_DELTA_IN_SECONDS,
     );
-    this.isOnGround = this.groundingLockTimer === 0 && this.hasGroundContact;
+    this.isGrounded = this.groundingLockTimer === 0 && this.hasGroundContact;
 
-    if (this.isOnGround) this.jumpsRemaining = config.MAX_JUMPS;
+    if (this.isGrounded) this.jumpsRemaining = config.MAX_JUMPS;
 
     if (didPressJump) {
       this.jumpBufferTimer = config.JUMP_BUFFER_DURATION_IN_SECONDS;
@@ -106,7 +106,7 @@ export class PlayerMovement {
       Math.abs(linearVelocity.y) <
       config.BOUNCE_SETTLE_VERTICAL_SPEED_IN_METERS_PER_SECOND;
     const shouldSettleBounce =
-      this.isOnGround && !isJumpKeyPressed && isSlowBounce;
+      this.isGrounded && !isJumpKeyPressed && isSlowBounce;
     if (shouldSettleBounce) linearVelocity.y = 0;
 
     if (linearVelocity.y === initialVelocityY) return;
@@ -126,7 +126,7 @@ export class PlayerMovement {
   }
 
   private canJump() {
-    if (this.buoyancy.isInWater && !this.isOnGround) return false;
+    if (this.buoyancy.isInWater && !this.isGrounded) return false;
     return this.jumpsRemaining > 0;
   }
 
@@ -143,7 +143,7 @@ export class PlayerMovement {
     this.hasJumped = true;
     this.jumpsRemaining -= 1;
     this.groundingLockTimer = config.JUMP_GROUNDING_LOCK_TIME_IN_SECONDS;
-    this.isOnGround = false;
+    this.isGrounded = false;
   }
 
   private applyJumpCut(didReleaseJump: boolean, velocity: Vector) {
@@ -155,7 +155,7 @@ export class PlayerMovement {
     const isFalling = this.rigidBody.linvel(this.linearVelocity).y < 0;
     let gravityScale = config.RISE_GRAVITY_SCALE;
     if (isFalling) gravityScale = config.FALL_GRAVITY_SCALE;
-    if (this.isOnGround || this.buoyancy.isInWater) gravityScale = 1;
+    if (this.isGrounded || this.buoyancy.isInWater) gravityScale = 1;
     this.rigidBody.setGravityScale(gravityScale, false);
   }
 
@@ -189,7 +189,7 @@ export class PlayerMovement {
 
   private getMovementMultiplier() {
     if (this.buoyancy.isInWater) return config.WATER_MOVEMENT_MULTIPLIER;
-    if (this.isOnGround) return 1;
+    if (this.isGrounded) return 1;
     return config.AIR_CONTROL_FACTOR;
   }
 
@@ -221,7 +221,7 @@ export class PlayerMovement {
     }
     this.rigidBody.setLinvel(linearVelocity, true);
 
-    if (!this.isOnGround && !this.buoyancy.isInWater) return;
+    if (!this.isGrounded && !this.buoyancy.isInWater) return;
 
     const forwardSpeed =
       linearVelocity.x * forwardDirection.x +
@@ -239,21 +239,5 @@ export class PlayerMovement {
       angularVelocity.crossVectors(UP, linearVelocity).divideScalar(radius);
     }
     this.rigidBody.setAngvel(angularVelocity, true);
-  }
-
-  get yaw() {
-    return this.yawInRadians;
-  }
-
-  get previousYaw() {
-    return this.previousYawInRadians;
-  }
-
-  get forward() {
-    return this.forwardDirection;
-  }
-
-  get isGrounded() {
-    return this.isOnGround;
   }
 }

@@ -121,12 +121,12 @@ export class Player {
     this.deformation.update(
       movement.isGrounded,
       this.buoyancy.isInWater,
-      movement.forward,
+      movement.forwardDirection,
     );
   }
 
   update() {
-    const { yaw, previousYaw } = this.movement;
+    const { yawInRadians, previousYawInRadians } = this.movement;
     const {
       SPIN_BLUR_START_IN_RADIANS_PER_SECOND: blurStart,
       SPIN_BLUR_FULL_IN_RADIANS_PER_SECOND: blurFull,
@@ -136,16 +136,16 @@ export class Player {
     this.deformation.apply(this.bodyRotation);
     this.uIsGrounded.value = Number(this.isGrounded);
 
-    const yawOffset = yaw - previousYaw;
+    const yawOffset = yawInRadians - previousYawInRadians;
     const shortestYawOffset = Math.atan2(
       Math.sin(yawOffset),
       Math.cos(yawOffset),
     );
     const interpolatedYaw =
-      previousYaw + shortestYawOffset * fixedStep.progressToNextStep;
+      previousYawInRadians + shortestYawOffset * fixedStep.progressToNextStep;
     this.camera.update(this.visualRoot.position, interpolatedYaw);
     const { x, z } = this.visualRoot.position;
-    eventBus.emit("game-player-pose", x, z, yaw);
+    eventBus.emit("game-player-pose", x, z, yawInRadians);
 
     this.rigidBody.angvel(this.angularVelocity);
     const spinRate = this.angularVelocity.length();
@@ -165,7 +165,7 @@ export class Player {
     this.visualRoot.position.copy(position);
     this.deformation.reset();
 
-    this.camera.snap(position, this.movement.yaw);
+    this.camera.snap(position, this.movement.yawInRadians);
     this.buoyancy.reset(position);
     this.movement.reset();
   }
@@ -184,10 +184,6 @@ export class Player {
 
   get isGrounded() {
     return this.movement.isGrounded;
-  }
-
-  get yaw() {
-    return this.movement.yaw;
   }
 
   get radius() {

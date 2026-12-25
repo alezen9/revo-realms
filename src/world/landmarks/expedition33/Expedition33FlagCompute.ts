@@ -29,7 +29,7 @@ export const POINTS_X = SEGMENTS_X + 1;
 export const COUNT = POINTS_X * (SEGMENTS_Y + 1);
 export const TETHER_SLACK = 1.02;
 export const STEP_SECONDS = 1 / 480;
-const MAX_SPEED = 18;
+const MAX_SPEED_IN_METERS_PER_SECOND = 18;
 const BEND_WEIGHT = 0.35;
 const WORKGROUP_SIZE = 256;
 const PARTICLES_PER_INVOCATION = Math.ceil(COUNT / WORKGROUP_SIZE);
@@ -154,7 +154,9 @@ export class Expedition33FlagCompute {
     const damping = exp(uniforms.uDamping.mul(-STEP_SECONDS));
     const displacement = position.sub(previous).mul(damping).toVar();
     const displacementLength = displacement.length().max(EPSILON);
-    const maxDisplacement = displacementLength.min(MAX_SPEED * STEP_SECONDS);
+    const maxDisplacement = displacementLength.min(
+      MAX_SPEED_IN_METERS_PER_SECOND * STEP_SECONDS,
+    );
     displacement.mulAssign(maxDisplacement.div(displacementLength));
 
     const gravity = vec3(0, uniforms.uGravity.negate(), 0);

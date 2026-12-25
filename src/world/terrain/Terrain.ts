@@ -20,9 +20,9 @@ import { srgbColorTarget } from "../../engine/debug/tweakpaneColor";
 import { debugPanel } from "../../engine/debug/DebugPanel";
 
 const { HALF_MAP_SIZE, HEIGHTMAP_GRID_SIZE, MAP_SIZE } = realmConfig;
-const HALF_FLOOR_THICKNESS = 0.3;
-const KINTOUN_ACTIVATION_THRESHOLD = 2;
-const KINTOUN_HALF_SIZE = 2;
+const HALF_FLOOR_THICKNESS_IN_METERS = 0.3;
+const KINTOUN_ACTIVATION_DISTANCE_IN_METERS = 2;
+const KINTOUN_HALF_SIZE_IN_METERS = 2;
 
 export class Terrain {
   readonly collider: Collider;
@@ -71,9 +71,9 @@ export class Terrain {
     );
     this.kintoun = physics.addBody(kintounDesc);
     const kintounColliderDesc = ColliderDesc.cuboid(
-      KINTOUN_HALF_SIZE,
-      HALF_FLOOR_THICKNESS,
-      KINTOUN_HALF_SIZE,
+      KINTOUN_HALF_SIZE_IN_METERS,
+      HALF_FLOOR_THICKNESS_IN_METERS,
+      KINTOUN_HALF_SIZE_IN_METERS,
     )
       .setFriction(1)
       .setFrictionCombineRule(CoefficientCombineRule.Max)
@@ -87,12 +87,14 @@ export class Terrain {
     const { physicsPosition } = player;
     const isPlayerNearEdgeX =
       HALF_MAP_SIZE - Math.abs(physicsPosition.x) <
-      KINTOUN_ACTIVATION_THRESHOLD;
+      KINTOUN_ACTIVATION_DISTANCE_IN_METERS;
     const isPlayerNearEdgeZ =
       HALF_MAP_SIZE - Math.abs(physicsPosition.z) <
-      KINTOUN_ACTIVATION_THRESHOLD;
+      KINTOUN_ACTIVATION_DISTANCE_IN_METERS;
     if (!isPlayerNearEdgeX && !isPlayerNearEdgeZ) return;
-    this.kintounPosition.copy(physicsPosition).setY(-HALF_FLOOR_THICKNESS);
+    this.kintounPosition
+      .copy(physicsPosition)
+      .setY(-HALF_FLOOR_THICKNESS_IN_METERS);
     this.kintoun.setTranslation(this.kintounPosition, true);
   }
 
