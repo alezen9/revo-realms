@@ -16,8 +16,8 @@ export const LAKE_CELLS_PER_SIDE = 512;
 export const LAKE_METERS_PER_CELL = 0.16;
 const LAKE_SIZE_IN_METERS = LAKE_CELLS_PER_SIDE * LAKE_METERS_PER_CELL;
 const HALF_LAKE_IN_METERS = LAKE_SIZE_IN_METERS / 2;
-const LAKE_CENTER_X = 3;
-const LAKE_CENTER_Z = -9;
+const LAKE_CENTER_X_IN_METERS = 3;
+const LAKE_CENTER_Z_IN_METERS = -9;
 const CAMERA_DEPTH_IN_METERS = 10;
 const DEEPEST_FELT_IN_METERS = 1;
 const { WATER_SURFACE_Y_IN_METERS } = realmConfig;
@@ -39,7 +39,11 @@ class SubmergedDepth {
 
   constructor() {
     const cameraY = WATER_SURFACE_Y_IN_METERS - CAMERA_DEPTH_IN_METERS;
-    this.camera.position.set(LAKE_CENTER_X, cameraY, LAKE_CENTER_Z);
+    this.camera.position.set(
+      LAKE_CENTER_X_IN_METERS,
+      cameraY,
+      LAKE_CENTER_Z_IN_METERS,
+    );
     this.camera.rotation.x = Math.PI / 2;
     this.camera.layers.set(SURFACE_LAYER);
   }
@@ -60,8 +64,8 @@ class SubmergedDepth {
 
 export const toLakeUv = Fn<[worldXZ: Node<"vec2">], Node<"vec2">>(
   ([worldXZ]) => {
-    const metersEast = worldXZ.x.sub(LAKE_CENTER_X);
-    const metersNorth = float(LAKE_CENTER_Z).sub(worldXZ.y);
+    const metersEast = worldXZ.x.sub(LAKE_CENTER_X_IN_METERS);
+    const metersNorth = float(LAKE_CENTER_Z_IN_METERS).sub(worldXZ.y);
     const fromCenter = vec2(metersEast, metersNorth);
     return fromCenter.div(LAKE_SIZE_IN_METERS).add(0.5);
   },

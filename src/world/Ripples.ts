@@ -112,7 +112,6 @@ const createMap = () => {
   return map;
 };
 
-// the lake is seen from below: columns go east, rows go north
 const createStep = (latestMap: StorageTexture, nextMap: StorageTexture) => {
   const latest = texture(latestMap);
   return Fn(() => {

@@ -52,12 +52,12 @@ import { debugPanel } from "../../engine/debug/DebugPanel";
 
 const PADS_PER_SIDE = 2;
 const PAD_SEED = 101;
-const FROG_SPOT_Z = -0.22;
-const COLLIDER_RADIUS = 0.36;
-const COLLIDER_HALF_THICKNESS = 0.02;
+const FROG_SPOT_Z_PER_SIZE = -0.22;
+const COLLIDER_RADIUS_PER_SIZE = 0.36;
+const COLLIDER_HALF_THICKNESS_IN_METERS = 0.02;
 const COLLIDER_FRICTION = 0.3;
-const SWELL_FREQUENCY = 0.9;
-const SWELL_SPEED = 0.5;
+const SWELL_FREQUENCY_IN_RADIANS_PER_METER = 0.9;
+const SWELL_SPEED_IN_RADIANS_PER_SECOND = 0.5;
 const DIP_REACH_IN_METERS = 1.1;
 const DIP_FOLLOW_REACH_IN_METERS = 2.5;
 const DIP_FOLLOW_RATE_PER_SECOND = 25;
@@ -66,8 +66,8 @@ const THINGS_THAT_PUSH = {
   flags: QueryFilterFlags.EXCLUDE_FIXED,
   groups: getCollisionGroups("water"),
 };
-const MIN_DRIFT_SPEED = 0.001;
-const MIN_SPIN_SPEED = 0.001;
+const MIN_DRIFT_SPEED_IN_METERS_PER_SECOND = 0.001;
+const MIN_SPIN_SPEED_IN_RADIANS_PER_SECOND = 0.001;
 
 const motion = {
   pushStrength: 1.5,
@@ -116,12 +116,12 @@ export class WaterLilies {
       const scale = new Vector3();
       marker.matrixWorld.decompose(position, rotation, scale);
       const { x: size } = scale;
-      const colliderRadius = size * COLLIDER_RADIUS;
+      const colliderRadius = size * COLLIDER_RADIUS_PER_SIZE;
       const body = this.createLilyBody(position, rotation, colliderRadius);
       const pose = physics.bindPose(body);
       const frogSpot = new Vector3();
       frogSpots.push(frogSpot);
-      const frogSpotOffset = new Vector3(0, 0, FROG_SPOT_Z * size);
+      const frogSpotOffset = new Vector3(0, 0, FROG_SPOT_Z_PER_SIZE * size);
       const instanceId = this.lilies.length;
       this.lilies.push({
         instanceId,
@@ -176,7 +176,6 @@ export class WaterLilies {
     colliderRadius: number,
   ) {
     const { x, y, z } = position;
-    // rapier's own sleep freezes pads still drifting at about 9 cm/s
     const bodyDesc = RigidBodyDesc.dynamic()
       .setTranslation(x, y, z)
       .setRotation(rotation)
@@ -189,7 +188,7 @@ export class WaterLilies {
     const body = physics.addBody(bodyDesc);
     const collisionGroups = getCollisionGroups("lily");
     const colliderDesc = ColliderDesc.cylinder(
-      COLLIDER_HALF_THICKNESS,
+      COLLIDER_HALF_THICKNESS_IN_METERS,
       colliderRadius,
     )
       .setFriction(COLLIDER_FRICTION)
@@ -267,8 +266,10 @@ export class WaterLilies {
 
       body.linvel(this.velocity);
       body.angvel(this.spin);
-      const isDrifting = this.velocity.lengthSq() > MIN_DRIFT_SPEED ** 2;
-      const isSpinning = Math.abs(this.spin.y) > MIN_SPIN_SPEED;
+      const isDrifting =
+        this.velocity.lengthSq() > MIN_DRIFT_SPEED_IN_METERS_PER_SECOND ** 2;
+      const isSpinning =
+        Math.abs(this.spin.y) > MIN_SPIN_SPEED_IN_RADIANS_PER_SECOND;
       if (!isDrifting && !isSpinning) body.sleep();
     }
     return hasMoved;
@@ -286,7 +287,8 @@ export class WaterLilies {
   }
 
   private updateFrogSpots() {
-    const swellTime = uGameTimeInSeconds.value * SWELL_SPEED;
+    const swellTime =
+      uGameTimeInSeconds.value * SWELL_SPEED_IN_RADIANS_PER_SECOND;
     for (const lily of this.lilies) {
       const { position, rotation, dipCenter } = lily;
       const { frogSpot, frogSpotOffset } = lily;
@@ -296,8 +298,12 @@ export class WaterLilies {
       const dipFactor =
         1 - MathUtils.smoothstep(metersToDip, 0, DIP_REACH_IN_METERS);
       const dip = dipFactor * uniforms.uDipDepth.value;
-      const swellAlongX = Math.sin(x * SWELL_FREQUENCY + swellTime);
-      const swellAlongZ = Math.sin(z * SWELL_FREQUENCY - swellTime);
+      const swellAlongX = Math.sin(
+        x * SWELL_FREQUENCY_IN_RADIANS_PER_METER + swellTime,
+      );
+      const swellAlongZ = Math.sin(
+        z * SWELL_FREQUENCY_IN_RADIANS_PER_METER - swellTime,
+      );
       const swell = (swellAlongX + swellAlongZ) * uniforms.uSwell.value;
       frogSpot.y += swell - dip;
     }
@@ -458,9 +464,13 @@ const getLilyPosition = Fn<
   ],
   Node<"vec3">
 >(([position, rippleHeight, dipCenter]) => {
-  const swellTime = uGameTimeInSeconds.mul(SWELL_SPEED);
-  const swellPhaseX = position.x.mul(SWELL_FREQUENCY).add(swellTime);
-  const swellPhaseZ = position.z.mul(SWELL_FREQUENCY).sub(swellTime);
+  const swellTime = uGameTimeInSeconds.mul(SWELL_SPEED_IN_RADIANS_PER_SECOND);
+  const swellPhaseX = position.x
+    .mul(SWELL_FREQUENCY_IN_RADIANS_PER_METER)
+    .add(swellTime);
+  const swellPhaseZ = position.z
+    .mul(SWELL_FREQUENCY_IN_RADIANS_PER_METER)
+    .sub(swellTime);
   const swellAlongX = sin(swellPhaseX);
   const swellAlongZ = sin(swellPhaseZ);
   const swell = swellAlongX.add(swellAlongZ).mul(uniforms.uSwell);

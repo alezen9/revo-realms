@@ -34,38 +34,38 @@ const KOI = [
 ];
 const COLORING_COUNT = 3;
 const HEADER_LENGTH = 6;
-const DISTANCE_CHANNEL = 0;
-const FLOOR_CHANNEL = 1;
+const OBSTACLE_DISTANCE_CHANNEL = 0;
+const SWIM_FLOOR_CHANNEL = 1;
 
 // swim
-const CRUISE_SPEED = 0.5;
-const FLEE_SPEED = 6;
-const CRUISE_RESPONSE = 0.8;
-const FLEE_RESPONSE = 2.5;
-const FLEE_RADIUS = 6;
-const FLEE_DURATION = 3;
-const TURN_RADIUS = 1.2;
-const TURN_CORRECTION_DISTANCE = 0.33;
-const TURN_EASE_DISTANCE = 0.125;
-const WANDER_TURN = 0.06;
-const WANDER_RATE = 0.35;
+const CRUISE_SPEED_IN_METERS_PER_SECOND = 0.5;
+const FLEE_SPEED_IN_METERS_PER_SECOND = 6;
+const CRUISE_RESPONSE_PER_SECOND = 0.8;
+const FLEE_RESPONSE_PER_SECOND = 2.5;
+const FLEE_RADIUS_IN_METERS = 6;
+const FLEE_DURATION_IN_SECONDS = 3;
+const TURN_RADIUS_IN_METERS = 1.2;
+const TURN_CORRECTION_DISTANCE_IN_METERS = 0.33;
+const TURN_EASE_DISTANCE_IN_METERS = 0.125;
+const WANDER_TURN_IN_RADIANS = 0.06;
+const WANDER_RATE_IN_RADIANS_PER_SECOND = 0.35;
 const FLEE_WANDER_WEIGHT = 0.3;
 const FLEE_FADE_RADII = 2;
-const SEPARATION_RADIUS = 3.5;
+const SEPARATION_RADIUS_IN_METERS = 3.5;
 const SEPARATION_STRENGTH = 2;
 const SEPARATION_DEPTH_PUSH = 2;
-const AVOID_DISTANCE = 3;
+const AVOID_DISTANCE_IN_METERS = 3;
 const AVOID_DISTANCE_PER_SPEED = 0.5;
 const AVOID_STRENGTH = 3;
-const DEPTH_RESPONSE = 2;
-const DEPTH_LOOK_AHEAD = 0.6;
+const DEPTH_RESPONSE_PER_SECOND = 2;
+const DEPTH_LOOK_AHEAD_IN_SECONDS = 0.6;
 const MIN_CALM_HEIGHT_RATIO = 0.3;
 const MAX_CALM_HEIGHT_RATIO = 0.8;
 
 // body wave
-const CRUISE_BEAT_RATE = 2.5;
+const CRUISE_BEAT_RATE_IN_RADIANS_PER_SECOND = 2.5;
 const BEAT_RATE_PER_SPEED = 2;
-const BODY_WAVE = 3.5;
+const BODY_WAVE_IN_RADIANS = 3.5;
 const CRUISE_SWING = 0.07;
 const FLEE_SWING = 0.12;
 
@@ -132,7 +132,7 @@ export class Koi {
       const { position } = body;
       body.scale.setScalar(size);
       position.set(startX, swimCeiling, startZ);
-      const swimFloor = sampleLakeField(field, position, FLOOR_CHANNEL);
+      const swimFloor = sampleLakeField(field, position, SWIM_FLOOR_CHANNEL);
       const calmHeightRatio = MathUtils.randFloat(
         MIN_CALM_HEIGHT_RATIO,
         MAX_CALM_HEIGHT_RATIO,
@@ -143,7 +143,7 @@ export class Koi {
 
       fishes.push({
         body,
-        speed: CRUISE_SPEED,
+        speed: CRUISE_SPEED_IN_METERS_PER_SECOND,
         yaw,
         turnRate: 0,
         fleeTime: 0,
@@ -167,11 +167,13 @@ export class Koi {
       steerFish(fish, lake);
 
       const { body, speed, turnRate } = fish;
-      const turnSpeed = Math.max(speed, CRUISE_SPEED);
-      const beatRate = CRUISE_BEAT_RATE + speed * BEAT_RATE_PER_SPEED;
+      const turnSpeed = Math.max(speed, CRUISE_SPEED_IN_METERS_PER_SECOND);
+      const beatRate =
+        CRUISE_BEAT_RATE_IN_RADIANS_PER_SECOND + speed * BEAT_RATE_PER_SPEED;
       material.swimPhases[index] += beatRate * delta;
       const effort = MathUtils.clamp(
-        (speed - CRUISE_SPEED) / (FLEE_SPEED - CRUISE_SPEED),
+        (speed - CRUISE_SPEED_IN_METERS_PER_SECOND) /
+          (FLEE_SPEED_IN_METERS_PER_SECOND - CRUISE_SPEED_IN_METERS_PER_SECOND),
         0,
         1,
       );
@@ -205,8 +207,6 @@ export class Koi {
   }
 }
 
-// cells run row by row along x, each holds the signed distance to the nearest
-// rock or water too shallow to swim, then the lowest height a koi swims at
 type KoiLakeField = {
   originX: number;
   originZ: number;
@@ -262,7 +262,7 @@ class KoiMaterial extends RevoLambertMaterial {
     );
 
     const tailward = float(headZ).sub(positionGeometry.z).div(bodyLength);
-    const swing = sin(swimPhase.sub(tailward.mul(BODY_WAVE)))
+    const swing = sin(swimPhase.sub(tailward.mul(BODY_WAVE_IN_RADIANS)))
       .mul(tailward.mul(tailward))
       .mul(swingAmount);
     const bend = positionGeometry.z
@@ -281,30 +281,35 @@ const steerFish = (fish: Fish, lake: KoiLake) => {
   const { fishes, field } = lake;
 
   const isPlayerNear =
-    position.distanceToSquared(player.position) < FLEE_RADIUS ** 2;
+    position.distanceToSquared(player.position) < FLEE_RADIUS_IN_METERS ** 2;
   fish.fleeTime = isPlayerNear
-    ? FLEE_DURATION
+    ? FLEE_DURATION_IN_SECONDS
     : Math.max(0, fish.fleeTime - delta);
   const isFleeing = fish.fleeTime > 0;
-  const fleeRemaining = fish.fleeTime / FLEE_DURATION;
+  const fleeRemaining = fish.fleeTime / FLEE_DURATION_IN_SECONDS;
   fish.speed = MathUtils.damp(
     fish.speed,
-    MathUtils.lerp(CRUISE_SPEED, FLEE_SPEED, fleeRemaining),
-    isFleeing ? FLEE_RESPONSE : CRUISE_RESPONSE,
+    MathUtils.lerp(
+      CRUISE_SPEED_IN_METERS_PER_SECOND,
+      FLEE_SPEED_IN_METERS_PER_SECOND,
+      fleeRemaining,
+    ),
+    isFleeing ? FLEE_RESPONSE_PER_SECOND : CRUISE_RESPONSE_PER_SECOND,
     delta,
   );
 
   fish.wanderTime += delta;
-  const wanderAngle = fish.wanderTime * WANDER_RATE + fish.wanderPhase;
+  const wanderAngle =
+    fish.wanderTime * WANDER_RATE_IN_RADIANS_PER_SECOND + fish.wanderPhase;
   const wanderBend =
     Math.sin(wanderAngle) + 0.6 * Math.sin(wanderAngle * 0.37 + 2);
-  const wanderYaw = fish.yaw + WANDER_TURN * wanderBend;
+  const wanderYaw = fish.yaw + WANDER_TURN_IN_RADIANS * wanderBend;
   steering.set(Math.sin(wanderYaw), 0, Math.cos(wanderYaw));
 
   if (isFleeing) {
     awayFromPlayer.subVectors(position, player.position).setY(0);
     const threat = MathUtils.clamp(
-      1 - awayFromPlayer.length() / (FLEE_RADIUS * FLEE_FADE_RADII),
+      1 - awayFromPlayer.length() / (FLEE_RADIUS_IN_METERS * FLEE_FADE_RADII),
       0,
       1,
     );
@@ -318,9 +323,10 @@ const steerFish = (fish: Fish, lake: KoiLake) => {
     if (other === fish) continue;
     awayFromFish.subVectors(position, other.body.position);
     const distance = awayFromFish.length();
-    const isClose = distance < SEPARATION_RADIUS && distance > 0;
+    const isClose = distance < SEPARATION_RADIUS_IN_METERS && distance > 0;
     if (!isClose) continue;
-    const separationWeight = (1 - distance / SEPARATION_RADIUS) / distance;
+    const separationWeight =
+      (1 - distance / SEPARATION_RADIUS_IN_METERS) / distance;
     depthSeparation +=
       awayFromFish.y * separationWeight * SEPARATION_DEPTH_PUSH;
     awayFromFish.setY(0);
@@ -330,8 +336,13 @@ const steerFish = (fish: Fish, lake: KoiLake) => {
     );
   }
 
-  const avoidDistance = AVOID_DISTANCE + fish.speed * AVOID_DISTANCE_PER_SPEED;
-  const obstacleDistance = sampleLakeField(field, position, DISTANCE_CHANNEL);
+  const avoidDistance =
+    AVOID_DISTANCE_IN_METERS + fish.speed * AVOID_DISTANCE_PER_SPEED;
+  const obstacleDistance = sampleLakeField(
+    field,
+    position,
+    OBSTACLE_DISTANCE_CHANNEL,
+  );
   const closeness = MathUtils.clamp(1 - obstacleDistance / avoidDistance, 0, 1);
   const isNearObstacle = closeness > 0;
   if (isNearObstacle) {
@@ -356,17 +367,17 @@ const steerFish = (fish: Fish, lake: KoiLake) => {
   const yawError = isSteeringBehind
     ? turnSide * Math.abs(yawToSteering)
     : yawToSteering;
-  const turnSpeed = Math.max(fish.speed, CRUISE_SPEED);
-  const maxTurnRate = turnSpeed / TURN_RADIUS;
+  const turnSpeed = Math.max(fish.speed, CRUISE_SPEED_IN_METERS_PER_SECOND);
+  const maxTurnRate = turnSpeed / TURN_RADIUS_IN_METERS;
   const targetTurnRate = MathUtils.clamp(
-    (yawError * turnSpeed) / TURN_CORRECTION_DISTANCE,
+    (yawError * turnSpeed) / TURN_CORRECTION_DISTANCE_IN_METERS,
     -maxTurnRate,
     maxTurnRate,
   );
   fish.turnRate = MathUtils.damp(
     fish.turnRate,
     targetTurnRate,
-    turnSpeed / TURN_EASE_DISTANCE,
+    turnSpeed / TURN_EASE_DISTANCE_IN_METERS,
     delta,
   );
   fish.yaw += fish.turnRate * delta;
@@ -375,10 +386,12 @@ const steerFish = (fish: Fish, lake: KoiLake) => {
   heading.set(Math.sin(fish.yaw), 0, Math.cos(fish.yaw));
   position.addScaledVector(heading, fish.speed * delta);
 
-  ahead.copy(position).addScaledVector(heading, fish.speed * DEPTH_LOOK_AHEAD);
+  ahead
+    .copy(position)
+    .addScaledVector(heading, fish.speed * DEPTH_LOOK_AHEAD_IN_SECONDS);
   const swimFloor = Math.max(
-    sampleLakeField(field, position, FLOOR_CHANNEL),
-    sampleLakeField(field, ahead, FLOOR_CHANNEL),
+    sampleLakeField(field, position, SWIM_FLOOR_CHANNEL),
+    sampleLakeField(field, ahead, SWIM_FLOOR_CHANNEL),
   );
   const calmHeight = MathUtils.lerp(
     swimFloor,
@@ -391,7 +404,12 @@ const steerFish = (fish: Fish, lake: KoiLake) => {
     swimFloor,
     field.swimCeiling,
   );
-  position.y = MathUtils.damp(position.y, targetHeight, DEPTH_RESPONSE, delta);
+  position.y = MathUtils.damp(
+    position.y,
+    targetHeight,
+    DEPTH_RESPONSE_PER_SECOND,
+    delta,
+  );
 };
 
 const sampleLakeField = (
@@ -426,12 +444,28 @@ const sampleLakeField = (
 const getFieldGradient = (field: KoiLakeField, point: Vector3) => {
   const step = field.cellSize / 2;
   gradientSample.copy(point).setX(point.x - step);
-  const left = sampleLakeField(field, gradientSample, DISTANCE_CHANNEL);
+  const left = sampleLakeField(
+    field,
+    gradientSample,
+    OBSTACLE_DISTANCE_CHANNEL,
+  );
   gradientSample.setX(point.x + step);
-  const right = sampleLakeField(field, gradientSample, DISTANCE_CHANNEL);
+  const right = sampleLakeField(
+    field,
+    gradientSample,
+    OBSTACLE_DISTANCE_CHANNEL,
+  );
   gradientSample.setX(point.x).setZ(point.z - step);
-  const back = sampleLakeField(field, gradientSample, DISTANCE_CHANNEL);
+  const back = sampleLakeField(
+    field,
+    gradientSample,
+    OBSTACLE_DISTANCE_CHANNEL,
+  );
   gradientSample.setZ(point.z + step);
-  const front = sampleLakeField(field, gradientSample, DISTANCE_CHANNEL);
+  const front = sampleLakeField(
+    field,
+    gradientSample,
+    OBSTACLE_DISTANCE_CHANNEL,
+  );
   return fieldGradient.set(right - left, 0, front - back).normalize();
 };

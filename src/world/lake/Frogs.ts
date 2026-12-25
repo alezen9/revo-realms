@@ -36,14 +36,14 @@ import { debugPanel } from "../../engine/debug/DebugPanel";
 const BIG_FROG = { size: 1.65, maxLeap: 2.5 };
 const SMALL_FROG = { size: 1.25, maxLeap: 1.9 };
 const JUMP_CLIP = { takeoff: 0.2, landing: 20 / 30, end: 0.8 };
-const ALERT_RADIUS = 4;
+const ALERT_RADIUS_IN_METERS = 4;
 const ARC_HEIGHT_PER_METER = 0.25;
-const DIVE_DEPTH = 0.3;
-const GROUND_RAY_HEIGHT = 20;
-const KICK_SPEED = 0.08;
-const KICK_RAY_REACH = 0.5;
-const COLLIDER_RADIUS = 0.15;
-const COLLIDER_HEIGHT = 0.1;
+const DIVE_DEPTH_IN_METERS = 0.3;
+const GROUND_RAY_HEIGHT_IN_METERS = 20;
+const KICK_SPEED_IN_METERS_PER_SECOND = 0.08;
+const KICK_RAY_REACH_IN_METERS = 0.5;
+const COLLIDER_RADIUS_PER_SIZE = 0.15;
+const COLLIDER_HEIGHT_PER_SIZE = 0.1;
 
 const motion = {
   jumpSpeed: 2,
@@ -92,7 +92,7 @@ export class Frogs {
       position,
       player.physicsPosition,
     );
-    const isStartled = playerDistanceSquared < ALERT_RADIUS ** 2;
+    const isStartled = playerDistanceSquared < ALERT_RADIUS_IN_METERS ** 2;
     if (!isStartled) return;
 
     const safeSpot = this.findSafeSpot(frog);
@@ -106,7 +106,7 @@ export class Frogs {
   private findSafeSpot(frog: Frog) {
     const { position } = frog.root;
     let safestSpot: Vector3 | null = null;
-    let safestPlayerDistanceSquared = ALERT_RADIUS ** 2;
+    let safestPlayerDistanceSquared = ALERT_RADIUS_IN_METERS ** 2;
     for (const spot of this.frogSpots) {
       const leapSquared = horizontalDistanceSquared(position, spot);
       const isReachable = leapSquared < frog.maxLeap ** 2;
@@ -133,7 +133,8 @@ export class Frogs {
         spot,
         player.physicsPosition,
       );
-      const isOutsideAlert = playerDistanceSquared > ALERT_RADIUS ** 2;
+      const isOutsideAlert =
+        playerDistanceSquared > ALERT_RADIUS_IN_METERS ** 2;
       if (!isOutsideAlert || this.isSpotTaken(spot)) continue;
       this.respawnBounds.center.copy(spot);
       const isInView = stage.isInMainCameraFrustum(this.respawnBounds);
@@ -282,7 +283,8 @@ class Frog {
     landing.multiplyScalar(this.maxLeap).add(position);
     const { x, z } = landing;
     const isOverWater = isWaterAt(x, z);
-    const diveHeight = realmConfig.WATER_SURFACE_Y_IN_METERS - DIVE_DEPTH;
+    const diveHeight =
+      realmConfig.WATER_SURFACE_Y_IN_METERS - DIVE_DEPTH_IN_METERS;
     const landingHeight = isOverWater
       ? diveHeight
       : this.findGroundHeight(x, z);
@@ -320,8 +322,8 @@ class Frog {
     const bodyDesc = RigidBodyDesc.kinematicPositionBased().setEnabled(false);
     const body = physics.addBody(bodyDesc);
     const collisionGroups = getCollisionGroups("frog");
-    const colliderDesc = ColliderDesc.ball(COLLIDER_RADIUS * size)
-      .setTranslation(0, COLLIDER_HEIGHT * size, 0)
+    const colliderDesc = ColliderDesc.ball(COLLIDER_RADIUS_PER_SIZE * size)
+      .setTranslation(0, COLLIDER_HEIGHT_PER_SIZE * size, 0)
       .setCollisionGroups(collisionGroups);
     physics.addCollider(colliderDesc, body);
     return body;
@@ -349,14 +351,18 @@ class Frog {
     const { position } = this.root;
     const { origin } = this.downwardRay;
     origin.x = position.x;
-    origin.y = position.y + KICK_RAY_REACH;
+    origin.y = position.y + KICK_RAY_REACH_IN_METERS;
     origin.z = position.z;
-    const hit = physics.raycast(this.downwardRay, KICK_RAY_REACH * 2, {
-      flags: QueryFilterFlags.ONLY_DYNAMIC,
-    });
+    const hit = physics.raycast(
+      this.downwardRay,
+      KICK_RAY_REACH_IN_METERS * 2,
+      {
+        flags: QueryFilterFlags.ONLY_DYNAMIC,
+      },
+    );
     const body = hit?.collider.parent();
     if (!body) return;
-    const kickImpulse = KICK_SPEED * body.mass();
+    const kickImpulse = KICK_SPEED_IN_METERS_PER_SECOND * body.mass();
     this.kick.subVectors(position, this.landing).setY(0).normalize();
     this.kick.multiplyScalar(kickImpulse);
     body.applyImpulseAtPoint(this.kick, position, true);
@@ -404,14 +410,18 @@ class Frog {
   private findGroundHeight(x: number, z: number) {
     const { origin } = this.downwardRay;
     origin.x = x;
-    origin.y = GROUND_RAY_HEIGHT;
+    origin.y = GROUND_RAY_HEIGHT_IN_METERS;
     origin.z = z;
-    const hit = physics.raycast(this.downwardRay, GROUND_RAY_HEIGHT * 2, {
-      flags: QueryFilterFlags.ONLY_FIXED,
-      groups: getCollisionGroups("frog"),
-    });
+    const hit = physics.raycast(
+      this.downwardRay,
+      GROUND_RAY_HEIGHT_IN_METERS * 2,
+      {
+        flags: QueryFilterFlags.ONLY_FIXED,
+        groups: getCollisionGroups("frog"),
+      },
+    );
     if (!hit) return null;
-    return GROUND_RAY_HEIGHT - hit.timeOfImpact;
+    return GROUND_RAY_HEIGHT_IN_METERS - hit.timeOfImpact;
   }
 }
 

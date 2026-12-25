@@ -235,7 +235,6 @@ class WaterMaterial extends MeshBasicNodeMaterial {
       cameraFar,
     ).negate();
     const fragmentDepth = zLinear.sub(fragLinear);
-    // reciprocal depth is linear in screen space for this flat surface
     const inverseDepth = fragLinear.max(0.0001).reciprocal();
     const inverseDepthGradient = vec2(
       dFdx(inverseDepth),
@@ -249,7 +248,6 @@ class WaterMaterial extends MeshBasicNodeMaterial {
     const tex1 = texture(assets.resources.normVeinWater, nUV1);
     const nUV2 = uv().sub(frequency).mul(uniforms.uUvScale.mul(0.73));
     const tex2 = texture(assets.resources.normVeinWater, nUV2);
-    // the blend normalizes its result and is homogeneous in both inputs
     const blendedTsn = blendRNM(tex1.rgb.mul(2).sub(1), tex2.rgb.mul(2).sub(1));
     const rippleSlope = ripples.sampleSlope(positionWorld.xz);
     const rippleNormal = rippleSlope.mul(uniforms.uRippleShading);
