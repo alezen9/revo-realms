@@ -1,8 +1,9 @@
 import { ColliderDesc } from "@dimforge/rapier3d";
-import { Box3, DoubleSide, Mesh, PlaneGeometry, Vector3 } from "three";
+import { Box3, DoubleSide, Mesh, PlaneGeometry, Vector2, Vector3 } from "three";
 import {
   faceDirection,
   float,
+  Fn,
   positionGeometry,
   positionLocal,
   step,
@@ -14,6 +15,7 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
+import type { Node } from "three/webgpu";
 import { placeAtAnchor } from "../placeAtAnchor";
 import { Expedition33Petals } from "./Expedition33Petals";
 import { petalUniforms } from "./Expedition33PetalsCompute";
@@ -40,6 +42,9 @@ const COLUMNS = 24;
 const ROWS = 16;
 
 const flagUniforms = {
+  uStaffAxis: uniform(new Vector3()),
+  uSizeInMeters: uniform(new Vector2()),
+  uTopInMeters: uniform(0),
   uDiffuseScale: uniform(5),
   uEmissive: uniform(3),
 };
@@ -102,15 +107,13 @@ export class Expedition33Flag {
     // cloth
     const { x: width, y: height } = flagSize;
     const reach = width * TETHER_SLACK_FACTOR;
-    const uStaffAxis = uniform(staffAxis);
-    const cellSize = vec2(width / COLUMNS, height / ROWS);
+    flagUniforms.uStaffAxis.value.copy(staffAxis);
+    flagUniforms.uSizeInMeters.value.set(width, height);
+    flagUniforms.uTopInMeters.value = flagTop;
     this.cloth = new ClothCompute({
       name: "Expedition33",
       columns: COLUMNS,
       rows: ROWS,
-      foldFactor: 0.35,
-      foldReachInCells: 2,
-      gravityInMetersPerSecondSquared: 9.81,
       dragFactor: 3,
       paddingInMeters: 0.05,
       origin: this.origin,
@@ -118,18 +121,11 @@ export class Expedition33Flag {
         new Vector3(-reach, flagTop - height - reach, -reach),
         new Vector3(reach, flagTop, reach),
       ),
-      getFlatPosition: (cell) => cell.mul(cellSize),
-      getStartPosition: (cell) => {
-        const { uWindDirectionXZ } = weatherSystem;
-        const windDirection = vec3(uWindDirectionXZ.x, 0, uWindDirectionXZ.y);
-        const flatPosition = cell.mul(cellSize);
-        const fromStaff = windDirection.mul(flatPosition.x);
-        const alongStaff = float(flagTop).sub(flatPosition.y);
-        return uStaffAxis.mul(alongStaff).add(fromStaff);
-      },
-      getFreeAxes: (cell) => vec3(step(1, cell.x)),
-      getAnchorCell: (cell) => vec2(0, cell.y),
-      getLinkFactor: () => float(1),
+      getFlatPosition,
+      getStartPosition,
+      getFreeAxes,
+      getAnchorCell,
+      getLinkFactor,
     });
     computePass.add(this.cloth);
     this.createFlag();
@@ -306,6 +302,29 @@ class Expedition33FlagMaterial extends RevoLambertMaterial {
     this.emissiveNode = design.rgb.mul(isGold.mul(flagUniforms.uEmissive));
   }
 }
+
+const getFlatPosition = Fn<[cell: Node<"vec2">], Node<"vec2">>(([cell]) =>
+  cell.div(vec2(COLUMNS, ROWS)).mul(flagUniforms.uSizeInMeters),
+);
+
+const getStartPosition = Fn<[cell: Node<"vec2">], Node<"vec3">>(([cell]) => {
+  const { uWindDirectionXZ } = weatherSystem;
+  const windDirection = vec3(uWindDirectionXZ.x, 0, uWindDirectionXZ.y);
+  const flatPosition = getFlatPosition(cell);
+  const fromStaff = windDirection.mul(flatPosition.x);
+  const alongStaff = flagUniforms.uTopInMeters.sub(flatPosition.y);
+  return flagUniforms.uStaffAxis.mul(alongStaff).add(fromStaff);
+});
+
+const getFreeAxes = Fn<[cell: Node<"vec2">], Node<"vec3">>(([cell]) =>
+  vec3(step(1, cell.x)),
+);
+
+const getAnchorCell = Fn<[cell: Node<"vec2">], Node<"vec2">>(([cell]) =>
+  vec2(0, cell.y),
+);
+
+const getLinkFactor = () => float(1);
 
 const getModelBounds = (mesh: Mesh) => {
   mesh.geometry.computeBoundingBox();

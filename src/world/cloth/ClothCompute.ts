@@ -31,6 +31,7 @@ const STEP_SECONDS = 1 / 480;
 const MAX_STEPS_PER_FRAME = 16;
 const MAX_SPEED_IN_METERS_PER_SECOND = 18;
 const PULL_STRENGTH = 1.7;
+const FOLD_FACTOR = 0.35;
 export const TETHER_SLACK_FACTOR = 1.02;
 const LIFT_PER_DRAG = 0.5;
 const GUST_TRAVEL_ACROSS_WIDTH = 0.3;
@@ -49,19 +50,16 @@ const cellsNextToIt = array([
   vec2(-1, -1),
 ]);
 const cellsAcrossTheFold = array([
-  vec2(1, 0),
-  vec2(-1, 0),
-  vec2(0, 1),
-  vec2(0, -1),
+  vec2(2, 0),
+  vec2(-2, 0),
+  vec2(0, 2),
+  vec2(0, -2),
 ]);
 
 type ClothConfig = {
   name: string;
   columns: number;
   rows: number;
-  foldFactor: number;
-  foldReachInCells: number;
-  gravityInMetersPerSecondSquared: number;
   dragFactor: number;
   paddingInMeters: number;
   origin: Vector3;
@@ -80,7 +78,7 @@ export class ClothCompute {
   readonly name;
   isActive = true;
   readonly initNodes;
-  readonly updateNodes: ComputeNode[];
+  readonly updateNodes: ComputeNode[] = [];
   readonly pointCount;
   readonly obstacles;
   // x -> position x
@@ -98,7 +96,7 @@ export class ClothCompute {
   // z -> predicted position z
   // w -> unused
   private readonly data3;
-  readonly uGravity;
+  readonly uGravity = uniform(9.81);
   readonly uDrag;
   readonly uDamping = uniform(2);
   readonly uWindStrength = uniform(0.15);
@@ -106,8 +104,7 @@ export class ClothCompute {
   readonly uGustStrength = uniform(0.5);
   readonly uGustSpeed = uniform(0.1);
   readonly lastCell;
-  private readonly moveNode: ComputeNode;
-  private readonly holdNode: ComputeNode;
+  private readonly stepNodes: ComputeNode[];
   private pendingSeconds = 0;
 
   constructor(private readonly config: ClothConfig) {
@@ -118,15 +115,16 @@ export class ClothCompute {
     this.data2 = instancedArray(this.pointCount, "vec4");
     this.data3 = instancedArray(this.pointCount, "vec4");
     this.lastCell = vec2(columns, rows);
-    this.uGravity = uniform(config.gravityInMetersPerSecondSquared);
     this.uDrag = uniform(config.dragFactor);
     this.obstacles = new ClothObstacles(config.origin, config.reach);
     this.obstacles.uPaddingInMeters.value = config.paddingInMeters;
 
-    this.moveNode = this.move().compute(this.pointCount);
-    this.holdNode = this.hold().compute(this.pointCount);
     this.initNodes = [this.initPoints().compute(this.pointCount)];
-    this.updateNodes = [this.moveNode, this.holdNode];
+    this.stepNodes = [
+      this.move().compute(this.pointCount),
+      this.hold().compute(this.pointCount),
+    ];
+    this.scheduleSteps(1);
   }
 
   setBounds(geometry: BufferGeometry) {
@@ -139,11 +137,14 @@ export class ClothCompute {
     this.pendingSeconds += uGameDeltaTimeInSeconds.value;
     const dueSteps = Math.floor(this.pendingSeconds / STEP_SECONDS);
     this.pendingSeconds -= dueSteps * STEP_SECONDS;
-    const stepCount = Math.min(dueSteps, MAX_STEPS_PER_FRAME);
+    this.scheduleSteps(Math.min(dueSteps, MAX_STEPS_PER_FRAME));
+    this.obstacles.update();
+  }
+
+  private scheduleSteps(stepCount: number) {
     this.updateNodes.length = 0;
     for (let index = 0; index < stepCount; index++)
-      this.updateNodes.push(this.moveNode, this.holdNode);
-    this.obstacles.update();
+      this.updateNodes.push(...this.stepNodes);
   }
 
   private initPoints = Fn(() => {
@@ -191,9 +192,10 @@ export class ClothCompute {
       pulls.addAssign(this.getPull(cell, predicted, offset, float(1)));
     });
     Loop(cellsAcrossTheFold.count, ({ i }) => {
-      const { foldFactor, foldReachInCells } = this.config;
-      const offset = cellsAcrossTheFold.element(i).mul(foldReachInCells);
-      pulls.addAssign(this.getPull(cell, predicted, offset, float(foldFactor)));
+      const offset = cellsAcrossTheFold.element(i);
+      pulls.addAssign(
+        this.getPull(cell, predicted, offset, float(FOLD_FACTOR)),
+      );
     });
     const averagePull = pulls.xyz.div(pulls.w);
     const pulled = predicted.add(averagePull.mul(PULL_STRENGTH));

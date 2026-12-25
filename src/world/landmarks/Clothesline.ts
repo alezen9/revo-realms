@@ -56,7 +56,7 @@ const SHIRT_WIDTH_IN_METERS = 3.2;
 const SHIRT_HEIGHT_IN_METERS = 2.8;
 const CLIP_SIZE_IN_METERS = new Vector3(0.1, 0.3, 0.06);
 const CLIP_TOP_IN_METERS = 0.05;
-const REACH_IN_METERS = 3;
+const REACH_IN_METERS = 3.5;
 
 // row 0 -> fixed points between the posts
 // row 1 -> line
@@ -70,6 +70,7 @@ const GAP_COLUMNS = 2;
 const COLUMNS_PER_SHIRT = GAP_COLUMNS + SHIRT_COLUMNS + 1;
 const SHIRT_CENTER_COLUMN = GAP_COLUMNS + SHIRT_COLUMNS / 2;
 const CLIP_OFFSET_COLUMNS = 4;
+const CLIP_BOTTOM_ROW = FIRST_SHIRT_ROW + 2;
 const COLUMNS = SHIRT_COUNT * COLUMNS_PER_SHIRT + GAP_COLUMNS - 1;
 const ROWS = FIRST_SHIRT_ROW + SHIRT_ROWS;
 const CELL_WIDTH_IN_METERS = SHIRT_WIDTH_IN_METERS / SHIRT_COLUMNS;
@@ -84,7 +85,6 @@ const uniforms = {
   uShirtDiffuseScale: uniform(1.25),
   uShirtNormalScale: uniform(1),
   uPostDiffuseScale: uniform(1),
-  uPostNormalScale: uniform(1),
   uLineColor: uniform(new Color(0.75, 0.72, 0.64)),
   uClipColor: uniform(new Color(0.85, 0.5, 0.2)),
 };
@@ -94,16 +94,17 @@ export class Clothesline {
     name: "Clothesline",
     columns: COLUMNS,
     rows: ROWS,
-    foldFactor: 0.35,
-    foldReachInCells: 2,
-    gravityInMetersPerSecondSquared: 9.81,
     dragFactor: 1,
     paddingInMeters: 0.3,
     origin: ORIGIN,
     reach: new Box3(
-      new Vector3(-LINE_LENGTH_IN_METERS / 2, 0, -REACH_IN_METERS),
       new Vector3(
-        LINE_LENGTH_IN_METERS / 2,
+        -LINE_LENGTH_IN_METERS / 2 - REACH_IN_METERS,
+        0,
+        -REACH_IN_METERS,
+      ),
+      new Vector3(
+        LINE_LENGTH_IN_METERS / 2 + REACH_IN_METERS,
         LINE_HEIGHT_IN_METERS + REACH_IN_METERS,
         REACH_IN_METERS,
       ),
@@ -116,8 +117,9 @@ export class Clothesline {
   });
 
   constructor() {
-    this.createPost(1);
-    this.createPost(-1);
+    const postMaterial = new ClotheslinePostMaterial();
+    this.createPost(postMaterial, 1);
+    this.createPost(postMaterial, -1);
     this.createLine();
     this.createShirts();
     this.createClips();
@@ -126,7 +128,7 @@ export class Clothesline {
     this.debug();
   }
 
-  private createPost(leanSide: number) {
+  private createPost(material: ClotheslinePostMaterial, leanSide: number) {
     const { clotheslinePostModel } = assets.resources;
     const post = assets
       .getMesh("clothesline-post", clotheslinePostModel)
@@ -135,8 +137,8 @@ export class Clothesline {
     const lean = leanSide * POST_LEAN_IN_METERS;
     post.position.copy(ORIGIN);
     post.position.x += topX - lean;
-    post.scale.set(leanSide, 1, leanSide);
-    post.material = new ClotheslinePostMaterial();
+    post.rotation.y = leanSide > 0 ? 0 : Math.PI;
+    post.material = material;
     stage.mainScene.add(post);
     shadowCasters.add(post);
 
@@ -266,7 +268,7 @@ class ClotheslinePostMaterial extends RevoLambertMaterial {
     this.colorNode = diffuse.rgb.mul(uniforms.uPostDiffuseScale);
 
     const normal = texture(clotheslinePostNormal, uv());
-    this.normalNode = normalMap(normal.rgb, uniforms.uPostNormalScale);
+    this.normalNode = normalMap(normal.rgb);
   }
 }
 
@@ -325,9 +327,9 @@ class ClipMaterial extends RevoLambertMaterial {
     const isRight = float(instanceIndex.mod(2));
     const clipColumn = getClipColumn(shirt, isRight);
     const linePoint = cloth.getPoint(vec2(clipColumn, LINE_ROW));
-    const shirtCell = vec2(clipColumn, FIRST_SHIRT_ROW + 2);
-    const up = linePoint.sub(cloth.getPoint(shirtCell)).normalize();
-    const front = cross(cloth.getTangent(shirtCell), up).normalize();
+    const bottomCell = vec2(clipColumn, CLIP_BOTTOM_ROW);
+    const up = linePoint.sub(cloth.getPoint(bottomCell)).normalize();
+    const front = cross(cloth.getTangent(bottomCell), up).normalize();
     const turn = mat3(cross(up, front), up, front);
     this.positionNode = linePoint.add(turn.mul(positionGeometry));
 
