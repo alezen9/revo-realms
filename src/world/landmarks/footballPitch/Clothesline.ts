@@ -1,4 +1,3 @@
-import { ColliderDesc } from "@dimforge/rapier3d";
 import {
   Box3,
   BoxGeometry,
@@ -6,7 +5,6 @@ import {
   DoubleSide,
   Mesh,
   PlaneGeometry,
-  Quaternion,
   Vector3,
 } from "three";
 import {
@@ -18,7 +16,6 @@ import {
   mat3,
   mix,
   normalGeometry,
-  normalMap,
   positionGeometry,
   positionLocal,
   select,
@@ -32,17 +29,14 @@ import {
   vec3,
 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { ClothCompute, getPlaneCell } from "../cloth/ClothCompute";
-import { UP } from "../axes";
-import { player } from "../player/Player";
-import { RevoLambertMaterial } from "../../engine/render/materials/RevoLambertMaterial";
-import { computePass } from "../../engine/render/compute/ComputePass";
-import { shadowCasters } from "../../engine/render/shadows/casters/ShadowCasters";
-import { getCollisionGroups } from "../../engine/physics/colliderTypes";
-import { physics } from "../../engine/physics/Physics";
-import { assets } from "../../engine/assets/Assets";
-import { stage } from "../../engine/render/Stage";
-import { debugPanel } from "../../engine/debug/DebugPanel";
+import { ClothCompute, getPlaneCell } from "../../cloth/ClothCompute";
+import { player } from "../../player/Player";
+import { RevoLambertMaterial } from "../../../engine/render/materials/RevoLambertMaterial";
+import { computePass } from "../../../engine/render/compute/ComputePass";
+import { shadowCasters } from "../../../engine/render/shadows/casters/ShadowCasters";
+import { assets } from "../../../engine/assets/Assets";
+import { stage } from "../../../engine/render/Stage";
+import { debugPanel } from "../../../engine/debug/DebugPanel";
 
 const ORIGIN = new Vector3(10, 0, -196);
 const SIMULATION_DISTANCE_IN_METERS = 80;
@@ -50,8 +44,6 @@ const SIMULATION_DISTANCE_IN_METERS = 80;
 const LINE_HEIGHT_IN_METERS = 6;
 const LINE_SAG_IN_METERS = 0.45;
 const LINE_WIDTH_IN_METERS = 0.06;
-const POST_LEAN_IN_METERS = 0.45;
-const POST_RADIUS_IN_METERS = 0.08;
 const SHIRT_WIDTH_IN_METERS = 3.2;
 const SHIRT_HEIGHT_IN_METERS = 2.8;
 const CLIP_SIZE_IN_METERS = new Vector3(0.1, 0.3, 0.06);
@@ -76,6 +68,16 @@ const ROWS = FIRST_SHIRT_ROW + SHIRT_ROWS;
 const CELL_WIDTH_IN_METERS = SHIRT_WIDTH_IN_METERS / SHIRT_COLUMNS;
 const CELL_HEIGHT_IN_METERS = SHIRT_HEIGHT_IN_METERS / SHIRT_ROWS;
 const LINE_LENGTH_IN_METERS = COLUMNS * CELL_WIDTH_IN_METERS;
+export const LINE_START = new Vector3(
+  -LINE_LENGTH_IN_METERS / 2,
+  LINE_HEIGHT_IN_METERS,
+  0,
+).add(ORIGIN);
+export const LINE_END = new Vector3(
+  LINE_LENGTH_IN_METERS / 2,
+  LINE_HEIGHT_IN_METERS,
+  0,
+).add(ORIGIN);
 
 const FIXED_PIECE = 0;
 const LINE_PIECE = 1;
@@ -84,7 +86,6 @@ const FIRST_SHIRT_PIECE = 2;
 const uniforms = {
   uShirtDiffuseScale: uniform(1.25),
   uShirtNormalScale: uniform(1),
-  uPostDiffuseScale: uniform(1),
   uLineColor: uniform(new Color(0.75, 0.72, 0.64)),
   uClipColor: uniform(new Color(0.85, 0.5, 0.2)),
 };
@@ -117,44 +118,12 @@ export class Clothesline {
   });
 
   constructor() {
-    const postMaterial = new ClotheslinePostMaterial();
-    this.createPost(postMaterial, 1);
-    this.createPost(postMaterial, -1);
     this.createLine();
     this.createShirts();
     this.createClips();
     computePass.add(this.cloth);
 
     this.debug();
-  }
-
-  private createPost(material: ClotheslinePostMaterial, leanSide: number) {
-    const { clotheslinePostModel } = assets.resources;
-    const post = assets
-      .getMesh("clothesline-post", clotheslinePostModel)
-      .clone(false);
-    const topX = (-leanSide * LINE_LENGTH_IN_METERS) / 2;
-    const lean = leanSide * POST_LEAN_IN_METERS;
-    post.position.copy(ORIGIN);
-    post.position.x += topX - lean;
-    post.rotation.y = leanSide > 0 ? 0 : Math.PI;
-    post.material = material;
-    stage.mainScene.add(post);
-    shadowCasters.add(post);
-
-    // physics
-    const axis = new Vector3(lean, LINE_HEIGHT_IN_METERS, 0);
-    const center = post.position.clone().addScaledVector(axis, 0.5);
-    const rotation = new Quaternion().setFromUnitVectors(UP, axis.normalize());
-    const colliderDesc = ColliderDesc.cylinder(
-      LINE_HEIGHT_IN_METERS / 2,
-      POST_RADIUS_IN_METERS,
-    )
-      .setTranslation(...center.toArray())
-      .setRotation(rotation)
-      .setRestitution(0.4)
-      .setCollisionGroups(getCollisionGroups("clotheslinePost"));
-    physics.addCollider(colliderDesc);
   }
 
   private createLine() {
@@ -216,11 +185,6 @@ export class Clothesline {
       min: 0,
       max: 3,
     });
-    folder.addBinding(uniforms.uPostDiffuseScale, "value", {
-      label: "Post diffuse scale",
-      min: 0,
-      max: 3,
-    });
     folder.addBinding(uniforms.uLineColor, "value", {
       label: "Line color",
       view: "color",
@@ -256,19 +220,6 @@ export class Clothesline {
       min: 0,
       max: 1,
     });
-  }
-}
-
-class ClotheslinePostMaterial extends RevoLambertMaterial {
-  constructor() {
-    super();
-    const { clotheslinePostDiffuse, clotheslinePostNormal } = assets.resources;
-
-    const diffuse = texture(clotheslinePostDiffuse, uv());
-    this.colorNode = diffuse.rgb.mul(uniforms.uPostDiffuseScale);
-
-    const normal = texture(clotheslinePostNormal, uv());
-    this.normalNode = normalMap(normal.rgb);
   }
 }
 

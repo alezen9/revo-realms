@@ -21,7 +21,7 @@ import zangetsuModelUrl from "/models/zangetsu.glb?url";
 import gokuStatueModelUrl from "/models/goku-statue.glb?url";
 import campfireModelUrl from "/models/campfire.glb?url";
 import footballModelUrl from "/models/football.glb?url";
-import clotheslinePostModelUrl from "/models/clothesline-post.glb?url";
+import footballPostModelUrl from "/models/football-post.glb?url";
 import tarsModelUrl from "/models/tars.glb?url";
 import koiModelUrl from "/models/koi.glb?url";
 import koiLakeFieldUrl from "/models/koi-lake-field.bin?url";
@@ -64,8 +64,6 @@ import footballDiffuseUrl from "/textures/new-world/football/football-diffuse.kt
 import footballNormalUrl from "/textures/new-world/football/football-normal.ktx2?url";
 import footballJerseysDiffuseUrl from "/textures/new-world/clothesline/football-jerseys-diffuse.ktx2?url"; // layers cristiano, ronaldinho, reus, messi, ronaldo
 import footballJerseysNormalUrl from "/textures/new-world/clothesline/football-jerseys-normal.ktx2?url";
-import clotheslinePostDiffuseUrl from "/textures/new-world/clothesline/clothesline-post-diffuse.ktx2?url";
-import clotheslinePostNormalUrl from "/textures/new-world/clothesline/clothesline-post-normal.ktx2?url";
 import tarsDiffuseUrl from "/textures/new-world/tars/tars-diffuse.ktx2?url";
 import tarsNormalUrl from "/textures/new-world/tars/tars-normal.ktx2?url";
 import tarsArmUrl from "/textures/new-world/tars/tars-arm.ktx2?url";
@@ -150,7 +148,7 @@ export const manifest = [
   { name: "gokuStatueModel", url: gokuStatueModelUrl, type: "gltf" },
   { name: "campfireModel", url: campfireModelUrl, type: "gltf" },
   { name: "footballModel", url: footballModelUrl, type: "gltf" },
-  { name: "clotheslinePostModel", url: clotheslinePostModelUrl, type: "gltf" },
+  { name: "footballPostModel", url: footballPostModelUrl, type: "gltf" },
   { name: "tarsModel", url: tarsModelUrl, type: "gltf" },
   { name: "koiModel", url: koiModelUrl, type: "gltf" },
   { name: "koiLakeField", url: koiLakeFieldUrl, type: "binary" },
@@ -366,17 +364,6 @@ export const manifest = [
   {
     name: "footballJerseysNormal",
     url: footballJerseysNormalUrl,
-    type: "ktx2",
-  },
-  {
-    name: "clotheslinePostDiffuse",
-    url: clotheslinePostDiffuseUrl,
-    type: "ktx2",
-    colorSpace: SRGBColorSpace,
-  },
-  {
-    name: "clotheslinePostNormal",
-    url: clotheslinePostNormalUrl,
     type: "ktx2",
   },
 

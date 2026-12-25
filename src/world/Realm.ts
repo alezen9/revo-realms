@@ -12,8 +12,7 @@ import { Koi } from "./lake/Koi";
 import { WaterLilies } from "./lake/WaterLilies";
 import { Frogs } from "./lake/Frogs";
 import { DragonBalls } from "./landmarks/DragonBalls";
-import { FootballPitch } from "./landmarks/FootballPitch";
-import { Clothesline } from "./landmarks/Clothesline";
+import { FootballPitch } from "./landmarks/footballPitch/FootballPitch";
 import { LeviathanAxe } from "./landmarks/LeviathanAxe";
 import { DragonSlayerSword } from "./landmarks/DragonSlayerSword";
 import { Yoru } from "./landmarks/Yoru";
@@ -33,7 +32,7 @@ export class Realm {
   private readonly lilies: WaterLilies;
   private readonly frogs: Frogs;
   private readonly spruce: SpruceTrees;
-  private readonly clothesline: Clothesline;
+  private readonly footballPitch: FootballPitch;
   private readonly flag: Expedition33Flag;
   private readonly campfire: Campfire;
 
@@ -53,8 +52,7 @@ export class Realm {
     this.terrain = new Terrain();
     this.tars = new Tars(this.terrain, this.dragonBalls);
     this.grass = new Grass();
-    new FootballPitch();
-    this.clothesline = new Clothesline();
+    this.footballPitch = new FootballPitch();
     this.campfire = new Campfire();
     new LeviathanAxe();
     new DragonSlayerSword();
@@ -83,7 +81,7 @@ export class Realm {
     this.lilies.update();
     this.frogs.update();
     this.spruce.update();
-    this.clothesline.update();
+    this.footballPitch.update();
     this.flag.update();
     this.campfire.update();
     ripples.update();
