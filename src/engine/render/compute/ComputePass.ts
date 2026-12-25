@@ -10,17 +10,21 @@ type ComputeTask = {
 
 export class ComputePass {
   private readonly tasks: ComputeTask[] = [];
+  private readonly initNodes: ComputeNode[] = [];
+  private readonly updateNodes: ComputeNode[] = [];
   private readonly activeNodes: ComputeNode[] = [];
 
   add(task: ComputeTask) {
     for (const node of task.initNodes) node.name ||= `${task.name} init`;
     for (const node of task.updateNodes) node.name ||= task.name;
+    this.initNodes.push(...task.initNodes);
+    this.updateNodes.push(...task.updateNodes);
     this.tasks.push(task);
   }
 
   init() {
-    const initNodes = this.tasks.flatMap((task) => task.initNodes);
-    return renderDevice.renderer.computeAsync(initNodes);
+    const { initNodes, updateNodes } = this;
+    return renderDevice.renderer.computeAsync([...initNodes, ...updateNodes]);
   }
 
   render() {
