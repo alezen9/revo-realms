@@ -132,14 +132,14 @@ export class TarsOrchestrator {
         : config.shortestRollInMeters;
     const isTargetFar = tarsBody.metersToTarget > shortestRollInMeters;
     const canRoll = isTargetFar && tarsBody.isFacingTarget;
-    const isPlayingFootball = isOnPitch(player.physicsPosition);
+    const isPlayerOnPitch = isOnPitch(player.physicsPosition);
 
     if (canLoseBalance && letThrough.isPlayerAboutToHit) return loseBalance;
     if (tarsBody.isOnSide) return rollFlat;
     if (!tarsBody.isUpright) return getUp;
     if (this.isGoingToPlayer && !tarsBody.canTurnWhileWalking) return turn;
     if (this.isGoingToPlayer && canRoll) return roll;
-    if (this.isGoingToPlayer && isPlayingFootball) return run;
+    if (this.isGoingToPlayer && isPlayerOnPitch) return run;
     if (this.isGoingToPlayer) return walk;
     if (!this.isIdle && !tarsBody.isFacingTarget) return turn;
     return this.chosenIdle;

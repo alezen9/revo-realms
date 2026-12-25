@@ -9,6 +9,8 @@ import { run } from "./Walk";
 
 const { clamp, degToRad, lerp, randFloat, smoothstep } = MathUtils;
 
+const [westGoal, eastGoal] = GOALS;
+
 const RUN_UP_IN_METERS = 4.4;
 const STRIKE_DISTANCE_IN_METERS = 2;
 const BACKWARD_SWING_IN_RADIANS = degToRad(34);
@@ -138,17 +140,8 @@ class Kick {
 }
 
 const findGoalPosition = () => {
-  let goalPosition = GOALS[0].position;
-  let mostMetersAhead = -Infinity;
-  for (const { position } of GOALS) {
-    const metersFromTars = tarsBody.position.distanceTo(position);
-    const metersFromBall = player.physicsPosition.distanceTo(position);
-    const metersAhead = metersFromTars - metersFromBall;
-    if (metersAhead < mostMetersAhead) continue;
-    mostMetersAhead = metersAhead;
-    goalPosition = position;
-  }
-  return goalPosition;
+  const isBallWestOfTars = player.physicsPosition.x < tarsBody.position.x;
+  return isBallWestOfTars ? westGoal.position : eastGoal.position;
 };
 
 const placeBehindBall = (

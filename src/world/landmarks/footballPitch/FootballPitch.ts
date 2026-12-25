@@ -7,14 +7,13 @@ import { eventBus } from "../../../engine/events/EventBus";
 
 const LANDMARK_POSITION = new Vector3(-15, 0.5, -165);
 const ARRIVAL_RADIUS_IN_METERS = 35;
-const PITCH_CENTER = new Vector3(-10, 0, -170);
-const PITCH_HALF_LENGTH_IN_METERS = 40;
 const PITCH_HALF_WIDTH_IN_METERS = 25;
 
 export const GOALS = [WEST_GOAL, EAST_GOAL].map(([leftPost, rightPost]) => ({
   position: leftPost.foot.clone().lerp(rightPost.foot, 0.5),
   widthInMeters: leftPost.foot.distanceTo(rightPost.foot),
 }));
+const [westGoal, eastGoal] = GOALS;
 
 export class FootballPitch {
   private readonly clothesline = new Clothesline();
@@ -45,9 +44,8 @@ export class FootballPitch {
 }
 
 export const isOnPitch = ({ x, z }: Vector3) => {
-  const isWithinLength =
-    Math.abs(x - PITCH_CENTER.x) < PITCH_HALF_LENGTH_IN_METERS;
+  const isWithinLength = x > westGoal.position.x && x < eastGoal.position.x;
   const isWithinWidth =
-    Math.abs(z - PITCH_CENTER.z) < PITCH_HALF_WIDTH_IN_METERS;
+    Math.abs(z - westGoal.position.z) < PITCH_HALF_WIDTH_IN_METERS;
   return isWithinLength && isWithinWidth;
 };
